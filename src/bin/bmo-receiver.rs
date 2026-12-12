@@ -60,7 +60,7 @@ enum Command {
   DeliverWaiting,
   /// The data root's env file written from the configuration: where the receiver's tools find it.
   ToolEnv,
-  /// The units called under the receiver's key, written into a configuration that lists none.
+  /// The units called under the receiver's key, written into the configuration where its list lacks them.
   Keyed {
     /// Each unit by the name it stands under in the configuration.
     #[arg(required = true)]
@@ -585,7 +585,7 @@ async fn main() -> ExitCode {
       0
     }),
     Command::Keyed { ref units } => bmo_receiver::keyed::fill(&settings, units).map(|written| {
-      let said = if written { "`keyed` is added to" } else { "`keyed` already stands in" };
+      let said = if written { "`keyed` is written in" } else { "`keyed` already lists them in" };
       println!("bmo-receiver: {said} {}", settings.display());
 
       0

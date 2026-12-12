@@ -161,25 +161,25 @@ why = "The testbed posts a deployment's notice into the owner's room."
 subject = "service:work"
 relation = "editor"
 object = "receiver/instruction:*"
-why = "The work unit posts instructions into the rooms of its items (not migrated yet; it holds no key until it is)."
+why = "The work unit posts instructions into the rooms of its items."
 
 [[relation]]
 subject = "service:research"
 relation = "editor"
 object = "receiver/instruction:*"
-why = "The research unit posts a run's words into the room it names (not migrated yet; it holds no key until it is)."
+why = "The research unit posts a run's words into the room it names."
 
 [[relation]]
 subject = "service:work"
 relation = "editor"
 object = "receiver/room:*"
-why = "The work unit opens rooms and reads their leaders (not migrated yet; it holds no key until it is)."
+why = "The work unit opens rooms and reads their leaders."
 
 [[relation]]
 subject = "service:research"
 relation = "viewer"
 object = "receiver/room:*"
-why = "The research unit reads an owner's private room to find its recipient (not migrated yet; it holds no key until it is)."
+why = "The research unit reads an owner's private room to find its recipient."
 
 # The brain, which reads rooms and keeps the read marks.
 [[relation]]
@@ -229,13 +229,13 @@ why = "The unit reads the account a session holder acts for before it acts for t
 subject = "service:voice"
 relation = "viewer"
 object = "receiver/person:*"
-why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+why = "The unit reads the account a session holder acts for before it acts for them."
 
 [[relation]]
 subject = "service:note"
 relation = "viewer"
 object = "receiver/person:*"
-why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+why = "The unit reads the account a session holder acts for before it acts for them."
 
 [[relation]]
 subject = "service:ear"
@@ -259,7 +259,7 @@ why = "The unit reads the account a session holder acts for before it acts for t
 subject = "service:review"
 relation = "viewer"
 object = "receiver/person:*"
-why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+why = "The unit reads the account a session holder acts for before it acts for them."
 
 [[relation]]
 subject = "service:paint"
@@ -433,3 +433,29 @@ why = "The tool host tells a room that a call it ran in the background ended."
 #   tools, as capabilities of the host.
 # no relation: a room with no row is on the console's list; the console's reads of rooms are its relation on rooms above.
 # no relation: the owner's private room is stood up by the host's `owner-room` command at install, never by a call.
+
+# --- #4922
+
+[[relation]]
+subject = "service:project"
+relation = "editor"
+object = "receiver/room:*"
+why = "The project unit reads and changes the rooms its projects stand in."
+
+[[relation]]
+subject = "service:project"
+relation = "act_for"
+object = "receiver/user:*"
+why = "The project unit calls for the person it names."
+
+[[relation]]
+subject = "service:voc"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The voc unit posts the notices of its reports into rooms."
+
+[[relation]]
+subject = "service:voc"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The voc unit reads the room it posts a notice into."

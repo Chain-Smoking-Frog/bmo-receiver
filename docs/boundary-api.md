@@ -91,8 +91,8 @@ no room carries a tone layer.
 - **`deliver-waiting`** runs one pass over the instruction rows a job's end left waiting, with no clock of the
   receiver's.
 - **`tool-env`** writes where the receiver's tools find it and ends.
-- **`keyed <unit>…`** writes the named units as `keyed` into a configuration that has no such list, and ends; every
-  deployment runs it with the list the install writes.
+- **`keyed <unit>…`** writes the named units as `keyed` into the configuration, adding to a list that stands only
+  the units it lacks, and ends; every deployment runs it with the list the install writes.
 - **`quiet`** says whether work stands under way that a restart of the receiver would cut, for the testbed's wait
   before a deployment's flip (`testbed.toml`, `quiet`): it names each piece of work that counts by what it is,
   never by a word of its name, however long it has run. It asks the agency for the runs still open and counts

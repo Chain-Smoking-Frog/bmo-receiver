@@ -257,7 +257,7 @@ fn around_the_keyed_step(extra: &str) -> (String, String) {
 
   lines.push("[roads]".to_owned());
 
-  let before = lines.join("\n");
+  let before = lines.join("\n") + "\n";
 
   std::fs::create_dir_all(release.join("bin")).unwrap();
   std::fs::write(&held, &before).unwrap();
@@ -299,10 +299,29 @@ fn a_deployment_lists_the_installs_keyed_units_in_a_configuration_that_lists_non
 }
 
 #[test]
-fn a_deployment_leaves_a_keyed_list_that_stands() {
-  for held in ["keyed = [\"agency\"]", "keyed = []"] {
-    let (before, after) = around_the_keyed_step(held);
+fn a_deployment_adds_to_a_keyed_list_that_stands_only_the_units_it_lacks() {
+  let installed = installed_keyed();
+  let without_voice: Vec<&String> = installed.iter().filter(|unit| *unit != "voice").collect();
+  let held = format!("keyed = {}", serde_json::to_string(&without_voice).unwrap());
+  let (before, after) = around_the_keyed_step(&held);
+  let grown = held.replace(']', ", \"voice\"]");
 
-    assert_eq!(after, before);
-  }
+  assert_eq!(after, before.replace(&held, &grown), "one name is added, once");
+
+  let own = "keyed = [\"roads.own\"] # ours";
+  let (before, after) = around_the_keyed_step(own);
+  let written: toml::Table = toml::from_str(after.split("[agency]").next().unwrap()).unwrap();
+  let listed: Vec<String> = written["keyed"].clone().try_into().unwrap();
+
+  assert_eq!(listed, [vec!["roads.own".to_owned()], installed].concat());
+  assert_eq!(after.lines().count(), before.lines().count(), "the rest of the file stands");
+  assert!(after.contains("] # ours"), "{after}");
+}
+
+#[test]
+fn a_deployment_leaves_a_keyed_list_that_holds_every_unit() {
+  let held = format!("keyed = {}", serde_json::to_string(&installed_keyed()).unwrap());
+  let (before, after) = around_the_keyed_step(&held);
+
+  assert_eq!(after, before);
 }

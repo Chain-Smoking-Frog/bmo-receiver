@@ -66,6 +66,7 @@ tempfile = "3.20.0"
 thiserror = "2.0.21"
 tokio = { version = "1.53.3", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "test-util", "time"] }
 toml = { version = "0.8.23", default-features = false, features = ["parse"] }
+toml_edit = { version = "0.22.27", default-features = false, features = ["parse", "display"] }
 tower = { version = "0.5.2", default-features = false, features = ["util"] }
 # A kept file's bytes served as HTTP serves a file: its type, its length and the ranges asked of it.
 tower-http = { version = "0.6.11", default-features = false, features = ["fs"] }
@@ -128,6 +129,8 @@ thiserror.workspace = true
 tokio.workspace = true
 # The service's configuration file, read at start.
 toml.workspace = true
+# The configuration's `keyed` list, added to with the rest of the file as it stood.
+toml_edit.workspace = true
 # The web addresses a text is read for.
 url.workspace = true
 # A message's kept files and picture served to the console, each as HTTP serves a file.
