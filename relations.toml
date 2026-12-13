@@ -256,6 +256,12 @@ object = "receiver/person:*"
 why = "The unit reads the account a session holder acts for before it acts for them."
 
 [[relation]]
+subject = "service:eye"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The eye reads whose folders the agent a look names may open."
+
+[[relation]]
 subject = "service:paint"
 relation = "viewer"
 object = "receiver/person:*"
