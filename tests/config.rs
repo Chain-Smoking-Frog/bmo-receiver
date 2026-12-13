@@ -301,12 +301,13 @@ fn a_deployment_lists_the_installs_keyed_units_in_a_configuration_that_lists_non
 #[test]
 fn a_deployment_adds_to_a_keyed_list_that_stands_only_the_units_it_lacks() {
   let installed = installed_keyed();
-  let without_voice: Vec<&String> = installed.iter().filter(|unit| *unit != "voice").collect();
-  let held = format!("keyed = {}", serde_json::to_string(&without_voice).unwrap());
+  let added = ["voice", "roads.telegram", "roads.kakao", "roads.teams"];
+  let earlier: Vec<&String> = installed.iter().filter(|unit| !added.contains(&unit.as_str())).collect();
+  let held = format!("keyed = {}", serde_json::to_string(&earlier).unwrap());
   let (before, after) = around_the_keyed_step(&held);
-  let grown = held.replace(']', ", \"voice\"]");
+  let grown = held.replace(']', ", \"voice\", \"roads.telegram\", \"roads.kakao\", \"roads.teams\"]");
 
-  assert_eq!(after, before.replace(&held, &grown), "one name is added, once");
+  assert_eq!(after, before.replace(&held, &grown), "each missing name is added, once");
 
   let own = "keyed = [\"roads.own\"] # ours";
   let (before, after) = around_the_keyed_step(own);

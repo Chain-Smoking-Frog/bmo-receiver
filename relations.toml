@@ -241,19 +241,13 @@ why = "The unit reads the account a session holder acts for before it acts for t
 subject = "service:ear"
 relation = "viewer"
 object = "receiver/person:*"
-why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
-
-[[relation]]
-subject = "service:song"
-relation = "viewer"
-object = "receiver/person:*"
-why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+why = "The unit reads the account a session holder acts for before it acts for them."
 
 [[relation]]
 subject = "service:news"
 relation = "viewer"
 object = "receiver/person:*"
-why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+why = "The unit reads the account a session holder acts for before it acts for them."
 
 [[relation]]
 subject = "service:review"
@@ -265,7 +259,7 @@ why = "The unit reads the account a session holder acts for before it acts for t
 subject = "service:paint"
 relation = "viewer"
 object = "receiver/person:*"
-why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+why = "The unit reads the account a session holder acts for before it acts for them."
 
 # The bmo command line, which acts as the deployment.
 [[relation]]
@@ -322,6 +316,18 @@ subject = "service:kakaotalk"
 relation = "editor"
 object = "receiver/chat:*"
 why = "The chat service hands over messages, edits, reactions, deletions, typing and presence, and reads the rooms and accounts the receiver keeps of it."
+
+[[relation]]
+subject = "service:kakaotalk"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The kakaotalk provider reads a person's private room to post its notice there."
+
+[[relation]]
+subject = "service:kakaotalk"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The kakaotalk provider posts a notice into a person's private room."
 
 [[relation]]
 subject = "service:ms-teams"

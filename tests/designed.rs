@@ -205,6 +205,8 @@ fn every_call_a_unit_makes_is_held_by_a_line_of_its_own() {
     ("job", Method::POST, "/instructions"),
     ("job", Method::GET, "/instructions/1"),
     ("job", Method::DELETE, "/instructions/1"),
+    ("kakaotalk", Method::GET, "/accounts/7/private-room"),
+    ("kakaotalk", Method::POST, "/instructions"),
     ("pocket", Method::POST, "/instructions"),
     ("testbed", Method::POST, "/instructions"),
   ] {

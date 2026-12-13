@@ -93,11 +93,11 @@ fi
 '''
 
 # The units called under that key, written into a configuration an earlier release left without `keyed`, the list
-# the install writes; a list already there stays.
+# the install writes; a list already there gains the units it lacks.
 [[deploy.step]]
 id = "keyed-units"
 phase = "before-flip"
-command = "bin/bmo-receiver --config settings.toml keyed agency gate job brain warmer voice roads.discord"
+command = "bin/bmo-receiver --config settings.toml keyed agency gate job brain warmer voice roads.discord roads.telegram roads.kakao roads.teams"
 
 # The unit command, linked into the folder holding `bmo`, the first folder `bmo` looks for unit commands in. The
 # link names this repository's deploy tree, whose own link stands across releases; a link made to the release
