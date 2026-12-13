@@ -394,7 +394,7 @@ flowchart TD
   standing are the ones the web unit links to those accounts, read afresh as words arrive and a round opens, and a
   read that fails leaves none holding it until one answers. In standalone mode the holders are the accounts the
   record keeps a private room for.
-- **What concerns the deployment as a whole and is only told** (the back, stop and rest notices, a login's end,
+- **What concerns the deployment as a whole and is only told** (the back, stop and rest notices,
   a run downgraded, a road's change, the briefing's switch) goes to every platform administrator's private room,
   each as that room's own notice switches allow. What stands in one room belongs to one
   account: a directive, a session's room, a briefing and a failure order go to the private room of the account

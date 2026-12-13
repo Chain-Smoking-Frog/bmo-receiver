@@ -7,7 +7,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bmo_receiver::chat::instructions::{Queued, queue};
-use bmo_receiver::chat::logins::{LOGIN_NOTICE, Logins};
 use bmo_receiver::chat::overtime::{self, Overtime};
 use bmo_receiver::chat::reset::{RESET, Reset, Resets, take};
 use bmo_receiver::data_root::DataRoot;
@@ -94,7 +93,6 @@ impl Heard {
       Arc::new(Resets::new(receiver.clone())),
       Arc::new(Reloads::new(receiver.clone(), places)),
       Arc::new(Rests::new(receiver.clone())),
-      Arc::new(Logins::new(receiver.clone())),
       Arc::new(Workers::new(receiver.clone())),
       Arc::new(Overtime::new(receiver.clone())),
       Arc::new(RoadChanges::new(receiver.clone())),
@@ -568,7 +566,7 @@ fn a_supervisors_road_is_named_as_the_supervisor_and_keyed_by_it() {
 }
 
 #[tokio::test]
-async fn the_deployment_resting_is_told_in_its_fixed_line_and_a_logins_end_in_the_agencys_words() {
+async fn the_deployment_resting_is_told_in_its_fixed_lines() {
   let heard = Heard::on().await;
 
   heard.session.told(
@@ -579,18 +577,16 @@ async fn the_deployment_resting_is_told_in_its_fixed_line_and_a_logins_end_in_th
     RESTING,
     json!({ "account": null, "kind": "outage", "until": 1_900_000_000, "notice": "down" }),
   );
-  heard.session.told(LOGIN_NOTICE, json!({ "account": "account-a", "login": "here", "stands": "ending", "leftMs": 60_000, "notice": "The login ends soon: run the login command." }));
-  until("three lines in the owner's chat", || async { heard.said().len() == 3 }).await;
+  until("two lines in the owner's chat", || async { heard.said().len() == 2 }).await;
 
   let said = heard.said();
 
   assert!(said[0].contains("rest-begins in en"), "{}", said[0]);
   assert!(said[1].contains("provider-down in en"), "{}", said[1]);
-  assert!(said[2].contains("The login ends soon: run the login command."), "{}", said[2]);
   assert!(heard.rows().await.is_empty(), "neither wakes a session");
 }
 
-// The owner's private chat's rest switch off keeps the rest's line from him; a login's end is told all the same.
+// The owner's private chat's rest switch off keeps the rest's line from him.
 #[tokio::test]
 async fn the_rest_switch_off_keeps_the_rests_line_from_the_owner() {
   let heard = Heard::on().await;
@@ -602,13 +598,17 @@ async fn the_rest_switch_off_keeps_the_rests_line_from_the_owner() {
     RESTING,
     json!({ "account": "account-a", "kind": "limit", "until": 1_900_000_000, "notice": "resting" }),
   );
-  heard.session.told(LOGIN_NOTICE, json!({ "account": "account-a", "login": "here", "stands": "ending", "leftMs": 60_000, "notice": "The login ends soon: run the login command." }));
-  until("the login's line in the owner's chat", || async { !heard.said().is_empty() }).await;
+  // A later fact of a role stands as the mark that the rest was handled.
+  heard.session.told(
+    ROAD_CHANGED,
+    json!({
+      "fact": "road-closed", "supervisor": null, "role": "builder",
+      "reasons": [{ "provider": "claude-code", "reason": "the login is gone" }],
+    }),
+  );
+  heard.kept("road-changed:role:builder", 1).await;
 
-  let said = heard.said();
-
-  assert_eq!(said.len(), 1, "{said:?}");
-  assert!(said[0].contains("The login ends soon"), "{}", said[0]);
+  assert!(heard.said().is_empty(), "{:?}", heard.said());
 }
 
 #[tokio::test]

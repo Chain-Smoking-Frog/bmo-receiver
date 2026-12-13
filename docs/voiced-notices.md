@@ -120,9 +120,6 @@ agent that answers the room says the line.
   platform administrator's private room: the role the run ran as and the repository it ran in, with the checkout of it beside it,
   the model it fell to and the one it was launched on, its job, and whether the session its role keeps there was
   dropped or kept. A checkout no repository holds any longer is named by the checkout alone.
-- **A login's end.** The agency's `account.changed` carries its `notice`, the words its policy composes
-  with the one command the owner runs; the receiver says it in every platform administrator's private room as it stands, pass-through
-  content no session rewords.
 - **Room settings.** The owner's in-chat setting commands are acknowledged by that chat's session after the
   setting has changed, so a change that relaunches the session is acknowledged by the new one.
 - **A broken run.** A chat turn that died, or a job that failed while it worked, is handed to the default
@@ -447,4 +444,3 @@ web unit's language packs (`POST /words/render`, `docs/boundary-api.md`, 「The 
 | `supply-closed` (a person's run found no supply source left, said once into the room the run answers while it stays so, with why) | No turn can go out in the room until a source opens, so no session can tell the person; the supply fact the agency queues there only rides a round that never comes. |
 | `slept` (an agent's brain slept the night through: the date and what it learned, merged and closed, kept in the agent's owner's private room alone, `docs/api.md`, 「Kept lines」) | The sleep is a run apart that answers no room, so no session says it, and the owner reads it as a record rather than a message. |
 | `draw` (a fair draw's room line) | A gate that rewrote it would make the draw impossible to check (`docs/random-draw.md`). |
-| A login's end (「What each path says」) | The agency composed it from its policy, and the model whose login ended may be the one that would say it. |

@@ -18,7 +18,6 @@ use crate::chat::around::Around;
 use crate::chat::conversation::{Conversations, Timings};
 use crate::chat::cut_off::CutOffs;
 use crate::chat::instructions::{Pass, Rooms};
-use crate::chat::logins::Logins;
 use crate::chat::overtime::Overtime;
 use crate::chat::reset::Resets;
 use crate::chat::restart::keep as keep_restart;
@@ -209,7 +208,6 @@ pub fn hearing(standing: &Standing) -> Hearing {
     Arc::new(Resets::new(receiver.clone())),
     Arc::new(Reloads::new(receiver.clone(), standing.places.clone())),
     Arc::new(Rests::new(receiver.clone())),
-    Arc::new(Logins::new(receiver.clone())),
     Arc::new(Workers::new(receiver.clone())),
     Arc::new(Overtime::new(receiver.clone())),
     Arc::new(crate::road_facts::RoadChanges::new(receiver.clone())),

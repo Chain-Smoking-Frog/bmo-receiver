@@ -462,8 +462,7 @@ opens a round there like any instruction:
   checkout it ran in beside it (`docs/voiced-notices.md`, 「Rest and a run's fall」).
 - **An order:** a run past its clock, withdrawn where its ask closes first (`docs/voiced-notices.md`, 「A turn
   past its clock」).
-- **No session at all:** the deployment resting, told in its fixed line, and a login's end, said as the agency
-  words it; neither wakes anyone.
+- **No session at all:** the deployment resting, told in its fixed line; it wakes nobody.
 - **A road's change:** `road.changed`, told to the person it concerns as 「Quiet instructions」 above states.
 - **A session ended:** `session.deleted` wakes nobody by itself; it brings the instruction pass forward, so a room
   reply owed to the agent starts its turn on a fresh session at once.
