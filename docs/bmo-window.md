@@ -349,7 +349,7 @@ read from the brain itself.
 - **A turn that opens or returns is preceded by what the agent missed.** The room's window opening again, a session
   that holds nothing (a handover, whether the session was replaced or the agency opened it fresh) and the first turn
   in a room the agent's one session has not answered in carry every message after the room's read marker, the agent's
-  own among them where the session lacks them, as chat lines of their own ahead of the batch's.
+  own left out, as chat lines of their own ahead of the batch's.
 - **An ordinary round carries only what its session was never handed:** the messages after the read marker that no
   turn put into the session, words that called nobody said in a group room before someone called the agent, the
   agent's own left out. A round with none such carries no catch-up lines, and a round no room's words opened carries

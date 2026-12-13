@@ -93,11 +93,11 @@ async fn opening_turn(
   )
 }
 
-// What the session missed: everything since the agent last answered on a turn that opens or returns, and on an
-// ordinary round the messages after the read marker no turn handed it, the agent's own left out
-// (docs/bmo-window.md, 「What every turn carries」); the batch's own messages are shown a few lines further on.
-// A session fresh to the room is handed the room's recent messages instead, so it can carry on before answering;
-// a window that was off and opens again is handed the unread since the read marker as one block.
+// What the session missed, the agent's own lines left out of every turn's (docs/bmo-window.md, 「What every turn
+// carries」): everything since the agent last answered on a turn that opens or returns, and on an ordinary round
+// the messages after the read marker no turn handed it; the batch's own messages are shown a few lines further
+// on. A session fresh to the room is handed the room's recent messages instead, so it can carry on before
+// answering; a window that was off and opens again is handed the unread since the read marker as one block.
 async fn archived(
   receiver: &Receiver,
   round: &Round<'_>,
@@ -136,8 +136,15 @@ async fn archived(
     _ => rows::recent_messages(db, round.chat_id, CHAT_ROUND.recent_messages, "").await?,
   };
   let batch: HashSet<i64> = round.batch.iter().map(|message| message.message_id).collect();
+  let agents = rows::agent_lines(db, round.chat_id, &context).await?;
+  let is_own = |id: i64| agents.get(&id).is_some_and(|agent| agent == round.agent);
 
-  Ok(context.into_iter().filter(|message| !batch.contains(&message.message_id)).collect())
+  Ok(
+    context
+      .into_iter()
+      .filter(|message| !batch.contains(&message.message_id) && !is_own(message.message_id))
+      .collect(),
+  )
 }
 
 // The messages after the room's read marker that an ordinary round's session was never handed: those of nobody

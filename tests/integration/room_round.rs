@@ -913,6 +913,7 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
   const NOTE: &str = "the note the replaced session left";
   const MISSED: &str = "words said around the handover";
   const STATE: &str = "the room's state the old session held";
+  const OWN: &str = "words the agent itself said before the handover";
 
   let scratch = Scratch::new().await;
 
@@ -963,6 +964,13 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
       vec![OWNER.into(), MISSED.into()],
     )
     .await;
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via",
+           "agent_name") VALUES ($1, 4, $1, 'tester', 1759999999000, $2, 'road-a', $3)"#,
+      vec![OWNER.into(), OWN.into(), AGENT.into()],
+    )
+    .await;
 
   receiver.message(&said(6, FIRST), &Context::default(), owners_room()).await.unwrap();
   until("the round's end", || session.prompts().len() > 1 && runner.idle() && !session.working()).await;
@@ -976,6 +984,7 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
   );
   assert!(!prompt.contains(STATE), "no turn carries the room's state note: {prompt}");
   assert!(prompt.contains(MISSED), "what the agent never read reaches the new session: {prompt}");
+  assert!(!prompt.contains(OWN), "the agent's own line is not handed back to it: {prompt}");
   assert!(
     prompt.find("]: new session, handoff ") < prompt.find(MISSED),
     "the note stands ahead of the words"
@@ -987,6 +996,62 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
   assert!(lines[at].starts_with("[chat:") && lines[at].contains("[message:5]"), "{prompt}");
   assert!(lines[at + 1].contains("[message:6]") && lines[at + 1].ends_with(FIRST), "{prompt}");
   assert_eq!(lines.len(), at + 2, "the round's own line closes the turn: {prompt}");
+}
+
+#[tokio::test]
+async fn a_window_opening_again_hands_back_no_line_of_the_agents_own() {
+  const OWN: &str = "words the agent itself said while the window was off";
+  const ANOTHER: &str = "words another agent said meanwhile";
+  const MISSED: &str = "words a person said meanwhile";
+
+  let scratch = Scratch::new().await;
+  crate::integration::common::session::no_stages(scratch.db()).await;
+  let data = tempfile::tempdir().unwrap();
+  let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
+
+  let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
+  let session = Arc::new(StandInSession::new(SESSION, ANSWER).at_generation(1));
+  let receiver = standing.receiver.clone();
+  let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
+
+  standing.agency.registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
+  standing.agency.carrying_on(session.clone());
+  receiver.hold_runner(Arc::new(runner.clone()));
+
+  receiver
+    .message(&said(1, "the room's first word"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+  until("the first round's end", || {
+    session.prompts().len() == 1 && runner.idle() && !session.working()
+  })
+  .await;
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via",
+           "agent_name")
+         VALUES ($1, 2, $1, 'tester', 1760000002000, $2, 'road-a', $5),
+                ($1, 3, $1, 'tester', 1760000003000, $3, 'road-a', 'agent-b'),
+                ($1, 4, $1, 'tester', 1760000004000, $4, 'road-a', NULL)"#,
+      vec![OWNER.into(), OWN.into(), ANOTHER.into(), MISSED.into(), AGENT.into()],
+    )
+    .await;
+  bmo_receiver::receiver::rows::set_last_read(scratch.db(), OWNER, 1).await.unwrap();
+  runner.of(AGENT).close(OWNER).await;
+
+  receiver.message(&said(5, FIRST), &Context::default(), owners_room()).await.unwrap();
+  until("the round's end", || {
+    session.prompts().len() == 2 && runner.idle() && !session.working()
+  })
+  .await;
+
+  let prompt = &session.prompts()[1];
+
+  assert!(!prompt.contains(OWN), "the agent's own line is not handed back to it: {prompt}");
+  assert!(
+    prompt.contains(ANOTHER) && prompt.contains(MISSED),
+    "others' lines are carried: {prompt}"
+  );
 }
 
 #[tokio::test]
