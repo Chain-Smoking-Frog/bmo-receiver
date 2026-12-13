@@ -29,6 +29,7 @@ use crate::integration::common::units::{
 };
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::routes::routes;
+use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::roads::ROADS;
 
 const TOKEN: &str = "the-token";
@@ -847,7 +848,8 @@ async fn files_put_in_with_words_in_one_press_stand_as_one_message_carrying_ever
   assert_eq!(read_line.len(), 1, "{read_line:?}");
   assert_eq!(read_line[0].matches("Both trips.").count(), 1, "{read_line:?}");
   assert_eq!(read_line[0].matches("\nfile: ").count(), 2, "{read_line:?}");
-  assert_eq!(read_line[0].matches("\nimage: you do not look").count(), 2, "{read_line:?}");
+  let unlooked = format!("\n{}", CHAT_ROUND.shape.image_attached_blind);
+  assert_eq!(read_line[0].matches(&unlooked).count(), 2, "{read_line:?}");
 
   // An agent that looks at the room's pictures is handed each of them on the same line.
   scratch

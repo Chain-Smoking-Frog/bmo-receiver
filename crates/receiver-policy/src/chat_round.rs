@@ -61,8 +61,6 @@ pub struct Shape {
   pub unknown: String,
   pub album: String,
   pub album_pictures: String,
-  pub image_look: String,
-  pub image_blind: String,
   pub image_attached_blind: String,
   pub image_attached_gone: String,
   pub image_not_stored: String,

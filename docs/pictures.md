@@ -80,15 +80,10 @@ receiver keeps the pictures and decides what a session is shown.
 - **The message is archived like any other,** with the caption as its text or the picture placeholder when there
   is none, and the archive row keeps the stored path plus the id of the message it replies to.
 - **A picture with no caption still reaches the session with its note.** The line stands its sender's words, empty
-  where there were none, then the note naming the saved path (`image: <path> (<how to look>)` where the room
+  where there were none, then the note naming the saved path (`image: <path>` where the room
   looks at pictures, the note that it does not look where it does not). A picture that could not be written says
   it was not stored rather than leaving a line with nothing in it; the turn reads the message after the file is
   kept, never the hand-over that came before it.
-- **The note says how to look:** with the vision unit's tools called as tools, `eye/read` for a page of text — a
-  document, a form, a table — and `eye/see` for anything else, since a tool call hands the picture itself to an
-  agent whose model reads pictures where no backend can answer, which a shell's `bmo see` never does, and that
-  reaches an agent whose program stands where the saved path is not; the file itself is opened only where the
-  agent can reach it and neither tool answered.
 - **Several photos sent at once reach the agent as one message.** The archive keeps a row for each picture of an
   album, each naming the album's first message, and every list of a room's messages a session reads (the new
   messages, the archived stretch, the messages waited on, a push mid-turn, the recent lines the gate reads) stands
@@ -211,13 +206,10 @@ receiver keeps the pictures and decides what a session is shown.
   `look on|off` with no room for the default, and `status` for what every room is doing and why.
 - **Where it is kept:** a room's word is a row in the receiver's `photo_chats` table and the default is the
   `photos_look` setting; every run reads them as it builds its prompt.
-- **While it is off,** a message with a picture reaches the session carrying only the note that an image is
-  attached and that it does not look at images (no path, no invitation to open anything) and an older picture is
-  never fetched either.
-- **While it is on,** the message's line in the prompt carries a note naming the absolute path of the image file
-  (`image: <path> (<how to look>)`) so the agent opens the picture, and the same note tells it to decide afterwards
-  whether the picture calls for an answer at all: it answers when the picture is addressed to it, asks something, or
-  plainly invites a reaction, and otherwise says nothing. A reply names the message it answers by number alone
-  (`[reply:<id>]`); its picture is read from that message and is never fetched for the line.
+- **While it is off,** a message with a picture reaches the session carrying only the one-line note that the image
+  is not looked at in this room, with no path, and an older picture is never fetched either.
+- **While it is on,** the message's line in the prompt carries a note naming the absolute path of the image file,
+  `image: <path>`. A reply names the message it answers by number alone (`[reply:<id>]`); its picture is read from
+  that message and is never fetched for the line.
 - **A failed download is logged,** the message is still archived and answered without the image, and the receiver
   keeps running.

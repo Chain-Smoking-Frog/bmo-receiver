@@ -639,7 +639,7 @@ async fn a_picture_with_no_caption_carries_its_note_and_path() {
   let path = image_path(&scratch, 1).await;
   let line = line(&standing, 1).await;
 
-  assert_eq!(line, format!("{}{THEN}:\nimage: {path} ({})", head(1), CHAT_ROUND.shape.image_look));
+  assert_eq!(line, format!("{}{THEN}:\nimage: {path}", head(1)));
 }
 
 // An album of ten received, one row a picture under its first message, reads as one line: a note for each picture,

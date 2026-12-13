@@ -214,9 +214,9 @@ fn image_attached(look: bool, stored: Option<&str>) -> String {
   let shape = &CHAT_ROUND.shape;
 
   match (look, stored) {
-    (false, _) => fill_marks(&shape.image_attached_blind, &[("blind", &shape.image_blind)]),
+    (false, _) => shape.image_attached_blind.clone(),
     (true, None) => shape.image_attached_gone.clone(),
-    (true, Some(path)) => fill_marks(&shape.image_attached, &[("path", path), ("look", &shape.image_look)]),
+    (true, Some(path)) => fill_marks(&shape.image_attached, &[("path", path)]),
   }
 }
 
