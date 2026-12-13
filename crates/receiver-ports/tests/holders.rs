@@ -11,6 +11,7 @@ fn elsewhere() -> Peer {
   Peer {
     base: "http://127.0.0.1:9".to_owned(),
     token: "elsewhere".to_owned(),
+    old_token: None,
   }
 }
 

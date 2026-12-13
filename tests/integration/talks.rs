@@ -240,7 +240,7 @@ async fn a_talk_with_nothing_said_or_no_conversations_standing_is_refused() {
   );
   assert_eq!(
     asked(port.clone(), "/talks", "wrong", &json!({ "said": "x" })).await.0,
-    StatusCode::UNAUTHORIZED
+    StatusCode::FORBIDDEN
   );
   assert_eq!(
     asked(port.clone(), "/talks", TOKEN, &json!({ "topic": { "kind": "other" }, "said": "x" }))

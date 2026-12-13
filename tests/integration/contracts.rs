@@ -254,7 +254,7 @@ async fn the_warmer_ping_is_answered_with_an_outcome_and_no_header_is_taken() {
   assert_eq!(answered["outcome"].as_str().unwrap(), "skipped");
   assert_eq!(answered["code"].as_str().unwrap(), "no-conversation");
 
-  // A ping of another target or another kind is passed over, and one behind a wrong token is refused.
+  // A ping of another target or another kind is passed over, and one behind a token or key nobody holds is refused.
   let (_, other_target) = pinged(
     &front,
     &format!("/warmer/ping?token={RECEIVER_TOKEN}"),
@@ -275,7 +275,7 @@ async fn the_warmer_ping_is_answered_with_an_outcome_and_no_header_is_taken() {
   assert_eq!(other_kind["code"].as_str().unwrap(), "not-chat-touch");
   assert_eq!(
     pinged(&front, "/warmer/ping?token=wrong", json!({ "consumerName": "receiver", "targetName": "chat-touch", "subjectName": AGENT, "kind": "chat-touch", "dueAt": 0, "boundMs": 1 })).await.0,
-    StatusCode::UNAUTHORIZED,
+    StatusCode::FORBIDDEN,
   );
 }
 

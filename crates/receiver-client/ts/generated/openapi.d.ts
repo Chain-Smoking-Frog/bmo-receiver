@@ -14,7 +14,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator. */
+        /** An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. A platform administrator's alone, under the console's token, or a key holding removals, with an Owner-Key the relation store names a platform administrator. */
         delete: operations["removeAccount"];
         options?: never;
         head?: never;
@@ -96,7 +96,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What an account's removal would take now, by kind, every kind named; nothing written. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator. */
+        /** What an account's removal would take now, by kind, every kind named; nothing written. A platform administrator's alone, under the console's token, or a key holding removals, with an Owner-Key the relation store names a platform administrator. */
         get: operations["accountRemoval"];
         put?: never;
         post?: never;
@@ -426,7 +426,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** An organisation unit's removal: nothing taken, since the receiver keys nothing by one. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator. */
+        /** An organisation unit's removal: nothing taken, since the receiver keys nothing by one. A platform administrator's alone, under the console's token, or a key holding removals, with an Owner-Key the relation store names a platform administrator. */
         delete: operations["removeOrgUnit"];
         options?: never;
         head?: never;
@@ -440,7 +440,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator. */
+        /** What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. A platform administrator's alone, under the console's token, or a key holding removals, with an Owner-Key the relation store names a platform administrator. */
         get: operations["orgUnitRemoval"];
         put?: never;
         post?: never;

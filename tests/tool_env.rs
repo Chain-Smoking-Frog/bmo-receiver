@@ -10,7 +10,7 @@ use bmo_receiver::tool_env::{ADDRESS_VARIABLE, ENV_FILE, TOKEN_VARIABLE, base_ad
 
 // A configuration file in `folder` for a service listening on `listen` with `token`, its data root `data`; the
 // database and the other units are named only, since writing the env file reaches none of them.
-fn configuration(folder: &Path, data: &Path, listen: &str, token: &str) -> PathBuf {
+pub(crate) fn configuration(folder: &Path, data: &Path, listen: &str, token: &str) -> PathBuf {
   // A string as a TOML basic string, whose escapes are JSON's.
   let quoted = |text: &str| serde_json::json!(text).to_string();
   let path = |at: &Path| quoted(&at.to_string_lossy());

@@ -31,11 +31,13 @@ of its own.
   credential the configuration names under `[console]` for the console relay alone (`docs/boundary-api.md`,
   「Configuration」). Either reaches every route but the routes that file a person's words: `POST /rooms/{roomId}/words`,
   `POST /rooms/{roomId}/word-files`, an edit (`PATCH /rooms/{roomId}/messages/{messageId}`) and a forward
-  (`POST /rooms/{roomId}/messages/{messageId}/forwards`). Those take the console's token alone, and a call under the
-  receiver's own is refused 403 `forbidden` before anything is read or written, so no shell holding the receiver's
+  (`POST /rooms/{roomId}/messages/{messageId}/forwards`). Those take the console's token, or the key of a unit that
+  holds `receiver/words:*`, and a call under the receiver's own is refused 403 `forbidden` before anything is read or written, so no shell holding the receiver's
   token speaks in a room as a person; a deployment naming no console token refuses them to every caller. The cache
   warmer's ping is the one route outside the bearer check: its URL carries the receiver's token as `token`, since
-  the warmer sends no header.
+  the warmer sends no header. A unit calling under a key of its own sends it as the bearer, and the receiver asks the
+  web unit whether the unit holds the relation the route needs (`docs/receiver.md`, 「Who may call the
+  receiver」): 403 `forbidden` where it does not, 503 `not-ready` where the service does not answer.
 - **Who a call acts for is the account it names,** as `by` or `account` in its query or body or as the console
   relay's `Owner-Key`, each written as the account's number; one of them holding anything else is refused 400
   `bad-request`. A call naming no account is the deployment's own platform grant (`docs/receiver.md`, 「Who governs
@@ -169,7 +171,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `GET /rooms/{roomId}/members/{person}/mutes` | `by`, the account asking | `muted`, `mutable` and `mayWrite`, as for an account, of the person the room's lines carry under that number; refused as for an account |
 | `PUT /rooms/{roomId}/members/{person}/mutes` | `by`, the account muting | `muted`, true; refused as for an account, `owner-not-muted` (403) for the owner's number |
 | `DELETE /rooms/{roomId}/members/{person}/mutes` | `by`, the account lifting it | `muted`, false; refused as the `PUT` is |
-| `PUT /accounts/{account}/identity` | `name?`, the name the identity goes by from then | `account` and `sender`, the account's record identity, made where it does not stand |
+| `PUT /accounts/{account}/identity` | `name?`, the name the identity goes by from then | `account` and `sender`, the account's record identity, made where it does not stand; the account's own tuple written where the relation store does not hold it, `upstream-failed` (502) where the store does not answer |
 | `GET /accounts/{account}/rooms` | | `rooms`, the numbers of the rooms the account is a member of in the console, its private rooms among them |
 | `GET /accounts/{account}/linked-rooms` | | `rooms`, the numbers of the rooms the account's linked messenger identities reach: each room one of them has a message in, and each one's one-to-one the receiver holds, another account's private room and a sealed room left out; `senders`, those identities as the web unit links them; `upstream-failed` (502) where the web unit does not answer |
 | `GET /accounts/{account}/removal` | `Owner-Key` the relation store names a platform administrator | `counts`, what the account's removal would take now, by kind; nothing written |
@@ -411,8 +413,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   `cleared`, `holders` and `couldNot` (each a `RemovalLeft` of `docs/codes.md`). No field of either answer carries a
   sentence a screen shows; a holder's or a unit's `failure` is the English sentence for the log.
 - **An account's removal** is a platform administrator's alone (`docs/receiver.md`, 「An account's removal」): each of the
-  four routes is answered only under the console's token with an `Owner-Key` the relation store names a
-  platform administrator (`docs/receiver.md`, 「Who may do what」); no header the caller sets stands in for the
+  four routes is answered only under the console's token, or a key holding `receiver/removal:*`, with an `Owner-Key`
+  the relation store names a platform administrator (`docs/receiver.md`, 「Who may do what」); no header the caller sets stands in for the
   store. Any other caller is refused 403 `forbidden`, and a store that does not answer 502 `upstream-failed`. `{account}`, `{unit}` and `company` are positive decimal
   numbers, anything else refused 400 `bad-request`. `GET /accounts/{account}/removal` answers
   `{"counts": {kind: n}}` and writes nothing; `DELETE /accounts/{account}` answers `{"removed": {kind: n}}`. Both
@@ -791,7 +793,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   beside the message, never in the provider's own voice naming the account. Words from any account but its own in a private room are refused 403
   `private-room`, an `account` or `name` missing 400 `bad-request`, and a web unit that cannot say which account is
   the owner's 502 `upstream-failed`. Every one of these routes is the console
-  relay's alone, under the console's token (「Auth」 above), and refused 403 `forbidden` under the receiver's own.
+  relay's alone, under the console's token or a key holding `receiver/words:*` (「Auth」 above), and refused 403
+  `forbidden` under the receiver's own.
 - **Words from the console** are archived in the room under a console number. A file past the largest the room takes is refused 413
   `too-large`; a `replyTo` the archive does not hold is refused 409.
 - **Words the room kept are answered with their number.** `POST /rooms/{roomId}/words`

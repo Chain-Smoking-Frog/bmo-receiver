@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use bmo_chain::{Chain, Resolution, Subject};
+pub use bmo_chain::{Designed, Refused as Declined, Verdict, identity_key, read_designed};
 use bmo_chat_client::ChatMessengerAccount;
 use futures_util::future::BoxFuture;
 use reqwest::Method;
@@ -212,6 +213,36 @@ pub trait Web: Send + Sync {
   fn relation_removed<'a>(&'a self, _relation: &'a Relation) -> BoxFuture<'a, Answer<()>> {
     Box::pin(async { Ok(()) })
   }
+
+  /// What the unit behind `key` may do: the unit the key belongs to, none where the web unit does not know
+  /// it, and whether that unit holds `relation` on `object`, for a person `user:<id>` also whether it acts for them
+  /// and they hold it. A web unit that keeps no keys knows none.
+  fn caller_verdict<'a>(
+    &'a self,
+    _key: &'a str,
+    _relation: &'a str,
+    _object: &'a str,
+    _acting_for: Option<&'a str>,
+  ) -> BoxFuture<'a, Answer<Verdict>> {
+    Box::pin(async {
+      Ok(Verdict {
+        caller: None,
+        holds: false,
+      })
+    })
+  }
+
+  /// The relations the receiver's own design holds, declared under its key as soon as the web unit answers: asked
+  /// again after `pause` while the unit is not reached or fails, and refused where it refuses them. A web unit that
+  /// keeps no relations takes none.
+  fn declare_designed<'a>(
+    &'a self,
+    _key: &'a str,
+    _lines: &'a [Designed],
+    _pause: Duration,
+  ) -> BoxFuture<'a, Result<(), Declined>> {
+    Box::pin(async { Ok(()) })
+  }
 }
 
 /// The chain's setting a person's messenger account on `service` is kept under.
@@ -361,6 +392,15 @@ impl HttpWeb {
       caller: Caller::new(peer),
       chain: Chain::new(&peer.base, &peer.token, ASKED_BY, CHAIN_WAIT).with_road(bmo_app_transport::apply),
     }
+  }
+
+  /// The same, naming the receiver by its `key` in a `Caller-Key` header on every call it makes, the delegation
+  /// chain's asks among them, so the web unit answers who is calling; the bearer is taken as before.
+  #[must_use]
+  pub fn with_caller_key(mut self, key: &str) -> Self {
+    self.caller = self.caller.with_key(key);
+    self.chain = self.chain.keyed(key.to_owned());
+    self
   }
 }
 
@@ -527,6 +567,34 @@ impl Web for HttpWeb {
       self.caller.token_given()?;
       self.caller.done(Method::DELETE, &["relations"], relation).await
     })
+  }
+
+  fn caller_verdict<'a>(
+    &'a self,
+    key: &'a str,
+    relation: &'a str,
+    object: &'a str,
+    acting_for: Option<&'a str>,
+  ) -> BoxFuture<'a, Answer<Verdict>> {
+    Box::pin(async move {
+      self.caller.token_given()?;
+
+      self.chain.check_caller(key, relation, object, acting_for).await.map_err(|why| {
+        PortFailure::Transport {
+          url: "callers/check".to_owned(),
+          why,
+        }
+      })
+    })
+  }
+
+  fn declare_designed<'a>(
+    &'a self,
+    key: &'a str,
+    lines: &'a [Designed],
+    pause: Duration,
+  ) -> BoxFuture<'a, Result<(), Declined>> {
+    Box::pin(async move { self.chain.declare_when_answered(key, lines, pause).await })
   }
 
   fn chat_services_of(&self, account: i64) -> BoxFuture<'_, Answer<Offered>> {

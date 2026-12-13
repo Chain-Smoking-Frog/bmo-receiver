@@ -308,6 +308,15 @@ pub async fn room_say(
   asked_sends::ask(&config.data_root, asker, Act::Say(input)).await
 }
 
+// The key a verb's call goes under first: the agency's in an agent's turn, the command line's in a shell standing
+// in no turn.
+fn turn_key(config: &Config) -> Option<String> {
+  match crate::verbs::turn::agent() {
+    Some(_) => room_calls::bot::agency_key(&config.data_root),
+    None => room_calls::bot::cli_key(&config.data_root),
+  }
+}
+
 // The running receiver the registration verbs reach, at the address its configuration names.
 fn client(config: &Config) -> Result<ReceiverClient, VerbError> {
   let http = reqwest::Client::builder()
@@ -317,7 +326,7 @@ fn client(config: &Config) -> Result<ReceiverClient, VerbError> {
   let client =
     ReceiverClient::new(&base_address(&config.listen), config.token.clone()).map_err(VerbError::Refused)?;
 
-  Ok(client.with_http(http))
+  Ok(client.with_http(http).keyed(turn_key(config)))
 }
 
 // A room's registration as the verb prints it: whether it was added, its providers, whether it is read-only and why, and its
@@ -818,6 +827,7 @@ pub async fn noun_step(
     .map_err(VerbError::Refused)?
     .with_http(http);
   let agent = crate::verbs::turn::agent();
+  let receiver = receiver.keyed(turn_key(config));
   let actor = receiver
     .actor(agent.as_deref())
     .await

@@ -58,6 +58,7 @@ agent = "{{value.agent.name}}"
 sender_name = "{{value.agent.label}}"
 language = "{{input.receiver.language}}"
 document_tree = "{{prefix}}/bmo-agency/deploy"
+keyed = ["agency", "gate", "job", "brain", "warmer", "roads.discord"]
 
 [console]
 token = "{{token.receiver.console}}"

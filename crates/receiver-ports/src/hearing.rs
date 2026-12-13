@@ -52,15 +52,20 @@ pub struct HttpHearing {
 }
 
 impl HttpHearing {
-  /// The listener on the host at `socket`, reached with the issuer token in `token_file`, its calls naming the
-  /// receiver's `data_root` for the tool.
-  pub fn new(socket: PathBuf, token_file: PathBuf, data_root: PathBuf) -> Self {
-    let token = std::fs::read_to_string(&token_file).unwrap_or_default().trim().to_owned();
+  /// The listener on the host at `socket`, its session issued under the receiver's `key`, or under the issuer token
+  /// in `token_file` where the key is none or refused; its calls name the receiver's `data_root` for the tool.
+  pub fn new(socket: PathBuf, token_file: PathBuf, data_root: PathBuf, key: Option<String>) -> Self {
+    let old = std::fs::read_to_string(&token_file).unwrap_or_default().trim().to_owned();
+    let (token, old_token) = match key {
+      Some(key) => (key, Some(old)),
+      None => (old, None),
+    };
     let issuer = Caller::over_socket(
       &socket,
       &Peer {
         base: "http://tool-host".to_owned(),
         token,
+        old_token,
       },
     );
 
@@ -101,6 +106,7 @@ impl HttpHearing {
       &Peer {
         base: "http://tool-host".to_owned(),
         token: token.to_owned(),
+        old_token: None,
       },
     );
     let answer: CallAnswer = caller

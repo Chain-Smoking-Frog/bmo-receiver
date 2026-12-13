@@ -100,6 +100,7 @@ async fn a_brain_that_does_not_listen_ends_the_call_at_once() {
   let brain = HttpBrain::new(&Peer {
     base: format!("http://{address}"),
     token: "t".to_owned(),
+    old_token: None,
   });
   let failure = brain.due("agent-a").await.unwrap_err();
 

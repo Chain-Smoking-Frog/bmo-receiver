@@ -10,7 +10,7 @@ use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{StatusCode, Uri};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 
@@ -325,4 +325,56 @@ async fn a_noun_step_acts_as_the_turns_agent_and_a_call_in_no_agents_turn_is_ref
 
   assert!(!shown.is_error, "{}", shown.plain());
   assert_eq!(paths, vec!["/acting-account", "/default-answerer"]);
+}
+
+// A receiver that takes the bearers named alone, every bearer a call carried kept in order.
+async fn taking(bearers: &'static [&'static str], carried: Arc<Mutex<Vec<String>>>) -> String {
+  let answered = move |headers: HeaderMap| {
+    let carried = carried.clone();
+
+    async move {
+      let bearer = headers.get("authorization").and_then(|value| value.to_str().ok()).unwrap_or_default();
+      let bearer = bearer.strip_prefix("Bearer ").unwrap_or_default().to_owned();
+      let status = if bearers.contains(&bearer.as_str()) { StatusCode::OK } else { StatusCode::FORBIDDEN };
+
+      carried.lock().unwrap().push(bearer);
+
+      (status, Json(json!({})))
+    }
+  };
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+
+  tokio::spawn(async move { axum::serve(listener, Router::new().fallback(answered)).await.unwrap() });
+
+  base
+}
+
+#[tokio::test]
+async fn a_call_goes_under_the_agencys_key_and_once_more_under_the_token_where_the_key_is_refused() {
+  for (bearers, expected) in [
+    (&["key-of-the-agency"] as &[&str], vec!["key-of-the-agency"]),
+    (&[TOKEN], vec!["key-of-the-agency", TOKEN]),
+  ] {
+    let carried = Arc::new(Mutex::new(Vec::new()));
+    let data = tempdir().unwrap();
+
+    write_env(data.path(), taking(bearers, carried.clone()).await);
+    std::fs::create_dir_all(data.path().join("env/identity")).unwrap();
+    std::fs::write(data.path().join("env/identity/agency.token"), "key-of-the-agency\n").unwrap();
+
+    let answer = call(
+      &record(data.path(), "1"),
+      "room_supervisor_add",
+      json!({ "roomId": ROOM, "supervisor": "agent-a" }),
+    )
+    .await;
+
+    assert_eq!(
+      *carried.lock().unwrap(),
+      expected,
+      "{}",
+      serde_json::to_string(&answer).unwrap_or_default()
+    );
+  }
 }

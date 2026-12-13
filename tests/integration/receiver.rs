@@ -580,7 +580,8 @@ async fn the_chat_services_hand_overs_are_taken_behind_the_token_and_read_as_the
   let taken = routes.clone().oneshot(put(taken_path, "the-token", handed.to_string())).await.unwrap();
   let unread = routes.oneshot(put(taken_path, "the-token", "{}".into())).await.unwrap();
 
-  assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+  // A bearer that is no token is taken as a key, which the web unit does not know.
+  assert_eq!(refused.status(), StatusCode::FORBIDDEN);
   assert_eq!(taken.status(), StatusCode::CREATED);
   assert_eq!(unread.status(), StatusCode::BAD_REQUEST);
   assert_eq!(standing.heard.told(), [(-110, 1)]);

@@ -313,6 +313,7 @@ impl ServedAgency {
     let peer = Peer {
       base: format!("http://{}", self.addr),
       token: "token-a".to_owned(),
+      old_token: None,
     };
 
     HttpAgency::with_caller(Caller::new(&peer).with_patience(Patience {

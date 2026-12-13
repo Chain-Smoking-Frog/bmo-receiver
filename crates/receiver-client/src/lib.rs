@@ -11,7 +11,7 @@ mod openapi;
 mod types;
 mod wire;
 
-pub use client::{ReceiverClient, wire_error};
+pub use client::{ReceiverClient, sent_under, wire_error};
 pub use openapi::{KeepMarks, PromiseAsk, ReadMarkCounts, RoomSince, openapi, openapi_json};
 pub use types::*;
 pub use wire::{Answer, ClientFailure, Page, WireError};

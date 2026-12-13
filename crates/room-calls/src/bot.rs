@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use receiver_client::sent_under;
 use serde_json::Value;
 
 use dotenvy::from_path_iter;
@@ -33,12 +34,37 @@ pub const SOURCE_VARIABLE: &str = "BMO_SOURCE_DIR";
 /// opened by then is not coming.
 const CONNECT_WITHIN: Duration = Duration::from_secs(5);
 
-/// The receiver a data root belongs to: where it answers and the token it takes, the owner it answers for,
-/// and the tree its documents are read from, where that is named.
+/// The agency's key under the data root, which the tools of its agents' turns call the receiver under.
+const AGENCY_KEY_FILE: &str = "env/identity/agency.token";
+
+/// The key of the `bmo` command line under the data root, which this binary's commands in a shell standing in no
+/// agent's turn call the receiver under.
+const CLI_KEY_FILE: &str = "env/identity/cli.token";
+
+/// The agency's key of `data_root`; none where the file does not stand, cannot be read or is empty.
+pub fn agency_key(data_root: &Path) -> Option<String> {
+  key_in(data_root, AGENCY_KEY_FILE)
+}
+
+/// The command line's key of `data_root`, under the same rule.
+pub fn cli_key(data_root: &Path) -> Option<String> {
+  key_in(data_root, CLI_KEY_FILE)
+}
+
+fn key_in(data_root: &Path, file: &str) -> Option<String> {
+  let key = std::fs::read_to_string(data_root.join(file)).ok()?;
+  let key = key.trim();
+
+  (!key.is_empty()).then(|| key.to_owned())
+}
+
+/// The receiver a data root belongs to: where it answers, the agency's key and the token it takes, the owner it
+/// answers for, and the tree its documents are read from, where that is named.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Service {
   pub address: String,
   pub token: Option<String>,
+  pub agency_key: Option<String>,
   pub owner: Option<i64>,
   pub source: Option<PathBuf>,
 }
@@ -59,13 +85,14 @@ impl Service {
     Self {
       address: named(ADDRESS_VARIABLE).unwrap_or_default(),
       token: named(TOKEN_VARIABLE),
+      agency_key: agency_key(data_root),
       owner: named(OWNER_VARIABLE).and_then(|owner| owner.parse().ok()),
       source: named(SOURCE_VARIABLE).map(PathBuf::from),
     }
   }
 
-  /// One `POST` to the receiver under its token, answered within `within`, answering the JSON the route answered
-  /// with, or why the receiver did not do it: no token, nothing answering, no answer in time, or the route's own
+  /// One `POST` to the receiver under the agency's key or its token, answered within `within`, answering the JSON the route answered
+  /// with, or why the receiver did not do it: no key or token, nothing answering, no answer in time, or the route's own
   /// refusal.
   pub async fn post(&self, path: &str, body: &Value, within: Duration) -> Result<Value, String> {
     let (status, said) = self.post_answered(path, body, within).await?;
@@ -79,7 +106,7 @@ impl Service {
     Err(format!("the receiver refused {path} ({status}): {why}"))
   }
 
-  /// One `POST` to the receiver under its token, waited on until the receiver answers, the connection fails or
+  /// One `POST` to the receiver under the agency's key or its token ([`sent_under`]), waited on until the receiver answers, the connection fails or
   /// `within` has passed: the status and the JSON the route answered with, whatever the status, or why nothing
   /// answered.
   pub async fn post_answered(
@@ -88,11 +115,12 @@ impl Service {
     body: &Value,
     within: Duration,
   ) -> Result<(u16, Value), String> {
-    let Some(token) = &self.token else {
+    if self.token.is_none() && self.agency_key.is_none() {
       return Err(format!(
-        "{TOKEN_VARIABLE} is set nowhere this call reads, so the receiver cannot be asked"
+        "{TOKEN_VARIABLE} is set nowhere this call reads and no {AGENCY_KEY_FILE} stands, so the receiver cannot \
+         be asked"
       ));
-    };
+    }
     let unanswered = |why: reqwest::Error| {
       if why.is_timeout() {
         format!(
@@ -111,14 +139,12 @@ impl Service {
       .build()
       .map_err(|why| format!("no client for the receiver: {why}"))?;
     let written = serde_json::to_string(body).unwrap_or_default();
-    let answer = client
+    let request = client
       .post(format!("{}{}", self.address.trim(), path))
-      .bearer_auth(token)
       .header(CONTENT_TYPE, "application/json")
-      .body(written)
-      .send()
-      .await
-      .map_err(unanswered)?;
+      .body(written);
+    let token = self.token.as_deref().unwrap_or_default();
+    let answer = sent_under(request, self.agency_key.as_deref(), token).await.map_err(unanswered)?;
     let status = answer.status().as_u16();
     let bytes = answer.bytes().await.map_err(unanswered)?;
 

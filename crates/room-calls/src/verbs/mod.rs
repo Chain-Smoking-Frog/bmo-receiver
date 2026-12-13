@@ -12,6 +12,7 @@ mod messages;
 mod rooms;
 mod settings;
 
+use receiver_client::sent_under;
 use reqwest::Method;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -253,11 +254,12 @@ impl Call {
   }
 }
 
-/// The running receiver, at its address and behind its token.
+/// The running receiver, at its address and behind its token, or a unit's key before it.
 #[derive(Clone, Debug)]
 pub struct Receiver {
   base: reqwest::Url,
   token: String,
+  key: Option<String>,
   http: reqwest::Client,
 }
 
@@ -273,8 +275,15 @@ impl Receiver {
     Ok(Self {
       base,
       token: token.into(),
+      key: None,
       http: reqwest::Client::new(),
     })
+  }
+
+  /// The same receiver called under `key` first, as [`sent_under`] does.
+  pub fn keyed(mut self, key: Option<String>) -> Self {
+    self.key = key;
+    self
   }
 
   /// The same receiver called through another HTTP client.
@@ -294,7 +303,7 @@ impl Receiver {
       .pop_if_empty()
       .extend(&call.path);
 
-    let mut request = self.http.request(call.method, url).bearer_auth(&self.token).query(&call.query);
+    let mut request = self.http.request(call.method, url).query(&call.query);
 
     if let Some(account) = call.owner_key {
       request = request.header("Owner-Key", account.to_string());
@@ -308,7 +317,7 @@ impl Receiver {
       request = request.header(reqwest::header::CONTENT_TYPE, kind).body(body);
     }
 
-    let answer = request.send().await.map_err(|why| Unanswered {
+    let answer = sent_under(request, self.key.as_deref(), &self.token).await.map_err(|why| Unanswered {
       route: route.clone(),
       status: None,
       code: None,

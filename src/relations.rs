@@ -26,6 +26,9 @@ pub const EDITOR: &str = "editor";
 /// The relation an account holds on a room it is a member of.
 pub const MEMBER: &str = "member";
 
+/// The platform's own subject, which owns a room no account and no unit leads.
+pub const SYSTEM: &str = "system:root";
+
 /// A console account as a subject.
 pub fn user(account: impl std::fmt::Display) -> String {
   format!("user:{account}")
@@ -157,14 +160,32 @@ pub async fn owns_room(receiver: &Receiver, account: i64, chat: i64) -> Result<b
 /// supervisors it names, the account it is private to, and the account that added it from a chat service. A room whose supervisors the agency does not answer is a
 /// call that did not reach, never a room no one owns.
 pub async fn room_owners(receiver: &Receiver, chat: i64) -> Result<Vec<String>, String> {
+  let named = room_answerers(receiver, chat).await?;
+
+  owners_among(receiver, chat, &named).await
+}
+
+/// The agents the room names as its answerers, awake and not turned off there, as the agency answers them now.
+async fn room_answerers(
+  receiver: &Receiver,
+  chat: i64,
+) -> Result<Vec<crate::receiver::wake::agents::Designated>, String> {
+  crate::receiver::wake::agents::named_designated(receiver, chat, crate::listings::Asked::Governing)
+    .await
+    .map_err(|why| why.to_string())
+}
+
+// The owners the receiver's data names for a room whose named answerers are given.
+async fn owners_among(
+  receiver: &Receiver,
+  chat: i64,
+  named: &[crate::receiver::wake::agents::Designated],
+) -> Result<Vec<String>, String> {
   use crate::receiver::wake::agents;
 
-  let named = agents::named_designated(receiver, chat, crate::listings::Asked::Governing)
-    .await
-    .map_err(|why| why.to_string())?;
-  let mut owners: Vec<String> = agents::leaders_of(&named).iter().map(user).collect();
+  let mut owners: Vec<String> = agents::leaders_of(named).iter().map(user).collect();
 
-  owners.extend(agents::leading_units(&named).iter().map(unit));
+  owners.extend(agents::leading_units(named).iter().map(unit));
 
   if let Some(crate::accounts::Privacy::Of(account)) =
     crate::accounts::kept_privacy(receiver.db(), chat).await.map_err(|why| why.detail)?
@@ -182,20 +203,31 @@ pub async fn room_owners(receiver: &Receiver, chat: i64) -> Result<Vec<String>, 
 }
 
 /// A room's `owner` and `member` tuples brought to what the receiver's data names now ([`room_owners`], the room's
-/// member accounts). Written where a registration, a room's lead, its privacy or its members change, and by the
+/// member accounts and the agents that answer in it, each as `agency/agent:<name>`). Written where a registration, a room's lead, its privacy or its members change, and by the
 /// pass at start, never on a read; in standalone mode never.
 pub async fn room_synced(receiver: &Receiver, chat: i64) -> Result<(), String> {
   if !judged(receiver) {
     return Ok(());
   }
 
-  let owners = room_owners(receiver, chat).await?;
-  let members: Vec<String> = crate::accounts::members(receiver.db(), chat)
+  let named = room_answerers(receiver, chat).await?;
+  let mut owners = owners_among(receiver, chat, &named).await?;
+
+  // A room nobody leads is the platform's own.
+  if owners.is_empty() {
+    owners.push(SYSTEM.to_owned());
+  }
+
+  let mut members: Vec<String> = crate::accounts::members(receiver.db(), chat)
     .await
     .map_err(|why| why.detail)?
     .iter()
     .map(|member| user(member.account))
     .collect();
+
+  members.extend(named.iter().map(|answerer| agent(&answerer.name)));
+  members.sort();
+  members.dedup();
 
   held_as(receiver, OWNER, &room(chat), &owners).await.map_err(|why| why.to_string())?;
   held_as(receiver, MEMBER, &room(chat), &members).await.map_err(|why| why.to_string())

@@ -16,6 +16,7 @@ fn caller(base: &str) -> Caller {
   Caller::new(&Peer {
     base: base.to_owned(),
     token: String::new(),
+    old_token: None,
   })
 }
 
@@ -90,6 +91,7 @@ async fn a_chat_service_with_a_socket_beside_its_port_is_called_on_that_socket()
     Peer {
       base: base.clone(),
       token: String::new(),
+      old_token: None,
     },
   );
   let services = ChatServices::from_peers(&peers, &std::env::temp_dir());
@@ -110,6 +112,7 @@ async fn a_chat_service_with_a_socket_beside_its_port_is_called_on_that_socket()
     Peer {
       base,
       token: String::new(),
+      old_token: None,
     },
   );
   let plain = ChatServices::from_peers(&plain_peers, &std::env::temp_dir());

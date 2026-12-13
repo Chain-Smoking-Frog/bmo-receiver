@@ -2,7 +2,7 @@
 //! account's removal」; docs/api.md, 「Rooms」): what it would take, counted with nothing written, and the removal
 //! itself. Each private room of the account goes through the room's own removal; the rest is the account's rows.
 //! An organisation unit's removal takes nothing here, since the receiver keys nothing by one. Every route is the
-//! administrator's alone, under the console's token.
+//! administrator's alone, under the console's token or a key holding the relation on removals.
 
 use std::path::Path as FilePath;
 
@@ -30,12 +30,13 @@ fn forbidden() -> Refusal {
   refused(
     StatusCode::FORBIDDEN,
     "forbidden",
-    "An account's or a unit's removal is the administrator's alone, under the console's token.",
+    "An account's or a unit's removal is the administrator's alone, under the console's token or a key that holds \
+     removals.",
   )
 }
 
-// The administrator's standing on the call: the console's token with an `Owner-Key` the relation store names a
-// platform administrator; no header the caller sets stands in for the store. Answers the key, the one the removal
+// The administrator's standing on the call: the console's token, or a key holding removals, with an `Owner-Key` the
+// relation store names a platform administrator; no header the caller sets stands in for the store. Answers the key, the one the removal
 // is logged as asked by.
 async fn administrator(
   receiver: &Receiver,
@@ -46,7 +47,7 @@ async fn administrator(
     return Err(forbidden());
   };
 
-  if credential != Credential::Console {
+  if !credential.console_for(super::keys::Kind::Removal) {
     return Err(forbidden());
   }
 

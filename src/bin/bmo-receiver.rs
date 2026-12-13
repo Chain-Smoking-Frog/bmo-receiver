@@ -60,6 +60,12 @@ enum Command {
   DeliverWaiting,
   /// The data root's env file written from the configuration: where the receiver's tools find it.
   ToolEnv,
+  /// The units called under the receiver's key, written into a configuration that lists none.
+  Keyed {
+    /// Each unit by the name it stands under in the configuration.
+    #[arg(required = true)]
+    units: Vec<String>,
+  },
   /// Whether the service the configuration names answers ready: exit code 0 where it does, 1 where it does not.
   Health,
   /// The nouns `bmo` dispatches to this command, one a line.
@@ -231,6 +237,15 @@ async fn serve(config: &Config) -> Result<(), String> {
     tokio::spawn(async move { settle(&receiver, &consumer, &listen, &token).await })
   };
 
+  // The relations the receiver's design holds are declared to the web unit beside the serve, asked again until it
+  // answers, never holding the start.
+  let _declared = {
+    let config = config.clone();
+    let receiver = standing.receiver.clone();
+
+    tokio::spawn(async move { bmo_receiver::designed::at_start(&config, &receiver).await })
+  };
+
   keep(&standing, left);
 
   // Every private room the agency and the web unit name now is kept on its record, beside the serve: what they do
@@ -283,7 +298,8 @@ async fn serve(config: &Config) -> Result<(), String> {
   // The tool host's catalogue is heard where a control socket can be named (docs/boundary-api.md, 「The tool
   // host」).
   if let Some((socket, token_file)) = config.tool_host() {
-    let host = HttpToolHost::new(socket, token_file, Duration::from_secs(TOOL_HOST.silent_seconds));
+    let silent = Duration::from_secs(TOOL_HOST.silent_seconds);
+    let host = HttpToolHost::new(socket, token_file, config.key().ok(), silent);
 
     bmo_receiver::tools_heard::keep(standing.receiver.clone(), Arc::new(host));
   }
@@ -540,7 +556,8 @@ async fn main() -> ExitCode {
     return ExitCode::from(ended);
   }
 
-  let config = match Config::read(&config::path(cli.config.as_deref())) {
+  let settings = config::path(cli.config.as_deref());
+  let config = match Config::read(&settings) {
     Ok(config) => config,
     Err(why) => {
       eprintln!("bmo-receiver: the configuration could not be read: {why}");
@@ -564,6 +581,12 @@ async fn main() -> ExitCode {
         Written::Written(path) => println!("bmo-receiver: wrote {}", path.display()),
         Written::Unchanged(path) => println!("bmo-receiver: {} already stands as written", path.display()),
       }
+
+      0
+    }),
+    Command::Keyed { ref units } => bmo_receiver::keyed::fill(&settings, units).map(|written| {
+      let said = if written { "`keyed` is added to" } else { "`keyed` already stands in" };
+      println!("bmo-receiver: {said} {}", settings.display());
 
       0
     }),

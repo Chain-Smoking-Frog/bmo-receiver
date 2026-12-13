@@ -381,7 +381,8 @@ flowchart TD
   is asked as `admin` on it, which the store's own rules give from the object's tuples. No account, room or call
   is a special case in the receiver.
 - **Who writes the tuples:** the agency writes the `owner` tuples of its supervisors and agents. The receiver
-  writes `user:<a> owner receiver/person:<a>` for each person, at start and before a write that needs it, and a
+  writes `user:<a> owner receiver/person:<a>` for each person, at start, as an account's identity is asked (`PUT
+  /accounts/{account}/identity`) and before a write that needs it, and a
   room's tuples: `owner`, the room's leaders (`user:`), its leading units (`unit:`) and the account the room is
   kept private to; `member`, the room's accounts. A room's tuples are written only where its registration or lead
   changes (a room added, an agent's room opened, a supervisor named or unnamed, a member let in or taken out, a
@@ -401,9 +402,49 @@ flowchart TD
   owning the agent the turn or run belongs to, and an instruction naming no room to the private room of the
   account owning the agent that queues it. A notice standing in one room that concerns no account goes nowhere
   and is logged. The notice switches are each account's own, kept on its private room.
+- **An agent that answers in a room is a member of it:** `agency/agent:<name> member receiver/room:<chat>` for each
+  agent the room names or whose account stands in it, written with the room's other tuples. A room no account and no
+  unit leads is owned by `system:root`.
 - **An agent run acts as an account:** the named supervisor's owner account, or the named agent's where it is no
   supervisor, and that agent's owner account where the run has no supervisor. A call naming no agent acts as no
   account.
+
+## Who may call the receiver
+
+- **A unit calls under a key of its own,** the file `env/identity/receiver.token` of the data root for the receiver's
+  own, made by the `identity` deploy step. The receiver names itself by it in a
+  `Caller-Key` header on its calls to the web unit's user, sender and relation routes, its asks of the delegation
+  chain and of whom a key belongs to, and its declaration, which still take the service's token as the bearer; a key
+  it judges is sent in the body of the question, never as a header.
+- **`relations.toml` at the repository's root is the receiver's design as relations:** the units that call it, the
+  console acting for people, and the chat services that hand it messages. It is compiled into the binary and
+  declared to the web unit under the receiver's key in the background as the service starts, asked again
+  every five seconds until the service answers; a refusal is logged once and not asked again. In standalone mode
+  nothing is declared.
+- **The agents' tools call under the agency's key.** The rooms and send tools, and this binary's commands that
+  call the service when run in an agent's turn, present `env/identity/agency.token` first and the receiver's token
+  once where the key is refused; `service:agency` acts for the turn's agent's account by its `act_for` line. The
+  same commands run in a shell standing in no turn present the `bmo` command line's key,
+  `env/identity/cli.token`, the same way (`service:cli`); `bmo-receiver health` alone asks under the token.
+- **A bearer that is neither the receiver's token nor the console relay's is a unit's key.** The web unit is
+  asked whether the unit it belongs to holds `viewer` (a read) or `editor` (any other call) on the kind of object the
+  route is about: `receiver/room:*` for rooms and what they keep, `receiver/person:*` for accounts and the account a
+  holder acts for, `receiver/send:*`, `receiver/instruction:*`, `receiver/holder:*`, `receiver/event:*`,
+  `receiver/hook:*`, `receiver/mark:*`, `receiver/supervisor:*`, `receiver/health:root`, and for the routes that
+  file a person's words and an account's removal `receiver/words:*` and `receiver/removal:*`, which take the console
+  relay's credential or a key holding that. A key the service does not know or does not hold the relation for is
+  refused 403 `forbidden`, a service that does not answer 503 `not-ready`; in standalone mode a key is no
+  credential and the call is 401.
+- **A call that names the account it acts for** (`Owner-Key`, `account` or `by`) is also asked whether the unit holds
+  `act_for` on `receiver/user:<account>` and the account holds the relation on `receiver/person:<account>`, which it
+  owns. A write that names no account, under a key, acts as the unit, which must hold `editor` on the room;
+  the receiver's own token still acts as the deployment.
+- **The chat services' receiving-side routes** admit a key by the same asking, `receiver/chat:*`; the warmer's ping
+  admits a key in the bearer or the query beside the receiver's token.
+- **The units the receiver calls** are called under its key as the bearer where the configuration's `keyed` lists
+  them (`agency`, `gate`, `job`, `brain`, `warmer`, `voice` or `roads.<key>`), and under their tokens otherwise. A
+  keyed unit that refuses the key with 401 or 403 is called once more under its token (`docs/boundary-api.md`,
+  「Configuration」); neither credential is shown or logged.
 
 ## Who governs a room
 
@@ -1142,8 +1183,8 @@ The platform's permanent delete of an account reaches the receiver as one call o
 `docs/api.md`, 「Rooms」). Whether the account may go is not the receiver's to judge: the web unit
 decides that before it calls, and the receiver removes what is keyed to the number it is handed.
 
-- **Only a platform administrator is answered:** the call comes under the console's token, with an `Owner-Key`
-  the relation store names a platform administrator. A call under the receiver's own token, which every shell holds, is refused
+- **Only a platform administrator is answered:** the call comes under the console's token, or a key holding
+  `receiver/removal:*`, with an `Owner-Key` the relation store names a platform administrator. A call under the receiver's own token, which every shell holds, is refused
   whatever it names.
 - **Each of the account's private rooms is removed whole,** one after another, as a room's removal removes
   it (「Removing a room's registration」): its record, its picture, its folders, the agency's part and

@@ -39,6 +39,7 @@ fn at(base: &str, token: &str) -> Peer {
   Peer {
     base: base.trim_end_matches('/').to_owned(),
     token: token.to_owned(),
+    old_token: None,
   }
 }
 

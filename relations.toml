@@ -1,0 +1,435 @@
+# What the receiver's own design allows, as relations, declared to the web unit under the receiver's key as the
+# service starts (docs/receiver.md, 「Who may call the receiver」). Every object stands in the receiver's namespace. A relation
+# on a kind is held for every object of it: `viewer` for the reads, `editor` for the calls that change.
+#
+# Written at run time, per object, by the receiver under its key and never declared here: `(user:<account>, owner,
+# receiver/room:<id>)` and `(unit:<unit>, owner, receiver/room:<id>)` for who leads or opened a room,
+# `(user:<account>, member, receiver/room:<id>)` for its console members, `(agency/agent:<name>, member,
+# receiver/room:<id>)` for the agents that answer in it, `(system:root, owner, receiver/room:<id>)` for a room no account
+# or unit leads, and `(user:<account>, owner, receiver/person:<account>)` for each account.
+
+# The health route, which answers behind a key and no person's.
+[[relation]]
+subject = "service:testbed"
+relation = "viewer"
+object = "receiver/health:root"
+why = "The testbed waits on the service's health when it deploys a release."
+
+# The console, which acts for the people who sign in and files their words.
+[[relation]]
+subject = "service:web"
+relation = "act_for"
+object = "receiver/user:*"
+why = "The console calls under its own key for the person at the screen, named by Owner-Key or an account field."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "receiver/room:*"
+why = "The console reads and changes rooms, their messages, members, rights and pictures."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "receiver/person:*"
+why = "The console reads and changes the accounts the receiver knows: their private rooms, identities and presence."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "receiver/send:*"
+why = "The console's people send and talk through the rooms' chat services."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The console reads and files the notices of a room."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "receiver/event:*"
+why = "The console streams the receiver's live news."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "receiver/supervisor:*"
+why = "The console names the supervisors of a room and reads their rooms."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "receiver/words:*"
+why = "The console files a person's words, forwards and edits in a room, which only the console does."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "receiver/removal:*"
+why = "The console counts and carries out an account's or a unit's removal."
+
+# The agency, whose processes call the receiver for the agents they run.
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "receiver/room:*"
+why = "An agent's tools read and change the rooms it answers in."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "receiver/send:*"
+why = "An agent's sends, talks, handoffs, handovers and lines go through the receiver."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The agency queues quiet instructions and notices into rooms."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "receiver/hook:*"
+why = "The agency calls the receiver's hooks as a turn runs."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "receiver/event:*"
+why = "The agency tells the receiver the news of its sessions."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "receiver/holder:*"
+why = "The agency declares itself the holder of rows that name a room."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "receiver/person:*"
+why = "The agency reads the account a holder acts for."
+
+[[relation]]
+subject = "service:agency"
+relation = "act_for"
+object = "receiver/user:*"
+why = "An agent's tools act for the account its turn's agent acts as, named by Owner-Key, account or by."
+
+[[relation]]
+subject = "service:agency"
+relation = "viewer"
+object = "receiver/supervisor:*"
+why = "An agent's rooms tool lists the rooms of a supervisor."
+
+# The cache warmer, which pings the receiver's hook when a session cache is due.
+[[relation]]
+subject = "service:cache-warmer"
+relation = "editor"
+object = "receiver/hook:*"
+why = "The warmer's ping carries its key where it carried the receiver's token in the hook's address."
+
+# Units that queue instructions into rooms.
+[[relation]]
+subject = "service:job"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The job unit posts the instruction a job's end calls for and the notices of its runs."
+
+[[relation]]
+subject = "service:job"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The job unit reads an account's private room, where the question its job asks is told."
+
+[[relation]]
+subject = "service:approval"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The approval unit posts the notices of a request that waits on a person."
+
+[[relation]]
+subject = "service:testbed"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The testbed posts a deployment's notice into the owner's room."
+
+[[relation]]
+subject = "service:work"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The work unit posts instructions into the rooms of its items (not migrated yet; it holds no key until it is)."
+
+[[relation]]
+subject = "service:research"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The research unit posts a run's words into the room it names (not migrated yet; it holds no key until it is)."
+
+[[relation]]
+subject = "service:work"
+relation = "editor"
+object = "receiver/room:*"
+why = "The work unit opens rooms and reads their leaders (not migrated yet; it holds no key until it is)."
+
+[[relation]]
+subject = "service:research"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The research unit reads an owner's private room to find its recipient (not migrated yet; it holds no key until it is)."
+
+# The brain, which reads rooms and keeps the read marks.
+[[relation]]
+subject = "service:brain"
+relation = "editor"
+object = "receiver/mark:*"
+why = "The brain keeps and clears the read marks of the rooms it follows."
+
+[[relation]]
+subject = "service:brain"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The brain reads rooms, their messages and their speakers."
+
+[[relation]]
+subject = "service:brain"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The brain reads the names of the people it speaks with."
+
+# Units that ask which account a holder acts for, and the ground it acts on.
+[[relation]]
+subject = "service:gate"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them."
+
+[[relation]]
+subject = "service:node"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them."
+
+[[relation]]
+subject = "service:arbiter"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them."
+
+[[relation]]
+subject = "service:approval"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them."
+
+[[relation]]
+subject = "service:voice"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+
+[[relation]]
+subject = "service:note"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+
+[[relation]]
+subject = "service:ear"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+
+[[relation]]
+subject = "service:song"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+
+[[relation]]
+subject = "service:news"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+
+[[relation]]
+subject = "service:review"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+
+[[relation]]
+subject = "service:paint"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them (not migrated yet; it holds no key until it is)."
+
+# The bmo command line, which acts as the deployment.
+[[relation]]
+subject = "service:cli"
+relation = "editor"
+object = "receiver/room:*"
+why = "The command line reads and changes rooms."
+
+[[relation]]
+subject = "service:cli"
+relation = "editor"
+object = "receiver/person:*"
+why = "The command line reads accounts and their private rooms."
+
+[[relation]]
+subject = "service:cli"
+relation = "editor"
+object = "receiver/send:*"
+why = "The command line sends and talks as the deployment."
+
+[[relation]]
+subject = "service:cli"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The command line posts a wake into a room."
+
+[[relation]]
+subject = "service:cli"
+relation = "editor"
+object = "receiver/supervisor:*"
+why = "The command line names the supervisors of a room."
+
+[[relation]]
+subject = "service:cli"
+relation = "act_for"
+object = "receiver/user:*"
+why = "A command in a shell acts for the account the operator names, as `room registration` does with `--by`."
+
+# The chat services, which hand the receiver the messages, reads and changes of their rooms.
+[[relation]]
+subject = "service:discord"
+relation = "editor"
+object = "receiver/chat:*"
+why = "The chat service hands over messages, edits, reactions, deletions, typing and presence, and reads the rooms and accounts the receiver keeps of it."
+
+[[relation]]
+subject = "service:telegram"
+relation = "editor"
+object = "receiver/chat:*"
+why = "The chat service hands over messages, edits, reactions, deletions, typing and presence, and reads the rooms and accounts the receiver keeps of it."
+
+[[relation]]
+subject = "service:kakaotalk"
+relation = "editor"
+object = "receiver/chat:*"
+why = "The chat service hands over messages, edits, reactions, deletions, typing and presence, and reads the rooms and accounts the receiver keeps of it."
+
+[[relation]]
+subject = "service:ms-teams"
+relation = "editor"
+object = "receiver/chat:*"
+why = "The chat service hands over messages, edits, reactions, deletions, typing and presence, and reads the rooms and accounts the receiver keeps of it."
+
+[[relation]]
+subject = "service:mail"
+relation = "editor"
+object = "receiver/chat:*"
+why = "The chat service hands over messages, edits, reactions, deletions, typing and presence, and reads the rooms and accounts the receiver keeps of it."
+
+# The console's health read, and the units' reads of rooms and their notices queued into them.
+
+[[relation]]
+subject = "service:web"
+relation = "viewer"
+object = "receiver/health:root"
+why = "The console reads whether the receiver is ready."
+
+[[relation]]
+subject = "service:approval"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The approval finds the private room of the person it tells."
+
+[[relation]]
+subject = "service:attendance"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The attendance queues its notices into a room."
+
+[[relation]]
+subject = "service:attendance"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The attendance finds the private room of the person it tells."
+
+[[relation]]
+subject = "service:attendance"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The attendance asks whose account a supervisor's verbs act as."
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The calendar reads the room an alarm names."
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The calendar reads a person's rooms and whose account a supervisor's verbs act as."
+
+[[relation]]
+subject = "service:calendar"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The calendar queues its alarms into a room."
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "receiver/chat:*"
+why = "The calendar reads the messenger account a person's day is read through."
+
+[[relation]]
+subject = "service:gate"
+relation = "viewer"
+object = "receiver/event:*"
+why = "The gate watches the receiver's news."
+
+[[relation]]
+subject = "service:gate"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The gate asks the audience of the room a reference is read for."
+
+[[relation]]
+subject = "service:pocket"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The tool host tells a room that a call it ran in the background ended."
+
+# No relation stands for the accesses below: they are not between two principals of the web unit, or their relation
+# is the callee's own, declared in its own namespace.
+#
+# no relation: the receiver's CLI commands (owner-room, private-rooms, quiet, import, deliver-waiting, tool-env, draw
+#   verify) work on the database directly, guarded by whoever holds the configuration file on the host.
+# no relation: the placed tools (rooms, send) and this binary's commands in an agent's turn call the routes under the
+#   agency's key, judged by the `service:agency` lines above; this binary's commands in a shell standing in no turn call
+#   them under the command line's key, judged by the `service:cli` lines above. Each goes once more under the receiver's
+#   token, which the deploy writes to env/receiver.env, where the key is refused.
+# no relation: `bmo-receiver health` asks the service's own health route under the token of its own configuration file.
+# no relation: the receiver's calls to the agency, the gate, bmo-job, the brain, the cache warmer, the chat services and
+#   the tool host are relations of those units, declared by each in its own namespace.
+# no relation: the receiver's calls on the web unit (users, senders, relations, the delegation chain) are made
+#   under the receiver's key and the service's own token; what a key may write there is the key's own namespace.
+# no relation: the receiver issues itself a tool-host session for `ear/listen` over the host's own socket, under its own
+#   key, or the host's issuer token file where the key is refused; what the session may call is the tool host's to say.
+# no relation: a platform administrator's standing is `admin` on `platform:root`, held by accounts of the account
+#   service and read from it, never written here.
+# no relation: whether words typed in the console count as privileged, whether an agent speaks as its owner's account and
+#   the cross-room thread are read from the agency's registrations and the receiver's own records.
+# no relation: the tool host's capability grants for rooms, send and wait are made by the deploy step that registers the
+#   tools, as capabilities of the host.
+# no relation: a room with no row is on the console's list; the console's reads of rooms are its relation on rooms above.
+# no relation: the owner's private room is stood up by the host's `owner-room` command at install, never by a call.

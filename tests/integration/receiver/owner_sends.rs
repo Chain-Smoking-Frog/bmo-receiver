@@ -5,7 +5,8 @@
 //! caption on the first of them, words and files the room kept answered as kept and carried though the agency fails
 //! after, a file of any size kept and carried whole where no provider of the room declares a limit and one past a
 //! declared limit refused with it, a send asked of the receiver carried as its asker, and the owner's words taken
-//! under the console relay's credential alone, never under the receiver's own token (docs/api.md, 「Auth」).
+//! under the console relay's credential or a key holding them, never under the receiver's own token (docs/api.md,
+//! 「Auth」).
 
 use std::path::Path;
 use std::sync::Arc;

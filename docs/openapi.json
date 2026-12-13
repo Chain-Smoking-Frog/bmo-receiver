@@ -5006,7 +5006,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, seeded-room, infrastructure, upstream-failed, failed"
           }
         },
-        "summary": "An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator.",
+        "summary": "An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. A platform administrator's alone, under the console's token, or a key holding removals, with an Owner-Key the relation store names a platform administrator.",
         "tags": [
           "Rooms"
         ],
@@ -5260,7 +5260,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed"
           }
         },
-        "summary": "What an account's removal would take now, by kind, every kind named; nothing written. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator.",
+        "summary": "What an account's removal would take now, by kind, every kind named; nothing written. A platform administrator's alone, under the console's token, or a key holding removals, with an Owner-Key the relation store names a platform administrator.",
         "tags": [
           "Rooms"
         ],
@@ -6408,7 +6408,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed"
           }
         },
-        "summary": "An organisation unit's removal: nothing taken, since the receiver keys nothing by one. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator.",
+        "summary": "An organisation unit's removal: nothing taken, since the receiver keys nothing by one. A platform administrator's alone, under the console's token, or a key holding removals, with an Owner-Key the relation store names a platform administrator.",
         "tags": [
           "Rooms"
         ],
@@ -6464,7 +6464,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed"
           }
         },
-        "summary": "What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator.",
+        "summary": "What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. A platform administrator's alone, under the console's token, or a key holding removals, with an Owner-Key the relation store names a platform administrator.",
         "tags": [
           "Rooms"
         ],

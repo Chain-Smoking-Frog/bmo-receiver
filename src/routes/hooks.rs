@@ -1,13 +1,16 @@
 //! The agency's hooks the receiver answers, and the cache warmer's ping (`docs/api.md`, 「Hooks」). The agency
 //! posts `{"point", "ask"}` and reads the `answer` of a 2xx
 //! answer; the warmer posts its ping with no header at all, the token standing in the hook's URL the receiver
-//! registered instead, so this route alone reads the token from the query.
+//! registered instead, so this route alone reads the token from the query. The warmer may call under its own key
+//! instead, in the bearer or in the query, which the web unit judges as it does any unit's.
 
 use axum::{
   body::Bytes,
   extract::{Path, Query, State},
-  http::StatusCode,
+  http::{HeaderMap, StatusCode},
 };
+use headers::authorization::Bearer;
+use headers::{Authorization, HeaderMapExt};
 use receiver_codes::SkipReason;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -42,6 +45,7 @@ struct AskRoad {
 
 #[derive(Deserialize)]
 pub struct Tokened {
+  #[serde(default)]
   token: String,
 }
 
@@ -106,17 +110,41 @@ async fn verbs(receiver: &Receiver, ask: &Value) -> Answered {
 }
 
 /// The warmer's ping answered: the touch of the default answerer's one session, where the ping is of that target.
-pub async fn ping(State(served): State<Served>, query: Query<Tokened>, body: Bytes) -> Answered {
+pub async fn ping(
+  State(served): State<Served>,
+  headers: HeaderMap,
+  query: Query<Tokened>,
+  body: Bytes,
+) -> Answered {
   let asked = read::<Ping>(&body)?;
   let receiver: Receiver = (*served.receiver).clone();
+  let bearer = headers
+    .typed_get::<Authorization<Bearer>>()
+    .map(|Authorization(bearer)| bearer.token().to_owned());
+  let carried: Vec<&str> = [bearer.as_deref(), Some(query.token.as_str())]
+    .into_iter()
+    .flatten()
+    .filter(|token| !token.is_empty())
+    .collect();
 
-  // An empty token is no credential, so a receiver configured with none answers no hook.
-  if served.token.is_empty() || query.token != *served.token {
-    return Err(refused(
-      StatusCode::UNAUTHORIZED,
-      "unauthorized",
-      "The hook URL carries no token the receiver knows.",
-    ));
+  // An empty token is no credential, so a receiver configured with none answers no hook under it.
+  let by_token = !served.token.is_empty() && carried.iter().any(|token| *token == &*served.token);
+
+  if !by_token {
+    let unauthorized = || {
+      refused(
+        StatusCode::UNAUTHORIZED,
+        "unauthorized",
+        "The hook call carries no token or key the receiver knows.",
+      )
+    };
+
+    // Any other credential is a unit's key, which the web unit judges where it judges at all.
+    let Some(key) = carried.first().filter(|_| receiver.platform_mode().judges()) else {
+      return Err(unauthorized());
+    };
+
+    super::keys::holds(&receiver, key, "editor", super::keys::Kind::Hook.object(), None).await?;
   }
 
   touched(&receiver, &asked)

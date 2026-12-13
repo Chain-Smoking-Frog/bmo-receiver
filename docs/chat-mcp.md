@@ -61,7 +61,8 @@ and an entry that road cannot carry is refused at the call and sends nothing.
   (`RECEIVER_ADDRESS`, `RECEIVER_TOKEN`), else from `env/receiver.env` under the data root, which the receiver's
   `tool-env` verb writes as it is deployed. The data root is the record's `dataRoot` where it names one, else the
   call's `BMO_DATA_DIR`, the variable every session the agency issues carries; the receiver's token is never a
-  session variable. The tool reaches no other unit.
+  session variable. Each call goes under the agency's key, `env/identity/agency.token` of that data root, and once
+  more under the token where no key stands or the receiver refuses it. The tool reaches no other unit.
 - **A send's room is the one the call names or the turn's own,** its road the turn's own for the turn's own room
   alone (a call addressed to another room goes out on that room's own road), and its sender the turn's agent, who
   sends only where it answers the room and its role gives sending.

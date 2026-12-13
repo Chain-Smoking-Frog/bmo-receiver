@@ -89,7 +89,8 @@ pub struct Naming {
 
 /// `PUT /accounts/{account}/identity`: the sender the account's words stand under, as `accounts::speaker` gives it,
 /// the owner's sender for the owner's account and its record identity, made where it does not stand, for any other;
-/// named where the body gives a name, and a missing body is an empty one.
+/// named where the body gives a name, and a missing body is an empty one. The console asks it for every new account,
+/// so the account's own tuple is written here ([`crate::relations::person_owned`]) and a call acting for it is let in.
 pub async fn identity(State(served): State<Served>, Path(account): Path<String>, body: Bytes) -> Answered {
   let account = account_key(&account)?;
   let asked = if body.iter().all(u8::is_ascii_whitespace) {
@@ -112,6 +113,8 @@ pub async fn identity(State(served): State<Served>, Path(account): Path<String>,
   if let Some(name) = name {
     accounts::name_identity(served.receiver.db(), sender, name).await.map_err(store)?;
   }
+
+  crate::relations::person_owned(&served.receiver, account).await.map_err(super::unit)?;
 
   answered(json!({ "account": account, "sender": sender }))
 }

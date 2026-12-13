@@ -160,7 +160,7 @@ pub struct Standing {
 impl Standing {
   /// The receiver standing on a connected database and its configuration.
   pub async fn stood(config: &Config, db: DatabaseConnection) -> Result<Self, String> {
-    let agency = Arc::new(HttpAgency::new(&config.agency));
+    let agency = Arc::new(HttpAgency::new(&config.reaching("agency", &config.agency)));
     let names = call_names(agency, &config.agent).await;
 
     let receiver = config.receiver(db, names);

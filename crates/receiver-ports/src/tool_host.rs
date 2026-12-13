@@ -1,7 +1,8 @@
 //! The tool host, as the receiver reaches it on its control socket (`docs/boundary-api.md`, 「The tool host」;
 //! bmo-pocket's `docs/api.md`, 「The control socket」): the catalogue's changes on its event stream, resumed after
-//! the last one read, and the tool sessions standing, each with its holder and its namespaces. Every call carries
-//! the issuer token, read afresh from its file at each call.
+//! the last one read, and the tool sessions standing, each with its holder and its namespaces. Every call goes
+//! under the receiver's key, and once more under the issuer token, read afresh from its file at each call, where
+//! the host refuses the key or none is held.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -82,10 +83,11 @@ pub trait ToolHost: Send + Sync {
   fn sessions(&self) -> BoxFuture<'_, Answer<Vec<StandingSession>>>;
 }
 
-/// The tool host on its control socket, the issuer token read from its file.
+/// The tool host on its control socket, the receiver's key held and the issuer token read from its file.
 pub struct HttpToolHost {
   socket: PathBuf,
   token_file: PathBuf,
+  key: Option<String>,
   silent: Duration,
 }
 
@@ -93,24 +95,30 @@ pub struct HttpToolHost {
 const BASE: &str = "http://tool-host";
 
 impl HttpToolHost {
-  /// The host on `socket`, called with the issuer token in `token_file`, its stream read as dropped once it says
-  /// nothing, not even a ping, for `silent`.
-  pub fn new(socket: PathBuf, token_file: PathBuf, silent: Duration) -> Self {
+  /// The host on `socket`, called under the receiver's `key`, or under the issuer token in `token_file` where the
+  /// key is none or refused, its stream read as dropped once it says nothing, not even a ping, for `silent`.
+  pub fn new(socket: PathBuf, token_file: PathBuf, key: Option<String>, silent: Duration) -> Self {
     Self {
       socket,
       token_file,
+      key,
       silent,
     }
   }
 
   fn caller(&self) -> Caller {
-    let token = std::fs::read_to_string(&self.token_file).unwrap_or_default().trim().to_owned();
+    let issuer = std::fs::read_to_string(&self.token_file).unwrap_or_default().trim().to_owned();
+    let (token, old_token) = match &self.key {
+      Some(key) => (key.clone(), Some(issuer)),
+      None => (issuer, None),
+    };
 
     Caller::over_socket(
       &self.socket,
       &Peer {
         base: BASE.to_owned(),
         token,
+        old_token,
       },
     )
   }

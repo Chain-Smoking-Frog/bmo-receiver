@@ -24,8 +24,13 @@ document_tree = ".local/share/bmo-agency/deploy"
 deploy_roots = ".local/share"
 consumer = "receiver"
 
-# The console relay's own credential, apart from the receiver's token: the one bearer the routes that file a
-# person's words take. Only the web unit's console holds it; without it those routes are refused to every caller.
+# The units the receiver calls under its own key as the bearer in place of the token given below, each by the name it
+# stands under in this file; the key is the data root's env/identity/receiver.token. A unit that refuses the key with
+# 401 or 403 is called once more under the token given below.
+keyed = ["agency", "gate"]
+
+# The console relay's own credential, apart from the receiver's token: the one token the routes that file a
+# person's words take, beside a key holding that relation. Only the web unit's console holds it.
 [console]
 token = "console-token"
 

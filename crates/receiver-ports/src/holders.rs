@@ -26,28 +26,26 @@ pub trait Holders: Send + Sync {
   fn holdings<'a>(&'a self, address: &'a str, room: i64) -> BoxFuture<'a, Answer<Vec<Holding>>>;
 }
 
-/// The holders reached over HTTP, each with the token of the configured unit at its origin.
+/// The holders reached over HTTP, each with the credentials of the configured unit at its origin.
 pub struct HttpHolders {
   units: Vec<Peer>,
 }
 
 impl HttpHolders {
   /// The holders as the configuration's units reach them, in the configuration's order: where several stand at
-  /// one origin, the first one's token is the one sent.
+  /// one origin, the first one's credentials are the ones sent.
   pub fn new(units: Vec<Peer>) -> Self {
     Self { units }
   }
 
-  // The token of the first configured unit at the address's origin; none where no unit stands there.
-  fn token(&self, address: &Url) -> String {
+  // The first configured unit at the address's origin; none where no unit stands there.
+  fn unit(&self, address: &Url) -> Option<&Peer> {
     let origin = address.origin();
 
     self
       .units
       .iter()
       .find(|unit| Url::parse(&unit.base).is_ok_and(|base| base.origin() == origin))
-      .map(|unit| unit.token.clone())
-      .unwrap_or_default()
   }
 }
 
@@ -57,9 +55,11 @@ impl Holders for HttpHolders {
       let parsed = Url::parse(address).map_err(|_| PortFailure::NotAnAddress {
         base: address.to_owned(),
       })?;
+      let unit = self.unit(&parsed);
       let peer = Peer {
         base: address.to_owned(),
-        token: self.token(&parsed),
+        token: unit.map(|unit| unit.token.clone()).unwrap_or_default(),
+        old_token: unit.and_then(|unit| unit.old_token.clone()),
       };
       let held: Held = Caller::new(&peer).get(&["rooms", &room.to_string(), "holdings"], &[]).await?;
 

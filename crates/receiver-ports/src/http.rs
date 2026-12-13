@@ -6,6 +6,7 @@
 use std::fmt;
 use std::io;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
@@ -19,12 +20,35 @@ const KEEP_ALIVE: Duration = Duration::from_secs(30);
 
 /// Where a unit answers and the token it is called with, as the receiver's configuration gives them. A unit that
 /// takes no token is given none, and its calls carry no `Authorization` header.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Peer {
   pub base: String,
   #[serde(default)]
   pub token: String,
+  /// The token the unit took before it took keys, which a call that was refused under `token` as a key is made
+  /// once more under. The configuration does not carry it: the receiver sets it where it calls the unit under its
+  /// key and the file still gives the unit a token.
+  #[serde(skip)]
+  pub old_token: Option<String>,
+}
+
+impl fmt::Debug for Peer {
+  // The credentials are not shown, only whether each is held.
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    f.debug_struct("Peer")
+      .field("base", &self.base)
+      .field("token", &!self.token.is_empty())
+      .field("old_token", &self.old_token.is_some())
+      .finish()
+  }
+}
+
+impl Peer {
+  /// The old token worth a second try: one that is given and is not the token already sent.
+  pub fn second_token(&self) -> Option<&str> {
+    self.old_token.as_deref().filter(|old| !old.trim().is_empty() && *old != self.token)
+  }
 }
 
 /// How a wait between two offers of a call is spent.
@@ -147,13 +171,42 @@ impl std::error::Error for PortFailure {}
 pub type Answer<T> = Result<T, PortFailure>;
 
 /// One unit as a port reaches it.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Caller {
   base: String,
   token: String,
+  /// The old token a call refused under `token` is made again under, once.
+  old_token: Option<String>,
+  /// Whether the retry has been told of already, which is done once for the unit.
+  told: Arc<AtomicBool>,
+  /// The key the call names itself by beside the token, where the unit it calls asks who calls it.
+  key: Option<String>,
   patience: Patience,
   client: Client,
 }
+
+impl fmt::Debug for Caller {
+  // The credentials are not shown, only whether each is held.
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    f.debug_struct("Caller")
+      .field("base", &self.base)
+      .field("token", &!self.token.is_empty())
+      .field("old_token", &self.old_token.is_some())
+      .field("key", &self.key.is_some())
+      .field("patience", &self.patience)
+      .finish_non_exhaustive()
+  }
+}
+
+/// Whether an answer refuses the credential it came under, which a call made under a key is made once more under
+/// the unit's old token for.
+#[must_use]
+pub fn refuses_credential(status: reqwest::StatusCode) -> bool {
+  status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN
+}
+
+/// The header a call names the key of the unit making it in, which the web unit reads beside its bearer.
+pub const CALLER_KEY: &str = "Caller-Key";
 
 impl Caller {
   /// A caller of the unit at the peer's base address, with the default patience. It reads no environment of its
@@ -170,9 +223,19 @@ impl Caller {
     Self {
       base: peer.base.clone(),
       token: peer.token.clone(),
+      old_token: peer.second_token().map(str::to_owned),
+      told: Arc::default(),
+      key: None,
       patience: Patience::default(),
       client,
     }
+  }
+
+  /// The same caller naming itself by `key` in a `Caller-Key` header on every call.
+  #[must_use]
+  pub fn with_key(mut self, key: impl Into<String>) -> Self {
+    self.key = Some(key.into()).filter(|key| !key.trim().is_empty());
+    self
   }
 
   /// A caller of a unit that answers on a Unix socket rather than at an address: the peer's base names the path's
@@ -187,6 +250,9 @@ impl Caller {
     Self {
       base: peer.base.clone(),
       token: peer.token.clone(),
+      old_token: peer.second_token().map(str::to_owned),
+      told: Arc::default(),
+      key: None,
       patience: Patience::default(),
       client,
     }
@@ -397,15 +463,19 @@ impl Caller {
       url: shown.clone(),
       why: error.to_string(),
     })?;
-    let request = || {
+    let request = |token: &str| {
       let mut request = self.client.request(method.clone(), url.clone());
 
-      if !self.token.is_empty() {
-        request = request.bearer_auth(&self.token);
+      if !token.is_empty() {
+        request = request.bearer_auth(token);
       }
 
       if !query.is_empty() {
         request = request.query(query);
+      }
+
+      if let Some(key) = &self.key {
+        request = request.header(CALLER_KEY, key);
       }
 
       for (name, value) in headers {
@@ -421,25 +491,50 @@ impl Caller {
         None => request,
       }
     };
-    let Patience { every, waiter } = &self.patience;
     let repeatable = [Method::GET, Method::HEAD, Method::PUT, Method::DELETE].contains(&method);
+    let answer = self.offered(&shown, repeatable, || request(&self.token)).await?;
+
+    // A unit that has not taken keys yet refuses the key, and answers the token it knew: the same request is
+    // made once more under that token, and its answer, whatever it is, stands.
+    let Some(old) = self.old_token.as_deref().filter(|_| refuses_credential(answer.status())) else {
+      return Ok((shown, answer));
+    };
+
+    if !self.told.swap(true, Ordering::Relaxed) {
+      eprintln!("bmo-receiver: {} refused the key, retried under the old token", self.base);
+    }
+
+    let answer = self.offered(&shown, repeatable, || request(old)).await?;
+
+    Ok((shown, answer))
+  }
+
+  // The request sent, offered again for as long as the connection is refused, and for a call that may be repeated
+  // for as long as it is cut.
+  async fn offered(
+    &self,
+    shown: &str,
+    repeatable: bool,
+    request: impl Fn() -> reqwest::RequestBuilder,
+  ) -> Answer<reqwest::Response> {
+    let Patience { every, waiter } = &self.patience;
 
     loop {
       let error = match request().send().await {
-        Ok(answer) => return Ok((shown, answer)),
+        Ok(answer) => return Ok(answer),
         Err(error) => error,
       };
 
       if !refused(&error) && !(repeatable && cut(&error)) {
         return Err(PortFailure::Transport {
-          url: shown,
+          url: shown.to_owned(),
           why: chain(&error),
         });
       }
 
       if every.is_zero() {
         return Err(PortFailure::Unreachable {
-          url: shown,
+          url: shown.to_owned(),
           why: chain(&error),
         });
       }

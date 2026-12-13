@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bmo_chat_client::{
@@ -216,6 +217,152 @@ impl Chat for ChatProviderClient {
   }
 }
 
+/// One chat service called under the receiver's key, and once more under its old token where it refuses the key
+/// with 401 or 403. The chat client holds one token for its calls, so the second try goes through a client of its
+/// own; a request is built anew for each, a file a send carries read from the disk again.
+struct Retried {
+  base: String,
+  key: Arc<dyn Chat>,
+  old: Arc<dyn Chat>,
+  told: AtomicBool,
+}
+
+impl Retried {
+  // The refusal of a credential, which the old token is tried for.
+  fn refused(failure: &ClientFailure) -> bool {
+    matches!(
+      failure,
+      ClientFailure::Answered {
+        status: 401 | 403,
+        ..
+      }
+    )
+  }
+
+  // The retry told of, once for the service.
+  fn tell(&self) {
+    if !self.told.swap(true, Ordering::Relaxed) {
+      eprintln!("bmo-receiver: {} refused the key, retried under the old token", self.base);
+    }
+  }
+}
+
+// A call made through the client under the key, and where the service refuses that, once through the client under
+// the old token; the second answer stands.
+macro_rules! retried {
+  ($this:ident, $chat:ident => $call:expr) => {
+    Box::pin(async move {
+      let first = {
+        let $chat = &$this.key;
+        $call
+      }
+      .await;
+
+      match first {
+        Err(ref failure) if Retried::refused(failure) => {
+          $this.tell();
+
+          let $chat = &$this.old;
+          $call.await
+        }
+        answer => answer,
+      }
+    })
+  };
+}
+
+impl Chat for Retried {
+  fn declaration(&self) -> BoxFuture<'_, ChatAnswer<ChatDeclaration>> {
+    retried!(self, chat => chat.declaration())
+  }
+
+  fn health(&self) -> BoxFuture<'_, ChatAnswer<ChatHealth>> {
+    retried!(self, chat => chat.health())
+  }
+
+  fn send<'a>(&'a self, request: &'a ChatSendRequest) -> BoxFuture<'a, ChatAnswer<ChatSent>> {
+    retried!(self, chat => chat.send(request))
+  }
+
+  fn message_files<'a>(
+    &'a self,
+    request: &'a ChatMediaRequest,
+  ) -> BoxFuture<'a, ChatAnswer<Page<MessageFile>>> {
+    retried!(self, chat => chat.message_files(request))
+  }
+
+  fn dialect_read<'a>(&'a self, text: &'a str) -> BoxFuture<'a, ChatAnswer<DialectReading>> {
+    retried!(self, chat => chat.dialect_read(text))
+  }
+
+  fn dialect_check<'a>(&'a self, markup: &'a str) -> BoxFuture<'a, ChatAnswer<DialectChecked>> {
+    retried!(self, chat => chat.dialect_check(markup))
+  }
+
+  fn room(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ProviderRoom>> {
+    retried!(self, chat => chat.room(chat_id))
+  }
+
+  fn account_rooms<'a>(
+    &'a self,
+    query: &'a AccountRoomsQuery,
+  ) -> BoxFuture<'a, ChatAnswer<Page<ProviderRoom>>> {
+    retried!(self, chat => chat.account_rooms(query))
+  }
+
+  fn contacts<'a>(&'a self, query: &'a ContactsQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>> {
+    retried!(self, chat => chat.contacts(query))
+  }
+
+  fn people<'a>(&'a self, query: &'a PeopleQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>> {
+    retried!(self, chat => chat.people(query))
+  }
+
+  fn members(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ChatMembers>> {
+    retried!(self, chat => chat.members(chat_id))
+  }
+
+  fn start_chat<'a>(&'a self, start: &'a ChatStartRequest) -> BoxFuture<'a, ChatAnswer<ProviderRoom>> {
+    retried!(self, chat => chat.start_chat(start))
+  }
+
+  fn attached_person<'a>(&'a self, query: &'a AttachedQuery) -> BoxFuture<'a, ChatAnswer<ChatAttached>> {
+    retried!(self, chat => chat.attached_person(query))
+  }
+
+  fn accounts_changed(&self) -> BoxFuture<'_, ChatAnswer<()>> {
+    retried!(self, chat => chat.accounts_changed())
+  }
+
+  fn room_owns(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<bool>> {
+    retried!(self, chat => chat.room_owns(chat_id))
+  }
+
+  fn room_identity(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
+    retried!(self, chat => chat.room_identity(chat_id))
+  }
+
+  fn room_private_of(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
+    retried!(self, chat => chat.room_private_of(chat_id))
+  }
+
+  fn room_title(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<String>>> {
+    retried!(self, chat => chat.room_title(chat_id))
+  }
+
+  fn private_room(&self, person: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
+    retried!(self, chat => chat.private_room(person))
+  }
+
+  fn avatars<'a>(&'a self, query: &'a AvatarsQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatAvatar>>> {
+    retried!(self, chat => chat.avatars(query))
+  }
+
+  fn avatar(&self, kind: ChatAvatarKind, id: i64) -> BoxFuture<'_, ChatAnswer<Option<ChatPicture>>> {
+    retried!(self, chat => chat.avatar(kind, id))
+  }
+}
+
 /// The chat services the configuration lists, each by the name of its road.
 #[derive(Clone, Default)]
 pub struct ChatServices {
@@ -224,7 +371,8 @@ pub struct ChatServices {
 
 impl ChatServices {
   /// A client of each chat service at the address and behind the token its road's peer names, each file a service
-  /// answers as a part written into `spool` as it arrives.
+  /// answers as a part written into `spool` as it arrives. A peer that holds an old token beside the key it
+  /// names as its token is called once more under that token where the service refuses the key.
   pub fn from_peers(peers: &BTreeMap<String, Peer>, spool: &Path) -> Self {
     Self {
       roads: peers
@@ -233,17 +381,29 @@ impl ChatServices {
           // A chat service whose connection is refused is skipped at once: a turn must not wait for a road that
           // is down to come up. A service that answers slowly still waits; only a refusal is not
           // offered again (docs/receiver.md, 「A room's chat providers」).
-          let patience = ChatPatience {
-            window: Duration::ZERO,
-            every: Duration::ZERO,
-            waiter: Arc::new(RealClock),
+          let client = |token: &str| -> Arc<dyn Chat> {
+            let patience = ChatPatience {
+              window: Duration::ZERO,
+              every: Duration::ZERO,
+              waiter: Arc::new(RealClock),
+            };
+
+            Arc::new(
+              ChatProviderClient::new(peer.base.clone(), token)
+                .with_road(bmo_app_transport::apply)
+                .with_patience(patience)
+                .with_spool(spool),
+            )
           };
-          let chat: Arc<dyn Chat> = Arc::new(
-            ChatProviderClient::new(peer.base.clone(), peer.token.clone())
-              .with_road(bmo_app_transport::apply)
-              .with_patience(patience)
-              .with_spool(spool),
-          );
+          let chat: Arc<dyn Chat> = match peer.second_token() {
+            Some(old) => Arc::new(Retried {
+              base: peer.base.clone(),
+              key: client(&peer.token),
+              old: client(old),
+              told: AtomicBool::new(false),
+            }),
+            None => client(&peer.token),
+          };
 
           (road.clone(), chat)
         })

@@ -4,7 +4,7 @@
 //! the room, as the `bmo` commands doing the same asks ask it.
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-use receiver_client::ReceiverClient;
+use receiver_client::{ReceiverClient, sent_under};
 use room_calls::additions;
 use room_calls::bot::Service;
 use room_calls::turn::Turn;
@@ -177,19 +177,22 @@ fn read<T: serde::de::DeserializeOwned>(name: &str, arguments: Value) -> Result<
 struct Receiver {
   base: String,
   token: String,
+  key: Option<String>,
 }
 
 impl Receiver {
   fn of(session: &Session) -> Result<Self, Answer> {
     let service = Service::of(&session.data_root);
-    let token = service
-      .token
-      .filter(|token| !token.trim().is_empty())
-      .ok_or_else(|| Answer::failure("the receiver's token stands in no setting this call reads"))?;
+    let token = service.token.unwrap_or_default();
+
+    if token.trim().is_empty() && service.agency_key.is_none() {
+      return Err(Answer::failure("the receiver's token stands in no setting this call reads"));
+    }
 
     Ok(Self {
       base: service.address.trim().to_owned(),
       token,
+      key: service.agency_key,
     })
   }
 
@@ -199,11 +202,12 @@ impl Receiver {
 
   fn typed(&self) -> Result<ReceiverClient, Answer> {
     ReceiverClient::new(&self.base, self.token.clone())
+      .map(|client| client.keyed(self.key.clone()))
       .map_err(|why| Answer::failure(format!("the receiver could not be called: {why}")))
   }
 
   async fn answered(&self, request: reqwest::RequestBuilder, path: &str) -> Answer {
-    let answer = match request.bearer_auth(&self.token).send().await {
+    let answer = match sent_under(request, self.key.as_deref(), &self.token).await {
       Ok(answer) => answer,
       Err(why) => return Answer::failure(format!("the receiver did not answer {path}: {why}")),
     };
@@ -356,7 +360,7 @@ async fn worked(receiver: &Receiver, agent: Option<&str>, noun: Noun, arguments:
     ));
   };
   let verbs = match verbs::Receiver::new(&receiver.base, receiver.token.clone()) {
-    Ok(verbs) => verbs,
+    Ok(verbs) => verbs.keyed(receiver.key.clone()),
     Err(why) => return Answer::failure(format!("the receiver could not be called: {why}")),
   };
   let worked = match verbs.actor(Some(agent)).await {

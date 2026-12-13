@@ -13,10 +13,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bmo_chat_client::{
-  AccountQuery, AccountsQuery, AvatarChange, ChatReceiver, Deletion, ErrorCode, FileItem, GatheredPatch,
-  HandedMessage, HeldMessage, InboundChatContext, MessageLine, MessageOrigin, OwnNode, PresenceChange,
-  ReactionChange, ReadChange, ReceiverAccount, ReceiverRoom, RoomFacts, RoomMove, RoomQuery, RoomsQuery,
-  TypingMark, WireError, receiver_router,
+  AccountQuery, AccountsQuery, Admission, AvatarChange, Call, Callers, ChatReceiver, Deletion, ErrorCode,
+  FileItem, GatheredPatch, HandedMessage, HeldMessage, InboundChatContext, MessageLine, MessageOrigin,
+  OwnNode, PresenceChange, ReactionChange, ReadChange, ReceiverAccount, ReceiverRoom, RoomFacts, RoomMove,
+  RoomQuery, RoomsQuery, TypingMark, WireError, receiver_router,
 };
 use serde_json::{Value, json};
 
@@ -664,14 +664,63 @@ async fn rows_message(
   Ok(crate::receiver::rows::message(receiver.db(), room_id, message_id, "").await?)
 }
 
+/// The chat services that call the receiver under a key of their own, which the web unit answers for: a key
+/// is admitted where the unit it belongs to holds `viewer` on every chat object of the receiver's for a read and
+/// `editor` for any other call, and, where the call names the account it acts for, acts for that account. A key the
+/// web unit does not know or does not answer for is not admitted, and nor is any in standalone mode, where no
+/// web unit stands.
+struct ChatCallers {
+  receiver: Receiver,
+}
+
+#[async_trait]
+impl Callers for ChatCallers {
+  async fn admits(&self, key: &str, call: &Call<'_>) -> bool {
+    if !self.receiver.platform_mode().judges() {
+      return false;
+    }
+
+    let relation = crate::routes::keys::relation_of(call.method);
+    let web = &self.receiver.units().web;
+    let held = |verdict: Option<receiver_ports::web::Verdict>| {
+      verdict.is_some_and(|verdict| verdict.caller.is_some() && verdict.holds)
+    };
+
+    if !held(web.caller_verdict(key, relation, crate::routes::keys::CHAT, None).await.ok()) {
+      return false;
+    }
+
+    match call.acting {
+      None => true,
+      Some(acting) => match acting.trim().parse::<i64>() {
+        Ok(account) => held(
+          web
+            .caller_verdict(
+              key,
+              relation,
+              &crate::relations::person(account),
+              Some(&crate::relations::user(account)),
+            )
+            .await
+            .ok(),
+        ),
+        Err(_) => false,
+      },
+    }
+  }
+}
+
 /// The chat services' receiving-side routes over this receiver, answering only a request that carries the
-/// receiver's token. They stand under `/chat`, so a provider's base address names that prefix and the
-/// receiver's own `/rooms` stays its own. An empty token is no credential: under one every request is refused, an
-/// empty bearer among them.
+/// receiver's token or the key of a chat service the web unit says may call it. They stand under `/chat`, so a
+/// provider's base address names that prefix and the receiver's own `/rooms` stays its own. An empty token is no
+/// credential: under one an empty bearer, or none, is refused.
 pub fn routes(receiver: Receiver, token: impl Into<String>) -> axum::Router {
   let token = token.into();
   let empty = token.trim().is_empty();
-  let routes = axum::Router::new().nest("/chat", receiver_router(Arc::new(receiver), token));
+  let admission = Admission::token(token).with_callers(Arc::new(ChatCallers {
+    receiver: receiver.clone(),
+  }));
+  let routes = axum::Router::new().nest("/chat", receiver_router(Arc::new(receiver), admission));
 
   if empty {
     return routes.layer(axum::middleware::from_fn(no_credential));
@@ -680,12 +729,23 @@ pub fn routes(receiver: Receiver, token: impl Into<String>) -> axum::Router {
   routes
 }
 
-// Every request refused, as one carrying no token the receiver knows.
+// Every request that carries no bearer, or an empty one, refused as one carrying no token the receiver knows.
 async fn no_credential(
-  _request: axum::extract::Request,
-  _next: axum::middleware::Next,
+  request: axum::extract::Request,
+  next: axum::middleware::Next,
 ) -> axum::response::Response {
   use axum::response::IntoResponse;
+  use headers::authorization::Bearer;
+  use headers::{Authorization, HeaderMapExt};
+
+  let carried = request
+    .headers()
+    .typed_get::<Authorization<Bearer>>()
+    .is_some_and(|Authorization(bearer)| !bearer.token().is_empty());
+
+  if carried {
+    return next.run(request).await;
+  }
 
   let error = WireError::new(ErrorCode::Unauthorized, "The bearer token is missing or wrong.");
 

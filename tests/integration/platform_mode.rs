@@ -102,10 +102,12 @@ async fn in_console_mode_a_web_unit_named_no_token_or_no_address_refuses_every_c
     Peer {
       base: "http://127.0.0.1:9".to_owned(),
       token: String::new(),
+      old_token: None,
     },
     Peer {
       base: String::new(),
       token: "web-token".to_owned(),
+      old_token: None,
     },
   ] {
     let unnamed = Units {

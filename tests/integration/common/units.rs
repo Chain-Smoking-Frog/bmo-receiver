@@ -43,7 +43,9 @@ use receiver_ports::job::{Chosen, ItemRow, Job, Moved, OpenQuestion, RoomHolding
 use receiver_ports::room_moves::{Followers, MovedRoom, MovedRows};
 use receiver_ports::voice::{Briefing, NewBriefing, VoiceEngine};
 use receiver_ports::warmer::{Target, Used, Warmer};
-use receiver_ports::web::{EntryCheck, Offered, OrganisationUnit, Relation, Render, User, UserNode, Web};
+use receiver_ports::web::{
+  Declined, Designed, EntryCheck, Offered, OrganisationUnit, Relation, Render, User, UserNode, Verdict, Web,
+};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
@@ -1197,6 +1199,12 @@ pub struct StandInWeb {
   // Whether an owner itself holds no `admin` on what it owns, as the web unit's store answers; off, the stand-in
   // lets an owner govern what it owns.
   pub owners_ungoverning: std::sync::atomic::AtomicBool,
+  // The keys it knows, each the unit it belongs to.
+  pub keys: Mutex<BTreeMap<String, String>>,
+  // Every list of relations a unit declared to it, and the status it refuses the next declaration with, where it
+  // refuses one.
+  pub declared: Mutex<Vec<Vec<Designed>>>,
+  pub declaration_refused: Mutex<Option<u16>>,
 }
 
 impl StandInWeb {
@@ -1222,7 +1230,37 @@ impl StandInWeb {
       link_heard: tokio::sync::Notify::new(),
       links_down: std::sync::atomic::AtomicBool::new(false),
       owners_ungoverning: std::sync::atomic::AtomicBool::new(false),
+      keys: Mutex::default(),
+      declared: Mutex::default(),
+      declaration_refused: Mutex::default(),
     }
+  }
+
+  /// A key it knows from now on, belonging to the unit named.
+  pub fn keying(&self, key: &str, unit: &str) {
+    self.keys.lock().unwrap().insert(key.to_owned(), unit.to_owned());
+  }
+
+  /// A unit given a relation on an object from now on: `service:<unit>` holds it, as a declaration gives it.
+  pub fn granting(&self, unit: &str, relation: &str, object: &str) {
+    self.relating(relations::tuple(format!("service:{unit}"), relation, object));
+  }
+
+  // Whether a subject holds a relation on an object as the store reads it: the tuple itself or on the object standing
+  // for its kind, a relation implying the weaker (`owner` and `editor` for `viewer`, `owner` for `editor`).
+  fn holds_as_written(&self, subject: &str, relation: &str, object: &str) -> bool {
+    let wide = object.rsplit_once(':').map(|(kind, _)| format!("{kind}:*"));
+    let implied: &[&str] = match relation {
+      "viewer" => &["viewer", "editor", "owner"],
+      "editor" => &["editor", "owner"],
+      other => &[other],
+    };
+
+    self.relations.lock().unwrap().iter().any(|held| {
+      held.subject == subject
+        && implied.contains(&held.relation.as_str())
+        && (held.object == object || wide.as_deref() == Some(held.object.as_str()))
+    })
   }
 
   /// An owner governs nothing it owns from now on, as the web unit's store answers: `admin` on what it owns is held
@@ -1491,6 +1529,55 @@ impl Web for StandInWeb {
 
   fn relation_removed<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<()>> {
     self.relations.lock().unwrap().remove(relation);
+
+    Box::pin(async { Ok(()) })
+  }
+
+  fn caller_verdict<'a>(
+    &'a self,
+    key: &'a str,
+    relation: &'a str,
+    object: &'a str,
+    acting_for: Option<&'a str>,
+  ) -> BoxFuture<'a, Answer<Verdict>> {
+    if *self.down.lock().unwrap() {
+      return Box::pin(async move { Err(unanswered("callers/check")) });
+    }
+
+    let caller = self.keys.lock().unwrap().get(key).cloned();
+    let holds = caller.as_ref().is_some_and(|caller| {
+      let service = format!("service:{caller}");
+
+      match acting_for {
+        None => self.holds_as_written(&service, relation, object),
+        Some(person) => {
+          let id = person.strip_prefix("user:").unwrap_or_default();
+          let acts = self.holds_as_written(&service, "act_for", &format!("receiver/user:{id}"));
+
+          acts && self.holds_as_written(person, relation, object)
+        }
+      }
+    });
+
+    Box::pin(async move { Ok(Verdict { caller, holds }) })
+  }
+
+  fn declare_designed<'a>(
+    &'a self,
+    _key: &'a str,
+    lines: &'a [Designed],
+    _pause: Duration,
+  ) -> BoxFuture<'a, Result<(), Declined>> {
+    if let Some(status) = *self.declaration_refused.lock().unwrap() {
+      return Box::pin(async move {
+        Err(Declined::Answered {
+          status,
+          said: "refused".to_owned(),
+        })
+      });
+    }
+
+    self.declared.lock().unwrap().push(lines.to_vec());
 
     Box::pin(async { Ok(()) })
   }

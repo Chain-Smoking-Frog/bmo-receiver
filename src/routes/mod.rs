@@ -1,7 +1,8 @@
 //! The receiver's own routes (docs/boundary-api.md, 「The receiver's own routes」): what the console, the send
 //! tool and the `bmo` command line reach the receiver on. Every one answers only a request carrying the
-//! receiver's token or the console relay's, the routes that file a person's words the console relay's alone
-//! (docs/api.md, 「Auth」), and a refusal with its code and the English sentence naming it.
+//! receiver's token or the console relay's, or the key of a unit the web unit says holds the relation the
+//! route needs (`keys`), the routes that file a person's words the console relay's alone or the key of a unit
+//! that holds that (docs/api.md, 「Auth」), and a refusal with its code and the English sentence naming it.
 
 mod account_removal;
 mod accounts;
@@ -17,6 +18,7 @@ mod handoffs;
 mod handovers;
 mod hooks;
 mod instructions;
+pub mod keys;
 mod line_mends;
 mod lines;
 mod message_acts;
@@ -113,6 +115,16 @@ enum Credential {
   Receiver,
   /// The console relay's own credential.
   Console,
+  /// A unit's key, which the web unit said holds the relation the route's kind of object needs.
+  Key(keys::Kind),
+}
+
+impl Credential {
+  /// Whether the credential is the console relay's for a route of `kind`: the relay's own credential, or the key of
+  /// a unit the web unit said holds that kind's relation.
+  fn console_for(self, kind: keys::Kind) -> bool {
+    self == Self::Console || self == Self::Key(kind)
+  }
 }
 
 /// A refusal: its status beside its code and the sentence naming it.
@@ -201,18 +213,20 @@ fn taking_files(router: MethodRouter<Served>) -> MethodRouter<Served> {
 }
 
 /// A route that files a person's words in a room or to a room's session: answered under the console relay's
-/// credential alone, and refused under the receiver's own token before anything is read (docs/api.md, 「Auth」).
+/// credential alone, or the key of a unit that holds the relation on words, and refused under the receiver's own token
+/// before anything is read (docs/api.md, 「Auth」).
 fn persons_words(router: MethodRouter<Served>) -> MethodRouter<Served> {
   router.layer(from_fn(console_only))
 }
 
 async fn console_only(request: Request, next: Next) -> Response {
   match request.extensions().get::<Credential>() {
-    Some(Credential::Console) => next.run(request).await,
+    Some(credential) if credential.console_for(keys::Kind::Words) => next.run(request).await,
     _ => refused(
       StatusCode::FORBIDDEN,
       "forbidden",
-      "A person's words are taken under the console relay's credential alone, never under the receiver's token.",
+      "A person's words are taken under the console relay's credential or a key that holds them, never under the \
+       receiver's token.",
     )
     .into_response(),
   }
@@ -479,14 +493,23 @@ async fn authorized(State(served): State<Served>, mut request: Request, next: Ne
     _ => None,
   };
 
-  match credential {
-    Some(credential) => {
-      request.extensions_mut().insert(credential);
-      next.run(request).await
-    }
-    None => refused(StatusCode::UNAUTHORIZED, "unauthorized", "The bearer token is missing or wrong.")
-      .into_response(),
+  if let Some(credential) = credential {
+    request.extensions_mut().insert(credential);
+
+    return next.run(request).await;
   }
+
+  // Any other bearer is a unit's key, which the web unit judges.
+  if let Some(key) = carried.filter(|key| !key.is_empty()) {
+    let key = key.to_owned();
+
+    return match keys::admit(&served.receiver, &key, &mut request).await {
+      Ok(()) => next.run(request).await,
+      Err(refusal) => refusal.into_response(),
+    };
+  }
+
+  refused(StatusCode::UNAUTHORIZED, "unauthorized", "The bearer token is missing or wrong.").into_response()
 }
 
 async fn no_route(request: Request) -> Answered {

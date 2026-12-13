@@ -4,10 +4,11 @@
 //! holds anything. Who acts is the account the call names, as `account` or `by` in its query or body or as the relay's
 //! `Owner-Key`, all of them one account where several are named; the owner on his own road; or no one, the
 //! deployment's own platform grant: a unit acting as itself under the receiver's token (docs/receiver.md, 「Who
-//! governs a room」).
+//! governs a room」). A call under a unit's key has no platform grant: with no account named it acts as the unit, which
+//! must hold the `editor` relation on the room, and with one the unit must act for that account.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::{
   body::{Body, Bytes},
@@ -17,6 +18,7 @@ use axum::{
 use receiver_codes::RoomAccountRefusal;
 use serde_json::Value;
 
+use super::keys::{self, ActedFor, Key};
 use super::{Refusal, Served, code, refused, store, unit};
 use crate::accounts::{self, Privacy};
 use crate::receiver::{NotReceived, Receiver};
@@ -41,6 +43,10 @@ pub(super) struct Writer {
   kind: Option<HeaderValue>,
   /// The request's extensions, the ceiling the route reads its body under among them.
   extensions: Extensions,
+  /// The key of the unit the call was let in under, where it was let in under a key.
+  key: Option<Arc<str>>,
+  /// The account the call was checked to act for as it was let in, where it named one in its header or its query.
+  checked: Option<i64>,
 }
 
 /// A room a write may change, refused before the handler holds it where it is another account's private room: the
@@ -172,8 +178,13 @@ impl Writer {
   /// refuses 502 `upstream-failed`.
   pub async fn room(&self, receiver: &Receiver, room: i64) -> Result<(), Refusal> {
     let Actor::Account(account) = self.actor else {
-      return Ok(());
+      return self.unit_holds(receiver, room).await;
     };
+
+    if let Some(key) = self.key.as_deref().filter(|_| self.checked != Some(account)) {
+      keys::acts_for(receiver, key, "editor", account).await?;
+    }
+
     let refusal = || code(&RoomAccountRefusal::PrivateRoom { room, account });
 
     match accounts::privacy(receiver, room).await.map_err(reached)? {
@@ -186,6 +197,16 @@ impl Writer {
         }
       }
       Privacy::Of(_) | Privacy::Sealed => Err(refusal()),
+    }
+  }
+
+  // A call that names no account, under a unit's key: the unit acts as itself, and does so in the room where the
+  // web unit says it holds `editor` on it. A call under the receiver's token or the console relay's names no
+  // key and is refused in no room.
+  async fn unit_holds(&self, receiver: &Receiver, room: i64) -> Result<(), Refusal> {
+    match self.key.as_deref() {
+      Some(key) => keys::holds(receiver, key, "editor", &crate::relations::room(room), None).await,
+      None => Ok(()),
     }
   }
 
@@ -217,6 +238,8 @@ impl FromRequest<Served> for Writer {
     let headers = request.headers().clone();
     let query = request.uri().query().map(str::to_owned);
     let extensions = request.extensions().clone();
+    let key = extensions.get::<Key>().map(|key| key.0.clone());
+    let checked = extensions.get::<ActedFor>().and_then(|acted| acted.0);
     let (body, form) = if is_form(&headers) {
       (Bytes::new(), Some(request.into_body()))
     } else {
@@ -233,6 +256,8 @@ impl FromRequest<Served> for Writer {
       form: Mutex::new(form),
       kind: headers.get(CONTENT_TYPE).cloned(),
       extensions,
+      key,
+      checked,
     })
   }
 }

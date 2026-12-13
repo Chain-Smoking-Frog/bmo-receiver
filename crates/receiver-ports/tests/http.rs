@@ -92,6 +92,7 @@ async fn a_refused_connection_is_offered_again_until_the_unit_listens() {
   let peer = Peer {
     base: format!("http://{address}"),
     token: "t".to_owned(),
+    old_token: None,
   };
 
   let done: Done = Caller::new(&peer).with_patience(patience).post(&["ping"], &json!({})).await.unwrap();
@@ -115,6 +116,7 @@ async fn a_refused_connection_with_no_wait_set_is_given_up_at_once() {
   let peer = Peer {
     base: format!("http://{address}"),
     token: "t".to_owned(),
+    old_token: None,
   };
 
   let failure = Caller::new(&peer)
@@ -132,6 +134,7 @@ async fn an_address_that_is_no_http_one_is_refused_before_anything_is_sent() {
   let peer = Peer {
     base: "unix:/run/unit.sock".to_owned(),
     token: String::new(),
+    old_token: None,
   };
 
   let failure = Caller::new(&peer).post::<Done>(&["ping"], &json!({})).await.unwrap_err();
@@ -189,6 +192,7 @@ async fn a_read_whose_connection_is_cut_is_offered_again_and_a_post_is_not() {
   let caller = Caller::new(&Peer {
     base: format!("http://{address}"),
     token: "t".to_owned(),
+    old_token: None,
   })
   .with_patience(Patience {
     every: Duration::from_secs(2),
@@ -206,6 +210,7 @@ async fn a_read_whose_connection_is_cut_is_offered_again_and_a_post_is_not() {
   let caller = Caller::new(&Peer {
     base: format!("http://{address}"),
     token: "t".to_owned(),
+    old_token: None,
   })
   .with_patience(Patience {
     every: Duration::from_secs(2),

@@ -366,6 +366,7 @@ async fn a_relation_call_with_no_token_is_not_made_and_refuses() {
   let unnamed = HttpWeb::new(&Peer {
     base: String::new(),
     token: "t".to_owned(),
+    old_token: None,
   });
 
   assert!(matches!(unnamed.relation_allowed(&room).await, Err(PortFailure::NotAnAddress { .. })));
@@ -396,4 +397,76 @@ async fn a_relation_check_answered_with_a_failure_an_unreadable_body_or_the_wron
   unit.answer("POST /relations/check", 200, json!({ "allowed": "yes" }));
 
   assert!(matches!(web.relation_allowed(&room).await, Err(PortFailure::Undecodable { .. })));
+}
+
+#[tokio::test]
+async fn a_web_unit_called_under_a_key_names_it_in_a_caller_key_header_beside_the_bearer_and_asks_who_a_key_is()
+ {
+  let unit = StandIn::start().await;
+  let web = HttpWeb::new(&unit.peer("t")).with_caller_key("receiver-key");
+  let room = Relation {
+    subject: "agency/agent:agent-a".to_owned(),
+    relation: "member".to_owned(),
+    object: "receiver/room:7".to_owned(),
+  };
+
+  unit.answer("PUT /relations", 204, json!({}));
+  unit.answer("POST /callers/check", 200, json!({ "caller": "agent-b", "holds": true }));
+  unit.answer("GET /chain/kinds/chat.services/resolve", 200, json!({ "value": [], "layers": [] }));
+
+  web.relation_written(&room).await.unwrap();
+  web.chat_services_of(7).await.unwrap();
+
+  let verdict = web
+    .caller_verdict("agent-b-key", "editor", "receiver/room:*", Some("user:5"))
+    .await
+    .unwrap();
+
+  assert_eq!((verdict.caller.as_deref(), verdict.holds), (Some("agent-b"), true));
+
+  let calls = unit.calls();
+
+  assert_eq!(
+    calls
+      .iter()
+      .map(|call| (call.route.as_str(), call.caller_key.as_deref(), call.authorization.as_deref()))
+      .collect::<Vec<_>>(),
+    [
+      ("PUT /relations", Some("receiver-key"), Some("Bearer t")),
+      ("GET /chain/kinds/chat.services/resolve", Some("receiver-key"), Some("Bearer t")),
+      ("POST /callers/check", Some("receiver-key"), Some("Bearer t")),
+    ]
+  );
+  assert_eq!(
+    calls[2].body,
+    Some(
+      json!({ "key": "agent-b-key", "relation": "editor", "object": "receiver/room:*", "for": "user:5" })
+    ),
+    "the key judged goes in the body, and the person it acts for beside it, the receiver's own key in the header"
+  );
+}
+
+#[tokio::test]
+async fn a_web_unit_called_under_no_key_sends_no_caller_key_and_a_key_check_without_a_token_is_not_made() {
+  let unit = StandIn::start().await;
+  let web = HttpWeb::new(&unit.peer("t"));
+
+  unit.answer("POST /callers/check", 200, json!({ "caller": null, "holds": false }));
+
+  let verdict = web.caller_verdict("unknown", "viewer", "receiver/room:*", None).await.unwrap();
+
+  assert_eq!(
+    (verdict.caller, verdict.holds),
+    (None, false),
+    "a key the service does not know holds nothing"
+  );
+  assert_eq!(unit.calls()[0].caller_key, None);
+
+  let tokenless = HttpWeb::new(&unit.peer(""));
+
+  assert!(matches!(
+    tokenless.caller_verdict("k", "viewer", "receiver/room:*", None).await,
+    Err(PortFailure::NoToken { .. })
+  ));
+  assert_eq!(unit.calls().len(), 1, "no call goes out without a token");
 }

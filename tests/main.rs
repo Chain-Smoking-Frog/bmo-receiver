@@ -10,6 +10,7 @@ mod cli;
 mod config;
 mod conversation;
 mod dashes;
+mod designed;
 mod draws;
 mod events;
 mod file_sends;
