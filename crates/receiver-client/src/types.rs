@@ -17,11 +17,13 @@ pub struct Health {
   pub version: String,
 }
 
-/// `GET /owner`: the owner as a sender, the number every road knows him by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// `GET /owner`: the owner as a sender, the number every road knows him by, and every sender of his.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Owner {
   pub sender: i64,
+  /// His number first, then the other senders linked to his account.
+  pub senders: Vec<i64>,
 }
 
 /// `GET /accounts/{account}/private-room` and `GET /senders/{sender}/private-room`: a person's account and the

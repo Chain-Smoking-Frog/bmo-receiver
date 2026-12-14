@@ -66,10 +66,13 @@ pub async fn private_room(State(served): State<Served>, Path(account): Path<i64>
   answered(json!({ "account": account, "room": room }))
 }
 
-/// The owner as a sender: the number every road knows him by, which a line of words names him by
-/// (`docs/api.md`, 「Private rooms」).
+/// The owner as a sender: the number every road knows him by, which a line of words names him by, and every sender
+/// of his account beside it (`docs/api.md`, 「Private rooms」).
 pub async fn owner(State(served): State<Served>) -> Answered {
-  answered(json!({ "sender": served.receiver.owner_id() }))
+  let receiver = &served.receiver;
+  let senders = accounts::owner_senders(receiver).await;
+
+  answered(json!({ "sender": receiver.owner_id(), "senders": senders }))
 }
 
 /// A sender's private room: the private room of the account the web unit links the sender to, the owner's sender as

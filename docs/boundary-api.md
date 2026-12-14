@@ -327,7 +327,8 @@ over them by path.
 
 Its `docs/boundary-api.md`, in camelCase and behind its token, at the `brain` the configuration names or the
 address its `env/brain.env` gives. The receiver reaches it for the two moments the brain's consolidation answers
-to (the brain's `docs/design.md`, 「Consolidation」), and for nothing else the agent reads or writes: what the agent remembers
+to (the brain's `docs/design.md`, 「Consolidation」) and to tell it which senders are one person's (`docs/receiver.md`,
+「One person's senders in the brain」), and for nothing else the agent reads or writes: what the agent remembers
 it writes with its own brain tool, and the rest a turn is handed of the brain is the gate's choice (「The gate」
 below).
 
@@ -339,6 +340,7 @@ below).
 | a person's subject | `GET /brains/{brainId}/subjects?type=person&key=&limit=1` | the person's sender number | `items`, of which the receiver reads `id` and `name`: none where the brain holds nothing of them, and a name where one of their records is a `name` memory |
 | whether the brain holds records of a person | `GET /brains/{brainId}/memories?subjectId=&status=active&limit=1` | the person's subject | `items`: none where no live record is about them |
 | whom memories are about | `GET /brains/{brainId}/memories?ids=&limit=` | the memories a session loaded, at most 200 | `items`, of which the receiver reads each one's `subjects`, `type` and `key`: the people of type `person` |
+| one person's keys | `POST /person-joins` | `keys`: the sender numbers of one person, two to 50, the standing one first | `joined`, the rows changed: `subjects`, `subjectLinks`, `keys` |
 
 - **The agent's brain is kept for the process,** by the agent's name, once a lookup has found it: the next
   call for the agent uses the kept id and asks no lookup. A call on a kept id that the brain answers 404 lets

@@ -1,0 +1,4 @@
+# One person's senders told to the brain (docs/receiver.md, 「One person's senders in the brain」).
+
+# How often every person's senders are read and told again, in seconds.
+again_seconds = 600

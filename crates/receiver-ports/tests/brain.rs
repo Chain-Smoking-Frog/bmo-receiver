@@ -1,6 +1,6 @@
 //! The brain's port against a stand-in of the brain's published routes (the brain's `docs/boundary-api.md`).
 
-use receiver_ports::brain::{BrainUnit, HttpBrain};
+use receiver_ports::brain::{BrainUnit, HttpBrain, Joined};
 use receiver_ports::{Peer, PortFailure};
 use serde_json::json;
 
@@ -105,4 +105,28 @@ async fn a_brain_that_does_not_listen_ends_the_call_at_once() {
   let failure = brain.due("agent-a").await.unwrap_err();
 
   assert!(matches!(failure, PortFailure::Unreachable { .. }), "{failure:?}");
+}
+
+#[tokio::test]
+async fn a_persons_keys_are_joined_in_every_brain_with_no_brain_looked_up() {
+  let unit = StandIn::start().await;
+  let brain = HttpBrain::new(&unit.peer("t"));
+
+  unit.answer(
+    "POST /person-joins",
+    200,
+    json!({ "joined": { "subjects": 1, "subjectLinks": 2, "keys": 1 } }),
+  );
+
+  let keys = ["100".to_owned(), "200".to_owned()];
+
+  assert_eq!(
+    brain.join_person(&keys).await.unwrap(),
+    Joined {
+      subjects: 1,
+      subject_links: 2,
+      keys: 1
+    },
+  );
+  assert_eq!(unit.took(), [call("POST /person-joins", "", Some(json!({ "keys": ["100", "200"] })))],);
 }

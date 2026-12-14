@@ -3002,10 +3002,12 @@ export interface components {
         OwnProgram: {
             ownProgram: boolean;
         };
-        /** @description `GET /owner`: the owner as a sender, the number every road knows him by. */
+        /** @description `GET /owner`: the owner as a sender, the number every road knows him by, and every sender of his. */
         Owner: {
             /** Format: int64 */
             sender: number;
+            /** @description His number first, then the other senders linked to his account. */
+            senders: number[];
         };
         /** @description Whether the person is the owner, and whether the owner spoke in the span. */
         OwnerSpoke: {

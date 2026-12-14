@@ -296,6 +296,28 @@ pub async fn owner_account(receiver: &Receiver) -> Result<Option<i64>, NotReceiv
   account_of_sender(receiver, receiver.owner_id()).await
 }
 
+/// Every sender of the owner's: his number first, then the others the web unit links to his account; his number
+/// alone where the web unit cannot say.
+pub async fn owner_senders(receiver: &Receiver) -> Vec<i64> {
+  let owner = receiver.owner_id();
+  let linked = match owner_account(receiver).await {
+    Ok(Some(account)) => receiver.units().web.senders_of_user(&account.to_string()).await,
+    Ok(None) => Ok(Vec::new()),
+    Err(why) => {
+      eprintln!("bmo-receiver: the owner's account was not read, so his own number stands alone: {why}");
+      Ok(Vec::new())
+    }
+  };
+  let linked = linked.unwrap_or_else(|why| {
+    eprintln!("bmo-receiver: the owner's senders were not read, so his own number stands alone: {why}");
+    Vec::new()
+  });
+
+  std::iter::once(owner)
+    .chain(linked.into_iter().filter(|sender| *sender != owner))
+    .collect()
+}
+
 /// The account the web unit links to a sender, where it links one: the owner's sender as anyone's.
 pub async fn account_of_sender(receiver: &Receiver, sender: i64) -> Result<Option<i64>, NotReceived> {
   let user = receiver.units().web.user_of_sender(sender).await?;

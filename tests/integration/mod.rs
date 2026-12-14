@@ -39,6 +39,7 @@ mod notice_switches;
 mod owed_replies;
 mod own_programs;
 mod owner_room;
+mod person_joins;
 mod platform_mode;
 mod quiet_turns;
 mod quoted_lines;

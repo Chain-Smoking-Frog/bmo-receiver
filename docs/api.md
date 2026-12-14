@@ -97,7 +97,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 
 | Route | Answers |
 |---|---|
-| `GET /owner` | `sender`, the owner as a sender, the number every road knows him by, which a line of words names him by (`[user:<sender>]`) |
+| `GET /owner` | `sender`, the owner as a sender, the number every road knows him by, which a line of words names him by (`[user:<sender>]`), and `senders`, every sender of his: that number first, then the others the web unit links to his account, that number alone where the web unit cannot be read |
 | `GET /accounts/{account}/private-room` | `account` and `room`, the account's private room; `private-room-missing` (404) where none is found, `upstream-failed` (502) where the web unit or a chat service could not be read |
 | `GET /senders/{sender}/private-room` | `account`, the account the web unit links the sender to, and `room`, its private room; `private-room-missing` (404) where no account is linked or no room is found |
 

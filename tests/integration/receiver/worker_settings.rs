@@ -450,7 +450,25 @@ async fn the_owner_is_answered_as_the_sender_every_road_knows_him_by() {
   let scratch = Scratch::new().await;
   let front = stood_on(&scratch, OWNER, vec![Arc::new(StandInChat::new("road-a").owners(OWNER))]).await;
 
-  assert_eq!(get(&front, "/owner").await, (StatusCode::OK, json!({ "sender": OWNER })));
+  let web = front.standing.web.clone();
+  let alone = (StatusCode::OK, json!({ "sender": OWNER, "senders": [OWNER] }));
+
+  assert_eq!(get(&front, "/owner").await, alone);
+
+  web.linking(7, OWNERS_ACCOUNT.to_string());
+
+  assert_eq!(
+    get(&front, "/owner").await,
+    (StatusCode::OK, json!({ "sender": OWNER, "senders": [OWNER, 7] })),
+  );
+
+  web.linking_nothing();
+
+  assert_eq!(
+    get(&front, "/owner").await,
+    alone,
+    "a web unit that cannot say leaves his own number alone"
+  );
 }
 
 #[tokio::test]

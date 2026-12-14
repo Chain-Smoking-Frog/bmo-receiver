@@ -1259,6 +1259,14 @@ account may do it is the relation store's answer alone (「Who may do what」).
   (`docs/voiced-notices.md`). This is a destination alone: the room is listened to, removed, muted and judged as
   any room is, and nothing said in it carries more than its speaker's own account.
 
+## One person's senders in the brain
+
+The web unit knows which senders are one person's and the brain calls no unit, so the receiver tells the brain
+(`docs/boundary-api.md`, 「The brain」). At the start and then every span `policy/person-joins.toml` sets, it reads
+every person and the senders the web unit links to each, and posts one join for each person with two or more, the
+owner's own number first among his. A link or a brain made since is covered by the next pass, and a call that fails
+is said in the journal and made again then. With no brain configured nothing is told.
+
 ## A room's title
 
 - **A room's title is what its chat service calls the room now,** kept on the receiver's record so every screen,

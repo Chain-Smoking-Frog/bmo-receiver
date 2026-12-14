@@ -1,5 +1,5 @@
 //! The brain's port: whether a consolidation is due for an agent, a session's fold reported to the agent's brain,
-//! what the brain holds of a person and whom a set of memories is about
+//! what the brain holds of a person, whom a set of memories is about, and the keys of one person told to every brain
 //! (`docs/boundary-api.md`, 「The brain」; the brain's `docs/boundary-api.md`). Bodies are camelCase, behind
 //! the bearer token the configuration holds for it. Every call is offered once: a refused connection ends it.
 //! The agent's brain is kept by the agent's name once a lookup found it, and let go where the brain answers a
@@ -87,8 +87,27 @@ struct Folded {
   cleared_count: i64,
 }
 
-/// Every call the receiver makes on the brain, each for an agent's one brain; none where the agent has none, or
-/// more than one.
+#[derive(Serialize)]
+struct PersonKeys<'a> {
+  keys: &'a [String],
+}
+
+/// The rows a join of a person's keys changed, over every brain.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Joined {
+  pub subjects: i64,
+  pub subject_links: i64,
+  pub keys: i64,
+}
+
+#[derive(Deserialize)]
+struct PersonJoined {
+  joined: Joined,
+}
+
+/// Every call the receiver makes on the brain: each for an agent's one brain, none where the agent has none or more
+/// than one, but the join of a person's keys, which is every brain's.
 pub trait BrainUnit: Send + Sync {
   /// Whether the agent's brain says a consolidation is due.
   fn due<'a>(&'a self, agent: &'a str) -> BoxFuture<'a, Answer<Option<bool>>>;
@@ -110,6 +129,12 @@ pub trait BrainUnit: Send + Sync {
     _memories: &'a [i64],
   ) -> BoxFuture<'a, Answer<Option<Vec<String>>>> {
     Box::pin(async { Ok(None) })
+  }
+
+  /// The keys named are one person's, joined in every brain that holds a person under any of them, the subject
+  /// under the first standing; nothing is joined on a brain that keeps no people.
+  fn join_person<'a>(&'a self, _keys: &'a [String]) -> BoxFuture<'a, Answer<Joined>> {
+    Box::pin(async { Ok(Joined::default()) })
   }
 }
 
@@ -258,6 +283,14 @@ impl BrainUnit for HttpBrain {
       }
 
       Ok(Some(people))
+    })
+  }
+
+  fn join_person<'a>(&'a self, keys: &'a [String]) -> BoxFuture<'a, Answer<Joined>> {
+    Box::pin(async move {
+      let answer: PersonJoined = self.caller.post(&["person-joins"], &PersonKeys { keys }).await?;
+
+      Ok(answer.joined)
     })
   }
 }

@@ -2541,15 +2541,24 @@
         "type": "object"
       },
       "Owner": {
-        "description": "`GET /owner`: the owner as a sender, the number every road knows him by.",
+        "description": "`GET /owner`: the owner as a sender, the number every road knows him by, and every sender of his.",
         "properties": {
           "sender": {
             "format": "int64",
             "type": "integer"
+          },
+          "senders": {
+            "description": "His number first, then the other senders linked to his account.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "sender"
+          "sender",
+          "senders"
         ],
         "type": "object"
       },

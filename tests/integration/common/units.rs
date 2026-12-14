@@ -33,7 +33,7 @@ use receiver_ports::agency::{
   OpenRun, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role, Run, RunGround,
   RunLine, RunningJob, Said, Scope, Session, SessionState, Switches, Turn, TurnRead, TypedTurn, UnitGround,
 };
-use receiver_ports::brain::{BrainUnit, Known};
+use receiver_ports::brain::{BrainUnit, Joined, Known};
 use receiver_ports::chat::{Chat, ChatAnswer, ChatServices};
 use receiver_ports::gate::{Audience, Entry, Envelope, Gate, IndexGroup, Judgement};
 use receiver_ports::hearing::{Heard as HearingHeard, Hearing};
@@ -1670,7 +1670,7 @@ impl Web for StandInWeb {
     let mut users: BTreeSet<String> = self.admins.lock().unwrap().iter().cloned().collect();
 
     users.extend(self.messenger_accounts.lock().unwrap().keys().map(|(account, _)| account.to_string()));
-    users.extend(self.users.lock().unwrap().keys().map(i64::to_string));
+    users.extend(self.users.lock().unwrap().values().cloned());
 
     Box::pin(async move { Ok(users.into_iter().collect()) })
   }
@@ -3004,6 +3004,7 @@ pub struct StandInBrain {
   pub folds: Mutex<Vec<(i64, String)>>,
   pub people: Mutex<Option<HashMap<String, Known>>>,
   pub about: Mutex<HashMap<i64, Vec<String>>>,
+  pub joins: Mutex<Vec<Vec<String>>>,
 }
 
 impl StandInBrain {
@@ -3013,6 +3014,7 @@ impl StandInBrain {
       folds: Mutex::default(),
       people: Mutex::default(),
       about: Mutex::default(),
+      joins: Mutex::default(),
     }
   }
 
@@ -3021,6 +3023,14 @@ impl StandInBrain {
     let held = known.iter().map(|(key, known)| ((*key).to_owned(), *known)).collect();
 
     *self.people.lock().unwrap() = Some(held);
+  }
+
+  /// Every join of a person's keys told since the last call, in order, the keys after the first sorted.
+  pub fn joins(&self) -> Vec<Vec<String>> {
+    let mut joins = std::mem::take(&mut *self.joins.lock().unwrap());
+
+    joins.iter_mut().for_each(|keys| keys[1..].sort());
+    joins
   }
 
   /// Every fold reported, in order.
@@ -3062,6 +3072,12 @@ impl BrainUnit for StandInBrain {
     let people = memories.iter().flat_map(|id| about.get(id).cloned().unwrap_or_default()).collect();
 
     Box::pin(async move { Ok(Some(people)) })
+  }
+
+  fn join_person<'a>(&'a self, keys: &'a [String]) -> BoxFuture<'a, Answer<Joined>> {
+    self.joins.lock().unwrap().push(keys.to_vec());
+
+    Box::pin(async { Ok(Joined::default()) })
   }
 }
 
