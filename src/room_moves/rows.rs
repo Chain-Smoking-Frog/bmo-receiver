@@ -67,6 +67,7 @@ pub const MERGED: &[(&str, &str)] = &[
   ),
   ("reply_to_message_id", "COALESCE(n.reply_to_message_id, o.reply_to_message_id)"),
   ("quoted_passage", "COALESCE(n.quoted_passage, o.quoted_passage)"),
+  ("caption", "CASE WHEN {own} THEN o.caption ELSE COALESCE(n.caption, o.caption) END"),
   ("answer_seconds", "COALESCE(o.answer_seconds, n.answer_seconds)"),
   ("round", "COALESCE(o.round, n.round)"),
   ("album", "COALESCE(n.album, o.album)"),

@@ -230,6 +230,41 @@ pub async fn save_message(
   .map(drop)
 }
 
+/// The words typed with a message's file, empty where none were.
+pub async fn save_caption(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  caption: &str,
+) -> Result<(), Fault> {
+  run(
+    db,
+    r#"UPDATE "messages" SET "caption" = $1 WHERE "chat_id" = $2 AND "message_id" = $3"#,
+    vec![caption.into(), chat_id.into(), message_id.into()],
+  )
+  .await
+  .map(drop)
+}
+
+/// The words a kept message is judged by for waking: those typed with its file where the row keeps them, else
+/// `text`.
+pub async fn wake_words(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  text: &str,
+) -> Result<String, Fault> {
+  let row = one(
+    db,
+    r#"SELECT "caption" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![chat_id.into(), message_id.into()],
+  )
+  .await?;
+  let caption = row.map(|row| row.try_get::<Option<String>>("", "caption")).transpose()?.flatten();
+
+  Ok(caption.unwrap_or_else(|| text.to_owned()))
+}
+
 /// What a voice note's recording was heard as: its transcript, how long it ran and whether it could be heard.
 pub async fn set_voice(
   db: &DatabaseConnection,

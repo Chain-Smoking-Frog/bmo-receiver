@@ -4,8 +4,8 @@
 
 use bmo_receiver::store::migration::{
   ADDED_BY, ADDED_ROOMS, AVATAR_ROOMS, BASELINE, BEFORE, INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER,
-  LISTINGS, MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS,
-  RECORD_TABLE, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE,
+  LISTINGS, MESSAGE_CAPTION, MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, QUOTED_PASSAGE,
+  READ_COUNTS, RECORD_TABLE, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE,
   ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED, UNDELIVERED, UNDELIVERED_FILES,
   UNLISTED_ROOMS, migrate,
 };
@@ -121,7 +121,8 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
       INSTRUCTION_WHISPER,
       ROOM_CONTEXTS_DROPPED,
       INSTRUCTION_TABLES_DROPPED,
-      SESSION_NOTES_DROPPED
+      SESSION_NOTES_DROPPED,
+      MESSAGE_CAPTION
     ]
   );
 
@@ -242,7 +243,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 22);
+  assert_eq!(migrate(db).await.unwrap(), 23);
   assert_eq!(
     database.texts(RECORDED).await,
     [
@@ -268,7 +269,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       INSTRUCTION_WHISPER,
       ROOM_CONTEXTS_DROPPED,
       INSTRUCTION_TABLES_DROPPED,
-      SESSION_NOTES_DROPPED
+      SESSION_NOTES_DROPPED,
+      MESSAGE_CAPTION
     ]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
@@ -301,7 +303,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       INSTRUCTION_WHISPER,
       ROOM_CONTEXTS_DROPPED,
       INSTRUCTION_TABLES_DROPPED,
-      SESSION_NOTES_DROPPED
+      SESSION_NOTES_DROPPED,
+      MESSAGE_CAPTION
     ]
   );
 }
@@ -344,6 +347,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/room_contexts_dropped.sql"),
     include_str!("../../src/store/migration/instruction_tables_dropped.sql"),
     include_str!("../../src/store/migration/session_notes_dropped.sql"),
+    include_str!("../../src/store/migration/message_caption.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

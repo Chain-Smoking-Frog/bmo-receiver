@@ -518,6 +518,39 @@ async fn a_file_still_being_gathered_wakes_once_it_is_handed_over() {
 }
 
 #[tokio::test]
+async fn a_message_with_a_file_keeps_the_words_typed_with_it() {
+  let (scratch, _data, standing) = stood(&[-109]).await;
+  let receiver = &standing.receiver;
+  // As Telegram hands a sticker over: still gathered, no file marked and nothing typed.
+  let sticker = Context {
+    gathering: true,
+    ..Context::default()
+  };
+  let captioned = Context {
+    carries_file: true,
+    spoken_text: Some("look".into()),
+    ..Context::default()
+  };
+
+  for (number, context, text) in [
+    (1, &sticker, "[Sticker]"),
+    (2, &captioned, "look"),
+    (3, &Context::default(), "[Contact]"),
+  ] {
+    receiver
+      .attachment(&inbound(-109, number, 55, text), context, room(), &[] as &[MessageFile])
+      .await
+      .unwrap();
+  }
+
+  for (number, words) in [(1, ""), (2, "look"), (3, "as handed")] {
+    let read = bmo_receiver::receiver::rows::wake_words(scratch.db(), -109, number, "as handed");
+
+    assert_eq!(read.await.unwrap(), words, "message {number}");
+  }
+}
+
+#[tokio::test]
 async fn an_edit_writes_the_words_over_a_kept_message_and_nothing_else() {
   let (scratch, _data, standing) = stood(&[-107]).await;
   let receiver = &standing.receiver;

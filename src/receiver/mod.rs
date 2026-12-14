@@ -1140,6 +1140,13 @@ impl Receiver {
       }
     } else {
       rows::save_message(&self.db, inbound, None, None).await?;
+
+      // A sticker comes unmarked as a file, its picture still being gathered.
+      if context.carries_file || context.gathering {
+        let typed = context.spoken_text.as_deref().unwrap_or_default();
+
+        rows::save_caption(&self.db, inbound.chat_id, inbound.message_id, typed).await?;
+      }
     }
 
     if let Some(line) = &context.line {
