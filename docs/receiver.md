@@ -773,7 +773,8 @@ flowchart TD
 - **The owner writes as any account:** his console words name his account, and a room private to another
   account refuses them as it refuses anyone's. A chat service's hand-over of his words is a unit's and judged
   nowhere.
-- **A unit acting as itself names no account,** under the receiver's token, and is refused in no room: this is the
+- **A unit acting as itself names no account,** under the receiver's token or its own key where a relation gives
+  it the route, and is refused in no room: this is the
   deployment's own platform grant (「Who governs a room」), the one every such call stands on: an agent's
   own acts through its tools (`POST /sends`, a handoff, a handover, a talk), a unit's instruction or notice into a
   room (bmo-job and the agency: `POST /instructions`, `POST /rooms/{roomId}/notices`), the brain's read marks of an
