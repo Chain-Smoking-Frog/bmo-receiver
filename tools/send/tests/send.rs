@@ -168,6 +168,23 @@ async fn a_send_carries_the_reply_target_the_tool_names() {
 }
 
 #[tokio::test]
+async fn a_reply_target_written_as_a_string_arrives_with_every_digit() {
+  let book = Book::default();
+  let base = stood(book.clone()).await;
+  let data = tempdir().unwrap();
+  write_env(data.path(), base);
+  let session = record(data.path(), "agent-a", ROOM, "road-a", 1_000);
+
+  let answered =
+    call(&session, "say", json!({ "text": "hello there", "replyTo": "3995234153169031169" })).await;
+
+  assert!(!answered.is_error, "{}", answered.plain());
+  let (_, body) = asked_of(&book);
+
+  assert_eq!(body["input"]["replyTo"], 3_995_234_153_169_031_169_i64);
+}
+
+#[tokio::test]
 async fn photo_is_asked_as_its_pictures_and_caption_with_the_room_the_call_names() {
   let book = Book::default();
   let base = stood(book.clone()).await;

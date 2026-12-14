@@ -14,9 +14,9 @@
       "type": "string"
     },
     "message": {
-      "description": "The message.",
-      "format": "int64",
-      "type": "integer"
+      "description": "The message, by its number in the room, as a string of digits.",
+      "pattern": "^-?[0-9]+$",
+      "type": "string"
     },
     "via": {
       "description": "The road to send on, where it is not the one this turn answers on.",

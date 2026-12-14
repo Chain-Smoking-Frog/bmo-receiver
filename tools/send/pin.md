@@ -4,7 +4,7 @@ Pin a message quietly, with no notice to the room, or unpin it.
 
 ## Arguments
 
-- `message` (required): the message, by its number in the room.
+- `message` (required): the message, by its number in the room, written as a string of digits.
 - `unpin`: `true` to unpin it; default: `false`.
 - `chat`: the room, by chat id; default: the room this turn answers.
 - `via`: the road to send on; default: the road this turn answers on. Pass it only when the room is reached on more
@@ -12,8 +12,8 @@ Pin a message quietly, with no notice to the room, or unpin it.
 
 ## Examples
 
-    bmo use bmo/pin --json '{"message": <message number>}'
-    bmo use bmo/pin --json '{"message": <message number>, "unpin": true}'
+    bmo use bmo/pin --json '{"message": "<message number>"}'
+    bmo use bmo/pin --json '{"message": "<message number>", "unpin": true}'
 
 ## The answer
 

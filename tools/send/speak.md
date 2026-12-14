@@ -10,7 +10,8 @@ at once, in the room this turn answers or in the room `chat` names.
 - `emotion`: the one emotion the words are said with, of the set the voice lists; default: none, said plainly. Pass
   it only when the person asks for a feeling.
 - `chat`: the room, by chat id; default: the room this turn answers.
-- `replyTo`: the message the note replies to, by its number in the room; default: none.
+- `replyTo`: the message the note replies to, by its number in the room, written as a string of
+  digits; default: none.
 - `via`: the road to send on; default: the one this turn answers on.
 
 ## How

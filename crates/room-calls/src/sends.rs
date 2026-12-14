@@ -9,8 +9,9 @@
 
 use std::time::Duration;
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::bot::Service;
@@ -38,6 +39,36 @@ fn worded(caption: Option<&str>) -> bool {
   caption.is_some_and(|caption| !caption.trim().is_empty())
 }
 
+// A message's number is asked as a string of digits, since a caller whose JSON holds numbers as floats rounds
+// one past 2^53; a plain integer is read too, which is how the number is written on to the receiver.
+const NUMBER: &str = "^-?[0-9]+$";
+
+fn message_number<'de, D: Deserializer<'de>>(from: D) -> Result<i64, D::Error> {
+  let written = Value::deserialize(from)?;
+  let number = match &written {
+    Value::String(digits) if !digits.starts_with('+') => digits.parse().ok(),
+    other => other.as_i64(),
+  };
+
+  number.ok_or_else(|| D::Error::custom(format!("{written} is not a message number")))
+}
+
+fn replied_number<'de, D: Deserializer<'de>>(from: D) -> Result<Option<i64>, D::Error> {
+  match Value::deserialize(from)? {
+    Value::Null => Ok(None),
+    Value::String(text) if text.is_empty() => Ok(None),
+    written => message_number(written).map(Some).map_err(D::Error::custom),
+  }
+}
+
+fn number_schema(_: &mut SchemaGenerator) -> Schema {
+  json_schema!({ "type": "string", "pattern": NUMBER })
+}
+
+fn replied_schema(_: &mut SchemaGenerator) -> Schema {
+  json_schema!({ "type": ["string", "null"], "pattern": NUMBER })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SayInput {
@@ -52,8 +83,14 @@ pub struct SayInput {
   /// An answer is wanted back.
   #[serde(default, skip_serializing_if = "off")]
   pub reply: bool,
-  /// The message this send replies to, by its number in the room.
-  #[serde(rename = "replyTo", default, skip_serializing_if = "Option::is_none")]
+  /// The message this send replies to, by its number in the room, as a string of digits.
+  #[serde(
+    rename = "replyTo",
+    default,
+    skip_serializing_if = "Option::is_none",
+    deserialize_with = "replied_number"
+  )]
+  #[schemars(schema_with = "replied_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -82,8 +119,14 @@ pub struct PhotoInput {
   /// The caption.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub caption: Option<String>,
-  /// The message this send replies to, by its number in the room.
-  #[serde(rename = "replyTo", default, skip_serializing_if = "Option::is_none")]
+  /// The message this send replies to, by its number in the room, as a string of digits.
+  #[serde(
+    rename = "replyTo",
+    default,
+    skip_serializing_if = "Option::is_none",
+    deserialize_with = "replied_number"
+  )]
+  #[schemars(schema_with = "replied_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -112,8 +155,14 @@ pub struct FileInput {
   /// The caption.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub caption: Option<String>,
-  /// The message this send replies to, by its number in the room.
-  #[serde(rename = "replyTo", default, skip_serializing_if = "Option::is_none")]
+  /// The message this send replies to, by its number in the room, as a string of digits.
+  #[serde(
+    rename = "replyTo",
+    default,
+    skip_serializing_if = "Option::is_none",
+    deserialize_with = "replied_number"
+  )]
+  #[schemars(schema_with = "replied_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -137,8 +186,14 @@ pub struct VoiceInput {
   /// What was actually read out, where that differs from the caption.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub transcript: Option<String>,
-  /// The message this send replies to, by its number in the room.
-  #[serde(rename = "replyTo", default, skip_serializing_if = "Option::is_none")]
+  /// The message this send replies to, by its number in the room, as a string of digits.
+  #[serde(
+    rename = "replyTo",
+    default,
+    skip_serializing_if = "Option::is_none",
+    deserialize_with = "replied_number"
+  )]
+  #[schemars(schema_with = "replied_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -160,8 +215,14 @@ pub struct TalkInput {
   /// The spoken words the voice says in their place, where they are given.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub spoken: Option<String>,
-  /// The message this send replies to, by its number in the room.
-  #[serde(rename = "replyTo", default, skip_serializing_if = "Option::is_none")]
+  /// The message this send replies to, by its number in the room, as a string of digits.
+  #[serde(
+    rename = "replyTo",
+    default,
+    skip_serializing_if = "Option::is_none",
+    deserialize_with = "replied_number"
+  )]
+  #[schemars(schema_with = "replied_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -181,8 +242,14 @@ pub struct SpeakInput {
   /// The one emotion the words are said with, of those the voice lists; said plainly where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub emotion: Option<String>,
-  /// The message this send replies to, by its number in the room.
-  #[serde(rename = "replyTo", default, skip_serializing_if = "Option::is_none")]
+  /// The message this send replies to, by its number in the room, as a string of digits.
+  #[serde(
+    rename = "replyTo",
+    default,
+    skip_serializing_if = "Option::is_none",
+    deserialize_with = "replied_number"
+  )]
+  #[schemars(schema_with = "replied_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -195,7 +262,9 @@ pub struct ReactInput {
   /// The road to send on, where it is not the one this turn answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
-  /// The message.
+  /// The message, by its number in the room, as a string of digits.
+  #[serde(deserialize_with = "message_number")]
+  #[schemars(schema_with = "number_schema")]
   pub message: i64,
   /// The emoji, or empty to clear.
   pub emoji: String,
@@ -210,7 +279,9 @@ pub struct PinInput {
   /// The road to send on, where it is not the one this turn answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
-  /// The message.
+  /// The message, by its number in the room, as a string of digits.
+  #[serde(deserialize_with = "message_number")]
+  #[schemars(schema_with = "number_schema")]
   pub message: i64,
   /// Unpin instead.
   #[serde(default, skip_serializing_if = "off")]
@@ -228,8 +299,14 @@ pub struct StickerInput {
   pub via: Option<String>,
   /// The sticker's emoji.
   pub emoji: String,
-  /// The message this send replies to, by its number in the room.
-  #[serde(rename = "replyTo", default, skip_serializing_if = "Option::is_none")]
+  /// The message this send replies to, by its number in the room, as a string of digits.
+  #[serde(
+    rename = "replyTo",
+    default,
+    skip_serializing_if = "Option::is_none",
+    deserialize_with = "replied_number"
+  )]
+  #[schemars(schema_with = "replied_schema")]
   pub reply_to: Option<i64>,
 }
 

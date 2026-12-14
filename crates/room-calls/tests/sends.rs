@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use room_calls::bot::Service;
 use room_calls::sends::{
-  Act, Asked, Asker, FileInput, FileToSend, PhotoInput, Picture, RandomDrawInput, SENDS_PATH, SayInput,
-  StickerInput, TalkInput, Unsent, VoiceInput, answered, ask_within,
+  Act, Asked, Asker, FileInput, FileToSend, PhotoInput, Picture, RandomDrawInput, ReactInput, SENDS_PATH,
+  SayInput, StickerInput, TalkInput, Unsent, VoiceInput, answered, ask_within,
 };
 use room_calls::turn::{Room, Turn};
 use serde_json::{Value, json};
@@ -43,6 +43,34 @@ fn an_asked_send_is_written_with_its_tool_its_input_and_its_asker() {
     }),
   );
   assert_eq!(serde_json::from_value::<Asked>(written).unwrap(), asked);
+}
+
+#[test]
+fn a_message_number_past_2_to_the_53_is_read_whole_from_a_string_or_an_integer() {
+  let number = 3_995_234_153_169_031_169_i64;
+  let replied = |reply_to: Value| {
+    serde_json::from_value::<SayInput>(json!({ "text": "hi", "replyTo": reply_to }))
+      .map(|input| input.reply_to)
+  };
+  let reacted = |message: Value| {
+    serde_json::from_value::<ReactInput>(json!({ "message": message, "emoji": "" }))
+      .map(|input| input.message)
+  };
+
+  for written in [json!("3995234153169031169"), json!(number)] {
+    assert_eq!(replied(written.clone()).unwrap(), Some(number));
+    assert_eq!(reacted(written).unwrap(), number);
+  }
+
+  for none in [json!(null), json!("")] {
+    assert_eq!(replied(none.clone()).unwrap(), None);
+    assert!(reacted(none).is_err());
+  }
+
+  for wrong in [json!("12a"), json!("+12"), json!(1.5), json!("9223372036854775808")] {
+    assert!(replied(wrong.clone()).is_err(), "{wrong}");
+    assert!(reacted(wrong.clone()).is_err(), "{wrong}");
+  }
 }
 
 #[test]

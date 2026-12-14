@@ -11,7 +11,8 @@ reminders and watches are `docs/reminders.md`'s. The other tools of the catalogu
 An agent's words reach a room only through these entries (`docs/messages.md`, 「What an agent can send back」): an entry
 that holds words, asked in the agent's own round for a room the agent answers, goes straight into that room, and one
 asked for another supervisor's room is handed to that room's supervisor (`docs/messages.md`, 「Words handed to the
-room's supervisor」).
+room's supervisor」). An entry takes a message's number (`replyTo`, `message`) as a string of digits, which keeps a
+number past 2^53 whole.
 
 - **`say`**: words in the room `chat` names, the room the turn answers where none is named, on the road `via` names
   where given, with an optional `replyTo` naming the message there the line is to reply to; `reply` asks for that

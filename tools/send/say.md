@@ -10,7 +10,8 @@ sent: a turn's closing words reach no room.
 - `chat`: the room, by chat id; default: the room this turn answers.
 - `reply`: `true` asks that room for an answer back; it comes to you as a wake in the room you asked from;
   default: `false`.
-- `replyTo`: the message the words reply to, by its number in the target room; default: none.
+- `replyTo`: the message the words reply to, by its number in the target room, written as a string of
+  digits; default: none.
 - `via`: the road to send on; default: that room's own road. Pass it only when the room is reached on more than one
   road.
 

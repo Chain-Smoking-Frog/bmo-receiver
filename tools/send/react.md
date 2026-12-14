@@ -4,7 +4,7 @@ Put an emoji reaction on a message, or clear your own reaction.
 
 ## Arguments
 
-- `message` (required): the message, by its number in the room.
+- `message` (required): the message, by its number in the room, written as a string of digits.
 - `emoji` (required): the emoji. Pass `""` or `none` to clear your reaction.
 - `chat`: the room, by chat id; default: the room this turn answers.
 - `via`: the road to send on; default: the road this turn answers on. Pass it only when the room is reached on more
@@ -12,8 +12,8 @@ Put an emoji reaction on a message, or clear your own reaction.
 
 ## Examples
 
-    bmo use bmo/react --json '{"message": <message number>, "emoji": "👍"}'
-    bmo use bmo/react --json '{"message": <message number>, "emoji": ""}'
+    bmo use bmo/react --json '{"message": "<message number>", "emoji": "👍"}'
+    bmo use bmo/react --json '{"message": "<message number>", "emoji": ""}'
 
 ## The answer
 

@@ -11,7 +11,8 @@ Send one picture, or several as one album, into a room. What you say of the pict
     root, then the working folder.
   - `label`: a word drawn on a dark band along the lower edge of that picture; default: none.
 - `chat`: the room, by chat id; default: the room this turn answers.
-- `replyTo`: the message this send replies to, by its number in that room; default: none.
+- `replyTo`: the message this send replies to, by its number in that room, written as a string of
+  digits; default: none.
 - `via`: the road to send on; default: the road this turn answers on. Pass it only when the room is reached on more
   than one road.
 - `caption`: words under the pictures. In your own round's room a caption is refused; leave it out and put the words

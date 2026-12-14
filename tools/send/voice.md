@@ -10,7 +10,8 @@ message; nothing goes out on this call. To say words aloud in the room this turn
 - `caption`: the words the room reads under the note; default: none.
 - `said`: what the note says, when the caption is not it; default: none.
 - `transcript`: what was actually read out, when it differs from the caption; default: none.
-- `replyTo`: the message the note replies to, by its number in that room; default: none.
+- `replyTo`: the message the note replies to, by its number in that room, written as a string of
+  digits; default: none.
 - `via`: the road to send on; default: that room's own road. Pass it only when the room is reached on more than one
   road.
 

@@ -13,7 +13,8 @@ to look at goes with `bmo/photo`. What you say of the files goes into your answe
     lay a file you mean to send in your work folder first.
   - `name`: the name the room reads it under; default: the file's own name.
 - `chat`: the room, by chat id; default: the room this turn answers.
-- `replyTo`: the message this send replies to, by its number in that room; default: none.
+- `replyTo`: the message this send replies to, by its number in that room, written as a string of
+  digits; default: none.
 - `via`: the road to send on; default: the road this turn answers on. Pass it only when the room is reached on more
   than one road.
 - `caption`: words with the files. In your own round's room a caption is refused; leave it out and put the words
