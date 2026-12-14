@@ -1490,7 +1490,9 @@ impl Receiver {
     self.admin_senders.read(self).await;
     let owner = self.speaks_as_admin(kept.sender_id);
 
-    self.wake.file(self, &kept, room, owner, &kept.text).await
+    let words = rows::wake_words(&self.db, chat_id, message_id, &kept.text).await?;
+
+    self.wake.file(self, &kept, room, owner, &words).await
   }
 
   /// An answer a process beside the receiver filed in a room under an agent's own number: it wakes no agent by its

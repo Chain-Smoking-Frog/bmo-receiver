@@ -512,7 +512,7 @@ async fn a_file_still_being_gathered_wakes_once_it_is_handed_over() {
       chat_id: -109,
       message_id: 1,
       owner: false,
-      caption: "[voice]".into(),
+      caption: "".into(),
     }]
   );
 }

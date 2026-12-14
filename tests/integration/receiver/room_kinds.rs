@@ -12,10 +12,11 @@ use std::sync::Arc;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::http::StatusCode;
-use bmo_chat_client::{ChatModeStanding, ChatVoice, MessageFile};
+use bmo_chat_client::{ChatFileKind, ChatModeStanding, ChatVoice, GatheredPatch, MessageFile};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::presence::{Mark, Who};
 use bmo_receiver::receiver::rows;
+use bmo_receiver::receiver::wake;
 use bmo_receiver::receiver::wake::agents::default_name_tag;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::roads::{Road, providers};
@@ -961,6 +962,83 @@ impl BotGroup {
       .into_iter()
       .filter(|handed| handed.chat_id == self.room)
       .count()
+  }
+
+  /// A member's message whose file the service is still gathering, and then the patch carrying that file.
+  async fn gathered(&self, message: i64, text: &str, context: Context, file: MessageFile) -> Inbound {
+    let handed = self.handed(message, MEMBER, MEMBER_NAME, text, "bot-account", false);
+    let context = Context {
+      gathering: true,
+      ..context
+    };
+    let receiver = &self.stand.receiver;
+
+    receiver
+      .attachment(&handed, &context, self.room(), &[] as &[MessageFile])
+      .await
+      .unwrap();
+    assert_eq!(self.woken(), 0, "nothing is woken ahead of the bytes");
+    receiver
+      .gathered(self.room, message, "road-a", &GatheredPatch::kept(vec![file]))
+      .await
+      .unwrap();
+
+    handed
+  }
+}
+
+fn video_sticker() -> MessageFile {
+  MessageFile {
+    id: "4".into(),
+    name: "sticker.webm".into(),
+    mime: "video/webm".into(),
+    bytes: vec![0x1a, 0x45].into(),
+    kind: Some(ChatFileKind::Sticker),
+  }
+}
+
+#[tokio::test]
+async fn a_sticker_gathered_later_is_no_call_by_its_sets_name_and_rides_the_request_after_it() {
+  let group = BotGroup::new().await;
+  let set = "[Sticker ❤️ (cat_by_helper_bot)]";
+  let sticker = group.gathered(1, set, Context::default(), video_sticker()).await;
+
+  assert_eq!(group.woken(), 0, "the set's name the service wrote calls nobody");
+  assert!(
+    !wake::wakes(&group.stand.receiver, AGENT, &sticker, group.room()).await.unwrap(),
+    "nor does it where a restart weighs the kept line again"
+  );
+
+  let request = group.handed(2, MEMBER, MEMBER_NAME, "helper, look", "bot-account", false);
+
+  group.stand.receiver.message(&request, &Context::default(), group.room()).await.unwrap();
+
+  assert_eq!(group.woken(), 1);
+  assert_eq!(
+    group.stand.taken.handed()[0].files,
+    [1],
+    "the sticker woke nobody, so it leads the request"
+  );
+}
+
+#[tokio::test]
+async fn a_file_gathered_later_wakes_by_the_words_its_sender_typed() {
+  let typed = |words: &str, carries_file: bool| Context {
+    spoken_text: Some(words.to_owned()),
+    carries_file,
+    ..Context::default()
+  };
+
+  for (text, context) in [
+    ("[Video]", typed("helper, look", true)),
+    ("helper, do this", typed("helper, do this", false)),
+  ] {
+    let group = BotGroup::new().await;
+
+    group.gathered(1, text, context, video_sticker()).await;
+
+    assert_eq!(group.woken(), 1, "{text}");
+    assert_eq!(group.stand.taken.handed()[0].agent, AGENT, "{text}");
   }
 }
 

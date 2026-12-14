@@ -341,13 +341,14 @@ pub async fn wakes(
     return Ok(false);
   };
 
+  let words = rows::wake_words(receiver.db(), inbound.chat_id, inbound.message_id, &inbound.text).await?;
   let weighed = weigh(
     receiver,
     agent,
     inbound,
     alone,
     &Basis {
-      text: &inbound.text,
+      text: &words,
       by_agent: false,
     },
     crate::now_ms(),
@@ -501,10 +502,15 @@ async fn files_leading_up(
   for one in before {
     let leads = one.sender_id == Some(sender)
       && one.message_id != inbound.message_id
-      && (inbound.sent_at - WAKE.file_lead_seconds * 1_000..=inbound.sent_at).contains(&one.sent_at)
-      && !agents.iter().any(|agent| agent.called_by(&one.text));
+      && (inbound.sent_at - WAKE.file_lead_seconds * 1_000..=inbound.sent_at).contains(&one.sent_at);
 
-    if leads && rows::carries_file(archive, one.chat_id, one.message_id).await? {
+    if !leads || !rows::carries_file(archive, one.chat_id, one.message_id).await? {
+      continue;
+    }
+
+    let words = rows::wake_words(archive, one.chat_id, one.message_id, &one.text).await?;
+
+    if !agents.iter().any(|agent| agent.called_by(&words)) {
       files.push(one.clone());
     }
   }
