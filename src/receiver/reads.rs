@@ -86,6 +86,8 @@ pub struct Page {
   pub transcript: Option<String>,
   pub voice_seconds: Option<f64>,
   pub voice_state: Option<String>,
+  /// `gathering` while the message's file is on its way, `failed` where it cannot arrive, none otherwise.
+  pub file_state: Option<String>,
   pub reply_to_message_id: Option<i64>,
   /// The part of the answered message the reply quotes, where its sender chose it; none for a reply to the whole
   /// message.
@@ -147,6 +149,7 @@ impl Page {
       transcript: row.try_get("", "transcript")?,
       voice_seconds: row.try_get("", "voice_seconds")?,
       voice_state: row.try_get("", "voice_state")?,
+      file_state: row.try_get("", "file_state")?,
       reply_to_message_id: row.try_get("", "reply_to_message_id")?,
       quoted_passage: row.try_get("", "quoted_passage")?,
       answer_seconds: row.try_get("", "answer_seconds")?,

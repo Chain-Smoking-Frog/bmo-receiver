@@ -2813,6 +2813,11 @@ export interface components {
              * @default null
              */
             editedAt: number | null;
+            /**
+             * @description Whether the message's file is on its way (`gathering`) or cannot arrive (`failed`); null on any other message.
+             * @default null
+             */
+            fileState: string | null;
             files: components["schemas"]["KeptFile"][];
             /**
              * @description Where a copy the owner forwarded came from: the room, the message and who said it; null on any other message.

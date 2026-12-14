@@ -581,6 +581,7 @@ async fn message_shape_told(
     "transcript": page.transcript,
     "voiceSeconds": page.voice_seconds,
     "voiceState": page.voice_state,
+    "fileState": page.file_state,
     "replyToMessageId": page.reply_to_message_id,
     "quotedPassage": page.quoted_passage,
     "answerSeconds": page.answer_seconds,

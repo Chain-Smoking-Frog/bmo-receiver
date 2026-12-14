@@ -425,6 +425,15 @@ fn file(id: &str, name: &str, mime: &str, bytes: &[u8]) -> MessageFile {
   }
 }
 
+async fn file_state(scratch: &Scratch, chat_id: i64, message_id: i64) -> String {
+  scratch
+    .texts(&format!(
+      r#"SELECT COALESCE("file_state", '') FROM "messages" WHERE "chat_id" = {chat_id} AND "message_id" = {message_id}"#
+    ))
+    .await
+    .concat()
+}
+
 #[tokio::test]
 async fn an_attachment_keeps_its_files_beside_its_message_and_wakes_by_whose_file_it_is() {
   let (scratch, data, standing) = stood(&[-106]).await;
@@ -465,7 +474,10 @@ async fn an_attachment_keeps_its_files_beside_its_message_and_wakes_by_whose_fil
   assert_eq!(std::fs::read(&stored).unwrap(), b"notes");
   assert!(stored.starts_with(&data.path().join("collected/-106").to_string_lossy().into_owned()));
   assert_eq!(std::fs::read(&picture).unwrap(), [0xff, 0xd8]);
-  assert_eq!(standing.heard.told(), [(-106, 1), (-106, 2)]);
+  // Files handed with a message are told twice, as the message and once they are filed, and none stays on its way.
+  assert_eq!(standing.heard.told(), [(-106, 1), (-106, 1), (-106, 2)]);
+  assert_eq!(file_state(&scratch, -106, 1).await, "");
+  assert_eq!(file_state(&scratch, -106, 2).await, "");
   assert_eq!(
     standing.waking.woken(),
     [Woken::File {
@@ -492,11 +504,25 @@ async fn a_file_still_being_gathered_wakes_once_it_is_handed_over() {
     .await
     .unwrap();
   assert!(standing.waking.woken().is_empty(), "nothing is woken ahead of the bytes");
+  assert_eq!(file_state(&scratch, -109, 1).await, "gathering");
+
+  // A message read back from the past files nothing, so one that carried a file waits for none.
+  let carrying = Context {
+    carries_file: true,
+    ..Context::default()
+  };
+
+  receiver
+    .history(&inbound(-109, 2, 55, "[file a.txt]"), &carrying, room())
+    .await
+    .unwrap();
+  assert_eq!(file_state(&scratch, -109, 2).await, "");
 
   let kept = GatheredPatch::kept(vec![file("1", "voice.ogg", "audio/ogg", b"ogg")]);
 
   receiver.gathered(-109, 1, "road-a", &kept).await.unwrap();
 
+  assert_eq!(file_state(&scratch, -109, 1).await, "");
   assert_eq!(
     scratch
       .count(

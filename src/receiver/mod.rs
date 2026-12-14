@@ -1107,8 +1107,14 @@ impl Receiver {
 
   // Where a message is written down and the room's screen told of it, which every road's message passes through
   // alike. `own` is the one decision's verdict on the line (`ownership::is_agents_own`), which the caller has
-  // already read for the wake.
-  async fn keep(&self, inbound: &Inbound, context: &Context, own: bool) -> Result<(), NotReceived> {
+  // already read for the wake; `handed` is whether files came with it that the caller has yet to file.
+  async fn keep(
+    &self,
+    inbound: &Inbound,
+    context: &Context,
+    own: bool,
+    handed: bool,
+  ) -> Result<(), NotReceived> {
     if let Some(title) = &context.room_title {
       rows::retitle(&self.db, inbound.chat_id, title).await?;
     }
@@ -1146,6 +1152,11 @@ impl Receiver {
         let typed = context.spoken_text.as_deref().unwrap_or_default();
 
         rows::save_caption(&self.db, inbound.chat_id, inbound.message_id, typed).await?;
+      }
+
+      // Until its file is filed, a screen reading the row is told one is on its way.
+      if context.gathering || handed {
+        rows::set_file_state(&self.db, inbound.chat_id, inbound.message_id, Some("gathering")).await?;
       }
     }
 
@@ -1287,7 +1298,7 @@ impl Receiver {
     }
 
     let own = ownership::is_agents_own(self, inbound, context, room).await?;
-    self.keep(inbound, context, own).await?;
+    self.keep(inbound, context, own, false).await?;
     crate::presence::taken::spoke(self, inbound, own).await;
 
     // The agent's own words go no further, whichever road handed them over: a road that let one through to the
@@ -1382,7 +1393,7 @@ impl Receiver {
 
     let own = ownership::is_agents_own(self, inbound, context, room).await?;
 
-    self.keep(inbound, context, own).await
+    self.keep(inbound, context, own, false).await
   }
 
   /// A message carrying a file, kept: the files it came with kept beside it and woken on, unless it is the
@@ -1415,7 +1426,7 @@ impl Receiver {
     }
 
     let own = ownership::is_agents_own(self, inbound, context, room).await?;
-    self.keep(inbound, context, own).await?;
+    self.keep(inbound, context, own, !handed.is_empty()).await?;
     crate::presence::taken::spoke(self, inbound, own).await;
 
     // The agent's own file is no file to keep or hear and wakes nobody, whoever its sender stands under.
@@ -1424,6 +1435,13 @@ impl Receiver {
     }
 
     files::keep(&self.db, &self.data_root, inbound, handed).await?;
+
+    // The screen drew the row before its files were filed: it reads it again.
+    if !handed.is_empty() {
+      rows::set_file_state(&self.db, inbound.chat_id, inbound.message_id, None).await?;
+      self.told_kept(inbound);
+    }
+
     hearing::hear(self, inbound, handed).await?;
 
     // The files and the hearing have written their paths and their transcript onto the row: the turn reads that
@@ -1467,12 +1485,15 @@ impl Receiver {
 
     if let Some(reason) = &patch.gather_failure {
       eprintln!("bmo-receiver: the file of message {message_id} in room {chat_id} was not kept: {reason}");
+      rows::set_file_state(&self.db, chat_id, message_id, Some("failed")).await?;
     } else {
       files::keep(&self.db, &self.data_root, &inbound, &patch.files).await?;
-      // The row now holds the file its screen drew it without, a sticker marked as one: the screen reads it again
-      // (docs/room-files.md, 「Message files」).
-      self.told_kept(&inbound);
+      rows::set_file_state(&self.db, chat_id, message_id, None).await?;
     }
+
+    // The screen drew the row while its file was on its way, a sticker not yet marked as one: it reads it again
+    // (docs/room-files.md, 「Message files」).
+    self.told_kept(&inbound);
 
     // Whose the line is, the kept row says: the row was written by the one decision when the message came.
     if rows::kept_agent(&self.db, chat_id, message_id).await?.is_some() {

@@ -246,6 +246,23 @@ pub async fn save_caption(
   .map(drop)
 }
 
+/// Where a message's file stands while none is kept: `gathering` on its way, `failed` where it cannot arrive, none
+/// otherwise.
+pub async fn set_file_state(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  state: Option<&str>,
+) -> Result<(), Fault> {
+  run(
+    db,
+    r#"UPDATE "messages" SET "file_state" = $1 WHERE "chat_id" = $2 AND "message_id" = $3"#,
+    vec![state.map(str::to_owned).into(), chat_id.into(), message_id.into()],
+  )
+  .await
+  .map(drop)
+}
+
 /// The words a kept message is judged by for waking: those typed with its file where the row keeps them, else
 /// `text`.
 pub async fn wake_words(

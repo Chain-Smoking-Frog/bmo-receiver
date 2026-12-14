@@ -84,6 +84,7 @@ pub const MERGED: &[(&str, &str)] = &[
   ("transcript", "COALESCE(o.transcript, n.transcript)"),
   ("voice_seconds", "COALESCE(o.voice_seconds, n.voice_seconds)"),
   ("voice_state", "COALESCE(o.voice_state, n.voice_state)"),
+  ("file_state", "COALESCE(o.file_state, n.file_state)"),
   ("situation", "COALESCE(o.situation, n.situation)"),
   ("situation_changed", "COALESCE(o.situation_changed, n.situation_changed)"),
   ("line", "COALESCE(o.line, n.line)"),

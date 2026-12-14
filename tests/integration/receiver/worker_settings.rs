@@ -168,6 +168,7 @@ async fn a_message_said_in_a_room_is_read_back_whole() {
         "transcript": null,
         "voiceSeconds": null,
         "voiceState": null,
+        "fileState": null,
         "replyToMessageId": null,
         "quotedPassage": null,
         "answerSeconds": null,

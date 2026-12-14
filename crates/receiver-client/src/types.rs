@@ -440,6 +440,9 @@ pub struct Message {
   /// Whether a voice note was heard (`heard`) or could not be (`failed`); null on any other message.
   #[serde(default)]
   pub voice_state: Option<String>,
+  /// Whether the message's file is on its way (`gathering`) or cannot arrive (`failed`); null on any other message.
+  #[serde(default)]
+  pub file_state: Option<String>,
   pub files: Vec<KeptFile>,
   /// The chat services a message said on this side did not go to, each with why; empty on any other message.
   #[serde(default)]

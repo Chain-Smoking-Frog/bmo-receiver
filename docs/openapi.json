@@ -2104,6 +2104,14 @@
               "null"
             ]
           },
+          "fileState": {
+            "default": null,
+            "description": "Whether the message's file is on its way (`gathering`) or cannot arrive (`failed`); null on any other message.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "files": {
             "items": {
               "$ref": "#/components/schemas/KeptFile"
@@ -2337,6 +2345,7 @@
           "transcript",
           "voiceSeconds",
           "voiceState",
+          "fileState",
           "files",
           "undelivered",
           "readCount"

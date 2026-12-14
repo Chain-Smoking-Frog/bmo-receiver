@@ -3,7 +3,8 @@
 //! or a video with no name named for what it is; the same file, by its message and id, kept once and two files of one
 //! name kept apart; a file that arrived in the spool moved in by a link and one standing elsewhere copied; a sticker
 //! or an animation that moves kept as it came, a still sticker keeping its transparency and a sticker's message
-//! marked whatever the sticker's type; a file a gathering promised telling the room's screen once it is kept; a
+//! marked whatever the sticker's type; a message saying its file is on its way or cannot arrive, and the room's
+//! screen told once that ends; a
 //! file that could not be written leaving its row for a later hand-over; and the stored files of a room some
 //! words name, read from that room's rows alone.
 
@@ -411,7 +412,7 @@ async fn a_sticker_and_an_animation_keep_their_own_kind_and_a_sticker_file_marks
 }
 
 #[tokio::test]
-async fn a_sticker_a_gathering_promised_tells_the_rooms_screen_once_it_is_kept() {
+async fn a_file_a_gathering_promised_reads_as_on_its_way_until_it_is_kept_or_fails() {
   let (scratch, _data, standing) = stood().await;
   let gathering = Context {
     carries_file: true,
@@ -428,13 +429,15 @@ async fn a_sticker_a_gathering_promised_tells_the_rooms_screen_once_it_is_kept()
 
   assert_eq!(standing.heard.told(), [(ROOM, 42)]);
   assert_eq!(message_kind(&scratch, 42).await, "");
+  assert_eq!(file_state(&scratch, 42).await, "gathering");
 
-  // A gathering that failed writes nothing on the row and tells nothing.
+  // A gathering that failed says so on the row and tells the screen to read it again.
   let failed = GatheredPatch::not_kept("the platform refused the file");
 
   standing.receiver.gathered(ROOM, 42, "road-a", &failed).await.unwrap();
 
-  assert_eq!(standing.heard.told(), [(ROOM, 42)]);
+  assert_eq!(file_state(&scratch, 42).await, "failed");
+  assert_eq!(standing.heard.told(), [(ROOM, 42), (ROOM, 42)]);
 
   // The scene it promised, kept, marks the message a sticker and tells the screen to read the row again.
   let scene = GatheredPatch::kept(vec![handed_as(
@@ -445,7 +448,17 @@ async fn a_sticker_a_gathering_promised_tells_the_rooms_screen_once_it_is_kept()
   standing.receiver.gathered(ROOM, 42, "road-a", &scene).await.unwrap();
 
   assert_eq!(message_kind(&scratch, 42).await, "sticker");
-  assert_eq!(standing.heard.told(), [(ROOM, 42), (ROOM, 42)]);
+  assert_eq!(file_state(&scratch, 42).await, "");
+  assert_eq!(standing.heard.told(), [(ROOM, 42), (ROOM, 42), (ROOM, 42)]);
+}
+
+async fn file_state(scratch: &Scratch, message_id: i64) -> String {
+  scratch
+    .texts(&format!(
+      r#"SELECT COALESCE("file_state", '') FROM "messages" WHERE "chat_id" = {ROOM} AND "message_id" = {message_id}"#
+    ))
+    .await
+    .concat()
 }
 
 #[tokio::test]
