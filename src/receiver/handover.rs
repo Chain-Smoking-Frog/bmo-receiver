@@ -84,6 +84,7 @@ pub fn context(context: &InboundChatContext) -> Context {
     carries_file: context.carries_file,
     gathering: false,
     line: None,
+    place: context.place.as_ref().map(|place| json!(place)),
   }
 }
 

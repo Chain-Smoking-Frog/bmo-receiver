@@ -130,6 +130,8 @@ pub struct Context {
   /// The line the platform said, its `code` and `fields`, where the message is one rather than anyone's words; the
   /// message is kept as a fixed line (docs/voiced-notices.md, 「Lines that stay fixed」).
   pub line: Option<Value>,
+  /// The place the message shares, its coordinates and name, kept beside its words.
+  pub place: Option<Value>,
 }
 
 /// What the road a message came in on says of its room.
@@ -1163,6 +1165,11 @@ impl Receiver {
     if let Some(line) = &context.line {
       crate::roads::record::mark_fixed_line(&self.db, inbound.chat_id, inbound.message_id, line).await?;
     }
+
+    if let Some(place) = &context.place {
+      crate::roads::record::keep_place(&self.db, inbound.chat_id, inbound.message_id, place).await?;
+    }
+
     self.told_kept(inbound);
 
     Ok(())
@@ -1551,6 +1558,10 @@ impl Receiver {
     };
 
     if rows::update_message_text(&self.db, inbound.chat_id, inbound.message_id, &text).await? {
+      if let Some(place) = &context.place {
+        crate::roads::record::keep_place(&self.db, inbound.chat_id, inbound.message_id, place).await?;
+      }
+
       self.told_kept(inbound);
     }
 

@@ -106,6 +106,8 @@ pub struct Page {
   pub kind: Option<String>,
   /// The fixed line a message of kind `fixed-line` was said from, its `code` and `fields`; none on any other.
   pub line: Option<Value>,
+  /// The place the message shares; none where it shares none.
+  pub place: Option<Value>,
   pub edited_at: Option<i64>,
   pub deleted_at: Option<i64>,
   pub pinned_at: Option<i64>,
@@ -164,6 +166,10 @@ impl Page {
         .try_get::<Option<String>>("", "line")
         .unwrap_or(None)
         .and_then(|line| serde_json::from_str(&line).ok()),
+      place: row
+        .try_get::<Option<String>>("", "place")
+        .unwrap_or(None)
+        .and_then(|place| serde_json::from_str(&place).ok()),
       edited_at: row.try_get("", "edited_at").unwrap_or(None),
       deleted_at: row.try_get("", "deleted_at").unwrap_or(None),
       pinned_at: row.try_get("", "pinned_at").unwrap_or(None),

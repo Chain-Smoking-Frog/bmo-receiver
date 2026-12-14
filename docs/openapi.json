@@ -1649,6 +1649,42 @@
         ],
         "type": "object"
       },
+      "KeptPlace": {
+        "description": "A place a message shares.",
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latitude": {
+            "format": "double",
+            "type": "number"
+          },
+          "live": {
+            "description": "The sender shares where they are as they move.",
+            "type": "boolean"
+          },
+          "longitude": {
+            "format": "double",
+            "type": "number"
+          },
+          "title": {
+            "description": "The place's name, where the chat service names it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "live"
+        ],
+        "type": "object"
+      },
       "LetIn": {
         "description": "`PUT /rooms/{roomId}/accounts/{account}`: the account letting another in.",
         "properties": {
@@ -2187,6 +2223,18 @@
               "null"
             ]
           },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptPlace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The place the message shares; null where it shares none."
+          },
           "quotedPassage": {
             "default": null,
             "description": "The part of the answered message the reply quotes, where its sender chose it; null for a reply to the whole\nmessage.",
@@ -2336,6 +2384,7 @@
           "voice",
           "kind",
           "line",
+          "place",
           "editedAt",
           "deletedAt",
           "pinnedAt",

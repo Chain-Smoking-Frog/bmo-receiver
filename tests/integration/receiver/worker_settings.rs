@@ -181,6 +181,7 @@ async fn a_message_said_in_a_room_is_read_back_whole() {
         "voice": null,
         "kind": null,
         "line": null,
+        "place": null,
         "editedAt": null,
         "deletedAt": null,
         "pinnedAt": null,

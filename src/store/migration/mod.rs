@@ -32,6 +32,7 @@ pub mod m20261211_000081_instruction_tables_dropped;
 pub mod m20261211_000082_session_notes_dropped;
 pub mod m20261214_000083_message_caption;
 pub mod m20261214_000084_message_file_state;
+pub mod m20261215_000085_message_place;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -86,6 +87,8 @@ pub const SESSION_NOTES_DROPPED: &str = m20261211_000082_session_notes_dropped::
 pub const MESSAGE_CAPTION: &str = m20261214_000083_message_caption::NAME;
 /// The migration that keeps where a message's file stands while none is kept.
 pub const MESSAGE_FILE_STATE: &str = m20261214_000084_message_file_state::NAME;
+/// The migration that keeps the place a message shares.
+pub const MESSAGE_PLACE: &str = m20261215_000085_message_place::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema
 /// is the baseline's.
@@ -182,6 +185,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261211_000082_session_notes_dropped::Migration),
       Box::new(m20261214_000083_message_caption::Migration),
       Box::new(m20261214_000084_message_file_state::Migration),
+      Box::new(m20261215_000085_message_place::Migration),
     ]
   }
 }

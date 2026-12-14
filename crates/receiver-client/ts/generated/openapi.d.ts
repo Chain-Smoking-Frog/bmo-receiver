@@ -2603,6 +2603,18 @@ export interface components {
         KeptLineAsked: {
             line: unknown;
         };
+        /** @description A place a message shares. */
+        KeptPlace: {
+            address?: string | null;
+            /** Format: double */
+            latitude: number;
+            /** @description The sender shares where they are as they move. */
+            live: boolean;
+            /** Format: double */
+            longitude: number;
+            /** @description The place's name, where the chat service names it. */
+            title?: string | null;
+        };
         /** @description `PUT /rooms/{roomId}/accounts/{account}`: the account letting another in. */
         LetIn: {
             /** Format: int64 */
@@ -2856,6 +2868,11 @@ export interface components {
              * @default null
              */
             pinnedAt: number | null;
+            /**
+             * @description The place the message shares; null where it shares none.
+             * @default null
+             */
+            place: components["schemas"]["KeptPlace"] | null;
             /**
              * @description The part of the answered message the reply quotes, where its sender chose it; null for a reply to the whole
              *     message.

@@ -412,6 +412,9 @@ pub struct Message {
   /// On a message of kind `fixed-line`, the line it was said from; null on any other.
   #[serde(default)]
   pub line: Option<KeptFixedLine>,
+  /// The place the message shares; null where it shares none.
+  #[serde(default)]
+  pub place: Option<KeptPlace>,
   /// When the record kept an edit of the message, in epoch milliseconds.
   #[serde(default)]
   pub edited_at: Option<i64>,
@@ -463,6 +466,20 @@ pub struct Message {
 pub struct KeptFixedLine {
   pub code: String,
   pub fields: serde_json::Map<String, Value>,
+}
+
+/// A place a message shares.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct KeptPlace {
+  pub latitude: f64,
+  pub longitude: f64,
+  /// The sender shares where they are as they move.
+  pub live: bool,
+  /// The place's name, where the chat service names it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub title: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub address: Option<String>,
 }
 
 /// One chat service that did not carry a message or an act on one: its key, empty where no road of the room carries

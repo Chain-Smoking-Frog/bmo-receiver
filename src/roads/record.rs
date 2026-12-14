@@ -254,7 +254,7 @@ pub async fn act(
       vec![chat_id.into(), message_id.into(), text.to_owned().into(), at.into()],
     ),
     Act::Delete => (
-      r#"UPDATE "messages" SET "text" = '', "deleted_at" = $3 WHERE "chat_id" = $1 AND "message_id" = $2"#,
+      r#"UPDATE "messages" SET "text" = '', "place" = NULL, "deleted_at" = $3 WHERE "chat_id" = $1 AND "message_id" = $2"#,
       vec![chat_id.into(), message_id.into(), at.into()],
     ),
   };
@@ -279,6 +279,22 @@ pub async fn mark_fixed_line(
     db,
     r#"UPDATE "messages" SET "kind" = $3, "line" = $4 WHERE "chat_id" = $1 AND "message_id" = $2"#,
     vec![chat_id.into(), message_id.into(), FIXED_LINE.into(), line.to_string().into()],
+  )
+  .await
+  .map(drop)
+}
+
+/// The place a message shares, written beside its words as said now; a deleted message keeps none.
+pub async fn keep_place(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  place: &Value,
+) -> Result<(), Fault> {
+  run(
+    db,
+    r#"UPDATE "messages" SET "place" = $3 WHERE "chat_id" = $1 AND "message_id" = $2 AND "deleted_at" IS NULL"#,
+    vec![chat_id.into(), message_id.into(), place.to_string().into()],
   )
   .await
   .map(drop)

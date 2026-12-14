@@ -49,6 +49,7 @@ export type LetInAccounts = Schemas["LetInAccounts"];
 export type LetInUnit = Schemas["LetInUnit"];
 export type LetInUnitAccounts = Schemas["LetInUnitAccounts"];
 export type KeptFixedLine = Schemas["KeptFixedLine"];
+export type KeptPlace = Schemas["KeptPlace"];
 export type AccountIdentity = Schemas["AccountIdentity"];
 export type AccountNaming = Schemas["AccountNaming"];
 export type AccountMemberships = Schemas["AccountMemberships"];
