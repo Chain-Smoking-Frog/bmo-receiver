@@ -12,7 +12,8 @@ An agent's words reach a room only through these entries (`docs/messages.md`, �
 that holds words, asked in the agent's own round for a room the agent answers, goes straight into that room, and one
 asked for another supervisor's room is handed to that room's supervisor (`docs/messages.md`, 「Words handed to the
 room's supervisor」). An entry takes a message's number (`replyTo`, `message`) as a string of digits, which keeps a
-number past 2^53 whole.
+number past 2^53 whole, and declares it with no other type, since a caller reads a value of a union as JSON and
+makes it a number.
 
 - **`say`**: words in the room `chat` names, the room the turn answers where none is named, on the road `via` names
   where given, with an optional `replyTo` naming the message there the line is to reply to; `reply` asks for that

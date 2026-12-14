@@ -27,10 +27,7 @@
     "replyTo": {
       "description": "The message this send replies to, by its number in the room, as a string of digits.",
       "pattern": "^-?[0-9]+$",
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": "string"
     }
   },
   "required": [

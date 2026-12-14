@@ -7,9 +7,10 @@ use std::time::Duration;
 use room_calls::bot::Service;
 use room_calls::sends::{
   Act, Asked, Asker, FileInput, FileToSend, PhotoInput, Picture, RandomDrawInput, ReactInput, SENDS_PATH,
-  SayInput, StickerInput, TalkInput, Unsent, VoiceInput, answered, ask_within,
+  SayInput, SpeakInput, StickerInput, TalkInput, Unsent, VoiceInput, answered, ask_within,
 };
 use room_calls::turn::{Room, Turn};
+use schemars::schema_for;
 use serde_json::{Value, json};
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
@@ -70,6 +71,31 @@ fn a_message_number_past_2_to_the_53_is_read_whole_from_a_string_or_an_integer()
   for wrong in [json!("12a"), json!("+12"), json!(1.5), json!("9223372036854775808")] {
     assert!(replied(wrong.clone()).is_err(), "{wrong}");
     assert!(reacted(wrong.clone()).is_err(), "{wrong}");
+  }
+}
+
+// A number typed as one of a union is read by the caller as JSON, which rounds a long one.
+#[test]
+fn a_replied_message_is_declared_as_a_plain_string_no_call_has_to_name() {
+  for schema in [
+    schema_for!(SayInput),
+    schema_for!(PhotoInput),
+    schema_for!(FileInput),
+    schema_for!(VoiceInput),
+    schema_for!(TalkInput),
+    schema_for!(SpeakInput),
+    schema_for!(StickerInput),
+  ] {
+    let schema = schema.to_value();
+    let replied = &schema["properties"]["replyTo"];
+
+    assert_eq!(replied["type"], json!("string"), "{}", schema["title"]);
+    assert_eq!(replied["pattern"], json!("^-?[0-9]+$"), "{}", schema["title"]);
+    assert!(
+      !schema["required"]
+        .as_array()
+        .is_some_and(|required| required.contains(&json!("replyTo")))
+    );
   }
 }
 

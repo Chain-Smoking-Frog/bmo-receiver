@@ -41,6 +41,7 @@ fn worded(caption: Option<&str>) -> bool {
 
 // A message's number is asked as a string of digits, since a caller whose JSON holds numbers as floats rounds
 // one past 2^53; a plain integer is read too, which is how the number is written on to the receiver.
+// It is declared with no other type, since a caller reads a value of a union as JSON and makes it a number.
 const NUMBER: &str = "^-?[0-9]+$";
 
 fn message_number<'de, D: Deserializer<'de>>(from: D) -> Result<i64, D::Error> {
@@ -65,10 +66,6 @@ fn number_schema(_: &mut SchemaGenerator) -> Schema {
   json_schema!({ "type": "string", "pattern": NUMBER })
 }
 
-fn replied_schema(_: &mut SchemaGenerator) -> Schema {
-  json_schema!({ "type": ["string", "null"], "pattern": NUMBER })
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SayInput {
@@ -90,7 +87,7 @@ pub struct SayInput {
     skip_serializing_if = "Option::is_none",
     deserialize_with = "replied_number"
   )]
-  #[schemars(schema_with = "replied_schema")]
+  #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -126,7 +123,7 @@ pub struct PhotoInput {
     skip_serializing_if = "Option::is_none",
     deserialize_with = "replied_number"
   )]
-  #[schemars(schema_with = "replied_schema")]
+  #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -162,7 +159,7 @@ pub struct FileInput {
     skip_serializing_if = "Option::is_none",
     deserialize_with = "replied_number"
   )]
-  #[schemars(schema_with = "replied_schema")]
+  #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -193,7 +190,7 @@ pub struct VoiceInput {
     skip_serializing_if = "Option::is_none",
     deserialize_with = "replied_number"
   )]
-  #[schemars(schema_with = "replied_schema")]
+  #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -222,7 +219,7 @@ pub struct TalkInput {
     skip_serializing_if = "Option::is_none",
     deserialize_with = "replied_number"
   )]
-  #[schemars(schema_with = "replied_schema")]
+  #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -249,7 +246,7 @@ pub struct SpeakInput {
     skip_serializing_if = "Option::is_none",
     deserialize_with = "replied_number"
   )]
-  #[schemars(schema_with = "replied_schema")]
+  #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
 }
 
@@ -306,7 +303,7 @@ pub struct StickerInput {
     skip_serializing_if = "Option::is_none",
     deserialize_with = "replied_number"
   )]
-  #[schemars(schema_with = "replied_schema")]
+  #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
 }
 
