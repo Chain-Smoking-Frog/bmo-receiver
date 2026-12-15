@@ -115,7 +115,12 @@ async fn the_room_list_and_a_room_answer_while_their_road_lists_nothing() {
       .listing_silent()
       .membering(ROOM, vec![]),
   );
-  let front = front(&scratch, quiet.clone(), spans()).await;
+  // The silent road's asks stay pending throughout, however slowly a loaded machine runs the readings below.
+  let quiet_spans = Spans {
+    ask: Duration::from_secs(30),
+    ..spans()
+  };
+  let front = front(&scratch, quiet.clone(), quiet_spans).await;
 
   let began = Instant::now();
   let (status, list) = get(&front, "/rooms").await;
