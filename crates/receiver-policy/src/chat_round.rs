@@ -69,6 +69,8 @@ pub struct Shape {
   pub voice_failed: String,
   pub file_saved: String,
   pub file_not_stored: String,
+  /// The note of a small emoticon set among a message's words, with `{path}` its picture.
+  pub emoticon_attached: String,
   pub quote_limit: usize,
   pub quote_cut: String,
   pub quoted_passage: String,

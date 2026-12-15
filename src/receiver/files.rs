@@ -92,11 +92,23 @@ pub fn kind_of(mime: &str) -> &'static str {
 pub fn kept_kind(file: &impl Handed) -> &'static str {
   let by_type = kind_of(file.mime());
 
+  if inline_emoticon(file) {
+    return "sticker";
+  }
+
   match file.kind() {
     Some(ChatFileKind::Sticker) if by_type != "image" => "sticker",
     Some(ChatFileKind::Animation) if by_type != "image" => "animation",
     _ => by_type,
   }
+}
+
+/// Whether a file is a small emoticon set among a message's words: a sticker whose name opens with the road's mark
+/// for one. It is kept as a file of kind `sticker`, never as the message's picture, and marks no message a sticker
+/// (docs/room-files.md, 「Message files」).
+pub fn inline_emoticon(file: &impl Handed) -> bool {
+  file.kind() == Some(ChatFileKind::Sticker)
+    && file.name().starts_with(&ROADS.gathering.inline_emoticon_prefix)
 }
 
 // A type as its first part reads, without its parameters or its case.
@@ -164,7 +176,7 @@ async fn filed(path: &Path, file: &impl Handed, spool: &Path) -> io::Result<()> 
 
 /// Every file a message carried kept: its pictures in the picture store, the first of them named on the message's
 /// row, and its other files in the message-file store, each with its row. A message a sticker came on, of whatever
-/// type, is marked a sticker (docs/room-files.md, 「Message files」).
+/// type, is marked a sticker, an inline emoticon aside (docs/room-files.md, 「Message files」).
 pub async fn keep(
   db: &DatabaseConnection,
   data_root: &DataRoot,
@@ -174,7 +186,7 @@ pub async fn keep(
   let mut pictures = 0;
 
   for file in files {
-    if kind_of(file.mime()) == "image" {
+    if kind_of(file.mime()) == "image" && !inline_emoticon(file) {
       if picture(db, data_root, inbound.chat_id, inbound.message_id, file, pictures).await? {
         pictures += 1;
       }
@@ -183,7 +195,10 @@ pub async fn keep(
     }
   }
 
-  if files.iter().any(|file| file.kind() == Some(ChatFileKind::Sticker)) {
+  if files
+    .iter()
+    .any(|file| file.kind() == Some(ChatFileKind::Sticker) && !inline_emoticon(file))
+  {
     mark_sticker(db, inbound.chat_id, inbound.message_id).await?;
   }
 

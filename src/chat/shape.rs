@@ -320,7 +320,13 @@ impl Reading<'_> {
 
         match &stored {
           Some(path) if present(path) => {
-            notes.push(fill_marks(&shape.file_saved, &[("name", &name), ("path", path)]))
+            let note = match kind == "sticker" && name.starts_with(&ROADS.gathering.inline_emoticon_prefix)
+            {
+              true => &shape.emoticon_attached,
+              false => &shape.file_saved,
+            };
+
+            notes.push(fill_marks(note, &[("name", &name), ("path", path)]))
           }
           Some(_) => notes.push(fill_marks(&shape.file_not_stored, &[("name", &name)])),
           None if summary.is_some() => notes.push(fill_marks(&shape.file_not_stored, &[("name", &name)])),

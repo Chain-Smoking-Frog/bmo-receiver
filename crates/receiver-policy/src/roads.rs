@@ -64,6 +64,8 @@ pub struct Pictures {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Gathering {
+  /// The head of the name of a sticker file that is an emoticon set among a message's words.
+  pub inline_emoticon_prefix: String,
   pub voice_name: String,
   pub video_name: String,
   pub video_fallback_extension: String,

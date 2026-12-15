@@ -55,8 +55,10 @@ kept_max_dimension = 1568
 kept_quality = 80
 
 # What a file a message carried is named where the chat service hands it over with no name of its own: a sound
-# as a spoken note, a video as a video, each with the extension its type implies, or the fallback.
+# as a spoken note, a video as a video, each with the extension its type implies, or the fallback. A sticker file
+# whose name opens with `inline_emoticon_prefix` is a small emoticon set among a message's words, no sticker of its own.
 [gathering]
+inline_emoticon_prefix = "emoji-"
 voice_name = "voice"
 video_name = "video"
 video_fallback_extension = ".mp4"

@@ -55,6 +55,7 @@ voice_empty = "audio: no speech was heard"
 voice_failed = "audio: could not be transcribed"
 file_saved = "file: {path}"
 file_not_stored = "file: {name} not stored"
+emoticon_attached = "emoticon: {path}"
 # The part of an answered message a reply quotes, cut at `quote_limit` characters with `quote_cut`.
 quote_limit = 200
 quote_cut = "…(cut short)"

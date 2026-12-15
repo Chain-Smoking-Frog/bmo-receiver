@@ -178,7 +178,7 @@ and when a room sees it typing.
 - **The words stand as written, indented after the first line.** Every later line of them begins with two spaces
   (`[line] indent`), so a line that opens with `[` or with a note word at the first column is always the system's.
   The notes stand at the first column right under the words, each on a line of its own: `file: <path>` or
-  `file: <name> not stored`, `image: <path>` or the line saying it is not looked at, no longer stored
+  `file: <name> not stored`, `emoticon: <path>` for an inline emoticon's picture, `image: <path>` or the line saying it is not looked at, no longer stored
   or not stored, `album: <n> pictures`, `album: sent together with <ids>`, `quote: <part>` where a reply chose a part of the message it answers to quote (cut
   at `quote_limit`) and `audio: ...` where a voice message carried no speech or could not be heard.
 - **A voice message's words are its transcript.** Where nothing was heard the words are empty and the `audio:` note

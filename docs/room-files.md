@@ -75,6 +75,10 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   file of any other type kept here alike, and once a pass fills such a row later. A message that holds a kept row
   of kind `sticker` reads that kind too, whenever the row was kept. A sticker whose file the chat service never
   handed over leaves its message as it stands, a placeholder line with nothing to draw.
+- **An inline emoticon is a file of kind `sticker` and no sticker of its own.** A file the chat service hands over as
+  a sticker whose name opens with `inline_emoticon_prefix` (`policy/roads.toml`, `gathering`) is a small emoticon set
+  among a message's words: it is kept here whatever its type, never as the message's picture, and marks no message a
+  sticker. The files route lists it, and the agent's note for it is `emoticon: <path>` in place of `file: <path>`.
 - **A video or an animation with no file name of its own** is filed as `video` with the extension its type
   implies, and a sound with none as `voice` with its own (`policy/roads.toml`, `gathering`).
 - **A turn names the room's files its words hand over.** A turn sent to a room's or a supervisor's session, and
@@ -148,7 +152,7 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   again by the same conversation.
 - **The note beside the message.** Whenever a session is shown such a message it carries a note beside it for
   every thing it carried: a file (`file: <path>`, or `file: <name> not stored` when keeping it
-  failed) read from the message's `collected_items` rows, a picture's stored path or its not-stored line, a voice
+  failed; `emoticon: <path>` for an inline emoticon) read from the message's `collected_items` rows, a picture's stored path or its not-stored line, a voice
   note's transcript or the line saying it could not be heard, and a sticker's picture. A message with no caption
   is not an empty line: its words stand empty and its notes follow them. The note is written from the message as
   it stands after the file is kept and heard, never from the hand-over that came before either, so a path or a

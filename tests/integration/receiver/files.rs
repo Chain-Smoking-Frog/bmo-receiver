@@ -412,6 +412,74 @@ async fn a_sticker_and_an_animation_keep_their_own_kind_and_a_sticker_file_marks
 }
 
 #[tokio::test]
+async fn inline_emoticon_pictures_are_kept_as_files_of_a_text_message_and_read_to_the_agent_as_emoticons() {
+  let scratch = Scratch::new().await;
+  let road = Arc::new(StandInChat::new("road-a").holding(&[ROOM]));
+  let front = stood_on(&scratch, 55, vec![road]).await;
+  let picture = encoded(RgbaImage::from_pixel(8, 8, Rgba([200, 30, 30, 120])).into(), ImageFormat::Png);
+  let emoticon =
+    |id: &str, name: &str| handed_as(ChatFileKind::Sticker, file(id, name, "image/png", picture.clone()));
+
+  front
+    .receiver()
+    .attachment(
+      &inbound(ROOM, 44, 55, "(first)(second)"),
+      &carrying(),
+      Room::default(),
+      &[emoticon("1", "emoji-100.emot_001.png"), emoticon("2", "emoji-100.emot_002.png")],
+    )
+    .await
+    .unwrap();
+
+  assert_eq!(message_kind(&scratch, 44).await, "");
+  assert_eq!(
+    scratch
+      .texts(&format!(
+        r#"SELECT COALESCE("image_path", '') FROM "messages" WHERE "chat_id" = {ROOM} AND "message_id" = 44"#
+      ))
+      .await,
+    [""]
+  );
+  assert!(!std::path::Path::new(&front.data.path().join(format!("images/{ROOM}/44.png"))).exists());
+
+  let (status, listed) = get(&front, &format!("/rooms/{ROOM}/messages/44/files")).await;
+
+  assert_eq!(status, StatusCode::OK, "{listed}");
+
+  let names: Vec<(&str, &str, bool)> = listed["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|item| {
+      (
+        item["kind"].as_str().unwrap(),
+        item["name"].as_str().unwrap(),
+        item["kept"].as_bool().unwrap(),
+      )
+    })
+    .collect();
+
+  assert_eq!(
+    names,
+    [("sticker", "emoji-100.emot_001.png", true), ("sticker", "emoji-100.emot_002.png", true)]
+  );
+
+  let message = rows::message(front.receiver().db(), ROOM, 44, "road-a").await.unwrap().unwrap();
+  let lines = Reading {
+    receiver: &front.receiver(),
+  }
+  .lines(&[message])
+  .await
+  .unwrap();
+  let notes: Vec<&str> = lines[0].lines().filter(|line| line.starts_with("emoticon: ")).collect();
+
+  assert_eq!(notes.len(), 2, "{}", lines[0]);
+  assert!(notes[0].ends_with("44-emoji-100.emot_001.png"), "{}", notes[0]);
+  assert!(notes[1].ends_with("emoji-100.emot_002.png"), "{}", notes[1]);
+  assert!(!lines[0].contains("\nfile: "), "{}", lines[0]);
+}
+
+#[tokio::test]
 async fn a_file_a_gathering_promised_reads_as_on_its_way_until_it_is_kept_or_fails() {
   let (scratch, _data, standing) = stood().await;
   let gathering = Context {
