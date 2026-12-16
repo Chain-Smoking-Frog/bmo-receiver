@@ -48,7 +48,6 @@ pub async fn before_fold(receiver: &Receiver, agent: &str, session: &str, chat_i
     prompt: instruction(),
     room: Some(TurnRoom { chat_id }),
     via: None,
-    privileged: None,
     answers: vec![],
     began: Some(now_ms()),
     round: Some(rounds::of_turn(chat_id)),

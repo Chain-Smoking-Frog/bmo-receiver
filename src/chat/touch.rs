@@ -65,13 +65,12 @@ pub struct TouchAnswer {
   pub reason: Option<String>,
 }
 
-/// The launch the agent's one session last stood on: the room it stood in, whether every word of it was the
-/// owner's, whether the room's tools were on, and when it went out, in epoch milliseconds.
+/// The launch the agent's one session last stood on: the room it stood in, whether the room's tools were on, and
+/// when it went out, in epoch milliseconds.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LastLaunch {
   pub chat_id: i64,
-  pub privileged: bool,
   #[serde(default)]
   pub tools_allowed: bool,
   #[serde(default)]
@@ -237,7 +236,6 @@ pub async fn touch(
     session: String::new(),
     prompt: line,
     via: None,
-    privileged: last.privileged,
     answers: vec![],
     began: now,
     context: vec![],
@@ -249,7 +247,6 @@ pub async fn touch(
     session: None,
     account: None,
     context_tokens: None,
-    all_from_owner: last.privileged,
     replaced: vec![],
     last_consumed_id: None,
   };

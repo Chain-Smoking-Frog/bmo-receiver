@@ -85,20 +85,19 @@ fn write_env(root: &Path, base: String) {
   .unwrap();
 }
 
-// The variables of a turn the receiver marked the owner's, or one it did not.
-fn turn(privileged: &str) -> BTreeMap<String, String> {
+// The variables of the turn the call is made in.
+fn turn() -> BTreeMap<String, String> {
   BTreeMap::from([
     ("BMO_TURN_CHAT".to_owned(), ROOM.to_string()),
     ("BMO_TURN_MESSAGES".to_owned(), "7".to_owned()),
-    ("BMO_TURN_PRIVILEGED".to_owned(), privileged.to_owned()),
   ])
 }
 
 // A call's record: the data root naming the stood receiver, and the turn the call is made in.
-fn record(data_root: &Path, privileged: &str) -> Session {
+fn record(data_root: &Path) -> Session {
   Session {
     data_root: data_root.to_path_buf(),
-    run_variables: turn(privileged),
+    run_variables: turn(),
     ..Session::default()
   }
 }
@@ -136,7 +135,7 @@ async fn one_supervisor_is_added_to_a_room_or_taken_off_it_and_no_whole_list_is_
   let base = stood(book.clone()).await;
   let data = tempdir().unwrap();
   write_env(data.path(), base);
-  let session = record(data.path(), "0");
+  let session = record(data.path());
 
   let added =
     call(&session, "room_supervisor_add", json!({ "roomId": ROOM, "supervisor": "agent-b" })).await;
@@ -161,27 +160,12 @@ async fn one_supervisor_is_added_to_a_room_or_taken_off_it_and_no_whole_list_is_
 }
 
 #[tokio::test]
-async fn a_call_that_is_not_the_owners_word_is_refused_before_any_room_is_asked() {
-  let book = Book::default();
-  let base = stood(book.clone()).await;
-  let data = tempdir().unwrap();
-  write_env(data.path(), base);
-  let session = record(data.path(), "0");
-
-  let answered = call(&session, "room_add", json!({ "provider": "telegram", "roomId": 5 })).await;
-
-  assert!(answered.is_error, "{}", answered.plain());
-  assert!(answered.plain().contains("not the owner's"), "{}", answered.plain());
-  assert!(taken(&book).is_empty(), "a room was asked of the receiver: {:?}", taken(&book));
-}
-
-#[tokio::test]
 async fn the_room_named_is_added_through_the_receivers_own_route() {
   let book = Book::default();
   let base = stood(book.clone()).await;
   let data = tempdir().unwrap();
   write_env(data.path(), base);
-  let session = record(data.path(), "1");
+  let session = record(data.path());
 
   let answered = call(&session, "room_add", json!({ "provider": "telegram", "roomId": 5 })).await;
 
@@ -208,7 +192,7 @@ async fn a_room_added_already_is_refused_in_the_receivers_own_words() {
   let base = stood(book.clone()).await;
   let data = tempdir().unwrap();
   write_env(data.path(), base);
-  let session = record(data.path(), "1");
+  let session = record(data.path());
 
   let answered = call(&session, "room_add", json!({ "provider": "telegram", "roomId": 5 })).await;
 
@@ -276,7 +260,7 @@ async fn a_room_not_named_exactly_lists_the_providers_rooms_and_contacts_by_name
   let base = stood(book.clone()).await;
   let data = tempdir().unwrap();
   write_env(data.path(), base);
-  let session = record(data.path(), "1");
+  let session = record(data.path());
 
   let answered = call(&session, "room_add", json!({ "provider": "telegram" })).await;
 
@@ -311,7 +295,7 @@ async fn a_noun_step_acts_as_the_turns_agent_and_a_call_in_no_agents_turn_is_ref
   let data = tempdir().unwrap();
   write_env(data.path(), base);
 
-  let mut session = record(data.path(), "0");
+  let mut session = record(data.path());
   let alone = call(&session, "default_answerer", json!({ "step": "show" })).await;
 
   assert!(alone.is_error, "{}", alone.plain());
@@ -364,7 +348,7 @@ async fn a_call_goes_under_the_agencys_key_and_once_more_under_the_token_where_t
     std::fs::write(data.path().join("env/identity/agency.token"), "key-of-the-agency\n").unwrap();
 
     let answer = call(
-      &record(data.path(), "1"),
+      &record(data.path()),
       "room_supervisor_add",
       json!({ "roomId": ROOM, "supervisor": "agent-a" }),
     )

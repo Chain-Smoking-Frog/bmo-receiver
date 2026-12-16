@@ -55,8 +55,8 @@
 
 ### Checked on every request
 
-- **The request's facts:** the room identifier, the requester's identity, the run-privilege mark, whether it is
-  delegated, and the answer's destination.
+- **The request's facts:** the room identifier, the requester's identity, whether it is delegated, and the
+  answer's destination.
 - **No leaking between rooms:** even if one session remembers several rooms' conversations, a group room is never
   shown information from another room or the private chat.
 - **A turn's lines cover only its own room.** The previous room's rights and instructions do not carry over to
@@ -411,16 +411,9 @@ at those moments and tells the brain of a fold it asks of the session itself.
   work-order stage changes, pins, watches and immediate cleanup. The agent decides by the standard of the
   absolute rules: is it the owner's own request? Nobody else is delegated any of it in a room; a member's request
   for such work is filed for his approval.
-- **The run-privilege mark** at the head of the request (the turn's `privileged`) only says whether all new
-  messages this turn are the owner's; it is not a lock. It is read off the words each round itself takes, in
-  any room, his private room or not, and whatever an earlier round of the same conversation read, and every
-  later turn of that round carries it. Only people's words count: a line an agent said, any
-  supervisor's or the receiver's own, neither grants it nor takes it away, so a round whose people's
-  words are all the owner's is his. A round that takes no people's words, a quiet instruction's or agents' lines
-  alone, is the owner's in his private room alone. What stands as a guard on a person's own data is not this mark:
-  the route naming the account an agent's verbs act as answers whether the turn it is carrying for that agent speaks
-  for that account alone, and a tool of a person's mail, calendar or files acts on that answer (`docs/api.md`,
-  「Supervisors」).
+- **A person's own data has its guard:** the route naming the account an agent's verbs act as answers whether the
+  turn it is carrying for that agent speaks for that account alone, and a tool of a person's mail, calendar or files
+  acts on that answer (`docs/api.md`, 「Supervisors」).
 - **The same absolute rules also cover:** not carrying room talk elsewhere; refusing questions about privacy and
   about the system itself; and none of those refusals reaching the owner's own request, by the owner's recorded
   sender, in any room.

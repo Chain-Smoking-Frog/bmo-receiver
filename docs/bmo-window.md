@@ -382,8 +382,8 @@ read from the brain itself.
     twice whether the turn still works and puts the words in only where the turn's provider declares that it
     takes words mid-turn; a provider that does not answers every push refused, and its words wait for the next
     round. A push that went in is waited on, bounded, until the session's record holds it.
-  - **The round's privilege holds.** The room's words go in only where they keep the round's standing, read by
-    people's words alone (`docs/instruction.md`, 「What came in meanwhile」); the others wait and open the round after.
+  - **All waiting words join.** Every word that came into the room goes into its working round (`docs/instruction.md`,
+    「What came in meanwhile」), whatever its sender.
   - **How the round settles each pushed message.** A message pushed into the turn is the round's own once the agency
     says it was delivered: the read mark moves past it when the turn ends, and the agent answers it or leaves it
     unanswered as it judges, with its own sends. A turn whose run failed, or a round that is stopped, gives its pushed

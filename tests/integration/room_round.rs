@@ -364,6 +364,38 @@ async fn words_pushed_into_the_working_turn_leave_the_queue_and_move_the_turn_on
   );
 }
 
+#[tokio::test]
+async fn the_owners_words_go_into_a_working_round_a_quiet_instruction_opened() {
+  let events = Arc::new(Events::new());
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), Some(events.clone())).await;
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  round
+    .runner
+    .of(AGENT)
+    .instruct(OWNER, "A job of the room ended.".to_owned(), None, None, vec![])
+    .await;
+  until("the instruction's turn", || round.session.working()).await;
+  round.hear(2, LATER).await;
+  until("the owner's words pushed into the working turn", || {
+    events.picture()["turns"][0]["messageId"] == 2
+  })
+  .await;
+
+  let during = events.picture();
+
+  assert_eq!(round.pushes().len(), 1, "the owner's words went into the working turn");
+  assert!(round.pushes()[0].2.contains(LATER), "{:?}", round.pushes());
+  assert_eq!(during["queued"], json!([]), "the turn read the pushed message: {during}");
+
+  round.session.let_go();
+  until("the round's end", || round.runner.idle() && !round.session.working()).await;
+
+  let prompts = round.session.prompts();
+
+  assert_eq!(prompts.len(), 1, "the words joined the working round and opened no other: {prompts:#?}");
+}
+
 async fn read_mark(round: &Round) -> Vec<String> {
   round
     ._scratch
@@ -1260,75 +1292,7 @@ fn owners_words_in(room: i64, message_id: i64, text: &str) -> Inbound {
 }
 
 #[tokio::test]
-async fn a_round_of_the_owners_own_words_is_privileged_in_any_room_after_a_quiet_instructions_round() {
-  use bmo_receiver::chat::instructions::Rooms;
-
-  const LAB: i64 = -9_000_000_000_003;
-
-  let scratch = Scratch::new().await;
-
-  crate::integration::common::session::no_stages(scratch.db()).await;
-  let data = tempfile::tempdir().unwrap();
-  let chat = Arc::new(StandInChat::new("road-a").holding(&[LAB]).owners(OWNER));
-
-  let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
-  // The rooms stand on the console's room list, so the receiver listens to them (docs/wake.md).
-  bmo_receiver::receiver::rows::allow_chat(scratch.db(), LAB).await.unwrap();
-  // The room names the agent, since a chat service's group room naming nobody is answered by nobody.
-  scratch
-    .run(
-      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2) ON CONFLICT DO NOTHING"#,
-      vec![LAB.into(), AGENT.into()],
-    )
-    .await;
-  let session = Arc::new(StandInSession::new(SESSION, ANSWER));
-  let receiver = standing.receiver.clone();
-  let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
-  let lab = Room {
-    identity: Some(7),
-    private_to: None,
-    sealed: false,
-  };
-
-  standing.agency.registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
-  standing.agency.carrying_on(session.clone());
-  receiver.hold_runner(Arc::new(runner.clone()));
-
-  // A job's end opens the room's conversation as a quiet instruction, and its round answers.
-  runner
-    .instruct(AGENT, LAB, "A job of the room ended.".to_owned(), 1, None, vec![])
-    .await;
-  until("the instruction's round", || {
-    session.prompts().len() == 1 && runner.idle() && !session.working()
-  })
-  .await;
-
-  // Then the owner speaks in the same room while the conversation still stands.
-  receiver
-    .message(
-      &owners_words_in(LAB, 2, &format!("{ADDRESS}, file this as an item.")),
-      &Context::default(),
-      lab,
-    )
-    .await
-    .unwrap();
-  until("the owner's round", || {
-    session.prompts().len() == 2 && runner.idle() && !session.working()
-  })
-  .await;
-
-  let turns = session.turns.lock().unwrap().clone();
-
-  assert_eq!(
-    turns[0].privileged,
-    Some(false),
-    "a quiet instruction outside his private room is not his"
-  );
-  assert_eq!(turns[1].privileged, Some(true), "the owner's own words are privileged in any room");
-}
-
-#[tokio::test]
-async fn an_agents_line_beside_the_owners_words_in_one_round_leaves_the_round_his() {
+async fn an_agents_line_beside_the_owners_words_in_one_round_goes_in_with_them() {
   const LAB: i64 = -9_000_000_000_003;
   const AGENT_LINE: &str = "a supervisor's answer in the room";
 
@@ -1405,11 +1369,6 @@ async fn an_agents_line_beside_the_owners_words_in_one_round_leaves_the_round_hi
   assert!(
     owners.prompt.contains(AGENT_LINE),
     "the round took the agent's line with the owner's words"
-  );
-  assert_eq!(
-    owners.privileged,
-    Some(true),
-    "an agent's line neither grants nor takes the owner's privilege"
   );
 }
 

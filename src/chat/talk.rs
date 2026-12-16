@@ -314,7 +314,6 @@ pub async fn answer(
     session: held.session.clone().unwrap_or_default(),
     prompt: written,
     via: None,
-    privileged: true,
     answers: Vec::new(),
     began: now_ms(),
     context: vec![],

@@ -58,7 +58,7 @@ impl std::fmt::Display for VoiceFact {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     match self {
       Self::BriefingOn => f.write_str(
-        "The owner switched the voice briefing on from the console. The notice turns of the owner's private chat are \
+        "The owner switched the voice briefing on from the console. The notices of the owner's private chat are \
          summarised aloud again, unasked.",
       ),
       Self::BriefingOff => f.write_str(

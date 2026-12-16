@@ -20,25 +20,3 @@ fn an_event_of_a_room_goes_out_under_its_speaker_and_one_naming_its_own_keeps_it
   assert_eq!(told_as(named.clone(), Some(speaker)), named);
   assert_eq!(told_as(progress.clone(), None), progress);
 }
-
-#[test]
-fn waiting_words_join_a_working_round_only_where_they_carry_its_privilege() {
-  use bmo_receiver::chat::conversation::joins_round;
-
-  const OWNER: i64 = 1;
-  const PERSON: i64 = 2;
-
-  // The owner's round: his words join, an agent's line alone keeps nothing out, another person's words wait.
-  assert!(joins_round(true, &[OWNER], |s| s == OWNER));
-  assert!(
-    joins_round(true, &[], |s| s == OWNER),
-    "an agent's line alone joins and holds nothing back"
-  );
-  assert!(!joins_round(true, &[OWNER, PERSON], |s| s == OWNER));
-
-  // A round that is not his, opened by an agent's line alone: his own words wait and open a round of his own.
-  assert!(!joins_round(false, &[OWNER], |s| s == OWNER));
-  assert!(joins_round(false, &[PERSON], |s| s == OWNER));
-  assert!(joins_round(false, &[OWNER, PERSON], |s| s == OWNER));
-  assert!(joins_round(false, &[], |s| s == OWNER));
-}

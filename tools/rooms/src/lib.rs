@@ -300,10 +300,6 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
         Err(answer) => return answer,
       };
 
-      if let Err(why) = additions::admitted(&session.turn_variables()) {
-        return Answer::failure(why);
-      }
-
       let chosen =
         match additions::chosen(input.room_id, input.contact_id, input.contact_ids, input.title.as_deref())
         {

@@ -1,19 +1,7 @@
-//! A chat-service room added on the owner's word: who admits it and the one choice a call names
-//! (docs/chat-mcp.md, 「The rooms tool」).
+//! A chat-service room added on the owner's word: the one choice a call names (docs/chat-mcp.md, 「The rooms
+//! tool」).
 
-use std::collections::BTreeMap;
-
-use room_calls::additions::{self, Chosen, NOT_OWNER};
-
-#[test]
-fn only_the_owner_mark_admits_a_room() {
-  let owner = BTreeMap::from([("BMO_TURN_PRIVILEGED".to_owned(), "1".to_owned())]);
-  let member = BTreeMap::from([("BMO_TURN_PRIVILEGED".to_owned(), "0".to_owned())]);
-
-  assert_eq!(additions::admitted(&owner), Ok(()));
-  assert_eq!(additions::admitted(&member), Err(NOT_OWNER.to_owned()));
-  assert_eq!(additions::admitted(&BTreeMap::new()), Err(NOT_OWNER.to_owned()));
-}
+use room_calls::additions::{self, Chosen};
 
 #[test]
 fn one_choice_is_named_among_the_room_a_contact_and_the_contacts() {

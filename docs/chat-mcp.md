@@ -126,9 +126,8 @@ turn whose tool call failed it hands the words to the room's supervisor, who say
   the same ask ask it. The first four open an agent room on the record alone, read the rooms a supervisor
   answers, and name one more supervisor to answer a room or take one off, each leaving the other names as they
   are (`docs/api.md`, 「Supervisors」). No entry writes a room's whole list of supervisors: that is the console's.
-- **`room_add` adds a chat-service room on the owner's word in the turn.** It answers where
-  the receiver marked every new message of the turn the owner's, and refuses any other turn with one sentence,
-  since adding a room is the owner's alone. It takes the provider's key and one of `roomId`, `contactId` or
+- **`room_add` adds a chat-service room on the owner's word.** Adding a room is the owner's alone by the agent's
+  judgment, and the call checks no turn. It takes the provider's key and one of `roomId`, `contactId` or
   `contactIds` under `title`; a call naming none answers the rooms and contacts of the acting account's own messenger
   account on the provider, each by its name and with whether the receiver already holds it, so the owner picks, and
   the room is added through that account (`docs/receiver.md`, 「Adding a room」).

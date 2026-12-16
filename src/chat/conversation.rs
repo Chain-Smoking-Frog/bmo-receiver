@@ -176,18 +176,8 @@ impl Reply {
   }
 }
 
-/// Whether waiting words join a working round, by the senders of their people's words (docs/instruction.md, 「What came
-/// in meanwhile」): into an administrator's round where every person among them holds admin, an agent's line alone
-/// keeping nothing out; into any other round where they are not administrators' alone, so theirs open the round after.
-pub fn joins_round(privileged: bool, peoples: &[i64], admin: impl Fn(i64) -> bool) -> bool {
-  let all_his = peoples.iter().all(|sender| admin(*sender));
-
-  if privileged { all_his } else { peoples.is_empty() || !all_his }
-}
-
 /// What a conversation keeps of the session its room's turns go on: the session it resumes, why it was replaced,
-/// what it holds of its context, the message its turns have read up to and whether every word it took was the
-/// owner's.
+/// what it holds of its context and the message its turns have read up to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
   /// The lane the session is kept for, by its key: the agent's name for its main lane, an own room's key for a room
@@ -197,7 +187,6 @@ pub struct Held {
   pub session: Option<String>,
   pub account: Option<String>,
   pub context_tokens: Option<i64>,
-  pub all_from_owner: bool,
   pub replaced: Vec<SessionReason>,
   pub last_consumed_id: Option<i64>,
 }
@@ -211,7 +200,6 @@ pub struct Asking {
   pub session: String,
   pub prompt: String,
   pub via: Option<String>,
-  pub privileged: bool,
   pub answers: Vec<i64>,
   pub began: i64,
   /// What the turn was built with, each document by its source and its path, which the carrying writes down
@@ -426,12 +414,11 @@ struct GivenBack {
   times: i64,
 }
 
-/// The turn of a round that is working, as what is pushed into it grows it: whether the round is the owner's and
-/// whether this turn takes quiet instructions as well as the room's words, the room's messages pushed into it and
-/// waiting for the round's marks, the instructions it took with their roads and rows, the paragraphs pushed and the
-/// instructions among them as the session read them, and whether it still takes more.
+/// The turn of a round that is working, as what is pushed into it grows it: whether this turn takes quiet
+/// instructions as well as the room's words, the room's messages pushed into it and waiting for the round's marks,
+/// the instructions it took with their roads and rows, the paragraphs pushed and the instructions among them as the
+/// session read them, and whether it still takes more.
 pub struct Carried {
-  privileged: bool,
   takes_instructions: bool,
   shown: Vec<Inbound>,
   roads: Vec<String>,
@@ -454,12 +441,10 @@ pub struct Carried {
 }
 
 impl Carried {
-  /// A working turn of a round opened to pushes (docs/bmo-window.md, 「The openings」, `push`): the
-  /// room's words where they keep the round's privilege, and the quiet instructions too where `takes_instructions`;
-  /// `roads` are the roads it was opened with.
-  pub fn open(privileged: bool, takes_instructions: bool, roads: Vec<String>) -> Self {
+  /// A working turn of a round opened to pushes (docs/bmo-window.md, 「The openings」, `push`): the room's words, and
+  /// the quiet instructions too where `takes_instructions`; `roads` are the roads it was opened with.
+  pub fn open(takes_instructions: bool, roads: Vec<String>) -> Self {
     Carried {
-      privileged,
       takes_instructions,
       shown: vec![],
       roads,
@@ -664,8 +649,8 @@ impl Drop for UnderWay {
 /// for — and whether it holds a people's word the record gives no sender number to, which stands for nobody the
 /// receiver can ask about. The one thing it is read for is the route naming the account an agent's verbs act as,
 /// which settles from these whether the turn is one person's own, so a tool of that person's own data acts for him
-/// and for nobody else (docs/api.md, 「Supervisors」). The round's privilege marks the platform's owner alone and
-/// is no ground here, nor are `in_round`, `busy`, `round_room` or what a turn of the round holds open.
+/// and for nobody else (docs/api.md, 「Supervisors」). Nor are `in_round`, `busy`, `round_room` or what a turn of
+/// the round holds open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answering {
   pub room: i64,
@@ -737,8 +722,7 @@ impl Lines {
   /// could not be read at all, no line is known to be an agent's and every one has to stand for a person's — in a
   /// room read through a person's own account the agent's words carry that person's number, so an unreadable read
   /// would hand another agent's words to one person's guard. Such a read is held to have brought words in from
-  /// elsewhere, the way a relayed instruction is held to be one where its own row cannot be consulted. The round's
-  /// privilege is judged off `peoples` alone, as it has always been.
+  /// elsewhere, the way a relayed instruction is held to be one where its own row cannot be consulted.
   pub fn of(agent: &str, batch: &[Inbound], record: Result<HashMap<i64, String>, Fault>) -> Self {
     let (kept, unreadable) = match record {
       Ok(kept) => (kept, false),
@@ -1163,7 +1147,6 @@ impl Conversations {
       let back = GivenBack { times: 0, ..back };
       let held = self.held_session(chat_id).await;
       let window = self.window_ms().await;
-      let admins = self.0.receiver.admin_senders();
       let pumps = {
         let mut state = self.state();
 
@@ -1178,10 +1161,6 @@ impl Conversations {
             let mut conv = Conv::new(chat_id, back.room, held);
 
             conv.take_back(back);
-            conv.held.all_from_owner = conv
-              .buffer
-              .iter()
-              .all(|message| admins.holds_sender(message.sender_id) && message.agents_own != Some(true));
             self.set_deadline(&mut conv, chat_id, window);
             vacant.insert(conv);
             true
@@ -1269,7 +1248,6 @@ impl Conversations {
       session: None,
       account: None,
       context_tokens: None,
-      all_from_owner: false,
       replaced: vec![],
       last_consumed_id: None,
     }
@@ -1454,7 +1432,6 @@ impl Conversations {
 
     let held = self.held_session(chat_id).await;
     let window = self.window_ms().await;
-    let admins = self.0.receiver.admin_senders();
     let pumps = {
       let mut state = self.state();
 
@@ -1474,10 +1451,6 @@ impl Conversations {
           conv.take_back(back);
         }
 
-        conv.held.all_from_owner = conv
-          .buffer
-          .iter()
-          .all(|message| admins.holds_sender(message.sender_id) && message.agents_own != Some(true));
         conv.window_until = called;
         self.set_deadline(&mut conv, chat_id, window);
         state.active.insert(chat_id, conv);
@@ -1492,7 +1465,6 @@ impl Conversations {
 
   async fn forward(&self, message: Inbound) {
     let chat_id = message.chat_id;
-    let admins = self.0.receiver.admin_senders();
     let (restarts, pumps) = {
       let mut state = self.state();
       let Some(conv) = state.active.get_mut(&chat_id) else {
@@ -1501,10 +1473,6 @@ impl Conversations {
 
       if !conv.seen.insert(message.message_id) {
         return;
-      }
-
-      if !admins.holds_sender(message.sender_id) || message.agents_own == Some(true) {
-        conv.held.all_from_owner = false;
       }
 
       conv.buffer.push(message);
@@ -1599,7 +1567,6 @@ impl Conversations {
           conv.instruction_ids.extend(id);
           conv.instruction_roads.extend(via);
           conv.instruction_events.extend(events);
-          conv.held.all_from_owner = false;
 
           if let Some(back) = back {
             conv.take_back(back);
@@ -1659,7 +1626,6 @@ impl Conversations {
 
     let held = self.held_session(chat_id).await;
     let window = self.window_ms().await;
-    let admins = self.0.receiver.admin_senders();
     let pumps = {
       let mut state = self.state();
 
@@ -1671,10 +1637,6 @@ impl Conversations {
       let mut conv = Conv::new(chat_id, back.room, held);
 
       conv.take_back(back);
-      conv.held.all_from_owner = conv
-        .buffer
-        .iter()
-        .all(|message| admins.holds_sender(message.sender_id) && message.agents_own != Some(true));
       self.set_deadline(&mut conv, chat_id, window);
       state.active.insert(chat_id, conv);
       true
@@ -2412,13 +2374,7 @@ impl Conversations {
       (batch, roads, instructions, ids, conv.first_call, conv.held.clone())
     };
     let (mut batch, roads, mut instructions, ids, first_call, mut held) = taken;
-    // The round's privilege is its own people's words', in any room and whatever an earlier round of the
-    // conversation read; an agent's line neither grants nor takes it, and a round of no people's words is nobody's,
-    // whichever room it is in (docs/unified-bmo.md).
     let lines = self.lines_of(chat_id, &batch).await;
-
-    self.0.receiver.admin_senders().read(&self.0.receiver).await;
-    held.all_from_owner = self.0.receiver.admin_senders().hold_all(lines.peoples.iter().copied());
 
     // The turn this supervisor carries now, written down for whoever asks whose account its verbs act as
     // (docs/api.md, 「Supervisors」). A word brought in from another room, a line kept under another agent's name
@@ -2473,12 +2429,7 @@ impl Conversations {
     let follower = Follower::new(self, chat_id);
     let quiet = batch.is_empty() && Self::agent_only_round(&receiver, &record.settling).await;
 
-    self.carry_turn(
-      chat_id,
-      Carried::open(held.all_from_owner, true, roads.clone())
-        .holding(ids.clone())
-        .quiet(quiet),
-    );
+    self.carry_turn(chat_id, Carried::open(true, roads.clone()).holding(ids.clone()).quiet(quiet));
 
     // The round stands for its own sends to read: its name, the moment it began, the road it answers on, the
     // instructions it carries.
@@ -2500,7 +2451,6 @@ impl Conversations {
         "" => None,
         road => Some(road.to_owned()),
       },
-      privileged: held.all_from_owner,
       answers: batch.iter().map(|message| message.message_id).collect(),
       began: started,
       context: composed.context.clone(),
@@ -2785,7 +2735,6 @@ impl Conversations {
         now_ms(),
       ),
       via: (!via.is_empty()).then(|| via.to_owned()),
-      privileged: held.all_from_owner,
       answers: vec![],
       began: now_ms(),
       context: vec![],
@@ -2855,7 +2804,6 @@ impl Conversations {
         now_ms(),
       ),
       via: None,
-      privileged: false,
       answers: vec![],
       began: now_ms(),
       context: vec![],
@@ -2911,10 +2859,9 @@ impl Conversations {
   }
 
   /// The words that came into a room while its round's message was written, taken for the round's next instruction
-  /// or its closing check where they carry the round's privilege, read by people's words alone (docs/instruction.md,
-  /// 「What came in meanwhile」): into the owner's round, words whose people's words are all his; into a round that is
-  /// not his, never words that are his alone. The others wait and open the round after.
-  pub async fn meanwhile(&self, chat_id: i64, privileged: bool) -> Vec<Inbound> {
+  /// or its closing check, whatever their senders (docs/instruction.md, 「What came in meanwhile」): every waiting
+  /// word joins the room's working round.
+  pub async fn meanwhile(&self, chat_id: i64) -> Vec<Inbound> {
     let waiting = {
       let state = self.state();
       let Some(conv) = state.active.get(&chat_id) else {
@@ -2925,12 +2872,6 @@ impl Conversations {
     };
 
     if waiting.is_empty() {
-      return vec![];
-    }
-
-    let lines = self.lines_of(chat_id, &waiting).await;
-
-    if !joins_round(privileged, &lines.peoples, |sender| self.0.receiver.speaks_as_admin(Some(sender))) {
       return vec![];
     }
 
@@ -2974,16 +2915,13 @@ impl Conversations {
     }
   }
 
-  // What the turn's session keeps of the room: the read mark the conversation holds, and whether every word it
-  // took was the owner's, which only ever falls.
+  // What the turn's session keeps of the room: the read mark the conversation holds.
   fn keep_session(&self, chat_id: i64, kept: &Held) {
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
       let consumed = conv.held.last_consumed_id;
-      let all_from_owner = conv.held.all_from_owner && kept.all_from_owner;
 
       conv.held = Held {
         last_consumed_id: consumed,
-        all_from_owner,
         replaced: vec![],
         ..kept.clone()
       };
@@ -3278,12 +3216,12 @@ impl Follower {
   }
 
   // What came for the room while the turn works, taken where the turn still takes it (docs/bmo-window.md, 「The
-  // openings」, `push`): the room's words where they keep the round's privilege, as a question boundary takes
-  // them, and the quiet instructions delivered meanwhile where the turn takes those too.
+  // openings」, `push`): the room's words, as a question boundary takes them, and the quiet instructions delivered
+  // meanwhile where the turn takes those too.
   pub async fn offer(&self) -> Option<String> {
     let chat_id = self.chat_id;
     let conversations = &self.conversations;
-    let privileged = {
+    {
       let mut state = conversations.state();
       let carried = state.active.get_mut(&chat_id)?.carried.as_mut()?;
 
@@ -3292,9 +3230,8 @@ impl Follower {
       }
 
       carried.pushing = true;
-      carried.privileged
-    };
-    let messages = conversations.meanwhile(chat_id, privileged).await;
+    }
+    let messages = conversations.meanwhile(chat_id).await;
     // What the push takes stands with the turn until the agency answers, where a cut-off reaches it; the paragraph
     // is built from a copy.
     let (instructions, ids) = {
@@ -3683,7 +3620,6 @@ async fn update_note(
     session: session.unwrap_or_default().to_owned(),
     prompt: update.prompt.clone(),
     via: None,
-    privileged: false,
     answers: vec![],
     began: now_ms(),
     context: vec![],
@@ -3695,7 +3631,6 @@ async fn update_note(
     session: session.map(str::to_owned),
     account: None,
     context_tokens: None,
-    all_from_owner: false,
     replaced: vec![],
     last_consumed_id: None,
   };

@@ -123,9 +123,8 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
 - **The agent judges each message it was shown.** Every message pushed into the turn is the round's own once the
   agency says it was delivered: it is read when the turn ends, the read mark moving past it, and the agent answers it
   or leaves it unanswered as it judges, with its own sends.
-- **The round's privilege holds.** Words join a working round by the senders of their people's words: into the owner's
-  round only words whose people are all the owner's, into any other round only words that are not the owner's alone
-  (an agent's line alone keeps nothing out). The others wait and open the round after.
+- **All waiting words join.** Every word that came into the room goes into its working round at the next look,
+  whatever its sender; each line names the sender it came under, and the agent judges who spoke.
 - **What no push put in waits for the next round.** Words the turn refused, words whose provider takes none while it
   works, and words that came while the push was held back wait in the room's buffer and open the room's next round.
   Where another room waits for the lane, the next round takes the lane after the rooms already waiting for it.

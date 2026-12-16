@@ -248,8 +248,6 @@ pub struct Turn {
   /// The road the turn answers its room on, where that is not the room's own.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub privileged: Option<bool>,
   /// The messages the turn answers.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub answers: Vec<i64>,

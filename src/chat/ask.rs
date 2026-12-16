@@ -275,7 +275,6 @@ fn turn_of(asking: &Asking, session: &Session, prompt: &str, files: Vec<String>)
       chat_id: asking.chat_id,
     }),
     via: asking.via.clone(),
-    privileged: Some(asking.privileged),
     answers: asking.answers.to_vec(),
     began: Some(asking.began),
     round: Some(rounds::of_turn(asking.chat_id)),

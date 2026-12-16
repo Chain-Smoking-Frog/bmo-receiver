@@ -1,28 +1,13 @@
-//! A chat-service room added on the owner's word in the turn (docs/api.md, 「Rooms」;
+//! A chat-service room added on the owner's word (docs/api.md, 「Rooms」;
 //! docs/chat-mcp.md, 「The rooms tool」): the receiver's own `POST /rooms`, its rooms and contacts listed by name
 //! where the room is not named exactly.
-
-use std::collections::BTreeMap;
 
 use receiver_client::{
   AccountContact, AccountRoom, AddRoom, ClientFailure, Provider, ReceiverClient, Room, StartRoom,
 };
 
-/// The turn variable the receiver marks every new message of the turn the owner's by.
-pub const PRIVILEGED_VARIABLE: &str = "BMO_TURN_PRIVILEGED";
-
-/// What a call made outside the owner's word answers with: no grant names adding a room.
-pub const NOT_OWNER: &str = "A room is added on the owner's word in the turn alone: this turn is not the owner's, and no grant in force names it.";
-
 /// How many rooms or contacts one page asks a provider for.
 const PAGE: i64 = 100;
-
-/// Whether the call is made on the owner's word: the receiver marked every new message of the turn the owner's.
-pub fn admitted(variables: &BTreeMap<String, String>) -> Result<(), String> {
-  let owner = variables.get(PRIVILEGED_VARIABLE).is_some_and(|flag| flag.trim() == "1");
-
-  if owner { Ok(()) } else { Err(NOT_OWNER.to_owned()) }
-}
 
 /// The one choice a call makes among the room, a contact and the contacts of a group; none where it names none,
 /// which lists the provider's rooms and contacts for the owner to pick.

@@ -138,7 +138,7 @@ pub struct MendArgs {
   pub fetch_files: bool,
 }
 
-/// The words of `room add`: a chat-service room added on the owner's word in the turn, or the
+/// The words of `room add`: a chat-service room added on the owner's word, or the
 /// rooms and contacts the provider lists where the room is not named exactly.
 #[derive(Args, Debug)]
 pub struct AddArgs {
@@ -543,11 +543,9 @@ pub async fn room_mend_lines(config: &Config, args: MendArgs) -> Result<Vec<Stri
 }
 
 /// `room add`: a chat-service room added in record-only mode through the receiver's own `POST /rooms` on the
-/// owner's word in the turn; a call naming none of the room, a contact or the contacts lists the provider's rooms
+/// owner's word; a call naming none of the room, a contact or the contacts lists the provider's rooms
 /// and contacts instead, each by its name, so the owner picks.
 pub async fn room_add(config: &Config, args: AddArgs) -> Result<Vec<String>, VerbError> {
-  additions::admitted(&crate::verbs::turn::variables()).map_err(VerbError::Refused)?;
-
   let client = client(config)?;
   let chosen = additions::chosen(args.room_id, args.contact_id, args.contact_ids, args.title.as_deref())
     .map_err(VerbError::Refused)?;

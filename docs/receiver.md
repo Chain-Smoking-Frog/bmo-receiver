@@ -559,12 +559,11 @@ flowchart TD
   (`docs/wake.md`, 「Who reaches the session」). A member's own supervisor reads the room's messages without
   answering it (`docs/api.md`, 「Messages」).
 - **A supervisor adds a chat-service room only on the owner's word,** through the `rooms` tool's `room_add` entry
-  or `bmo room add` (`docs/chat-mcp.md`, 「The rooms tool」): it answers on the turn the receiver marked the
-  owner's, and refuses a turn that is not, since adding a room is the owner's alone. A call naming no room, a
-  contact or the contacts of a group answers the rooms and contacts of the acting account's own messenger account on
-  the provider by name, each with whether the receiver holds it, so the owner picks; the addition, made through that
-  account, is the receiver's own `POST /rooms` (`docs/api.md`,
-  「Rooms」) and its refusals are the receiver's own.
+  or `bmo room add` (`docs/chat-mcp.md`, 「The rooms tool」): adding a room is the owner's alone by the agent's
+  judgment, and the call checks no turn. A call naming no room, a contact or the contacts of a group answers the
+  rooms and contacts of the acting account's own messenger account on the provider by name, each with whether the
+  receiver holds it, so the owner picks; the addition, made through that account, is the receiver's own
+  `POST /rooms` (`docs/api.md`, 「Rooms」) and its refusals are the receiver's own.
 - **A room never added** stands as the roads that handed it messages make it.
 
 ## Keeping a room never added

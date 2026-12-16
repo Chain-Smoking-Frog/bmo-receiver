@@ -377,27 +377,6 @@ impl AdminSenders {
       || self.held.read().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&sender)
   }
 
-  /// Whether words of the sender, where one is named, carry the standing, as last read.
-  pub fn holds_sender(&self, sender: Option<i64>) -> bool {
-    sender.is_some_and(|sender| self.holds(sender))
-  }
-
-  /// Whether every sender given carries it, as last read; none given carries nothing.
-  pub fn hold_all(&self, senders: impl IntoIterator<Item = i64>) -> bool {
-    let held = self.held.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut any = false;
-
-    for sender in senders {
-      if self.mode.judges() && !held.contains(&sender) {
-        return false;
-      }
-
-      any = true;
-    }
-
-    any
-  }
-
   /// The set read afresh from the store and the web unit's links; where either fails none is held, so a standing
   /// the store no longer answers for is never kept. In standalone mode nothing is read.
   pub async fn read(&self, receiver: &Receiver) {

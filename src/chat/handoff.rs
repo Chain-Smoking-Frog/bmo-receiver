@@ -153,7 +153,6 @@ async fn closing_turn(receiver: &Receiver, agent: &str, session: &str, chat_id: 
     prompt,
     room: Some(TurnRoom { chat_id }),
     via: None,
-    privileged: None,
     answers: vec![],
     began: Some(now_ms()),
     round: Some(rounds::of_turn(chat_id)),

@@ -367,15 +367,6 @@ async fn a_round_holding_a_word_no_sender_names_is_recorded_as_somebody_elses() 
   );
 
   turns.session.let_go();
-  turns.settled().await;
-
-  let carried = turns.session.turns.lock().unwrap().clone();
-
-  assert_eq!(
-    carried[0].privileged,
-    Some(true),
-    "the round's privilege reads a line standing under no sender as nobody speaking, as it always did"
-  );
 }
 
 #[tokio::test]
@@ -429,7 +420,7 @@ async fn words_the_working_turn_took_join_the_record() {
 
   assert_eq!(turns.answering(), Some(Answering::of(GROUP).holding([MEMBER])));
 
-  // A second member's words keep the round's privilege, so they join the turn that is working.
+  // A second member's words join the turn that is working.
   turns.hear(GROUP, 2, SECOND, "another member adds").await;
   until("the push into the working turn", || {
     !turns.standing.agency.pushes.lock().unwrap().is_empty()

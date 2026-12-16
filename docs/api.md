@@ -1145,15 +1145,12 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   agent reaches is the store's answer for that account or unit.
 - **`personalTurn` says whether the turn a supervisor carries now answers one person's own words,** the ground a
   tool of that person's own data acts on. It is read off the turn the receiver is carrying for the named supervisor
-  at the moment it answers. The round's `privileged` mark is no ground of it, for that mark names the platform's
-  owner alone (`docs/unified-bmo.md`, 「The run-privilege mark」).
+  at the moment it answers.
   - Where the turn holds people's words, it is that account's own only where every one of them is of that person, by
     whichever of his sender numbers the web unit links to the account, in a private room and in a group alike. A
     speaker the web unit links to no account is somebody else, and a web unit answering nothing links nothing. A
     people's word the record gives no sender number to names a speaker no account answers for, so it is somebody
-    else's too, and the turn is nobody's own whatever else it holds. The round's privilege reads such a line as it
-    has always read it, as nobody speaking (`docs/messages.md`, 「The archive」); only the account guard is closed
-    by it.
+    else's too, and the turn is nobody's own whatever else it holds.
   - Where it holds no person's words, a notice, a quiet instruction or an agent's line, it is his own only where the
     room is his own private room.
   - A turn holding an answer relayed out of another room, or a line the record keeps under another agent's name, is

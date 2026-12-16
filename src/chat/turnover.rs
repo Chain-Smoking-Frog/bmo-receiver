@@ -75,7 +75,6 @@ pub async fn note_session(
   receiver: &Receiver,
   agent: &str,
   chat_id: i64,
-  privileged: bool,
   session: Option<&str>,
   tools_allowed: bool,
 ) -> Result<(), Fault> {
@@ -86,7 +85,6 @@ pub async fn note_session(
   let db = receiver.db();
   let launch = json!({
     "chatId": chat_id,
-    "privileged": privileged,
     "toolsAllowed": tools_allowed,
   });
 
@@ -126,9 +124,7 @@ impl Noting for Noter {
       let receiver = &self.receiver;
       let chat_id = held.chat_id;
 
-      if let Err(why) =
-        note_session(receiver, agent, chat_id, held.all_from_owner, reply.session.as_deref(), true).await
-      {
+      if let Err(why) = note_session(receiver, agent, chat_id, reply.session.as_deref(), true).await {
         eprintln!("chat {chat_id}: the session's launch: {}", why.detail);
       }
 

@@ -55,7 +55,7 @@ A room's supervisors carry no order; no entry writes the whole list at once.
 
 Add a chat-service room: its messages are kept and carried as any room's, and its agents answer it as every
 added room's do, each in its own account where that is in the room and in the owner's account where it is not.
-It is served only for the owner's own words in the turn.
+Adding a room is the owner's alone: call it only on the owner's own word.
 
 - `provider` (required): the chat service's key.
 - One of `roomId`, the room as that service numbers it; `contactId`, a contact to start a one-to-one with; or
@@ -86,7 +86,6 @@ An answer with `isError: true` is a refusal; its text, after `ERROR:`, says why.
 | `path-outside: the path is not one of the caller's own` | That picture stands beyond the folders that are your account's own: your home and your agent's work folder, and the kept files, the pictures and the outbox of the rooms you stand in. It answers the same whether a file stands there or not. Lay the picture in one of those folders and call again. |
 | `the call names no supervisor to add or take off ...` | Call again with `supervisor`, a supervisor's name. |
 | `the call names no supervisor and stands in no agent's turn` | Call `bmo/room_list` again with `supervisor`. |
-| `A room is added on the owner's word in the turn alone ...` | Tell the owner; only the owner's own words in a turn add a room. |
 | `A room to add names one of roomId, contactId or contactIds.` | Pass exactly one of them, or `provider` alone to list. |
 | `A group to start needs a title.` | Call again with `title`. |
 | `No chat service stands under <key>.` | Correct `provider` to a chat service's key. |

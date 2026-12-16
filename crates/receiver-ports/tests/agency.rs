@@ -109,7 +109,6 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
     prompt: "words".to_owned(),
     room: Some(TurnRoom { chat_id: -7 }),
     via: None,
-    privileged: Some(true),
     answers: vec![11],
     began: Some(1_000),
     round: Some("round:-7:1:1".to_owned()),
@@ -176,7 +175,6 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
         Some(json!({
           "prompt": "words",
           "room": { "chatId": -7 },
-          "privileged": true,
           "answers": [11],
           "began": 1000,
           "round": "round:-7:1:1",
