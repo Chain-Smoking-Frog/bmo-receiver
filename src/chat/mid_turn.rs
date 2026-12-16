@@ -22,7 +22,7 @@ pub struct Paragraph {
 }
 
 /// The paragraph the push's words go into the working turn as: the lines the round's own are, one to a message and one
-/// to an instruction, in the order they arrived.
+/// to an instruction, in the order they arrived, each message from another room on the lane keeping its room's tag.
 pub async fn paragraph(push: &Push<'_>) -> Result<Paragraph, Fault> {
   let (lines, shown) =
     super::prompt::lines_in_order(push.receiver, push.messages, push.instruction_ids, push.instructions)

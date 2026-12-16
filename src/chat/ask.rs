@@ -973,7 +973,7 @@ impl Carry {
   }
 }
 
-/// What became of an offer of the words that came for the round's room while its turn works: the moment before
+/// What became of an offer of the words that came for the lane's rooms while a turn works: the moment before
 /// which nothing more is offered, where a refusal or a push that failed asks for that gap, whether the agency
 /// answered that no such turn is going, and whether the look had no words at all and therefore asked the agency
 /// nothing.
@@ -984,7 +984,7 @@ pub struct Offered {
   pub unasked: bool,
 }
 
-/// The words that came for the round's room while its turn works, offered to the turn and settled on what the
+/// The words that came for the lane's rooms while its turn works, offered to the turn and settled on what the
 /// agency said became of them; a look with no words asks the agency nothing, and `unasked` says so.
 pub async fn pushed(agency: &dyn Agency, session: &str, turn: i64, aside: &dyn Aside) -> Offered {
   let Some(words) = aside.offer().await else {

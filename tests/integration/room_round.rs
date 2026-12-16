@@ -215,6 +215,22 @@ impl Round {
       .unwrap();
   }
 
+  // Words arriving in another room of the same lane, handed to the conversations directly.
+  async fn enqueue_in(&self, room: i64, message_id: i64, text: &str) {
+    self
+      .runner
+      .of(AGENT)
+      .enqueue(
+        Inbound {
+          chat_id: room,
+          ..said(message_id, text)
+        },
+        owners_room(),
+        false,
+      )
+      .await;
+  }
+
   fn pushes(&self) -> Vec<(String, i64, String)> {
     self.standing.agency.pushes.lock().unwrap().clone()
   }
@@ -259,30 +275,21 @@ impl Round {
 }
 
 #[tokio::test]
-async fn a_room_waiting_for_the_lane_is_answered_before_the_words_said_meanwhile() {
+async fn a_refused_push_of_another_rooms_words_opens_that_rooms_round_next() {
   const OTHER: i64 = OWNER + 1;
   let other_words = "words of the other room".to_owned();
 
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
+  // The working turn refuses the other room's words pushed into it, so they go back and wait their own round.
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Refused);
   round.hear(1, FIRST).await;
   until("the first turn", || round.session.working()).await;
-  round
-    .runner
-    .of(AGENT)
-    .enqueue(
-      Inbound {
-        chat_id: OTHER,
-        ..said(3, &other_words)
-      },
-      owners_room(),
-      false,
-    )
-    .await;
+  round.enqueue_in(OTHER, 3, &other_words).await;
   until("the other room waiting for the lane", || round.runner.of(AGENT).buffered(OTHER) == [3]).await;
   round.hear(2, LATER).await;
   until("the words said meanwhile waiting", || round.runner.of(AGENT).buffered(OWNER) == [2]).await;
-  // A look at the working turn passes, and the stand-in agency takes nothing pushed into it.
+  // A look at the working turn passes, and the stand-in agency refuses what is pushed into it.
   tokio::time::sleep(Duration::from_millis(50)).await;
   round.session.let_go();
   until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
@@ -364,6 +371,174 @@ async fn words_pushed_into_the_working_turn_leave_the_queue_and_move_the_turn_on
   );
 }
 
+// Words of another room on the same lane go into the working turn's push with their own room tag, open no round of
+// their own, and leave the working room's own push working.
+#[tokio::test]
+async fn another_rooms_waiting_words_go_into_the_working_turns_push_beside_its_own() {
+  const OTHER: i64 = OWNER + 1;
+  const ELSEWHERE: &str = "words of the other room";
+
+  let events = Arc::new(Events::new());
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), Some(events.clone())).await;
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  round.hear(1, FIRST).await;
+  until("the first turn", || round.session.working()).await;
+
+  round.enqueue_in(OTHER, 3, ELSEWHERE).await;
+  until("the other room's words pushed into the working turn", || {
+    round.pushes().iter().any(|(_, _, words)| words.contains(ELSEWHERE))
+      && events.picture()["queued"] == json!([])
+  })
+  .await;
+
+  let pushes = round.pushes();
+
+  assert_eq!(pushes.len(), 1, "the other room's words made one push: {pushes:?}");
+  assert!(
+    pushes[0].2.contains(&format!("[chat:{OTHER}]")),
+    "the pushed line keeps the other room's tag: {}",
+    pushes[0].2
+  );
+
+  round.hear(2, LATER).await;
+  until("the working room's own words pushed into the working turn", || {
+    round.pushes().iter().any(|(_, _, words)| words.contains(LATER))
+      && events.picture()["queued"] == json!([])
+  })
+  .await;
+
+  let pushes = round.pushes();
+
+  assert_eq!(pushes.len(), 2, "the working room's own push still works: {pushes:?}");
+  assert!(
+    pushes[1].2.contains(&format!("[chat:{OWNER}]")),
+    "the working room's line keeps its room's tag: {}",
+    pushes[1].2
+  );
+
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
+
+  let prompts = round.session.prompts();
+
+  assert_eq!(prompts.len(), 1, "the other room's words opened no second turn: {prompts:#?}");
+}
+
+#[tokio::test]
+async fn delivered_words_of_another_room_advance_its_read_mark_and_open_no_round() {
+  const OTHER: i64 = OWNER + 1;
+  const ELSEWHERE: &str = "words of the other room";
+
+  let events = Arc::new(Events::new());
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), Some(events.clone())).await;
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  round.hear(1, FIRST).await;
+  until("the first turn", || round.session.working()).await;
+  round.enqueue_in(OTHER, 3, ELSEWHERE).await;
+  until("the other room's words pushed into the working turn", || {
+    round.pushes().iter().any(|(_, _, words)| words.contains(ELSEWHERE))
+      && events.picture()["queued"] == json!([])
+  })
+  .await;
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
+
+  assert_eq!(
+    read_mark_in(&round, OTHER).await,
+    ["3".to_owned()],
+    "the delivered words advance the other room's read mark"
+  );
+  let prompts = round.session.prompts();
+
+  assert_eq!(prompts.len(), 1, "the other room opened no round of its own: {prompts:#?}");
+}
+
+#[tokio::test]
+async fn a_failed_working_turn_returns_another_rooms_words_unread_to_their_room() {
+  const OTHER: i64 = OWNER + 1;
+  const ELSEWHERE: &str = "words of the other room";
+
+  let session = StandInSession::new(SESSION, ANSWER).failing(FIRST).holding_turns(&[1, 2]);
+  let events = Arc::new(Events::new());
+  let round = Round::stood(timings(), session, Some(events.clone())).await;
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  round.hear(1, FIRST).await;
+  until("the first turn", || round.session.working()).await;
+  round.enqueue_in(OTHER, 3, ELSEWHERE).await;
+  until("the other room's words pushed into the working turn", || {
+    round.pushes().iter().any(|(_, _, words)| words.contains(ELSEWHERE))
+      && events.picture()["queued"] == json!([])
+  })
+  .await;
+
+  // The working turn fails; the other room's words go back to it unread and open its own next round.
+  round.session.let_go();
+  until("the other room's round", || {
+    round.session.prompts().len() >= 2 && round.session.working()
+  })
+  .await;
+
+  assert_eq!(
+    read_mark_in(&round, OTHER).await,
+    Vec::<String>::new(),
+    "the failed turn read nothing of the other room"
+  );
+  let prompts = round.session.prompts();
+
+  assert!(prompts[1].contains(&format!("[chat:{OTHER}]")), "{}", prompts[1]);
+  assert!(
+    prompts[1].contains(ELSEWHERE),
+    "the other room's words wait for its own round: {}",
+    prompts[1]
+  );
+
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
+
+  assert_eq!(
+    read_mark_in(&round, OTHER).await,
+    ["3".to_owned()],
+    "the other room's own round read its words"
+  );
+}
+
+#[tokio::test]
+async fn a_cross_room_push_clears_the_other_rooms_queue_and_keeps_its_ids_off_the_working_turn() {
+  const OTHER: i64 = OWNER + 1;
+  const ELSEWHERE: &str = "words of the other room";
+
+  let events = Arc::new(Events::new());
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), Some(events.clone())).await;
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  round.hear(1, FIRST).await;
+  until("the first turn", || round.session.working()).await;
+  round.enqueue_in(OTHER, 3, ELSEWHERE).await;
+  until("the cross-room push taken", || {
+    !round.pushes().is_empty()
+      && events.picture()["queued"] == json!([])
+      && !events.picture()["turns"].as_array().unwrap().is_empty()
+  })
+  .await;
+
+  let during = events.picture();
+
+  assert_eq!(during["queued"], json!([]), "the other room's queued mark cleared: {during}");
+  assert_eq!(during["turns"][0]["chatId"], json!(OWNER), "{during}");
+  assert_eq!(
+    during["turns"][0]["messageIds"],
+    json!([1]),
+    "the other room's ids stay off the working turn: {during}"
+  );
+
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
+  until("the turn's end in the picture", || events.picture()["turns"] == json!([])).await;
+}
+
 #[tokio::test]
 async fn the_owners_words_go_into_a_working_round_a_quiet_instruction_opened() {
   let events = Arc::new(Events::new());
@@ -396,13 +571,17 @@ async fn the_owners_words_go_into_a_working_round_a_quiet_instruction_opened() {
   assert_eq!(prompts.len(), 1, "the words joined the working round and opened no other: {prompts:#?}");
 }
 
-async fn read_mark(round: &Round) -> Vec<String> {
+async fn read_mark_in(round: &Round, chat_id: i64) -> Vec<String> {
   round
     ._scratch
     .texts(&format!(
-      r#"SELECT "last_read_message_id"::text FROM "chat_reads" WHERE "chat_id" = {OWNER}"#
+      r#"SELECT "last_read_message_id"::text FROM "chat_reads" WHERE "chat_id" = {chat_id}"#
     ))
     .await
+}
+
+async fn read_mark(round: &Round) -> Vec<String> {
+  read_mark_in(round, OWNER).await
 }
 
 #[tokio::test]
@@ -1441,6 +1620,42 @@ async fn a_turn_and_the_words_pushed_into_it_name_the_room_files_they_hand_over(
 
   assert_eq!(round.session.turns.lock().unwrap()[0].files, [kept(1, "plan one.xlsx")]);
   assert_eq!(*round.standing.agency.pushed_files.lock().unwrap(), [vec![kept(2, "plan two.xlsm")]]);
+}
+
+#[tokio::test]
+async fn a_cross_room_pushed_file_reaches_the_agencys_push_files() {
+  const OTHER: i64 = OWNER + 1;
+
+  let events = Arc::new(Events::new());
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), Some(events.clone())).await;
+  let path = round._data.path().join(format!("collected/{OTHER}/3-plan.xlsx"));
+
+  std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+  std::fs::write(&path, b"sheet").unwrap();
+  let stored = path.display().to_string();
+
+  round
+    ._scratch
+    .run(
+      r#"INSERT INTO "collected_items" ("chat_id", "message_id", "sender_name", "kind", "source", "stored_path", "collected_at")
+         VALUES ($1, $2, 'tester', 'document', 'plan.xlsx', $3, 1)"#,
+      vec![OTHER.into(), 3i64.into(), stored.clone().into()],
+    )
+    .await;
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  round.hear(1, FIRST).await;
+  until("the first turn", || round.session.working()).await;
+  round.enqueue_in(OTHER, 3, "[file]").await;
+  until("the other room's words pushed into the working turn", || {
+    round.pushes().iter().any(|(_, _, words)| words.contains(&stored))
+      && events.picture()["queued"] == json!([])
+  })
+  .await;
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
+
+  assert_eq!(*round.standing.agency.pushed_files.lock().unwrap(), [vec![stored]]);
 }
 
 // What a round on a session whose turn's end says its program compacted the session inside it, or not, left of the

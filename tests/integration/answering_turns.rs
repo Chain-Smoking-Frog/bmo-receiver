@@ -433,6 +433,29 @@ async fn words_the_working_turn_took_join_the_record() {
 }
 
 #[tokio::test]
+async fn another_rooms_senders_line_joins_the_working_turns_record() {
+  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+
+  turns.pushes_are_taken();
+  turns.hear(OWNER, 1, OWNER, "the owner asks").await;
+  turns.working().await;
+
+  assert_eq!(turns.answering(), Some(Answering::of(OWNER).holding([OWNER])));
+
+  turns.hear(GROUP, 2, MEMBER, "a member adds").await;
+  turns.handed_over().await;
+
+  assert_eq!(
+    turns.answering(),
+    Some(Answering::of(OWNER).holding([OWNER, MEMBER])),
+    "the other room's sender joins the working turn's record as his words are handed to it"
+  );
+
+  turns.session.let_go();
+  turns.settled().await;
+}
+
+#[tokio::test]
 async fn another_person_s_words_are_recorded_as_they_are_handed_to_the_working_turn() {
   let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
   let held = turns.pushes_are_held();

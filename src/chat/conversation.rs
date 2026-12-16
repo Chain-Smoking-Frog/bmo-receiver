@@ -480,8 +480,8 @@ impl Carried {
   }
 }
 
-// The words a push took out of the conversation, held with the working turn until the agency says what became of
-// them.
+// The words and quiet instructions a push took out of the lane's conversations, held with the working turn until
+// the agency says what became of them.
 struct Taken {
   messages: Vec<Inbound>,
   instructions: Vec<String>,
@@ -500,8 +500,8 @@ pub enum AsideOutcome {
   Refused,
 }
 
-/// What a working turn is offered words through: the words that came for its room, composed, where it still
-/// takes some, and what became of them once the agency answered.
+/// What a working turn is offered words through: the words that came for the lane's rooms, composed, where it
+/// still takes some, and what became of them once the agency answered.
 pub trait Aside: Send + Sync {
   fn offer(&self) -> BoxFuture<'_, Option<String>>;
 
@@ -522,13 +522,32 @@ impl Aside for Follower {
   fn files<'a>(&'a self, words: &'a str) -> BoxFuture<'a, Vec<String>> {
     Box::pin(async move {
       let receiver = self.conversations.receiver();
+      let rooms = {
+        let offered = self.offered();
 
-      crate::receiver::files::named_in(receiver.db(), self.chat_id, words)
-        .await
-        .unwrap_or_else(|why| {
-          eprintln!("chat {}: the files pushed words name were not read: {}", self.chat_id, why.detail);
-          vec![]
-        })
+        offered
+          .as_ref()
+          .map(|offered| offered.rooms.clone())
+          .unwrap_or_else(|| vec![self.chat_id])
+      };
+      let mut files: Vec<String> = vec![];
+
+      for room in rooms {
+        match crate::receiver::files::named_in(receiver.db(), room, words).await {
+          Ok(named) => {
+            for path in named {
+              if !files.contains(&path) {
+                files.push(path);
+              }
+            }
+          }
+          Err(why) => {
+            eprintln!("chat {room}: the files pushed words name were not read: {}", why.detail);
+          }
+        }
+      }
+
+      files
     })
   }
 
@@ -587,13 +606,6 @@ impl Conv {
     self.instruction_ids.splice(0..0, ids);
     self.instruction_roads.splice(0..0, roads);
     self.instruction_events.splice(0..0, events);
-  }
-
-  // What the push under way took, back at the front of what waits; nothing where a cut-off let it go meanwhile.
-  fn give_back_taken(&mut self) {
-    if let Some(taken) = self.carried.as_mut().and_then(|carried| carried.taken.take()) {
-      self.give_back(taken.messages, taken.instructions, taken.ids, taken.roads, taken.events);
-    }
   }
 
   // The words a failed round left for this conversation, at the front of what waits, under the room their road
@@ -708,7 +720,7 @@ impl Drop for AnsweringTurn {
 
 /// Whose a set of messages is: the senders of its people's words, whether it holds a people's word the record
 /// gives no sender number to, and whether it holds words brought in from elsewhere.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Lines {
   pub peoples: Vec<i64>,
   pub unattributed: bool,
@@ -771,6 +783,122 @@ struct State {
   // The rooms whose next round the lane has taken upon itself to open once the reopen wait has passed, so one
   // wait stands for a room however many rounds fail over it.
   reopening: HashSet<i64>,
+}
+
+impl State {
+  // Words a push took, each room's back at the front of its own conversation's waiting words; the working room's
+  // quiet instructions and their rows go back with its words.
+  fn give_back(
+    &mut self,
+    working: i64,
+    messages: Vec<Inbound>,
+    instructions: Vec<String>,
+    ids: Vec<i64>,
+    roads: Vec<String>,
+    events: Vec<TurnEvent>,
+  ) {
+    let mut working_messages = vec![];
+    let mut others: Vec<(i64, Vec<Inbound>)> = vec![];
+
+    for message in messages {
+      if message.chat_id == working {
+        working_messages.push(message);
+      } else if let Some((_, waiting)) = others.iter_mut().find(|(room, _)| *room == message.chat_id) {
+        waiting.push(message);
+      } else {
+        others.push((message.chat_id, vec![message]));
+      }
+    }
+
+    for (room, waiting) in others {
+      if let Some(conv) = self.active.get_mut(&room) {
+        conv.give_back(waiting, vec![], vec![], vec![], vec![]);
+      }
+    }
+
+    if let Some(conv) = self.active.get_mut(&working) {
+      conv.give_back(working_messages, instructions, ids, roads, events);
+    }
+  }
+
+  // What the working room's push under way took, back to each room that owns a part of it.
+  fn give_back_taken(&mut self, working: i64) {
+    let taken = self
+      .active
+      .get_mut(&working)
+      .and_then(|conv| conv.carried.as_mut())
+      .and_then(|carried| carried.taken.take());
+
+    if let Some(taken) = taken {
+      self.give_back(working, taken.messages, taken.instructions, taken.ids, taken.roads, taken.events);
+    }
+  }
+
+  // What the working room's push under way takes out of the lane's conversations: the working room's quiet
+  // instructions where the turn takes them, and every room's waiting words, held with the working turn until the
+  // agency answers. Returns the instructions and row ids taken; none where there is nothing to push, with every word
+  // back in its own room.
+  fn take_push(&mut self, working: i64, messages: Vec<Inbound>) -> Option<(Vec<String>, Vec<i64>)> {
+    let takes = self
+      .active
+      .get(&working)
+      .and_then(|conv| conv.carried.as_ref())
+      .map(|carried| carried.takes_instructions);
+
+    let Some(takes) = takes else {
+      self.give_back(working, messages, vec![], vec![], vec![], vec![]);
+
+      return None;
+    };
+
+    let (instructions, ids, roads, events) = {
+      let conv = self.active.get_mut(&working)?;
+
+      if takes {
+        (
+          std::mem::take(&mut conv.instructions),
+          std::mem::take(&mut conv.instruction_ids),
+          std::mem::take(&mut conv.instruction_roads),
+          std::mem::take(&mut conv.instruction_events),
+        )
+      } else {
+        Default::default()
+      }
+    };
+
+    if messages.is_empty() && instructions.is_empty() {
+      if let Some(conv) = self.active.get_mut(&working) {
+        conv.give_back(messages, instructions, ids, roads, events);
+
+        if let Some(carried) = conv.carried.as_mut() {
+          carried.pushing = false;
+        }
+      }
+
+      return None;
+    }
+
+    let built = (instructions.clone(), ids.clone());
+
+    if self.active.get(&working).and_then(|conv| conv.carried.as_ref()).is_none() {
+      self.give_back(working, messages, instructions, ids, roads, events);
+
+      return None;
+    }
+
+    let conv = self.active.get_mut(&working)?;
+    let carried = conv.carried.as_mut()?;
+
+    carried.taken = Some(Taken {
+      messages,
+      instructions,
+      ids,
+      roads,
+      events,
+    });
+
+    Some(built)
+  }
 }
 
 /// A run of an agent's own named as going until this is dropped.
@@ -983,6 +1111,7 @@ impl Conversations {
       instructions.append(&mut conv.instruction_ids);
 
       if let Some(taken) = conv.carried.as_mut().and_then(|carried| carried.taken.take()) {
+        rooms.extend(taken.messages.iter().map(|message| message.chat_id));
         instructions.extend(taken.ids);
       }
     }
@@ -1704,14 +1833,14 @@ impl Conversations {
       .is_some_and(|conv| conv.in_flight && conv.carried.as_ref().is_some_and(|carried| carried.quiet))
   }
 
-  /// Words taken into the turn that is being carried join its record as they are taken, before any paragraph built
-  /// from them reaches the turn: their speakers, any word they give no sender to, and any brought in from elsewhere.
-  /// Nothing leaves the record before its turn ends, so a turn that once held another's words is nobody's own to its
-  /// end.
-  pub fn join_answering(&self, chat_id: i64, lines: &Lines, relayed: bool) {
+  /// Words taken into the lane's turn that is being carried join its record as they are taken, before any paragraph
+  /// built from them reaches the turn: their speakers, any word they give no sender to, and any brought in from
+  /// elsewhere. Nothing leaves the record before its turn ends, so a turn that once held another's words is nobody's
+  /// own to its end.
+  pub fn join_answering(&self, lines: &Lines, relayed: bool) {
     let mut state = self.state();
 
-    if let Some(answering) = state.answering.as_mut().filter(|answering| answering.room == chat_id) {
+    if let Some(answering) = state.answering.as_mut() {
       answering.peoples.extend(lines.peoples.iter().copied());
       answering.brought_in |= lines.brought_in || relayed;
       answering.unattributed |= lines.unattributed;
@@ -2009,21 +2138,37 @@ impl Conversations {
     }
 
     let turn_lock = self.0.turn.lock().await;
-    let handovers = self.0.receiver.handovers(self.lane());
-    let under_way = self.round_under_way();
-    let (messages, instructions, read) = {
-      let state = self.state();
-      let Some(conv) = state.active.get(&chat_id) else {
-        drop(state);
-        drop(under_way);
+    let (messages, instructions, read, empty) = {
+      let mut state = self.state();
+      let Some(conv) = state.active.get_mut(&chat_id) else {
         drop(turn_lock);
         return;
       };
-
       let read: Vec<i64> = conv.buffer.iter().map(|message| message.message_id).collect();
 
-      (conv.buffer.len(), conv.instructions.len(), read)
+      if conv.buffer.is_empty() && conv.instructions.is_empty() {
+        let close = !conv.answered && conv.buffer.is_empty() && conv.instructions.is_empty();
+
+        conv.in_flight = false;
+        conv.working = None;
+        (0, 0, vec![], Some(close))
+      } else {
+        (conv.buffer.len(), conv.instructions.len(), read, None)
+      }
     };
+
+    // A conversation whose words went into another room's working turn has nothing of its own to open a turn on.
+    if let Some(close) = empty {
+      if close {
+        self.close(chat_id).await;
+      }
+
+      drop(turn_lock);
+      return;
+    }
+
+    let handovers = self.0.receiver.handovers(self.lane());
+    let under_way = self.round_under_way();
     let reading = read.last().copied();
     let mut picture = json!({
       "chatId": chat_id,
@@ -2462,6 +2607,7 @@ impl Conversations {
     let asked = self.0.carrying.carry(&asking, &held, &follower).await;
     let carried = follower.finish();
     let mut pushed: Vec<Inbound> = vec![];
+    let mut read_elsewhere = false;
 
     // The instructions the turn took while it worked are the round's as much as those it froze, so the road the
     // answer goes back on reads the grown set. The room's messages it took are the round's own, shown to it as they
@@ -2525,15 +2671,59 @@ impl Conversations {
 
     self.keep_session(chat_id, &held);
 
-    // The words pushed into the working turn were shown to it, so they are read now and wait no longer.
+    // The words pushed into the working turn were shown to it, so they are read now and wait no longer. The working
+    // room's own words join its batch; each other room's words are marked read and answered in that room alone.
     if !pushed.is_empty() {
-      batch.extend(pushed);
-      self.consume(chat_id, &batch).await;
-      held.last_consumed_id = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
+      let mut own: Vec<Inbound> = vec![];
+      let mut others: Vec<(i64, Vec<Inbound>)> = vec![];
+
+      for message in pushed {
+        if message.chat_id == chat_id {
+          own.push(message);
+        } else if let Some((_, waiting)) = others.iter_mut().find(|(room, _)| *room == message.chat_id) {
+          waiting.push(message);
+        } else {
+          others.push((message.chat_id, vec![message]));
+        }
+      }
+
+      if !own.is_empty() {
+        batch.extend(own);
+        self.consume(chat_id, &batch).await;
+        held.last_consumed_id =
+          self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
+      }
+
+      for (room, words) in others {
+        read_elsewhere = true;
+        self.consume(room, &words).await;
+        let mark = self.state().active.get(&room).map(|conv| conv.held.clone());
+
+        if let Some(mark) = mark {
+          self.persist(&mark).await;
+        }
+
+        let waiting = {
+          let mut state = self.state();
+
+          if let Some(conv) = state.active.get_mut(&room) {
+            conv.answered = true;
+            conv.asked_at = None;
+          }
+
+          state.queue.contains_key(&room)
+            || state.active.get(&room).is_some_and(|conv| !conv.buffer.is_empty())
+        };
+
+        if !waiting {
+          self.0.receiver.news().drop_queued(room);
+        }
+      }
     }
 
     // An agent-only notice alone in a round is a quiet turn: the agent reads it, and nothing goes into the room.
     if batch.is_empty()
+      && !read_elsewhere
       && !instructions.is_empty()
       && Self::agent_only_round(&receiver, &record.settling).await
     {
@@ -2858,52 +3048,123 @@ impl Conversations {
     }
   }
 
-  /// The words that came into a room while its round's message was written, taken for the round's next instruction
-  /// or its closing check, whatever their senders (docs/instruction.md, 「What came in meanwhile」): every waiting
-  /// word joins the room's working round.
+  /// The words waiting in every conversation of the lane, the working room's first, taken for the lane's working
+  /// turn, whatever their senders and rooms (docs/instruction.md, 「What came in meanwhile」): every waiting word
+  /// joins the working round.
   pub async fn meanwhile(&self, chat_id: i64) -> Vec<Inbound> {
-    let waiting = {
+    let waiting: Vec<(i64, Vec<Inbound>)> = {
       let state = self.state();
-      let Some(conv) = state.active.get(&chat_id) else {
-        return vec![];
-      };
+      let mut rooms: Vec<i64> = state
+        .active
+        .iter()
+        .filter(|(_, conv)| !conv.buffer.is_empty())
+        .map(|(room, _)| *room)
+        .collect();
 
-      conv.buffer.clone()
+      rooms.sort_unstable();
+
+      if let Some(at) = rooms.iter().position(|room| *room == chat_id) {
+        let working = rooms.remove(at);
+
+        rooms.insert(0, working);
+      }
+
+      rooms
+        .into_iter()
+        .filter_map(|room| state.active.get(&room).map(|conv| (room, conv.buffer.clone())))
+        .collect()
     };
 
     if waiting.is_empty() {
       return vec![];
     }
 
-    // Exactly the words looked at go; any that came since wait for the next look.
+    // Exactly the words looked at go, each room's by its own numbers; any that came since wait for the next look.
     let mut state = self.state();
-    let Some(conv) = state.active.get_mut(&chat_id) else {
-      return vec![];
-    };
-    let looked: HashSet<i64> = waiting.iter().map(|message| message.message_id).collect();
-    let (took, kept): (Vec<Inbound>, Vec<Inbound>) = std::mem::take(&mut conv.buffer)
-      .into_iter()
-      .partition(|message| looked.contains(&message.message_id));
+    let mut took = vec![];
 
-    conv.buffer = kept;
+    for (room, looked) in waiting {
+      let Some(conv) = state.active.get_mut(&room) else {
+        continue;
+      };
+      let ids: HashSet<i64> = looked.iter().map(|message| message.message_id).collect();
+      let (taken, kept): (Vec<Inbound>, Vec<Inbound>) = std::mem::take(&mut conv.buffer)
+        .into_iter()
+        .partition(|message| ids.contains(&message.message_id));
+
+      conv.buffer = kept;
+      took.extend(taken);
+    }
+
     took
   }
 
-  /// The room's turn in the live picture moved on to messages its round took while it works, pushed into a turn or
-  /// shown under a question (docs/receiver.md, 「The event stream」).
+  /// The working room's turn in the live picture moved on to its own messages its round took while it works, pushed
+  /// into a turn or shown under a question; each other room's queued mark clears where its words went into the
+  /// working turn instead (docs/receiver.md, 「The event stream」).
   pub fn took_meanwhile(&self, chat_id: i64, messages: &[Inbound]) {
-    let Some(turn) = self.state().pictured.get(&chat_id).copied() else {
-      return;
-    };
-    let ids: Vec<i64> = messages.iter().map(|message| message.message_id).collect();
+    let own: Vec<i64> = messages
+      .iter()
+      .filter(|message| message.chat_id == chat_id)
+      .map(|message| message.message_id)
+      .collect();
+    let mut others: Vec<i64> = vec![];
 
-    self.0.receiver.news().move_turn(turn, &ids);
+    for message in messages {
+      if message.chat_id != chat_id && !others.contains(&message.chat_id) {
+        others.push(message.chat_id);
+      }
+    }
+
+    if !own.is_empty()
+      && let Some(turn) = self.state().pictured.get(&chat_id).copied()
+    {
+      self.0.receiver.news().move_turn(turn, &own);
+    }
+
+    for room in others {
+      let waiting = {
+        let state = self.state();
+
+        state.queue.contains_key(&room)
+          || state.active.get(&room).is_some_and(|conv| !conv.buffer.is_empty())
+      };
+
+      if !waiting {
+        self.0.receiver.news().drop_queued(room);
+      }
+    }
   }
 
-  /// Words the process showed and did not answer for, back at the front of what waits.
+  /// Words the process showed and did not answer for, back at the front of what waits in each room that owns them,
+  /// and each other room's pump let run where none stands.
   pub fn give_back_words(&self, chat_id: i64, words: Vec<Inbound>) {
-    if let Some(conv) = self.state().active.get_mut(&chat_id) {
-      conv.buffer.splice(0..0, words);
+    let mut pumps = vec![];
+    {
+      let mut state = self.state();
+      let mut groups: Vec<(i64, Vec<Inbound>)> = vec![];
+
+      for message in words {
+        if let Some((_, waiting)) = groups.iter_mut().find(|(room, _)| *room == message.chat_id) {
+          waiting.push(message);
+        } else {
+          groups.push((message.chat_id, vec![message]));
+        }
+      }
+
+      for (room, waiting) in groups {
+        if let Some(conv) = state.active.get_mut(&room) {
+          conv.buffer.splice(0..0, waiting);
+
+          if room != chat_id && !conv.in_flight {
+            pumps.push(room);
+          }
+        }
+      }
+    }
+
+    for room in pumps {
+      self.spawn_pump(room);
     }
   }
 
@@ -3115,6 +3376,31 @@ impl Conversations {
     Lines::of(self.agent(), batch, read)
   }
 
+  // Whose the lines of a push are, each room's read by its own numbers and the rooms' lines merged.
+  async fn lines_of_any(&self, batch: &[Inbound]) -> Lines {
+    let mut rooms: Vec<i64> = vec![];
+
+    for message in batch {
+      if !rooms.contains(&message.chat_id) {
+        rooms.push(message.chat_id);
+      }
+    }
+
+    let mut lines = Lines::default();
+
+    for room in rooms {
+      let room_batch: Vec<Inbound> =
+        batch.iter().filter(|message| message.chat_id == room).cloned().collect();
+      let room_lines = self.lines_of(room, &room_batch).await;
+
+      lines.peoples.extend(room_lines.peoples);
+      lines.unattributed |= room_lines.unattributed;
+      lines.brought_in |= room_lines.brought_in;
+    }
+
+    lines
+  }
+
   /// The keepalive's touch of the quiet rooms' sessions, on the idle stretch the pass names where it shortens
   /// it.
   pub async fn touch(&self, idle_override_ms: Option<i64>) -> TouchAnswer {
@@ -3188,16 +3474,23 @@ impl Conversations {
 // The slots followers' pictures stand in, one a follower.
 static FOLLOWERS: AtomicU64 = AtomicU64::new(1);
 
+// A paragraph offered to the working turn, with the rooms its words and instructions came from, which the files it
+// names are looked up in.
+struct Offered {
+  paragraph: Paragraph,
+  rooms: Vec<i64>,
+}
+
 // What follows a round's turn on its conversation's behalf: the turn's picture published to the room's screens
-// only where it changed, standing for a screen that connects later until the turn ends, and what the room says
-// meanwhile put into the turn at its next look.
+// only where it changed, standing for a screen that connects later until the turn ends, and what the rooms of the
+// lane say meanwhile put into the turn at its next look.
 pub struct Follower {
   conversations: Conversations,
   chat_id: i64,
   // The slot the turn's picture stands in.
   slot: u64,
   told: Mutex<Told>,
-  offered: Mutex<Option<Paragraph>>,
+  offered: Mutex<Option<Offered>>,
 }
 
 impl Follower {
@@ -3211,13 +3504,13 @@ impl Follower {
     }
   }
 
-  fn offered(&self) -> MutexGuard<'_, Option<Paragraph>> {
+  fn offered(&self) -> MutexGuard<'_, Option<Offered>> {
     self.offered.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
-  // What came for the room while the turn works, taken where the turn still takes it (docs/bmo-window.md, 「The
-  // openings」, `push`): the room's words, as a question boundary takes them, and the quiet instructions delivered
-  // meanwhile where the turn takes those too.
+  // What came for the lane's rooms while the turn works, taken where the turn still takes it (docs/bmo-window.md,
+  // 「The openings」, `push`): the rooms' words, as a question boundary takes them, and the working room's quiet
+  // instructions delivered meanwhile where the turn takes those too.
   pub async fn offer(&self) -> Option<String> {
     let chat_id = self.chat_id;
     let conversations = &self.conversations;
@@ -3234,55 +3527,28 @@ impl Follower {
     let messages = conversations.meanwhile(chat_id).await;
     // What the push takes stands with the turn until the agency answers, where a cut-off reaches it; the paragraph
     // is built from a copy.
-    let (instructions, ids) = {
+    let (instructions, ids) = ({
       let mut state = conversations.state();
-      let conv = state.active.get_mut(&chat_id)?;
-      let Some(takes_instructions) = conv.carried.as_ref().map(|carried| carried.takes_instructions) else {
-        conv.give_back(messages, vec![], vec![], vec![], vec![]);
-        return None;
-      };
-      let (instructions, ids, roads, events) = if takes_instructions {
-        (
-          std::mem::take(&mut conv.instructions),
-          std::mem::take(&mut conv.instruction_ids),
-          std::mem::take(&mut conv.instruction_roads),
-          std::mem::take(&mut conv.instruction_events),
-        )
-      } else {
-        Default::default()
-      };
 
-      if messages.is_empty() && instructions.is_empty() {
-        conv.give_back(messages, instructions, ids, roads, events);
-
-        if let Some(carried) = conv.carried.as_mut() {
-          carried.pushing = false;
-        }
-
-        return None;
-      }
-
-      let carried = conv.carried.as_mut()?;
-      let built = (instructions.clone(), ids.clone());
-
-      carried.taken = Some(Taken {
-        messages: messages.clone(),
-        instructions,
-        ids,
-        roads,
-        events,
-      });
-      built
-    };
+      state.take_push(chat_id, messages.clone())
+    })?;
 
     // Whose the words the turn was given are, whether one came in relayed from another room and whether one stands
     // under no sender at all are written into its record here, before a paragraph built from them can reach it: a
     // turn holding another person's words answers as nobody's own. A push that never goes in leaves the record
     // closed for that turn (docs/api.md, 「Supervisors」).
-    let lines = conversations.lines_of(chat_id, &messages).await;
+    let lines = conversations.lines_of_any(&messages).await;
     let relayed = super::instructions::relayed(conversations.0.receiver.db(), &ids).await;
 
-    conversations.join_answering(chat_id, &lines, relayed);
+    conversations.join_answering(&lines, relayed);
+
+    let mut rooms = vec![chat_id];
+
+    for message in &messages {
+      if !rooms.contains(&message.chat_id) {
+        rooms.push(message.chat_id);
+      }
+    }
 
     let built = super::mid_turn::paragraph(&Push {
       receiver: &conversations.0.receiver,
@@ -3292,15 +3558,18 @@ impl Follower {
     })
     .await;
     let mut state = conversations.state();
-    let conv = state.active.get_mut(&chat_id)?;
     // A cut-off heard while the paragraph was built let go what it carries, so it does not go out.
-    let goes = conv.carried.as_ref().is_some_and(|carried| carried.open && carried.taken.is_some());
+    let goes = state
+      .active
+      .get(&chat_id)
+      .and_then(|conv| conv.carried.as_ref())
+      .is_some_and(|carried| carried.open && carried.taken.is_some());
 
     match built {
       Ok(paragraph) if goes => {
         let text = paragraph.text.clone();
 
-        *self.offered() = Some(paragraph);
+        *self.offered() = Some(Offered { paragraph, rooms });
 
         Some(text)
       }
@@ -3309,9 +3578,9 @@ impl Follower {
           eprintln!("chat {chat_id}: words for the working turn could not be put in: {}", why.detail);
         }
 
-        conv.give_back_taken();
+        state.give_back_taken(chat_id);
 
-        if let Some(carried) = conv.carried.as_mut() {
+        if let Some(carried) = state.active.get_mut(&chat_id).and_then(|conv| conv.carried.as_mut()) {
           carried.pushing = false;
         }
 
@@ -3349,49 +3618,57 @@ impl Follower {
   // the push was out neither joins the round nor goes back.
   pub async fn settle(&self, outcome: AsideOutcome) {
     let chat_id = self.chat_id;
-    let Some(paragraph) = self.offered().take() else { return };
+    let Some(offered) = self.offered().take() else { return };
+    let Offered { paragraph, .. } = offered;
     let conversations = &self.conversations;
-    let taken = {
+    let took = {
       let mut state = conversations.state();
-      let Some(conv) = state.active.get_mut(&chat_id) else { return };
-      let Some(carried) = conv.carried.as_mut() else { return };
+      let (took, back) = {
+        let Some(conv) = state.active.get_mut(&chat_id) else { return };
+        let Some(carried) = conv.carried.as_mut() else { return };
 
-      carried.pushing = false;
+        carried.pushing = false;
 
-      if outcome == AsideOutcome::Waiting {
-        carried.shut = true;
-      }
-
-      let Some(taken) = carried.taken.take() else { return };
-
-      if outcome == AsideOutcome::Delivered {
-        let Taken {
-          messages,
-          instructions,
-          ids,
-          roads,
-          ..
-        } = taken;
-        let took =
-          (messages.len(), instructions.len(), messages.clone(), ids.clone(), carried.turn.clone());
-
-        carried.quiet = false;
-        carried.shown.extend(messages);
-        carried.roads.extend(roads);
-        carried.settling.extend(ids);
-        carried.pushed.push(paragraph.text);
-
-        if !paragraph.instructions.is_empty() {
-          carried.pushed_instructions.push(paragraph.instructions);
+        if outcome == AsideOutcome::Waiting {
+          carried.shut = true;
         }
 
-        Some(took)
-      } else {
-        conv.give_back(taken.messages, taken.instructions, taken.ids, taken.roads, taken.events);
-        None
+        let Some(taken) = carried.taken.take() else { return };
+
+        if outcome == AsideOutcome::Delivered {
+          let Taken {
+            messages,
+            instructions,
+            ids,
+            roads,
+            ..
+          } = taken;
+          let took =
+            (messages.len(), instructions.len(), messages.clone(), ids.clone(), carried.turn.clone());
+
+          carried.quiet = false;
+          carried.shown.extend(messages);
+          carried.roads.extend(roads);
+          carried.settling.extend(ids);
+          carried.pushed.push(paragraph.text);
+
+          if !paragraph.instructions.is_empty() {
+            carried.pushed_instructions.push(paragraph.instructions);
+          }
+
+          (Some(took), None)
+        } else {
+          (None, Some(taken))
+        }
+      };
+
+      if let Some(taken) = back {
+        state.give_back(chat_id, taken.messages, taken.instructions, taken.ids, taken.roads, taken.events);
       }
+
+      took
     };
-    let Some((messages, pushed, took, ids, turn)) = taken else { return };
+    let Some((messages, pushed, took, ids, turn)) = took else { return };
 
     if let Some((session, turn)) = turn
       && let Err(why) =
@@ -3414,9 +3691,11 @@ impl Follower {
     self.conversations.0.receiver.news().clear_standing(self.slot);
 
     let mut state = self.conversations.state();
+
+    state.give_back_taken(self.chat_id);
+
     let conv = state.active.get_mut(&self.chat_id)?;
 
-    conv.give_back_taken();
     conv.carried.take()
   }
 
