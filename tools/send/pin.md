@@ -34,7 +34,6 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | the road's own sentence (an unknown message, no right to pin) | Correct `message`, or say in your answer that it could not be pinned. |
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... has its avatar switch off ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Say so in your answer. |
 | `<road> cannot send under the name of <agent>`, `<road> gave <agent> no number ...` | The road cannot act as you there. Say so in your answer. |
-| `this is a voice briefing turn ...` | Answer with the script alone. Call nothing. |
 | `this is a quiet turn ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | It may still have been done. Do not call again for the same message. |

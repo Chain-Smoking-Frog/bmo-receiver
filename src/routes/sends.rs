@@ -9,9 +9,8 @@
 //! its agent's own round for the room its turn works in goes straight there through the round's own gates, and
 //! every other send — words for any other room, even one the same agent answers — is handed to that room's
 //! supervisor as an order, whose round there takes it up in its own turn, and nothing goes out on that call. A
-//! send an agent asks into a room its voice briefing turn is being carried in is refused before any of these, and
-//! so is one asked into a room its quiet turn works in, which no room's words opened and which holds only
-//! agent-only rows.
+//! send an agent asks into a room its quiet turn works in is refused before any of these, which no room's words
+//! opened and which holds only agent-only rows.
 
 use axum::{
   body::Bytes,
@@ -82,7 +81,7 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
     Act::Sticker(input) => messages::sticker(&sends, chat, &input.emoji, input.reply_to).await,
     Act::RandomDraw(input) => draws::draw(&sends, chat, &input.request(), asker.via.as_deref()).await,
     // Words are never carried: `sends` sends them in the round's own room or hands them before it comes here.
-    Act::Say(_) | Act::Talk(_) | Act::Voice(_) | Act::Speak(_) => Err(VerbError::Refused(
+    Act::Say(_) | Act::Talk(_) | Act::Voice(_) | Act::Speak(_) | Act::Brief(_) => Err(VerbError::Refused(
       "words go into a room with a say of the agent's own round".to_owned(),
     )),
   }
@@ -203,6 +202,7 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
     }
     // A spoken talk is asked by its words alone and goes to the room's supervisor, never straight out.
     Act::Talk(_) => return Err("a spoken talk is handed to the room's supervisor".to_owned()),
+    Act::Brief(_) => return Err("a briefing is made by its own act".to_owned()),
     other => return Err(format!("{} holds no words to say", other.tool())),
   };
   let sent = runner
@@ -283,6 +283,23 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
 
   if let Some(refusal) = cut_off::overtaken(&receiver, &asked.asker).await {
     return answered(json!({ "lines": [], "refusal": refusal }));
+  }
+
+  if let Act::Brief(input) = &asked.act {
+    let answer = if asked.asker.job || !handed::own_round(&receiver, &asked.asker) {
+      json!({
+        "lines": [],
+        "refusal": "a briefing is made only in the agent's own round: call brief from a round working in the room \
+                    of its line",
+      })
+    } else {
+      match crate::chat::briefing::briefed(&receiver, &asked.asker, input).await {
+        Ok(lines) => json!({ "lines": lines }),
+        Err(refusal) => json!({ "lines": [], "refusal": refusal }),
+      }
+    };
+
+    return answered(answer);
   }
 
   if let Some(refusal) = quiet_turn::refused(&receiver, &asked.asker) {

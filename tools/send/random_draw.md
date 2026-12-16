@@ -54,7 +54,6 @@ An answer with `isError: true` is a refusal; its text says why.
 | `draw <id> is recorded, but its line did not go out ...`, or `... no sentence in the rooms' language could be made of its line ...` | The draw is kept: do not draw again. Give the result from the line the refusal shows above it, where it shows one; otherwise say that the draw's line did not go out. |
 | `the road <road> does not perform ...` | That road carries no text line, so nothing was drawn. Pass `via` with another road that reaches the room, or say so in your answer. |
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... has its avatar switch off ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Say so in your answer. |
-| `this is a voice briefing turn ...` | Answer with the script alone. Call nothing. |
 | `this is a quiet turn ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | The draw may have been made. Do not draw again; look at the room for its line. |

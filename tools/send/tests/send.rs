@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 use tempfile::tempdir;
 
 use room_calls::sends::{
-  FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput, SpeakInput, StickerInput,
-  VoiceInput,
+  BriefInput, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput, SpeakInput,
+  StickerInput, VoiceInput,
 };
 use room_calls::turn::NO_ROOM;
 use send_tool::{ENTRIES, call};
@@ -322,6 +322,48 @@ async fn speak_is_asked_for_the_turns_own_room_with_its_emotion() {
       "asker": { "room": ROOM, "via": "road-a", "agentName": "agent-a", "began": 1_000, "by": format!("chat:{ROOM}") },
       "tool": "speak",
       "input": { "text": "the news", "emotion": "calm" },
+    }),
+  );
+}
+
+#[tokio::test]
+async fn brief_is_asked_of_the_sends_route_for_the_turns_own_room_with_its_kind_message_and_script() {
+  let book = Book::default();
+  let base = stood(book.clone()).await;
+  let data = tempdir().unwrap();
+  write_env(data.path(), base);
+  let session = record(data.path(), "agent-a", ROOM, "road-a", 1_000);
+
+  let answered = call(
+    &session,
+    "brief",
+    json!({
+      "kind": "summary",
+      "message": "900",
+      "text": "The backup finished.",
+      "title": "Backup done",
+      "emotion": "happy",
+    }),
+  )
+  .await;
+
+  assert_eq!(schema_of("brief.json"), input_schema::<BriefInput>());
+  assert!(!answered.is_error, "{}", answered.plain());
+  let (route, body) = asked_of(&book);
+
+  assert_eq!(route.as_str(), "/sends");
+  assert_eq!(
+    body,
+    json!({
+      "asker": { "room": ROOM, "via": "road-a", "agentName": "agent-a", "began": 1_000, "by": format!("chat:{ROOM}") },
+      "tool": "brief",
+      "input": {
+        "kind": "summary",
+        "message": 900,
+        "text": "The backup finished.",
+        "title": "Backup done",
+        "emotion": "happy",
+      },
     }),
   );
 }

@@ -177,6 +177,10 @@ impl crate::receiver::Runner for Runner {
     self.lanes(agent).iter().any(|conversations| conversations.in_round(chat_id))
   }
 
+  fn round_conversations(&self, agent: &str, chat_id: i64) -> Option<super::conversation::Conversations> {
+    self.holding(agent, chat_id)
+  }
+
   // The one turn an agent carries now. Where its lanes carry several at once, no one turn is the agent's: none is
   // answered, so nothing judged off it reads one person's turn for another's.
   fn answering(&self, agent: &str) -> Option<super::conversation::Answering> {

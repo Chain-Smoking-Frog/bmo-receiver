@@ -1,0 +1,51 @@
+{
+  "description": "A voice briefing the agent asks the receiver to make for its own line: a notice turn's line summarised while\nthe round works, or a line's full reading given ahead of its chip.",
+  "additionalProperties": false,
+  "properties": {
+    "chat": {
+      "description": "The room, by chat id, where it is not this turn's own.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "emotion": {
+      "description": "The one emotion the briefing is said with, of those the voice lists; said plainly where absent.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "description": "The kind of briefing: `summary` of a notice turn's line, or `full` reading of a line.",
+      "enum": [
+        "summary",
+        "full"
+      ],
+      "type": "string"
+    },
+    "message": {
+      "description": "The message, by its number in the room, as a string of digits.",
+      "pattern": "^-?[0-9]+$",
+      "type": "string"
+    },
+    "text": {
+      "description": "The words the voice says.",
+      "type": "string"
+    },
+    "title": {
+      "description": "The one-line title saying what a summary is about.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "kind",
+    "message",
+    "text"
+  ],
+  "type": "object"
+}

@@ -35,7 +35,6 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | `the road <road> does not perform ...` | That road carries no stickers. Leave the sticker out. |
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... has its avatar switch off ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Leave the sticker out. |
 | `<road> cannot send under the name of <agent>`, `<road> gave <agent> no number ...` | The road cannot send as you there. Leave the sticker out. |
-| `this is a voice briefing turn ...` | Answer with the script alone. Call nothing. |
 | `this is a quiet turn ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | It may still have gone. Do not send it again. |

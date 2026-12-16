@@ -110,6 +110,9 @@ family. No code carries a sentence in a room's language.
 | `speak-emotion` | 400 | `emotion`, `emotions` | `speak` named an emotion outside the set an answer is said with |
 | `speak-voiceless` | 409 | `agent` | `speak` was asked by an agent whose registration names no voice |
 | `speak-no-engine` | 409 | | `speak` was asked where no voice engine is named |
+| `brief-emotion` | 400 | `emotion`, `emotions` | `brief` named an emotion outside the set a briefing is said with |
+| `brief-voiceless` | 409 | `agent` | `brief` was asked by an agent whose registration names no voice |
+| `brief-no-engine` | 409 | | `brief` was asked where no voice engine is named |
 
 ### RoomAdditionRefusal
 

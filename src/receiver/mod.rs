@@ -368,6 +368,16 @@ pub trait Runner: Send + Sync {
     false
   }
 
+  /// The conversations whose round of the agent's works in the room now, found for the `brief` tool's own reading
+  /// of its last line; none where no such conversations stand.
+  fn round_conversations(
+    &self,
+    _agent: &str,
+    _chat_id: i64,
+  ) -> Option<crate::chat::conversation::Conversations> {
+    None
+  }
+
   /// The turn of the agent that is being carried now, and whose words it answers: none where no conversations stand
   /// or it carries no turn. The route naming the account an agent's verbs act as reads it to say whether the turn
   /// is one person's own (docs/api.md, 「Supervisors」).

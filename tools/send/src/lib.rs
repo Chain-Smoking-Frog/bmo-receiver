@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use room_calls::{
   bot::Service,
   sends::{
-    Act, Asker, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput, SpeakInput,
-    StickerInput, Unsent, VoiceInput, ask,
+    Act, Asker, BriefInput, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput,
+    SpeakInput, StickerInput, Unsent, VoiceInput, ask,
   },
   turn::{NO_ROOM, Turn},
 };
@@ -81,6 +81,13 @@ pub const ENTRIES: &[Entry] = &[
     "Say your own words aloud as a voice note in your own voice.",
     "speak.json",
     input_schema::<SpeakInput>,
+    None,
+  ),
+  entry(
+    "brief",
+    "Make a voice briefing for your own line: after saying a notice line in a notice turn, call with `summary`; for a line to be read aloud with your own script, call in your own round with `full`. `text` is written as sentences spoken aloud, `emotion` is one of the voice's words, and a summary carries a one-line `title`.",
+    "brief.json",
+    input_schema::<BriefInput>,
     None,
   ),
   entry(
@@ -166,6 +173,11 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
         let input: SpeakInput = read(name, arguments)?;
 
         send(&receiver, &turn, input.chat, input.via.clone(), Act::Speak(input)).await
+      }
+      "brief" => {
+        let input: BriefInput = read(name, arguments)?;
+
+        send(&receiver, &turn, input.chat, None, Act::Brief(input)).await
       }
       "react" => {
         let input: ReactInput = read(name, arguments)?;

@@ -250,6 +250,39 @@ pub struct SpeakInput {
   pub reply_to: Option<i64>,
 }
 
+/// What a briefing is for: `summary` of a notice turn's line, or `full` reading of a line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+pub enum BriefKind {
+  Summary,
+  Full,
+}
+
+/// A voice briefing the agent asks the receiver to make for its own line: a notice turn's line summarised while
+/// the round works, or a line's full reading given ahead of its chip.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BriefInput {
+  /// The room, by chat id, where it is not this turn's own.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub chat: Option<i64>,
+  /// The kind of briefing: `summary` of a notice turn's line, or `full` reading of a line.
+  pub kind: BriefKind,
+  /// The message, by its number in the room, as a string of digits.
+  #[serde(deserialize_with = "message_number")]
+  #[schemars(schema_with = "number_schema")]
+  pub message: i64,
+  /// The words the voice says.
+  pub text: String,
+  /// The one-line title saying what a summary is about.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub title: Option<String>,
+  /// The one emotion the briefing is said with, of those the voice lists; said plainly where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub emotion: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReactInput {
@@ -385,6 +418,8 @@ pub enum Act {
   RandomDraw(RandomDrawInput),
   /// The agent's own words said aloud as a voice note in its own voice.
   Speak(SpeakInput),
+  /// A voice briefing made for the agent's own line: a notice turn's line summarised or a line's full reading.
+  Brief(BriefInput),
   /// A spoken talk asked by its words, which no tool entry asks: words, so it is never carried.
   Talk(TalkInput),
 }
@@ -396,7 +431,9 @@ impl Act {
     match self {
       Self::Say(_) | Self::Talk(_) => HANDED_WITHIN,
       Self::Photo(_) | Self::File(_) | Self::Voice(_) | Self::Speak(_) => FILES_WITHIN,
-      Self::React(_) | Self::Pin(_) | Self::Sticker(_) | Self::RandomDraw(_) => CARRIED_WITHIN,
+      Self::Brief(_) | Self::React(_) | Self::Pin(_) | Self::Sticker(_) | Self::RandomDraw(_) => {
+        CARRIED_WITHIN
+      }
     }
   }
 
@@ -408,7 +445,7 @@ impl Act {
       Self::Say(_) | Self::Talk(_) | Self::Voice(_) | Self::Speak(_) => true,
       Self::Photo(input) => worded(input.caption.as_deref()),
       Self::File(input) => worded(input.caption.as_deref()),
-      Self::React(_) | Self::Pin(_) | Self::Sticker(_) | Self::RandomDraw(_) => false,
+      Self::Brief(_) | Self::React(_) | Self::Pin(_) | Self::Sticker(_) | Self::RandomDraw(_) => false,
     }
   }
 
@@ -424,6 +461,7 @@ impl Act {
       Self::Sticker(_) => "sticker",
       Self::RandomDraw(_) => "random_draw",
       Self::Speak(_) => "speak",
+      Self::Brief(_) => "brief",
       Self::Talk(_) => "talk",
     }
   }

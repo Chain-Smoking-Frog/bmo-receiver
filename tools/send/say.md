@@ -35,7 +35,6 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 |---|---|
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `this call was made outside any room's turn ...` | Call again with `chat`. |
-| `this is a voice briefing turn ...` | Answer with the script alone. Call nothing. |
 | `this is a quiet turn ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | any other sentence (no supervisor answers that room, a road that does not reach it) | Correct `chat` or `via` and call again, or tell the room plainly what could not be sent. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |

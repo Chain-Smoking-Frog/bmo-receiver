@@ -72,6 +72,15 @@ pub enum SendRefusal {
   /// `speak` asked where no voice engine is named, so nothing is spoken.
   #[error("no voice engine is named, so the answer goes out written; nothing was marked")]
   SpeakNoEngine,
+  /// `brief` named an emotion outside the set a briefing is said with.
+  #[error("{emotion} is not an emotion a briefing is said with; name one of {emotions}, or none")]
+  BriefEmotion { emotion: String, emotions: String },
+  /// `brief` asked by an agent whose registration names no voice.
+  #[error("{agent} has no voice of its own, so no briefing was made for its line")]
+  BriefVoiceless { agent: String },
+  /// `brief` asked where no voice engine is named, so no briefing was made.
+  #[error("no voice engine is named, so no briefing was made")]
+  BriefNoEngine,
 }
 
 impl SendRefusal {
@@ -93,8 +102,10 @@ impl SendRefusal {
       | Self::ArchivedRoom { .. }
       | Self::QuietTurn { .. }
       | Self::SpeakVoiceless { .. }
-      | Self::SpeakNoEngine => StatusCode::CONFLICT,
-      Self::SpeakEmotion { .. } => StatusCode::BAD_REQUEST,
+      | Self::SpeakNoEngine
+      | Self::BriefVoiceless { .. }
+      | Self::BriefNoEngine => StatusCode::CONFLICT,
+      Self::SpeakEmotion { .. } | Self::BriefEmotion { .. } => StatusCode::BAD_REQUEST,
     }
   }
 }

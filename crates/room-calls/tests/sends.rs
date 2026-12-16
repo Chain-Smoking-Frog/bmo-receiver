@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use room_calls::bot::Service;
 use room_calls::sends::{
-  Act, Asked, Asker, FileInput, FileToSend, PhotoInput, Picture, RandomDrawInput, ReactInput, SENDS_PATH,
-  SayInput, SpeakInput, StickerInput, TalkInput, Unsent, VoiceInput, answered, ask_within,
+  Act, Asked, Asker, BriefInput, BriefKind, FileInput, FileToSend, PhotoInput, Picture, RandomDrawInput,
+  ReactInput, SENDS_PATH, SayInput, SpeakInput, StickerInput, TalkInput, Unsent, VoiceInput, answered,
+  ask_within,
 };
 use room_calls::turn::{Room, Turn};
 use schemars::schema_for;
@@ -97,6 +98,58 @@ fn a_replied_message_is_declared_as_a_plain_string_no_call_has_to_name() {
         .is_some_and(|required| required.contains(&json!("replyTo")))
     );
   }
+}
+
+#[test]
+fn a_brief_is_written_under_its_tool_with_its_kind_message_and_script() {
+  let asked = Asked {
+    asker: Asker {
+      room: Some(ROOM),
+      agent_name: Some("agent-a".to_owned()),
+      ..Asker::default()
+    },
+    act: Act::Brief(BriefInput {
+      chat: None,
+      kind: BriefKind::Summary,
+      message: 900,
+      text: "The backup finished.".to_owned(),
+      title: Some("Backup done".to_owned()),
+      emotion: Some("happy".to_owned()),
+    }),
+  };
+
+  assert_eq!(asked.act.tool(), "brief");
+  assert!(!asked.act.holds_words());
+  let written = serde_json::to_value(&asked).unwrap();
+
+  assert_eq!(
+    written,
+    json!({
+      "asker": { "room": ROOM, "agentName": "agent-a" },
+      "tool": "brief",
+      "input": {
+        "kind": "summary",
+        "message": 900,
+        "text": "The backup finished.",
+        "title": "Backup done",
+        "emotion": "happy",
+      },
+    }),
+  );
+  assert_eq!(serde_json::from_value::<Asked>(written).unwrap(), asked);
+
+  let schema = schema_for!(BriefInput).to_value();
+  let message = &schema["properties"]["message"];
+
+  assert_eq!(message["type"], json!("string"));
+  assert_eq!(message["pattern"], json!("^-?[0-9]+$"));
+  assert!(
+    schema["required"]
+      .as_array()
+      .is_some_and(|required| required.contains(&json!("message"))),
+    "{schema}"
+  );
+  assert_eq!(schema["properties"]["kind"]["enum"], json!(["summary", "full"]));
 }
 
 #[test]

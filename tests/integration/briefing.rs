@@ -22,7 +22,7 @@ use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
-use room_calls::sends::{Act, Asked, Asker, SayInput, SpeakInput};
+use room_calls::sends::{Act, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use tower::ServiceExt;
@@ -261,10 +261,7 @@ async fn a_lines_full_reading_is_launched_once_then_answered_as_it_stands_and_re
   );
   assert_eq!(briefed[0].title, None, "a full reading has no title");
   assert_eq!(briefed[0].emotion, None, "a line spoken as it stands has no emotion");
-  assert_eq!(
-    briefed[0].text, "The backup finished. Nothing else changed.",
-    "the line as it stands"
-  );
+  assert_eq!(briefed[0].text, "The backup finished. Nothing else changed.", "the line as it stands");
 
   let (_, again) = post(&front, &reading(11), json!({})).await;
 
@@ -606,6 +603,357 @@ async fn a_lines_full_reading_is_made_from_the_lines_own_words_without_waking_th
   assert!(owner.session.prompts().is_empty(), "no turn of the session writes the reading");
 }
 
+#[tokio::test]
+async fn a_brief_summary_in_a_notice_turn_hands_its_fields_to_the_engine_and_replaces_the_end_summary() {
+  let owner = Owner::new(
+    StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_turn(1),
+    Some(VOICE),
+  )
+  .await;
+
+  notice_turn(&owner).await;
+  let said = sent(&owner, OWNER, say("The nightly backup finished.")).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  let message = last_message(&owner).await;
+  let happy = CHAT_ROUND.voice.emotions[1].clone();
+  let answer = sent(
+    &owner,
+    OWNER,
+    brief(
+      BriefKind::Summary,
+      message,
+      "The backup finished overnight.",
+      Some("Backup done"),
+      Some(&happy),
+    ),
+  )
+  .await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+  assert_eq!(
+    answer["lines"],
+    json!([fill_marks(
+      &CHAT_ROUND.brief.made,
+      &[("kind", "summary"), ("id", "1"), ("message", &message.to_string())],
+    )]),
+    "{answer}"
+  );
+
+  let briefed = owner.standing.voice.briefed();
+
+  assert_eq!(briefed.len(), 1);
+  assert_eq!(briefed[0].kind, "summary");
+  assert_eq!(briefed[0].chat_id, OWNER);
+  assert_eq!(briefed[0].message_id, Some(message));
+  assert_eq!(briefed[0].title.as_deref(), Some("Backup done"));
+  assert_eq!(briefed[0].emotion.as_ref(), Some(&happy));
+  assert_eq!(briefed[0].text, "The backup finished overnight.");
+  assert!(briefed[0].plays);
+  assert_eq!(briefed[0].asked_by, AGENT);
+
+  owner.session.let_go();
+  owner.over(1).await;
+
+  assert_eq!(owner.session.prompts().len(), 1, "no turn of the session for the briefing");
+  assert_eq!(
+    owner.standing.voice.briefed().len(),
+    1,
+    "the round-end opening is not spoken over the summary"
+  );
+}
+
+#[tokio::test]
+async fn a_brief_summary_with_the_switch_off_makes_nothing_and_answers_the_off_line() {
+  let owner = Owner::new(
+    StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_turn(1),
+    Some(VOICE),
+  )
+  .await;
+
+  bmo_receiver::store::settings::set(owner.scratch.db(), bmo_receiver::chat::briefing::SWITCH, "off")
+    .await
+    .unwrap();
+  notice_turn(&owner).await;
+  let said = sent(&owner, OWNER, say("The nightly backup finished.")).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  let message = last_message(&owner).await;
+  let answer = sent(
+    &owner,
+    OWNER,
+    brief(BriefKind::Summary, message, "The backup finished overnight.", None, None),
+  )
+  .await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+  assert_eq!(
+    answer["lines"],
+    json!([fill_marks(&CHAT_ROUND.brief.off, &[("message", &message.to_string())])]),
+    "{answer}"
+  );
+  assert!(owner.standing.voice.briefed().is_empty(), "the engine is not called");
+
+  owner.session.let_go();
+  owner.over(1).await;
+  assert!(owner.standing.voice.briefed().is_empty());
+}
+
+#[tokio::test]
+async fn a_full_brief_is_found_by_the_reading_route_and_not_made_again() {
+  let owner = Owner::new(
+    StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_turn(1),
+    Some(VOICE),
+  )
+  .await;
+
+  owner
+    .scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name")
+         VALUES ($1, 31, 7, 'Agent A', 1760000000000, 'Backup: done (2/2 disks, 0 errors).', 'road-a', $2)"#,
+      vec![OWNER.into(), AGENT.into()],
+    )
+    .await;
+  notice_turn(&owner).await;
+  let worried = CHAT_ROUND.voice.emotions[7].clone();
+  let answer = sent(
+    &owner,
+    OWNER,
+    brief(BriefKind::Full, 31, "The backup finished with no errors.", None, Some(&worried)),
+  )
+  .await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+  assert_eq!(
+    answer["lines"],
+    json!([fill_marks(&CHAT_ROUND.brief.made, &[("kind", "full"), ("id", "1"), ("message", "31")],)]),
+    "{answer}"
+  );
+
+  let briefed = owner.standing.voice.briefed();
+
+  assert_eq!(briefed.len(), 1);
+  assert_eq!(briefed[0].kind, "full");
+  assert_eq!(briefed[0].message_id, Some(31));
+  assert_eq!(briefed[0].title, None);
+  assert_eq!(briefed[0].emotion.as_ref(), Some(&worried));
+  assert_eq!(briefed[0].text, "The backup finished with no errors.");
+  assert!(!briefed[0].plays);
+  assert_eq!(briefed[0].asked_by, AGENT);
+
+  let (status, body) = reading_post(&owner, 31).await;
+
+  assert_eq!(
+    (status, body),
+    (StatusCode::OK, json!({ "state": "making", "briefingId": 1 })),
+    "the reading route finds the briefing already made"
+  );
+  assert_eq!(owner.standing.voice.briefed().len(), 1, "no second briefing is made");
+
+  owner.session.let_go();
+  owner.over(1).await;
+}
+
+#[tokio::test]
+async fn a_lines_chip_reading_is_made_from_its_words_even_with_the_switch_off() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  front.standing.agency.registering(vec![voiced(Some(VOICE))]);
+  line(&scratch, 11, Some(AGENT), "Agent A").await;
+  put(&front, "/voice-briefing", json!({ "on": false })).await;
+
+  let (status, body) = post(&front, &format!("/rooms/{ROOM}/messages/11/reading"), json!({})).await;
+
+  assert_eq!(
+    (status, body.clone()),
+    (StatusCode::OK, json!({ "state": "making", "briefingId": 1 })),
+    "{body}"
+  );
+
+  let briefed = front.standing.voice.briefed();
+
+  assert_eq!(briefed.len(), 1);
+  assert_eq!(briefed[0].kind, "full");
+  assert_eq!(briefed[0].text, "The backup finished. Nothing else changed.");
+}
+
+#[tokio::test]
+async fn a_summary_brief_is_refused_for_an_unknown_emotion_a_line_of_another_and_a_line_that_is_not_the_last_notice_line()
+ {
+  let owner = Owner::new(
+    StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_turn(1),
+    Some(VOICE),
+  )
+  .await;
+
+  owner
+    .scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name")
+         VALUES ($1, 50, 7, 'Agent A', 1760000000000, 'An earlier line.', 'road-a', $2),
+                ($1, 51, 7, 'Agent B', 1760000000000, 'Another agent line.', 'road-a', 'agent-b')"#,
+      vec![OWNER.into(), AGENT.into()],
+    )
+    .await;
+  notice_turn(&owner).await;
+  let said = sent(&owner, OWNER, say("The nightly backup finished.")).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  let last = last_message(&owner).await;
+
+  let unknown = sent(
+    &owner,
+    OWNER,
+    brief(BriefKind::Summary, last, "The backup finished.", None, Some("cheerful")),
+  )
+  .await;
+  let earlier =
+    sent(&owner, OWNER, brief(BriefKind::Summary, 50, "The backup finished.", None, None)).await;
+  let other = sent(&owner, OWNER, brief(BriefKind::Summary, 51, "The backup finished.", None, None)).await;
+  let wordless = sent(&owner, OWNER, brief(BriefKind::Summary, last, "   ", None, None)).await;
+
+  assert!(
+    unknown["refusal"]
+      .as_str()
+      .is_some_and(|why| why.contains("is not an emotion a briefing is said with")),
+    "{unknown}"
+  );
+  assert!(
+    earlier["refusal"]
+      .as_str()
+      .is_some_and(|why| why.contains("is not the last line of a notice turn")),
+    "{earlier}"
+  );
+  assert!(other["refusal"].as_str().is_some_and(|why| why.contains("stands in chat")), "{other}");
+  assert!(
+    wordless["refusal"].as_str().is_some_and(|why| why.contains("has no words to say")),
+    "{wordless}"
+  );
+  assert!(owner.standing.voice.briefed().is_empty());
+
+  owner.session.let_go();
+  owner.over(1).await;
+  assert_eq!(
+    owner.standing.voice.briefed().len(),
+    1,
+    "a refused summary left the round-end opening to speak"
+  );
+}
+
+#[tokio::test]
+async fn a_brief_outside_its_own_round_or_from_a_job_is_refused() {
+  let owner = Owner::new(
+    StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_turn(1),
+    Some(VOICE),
+  )
+  .await;
+
+  owner
+    .scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name")
+         VALUES ($1, 60, 7, 'Agent A', 1760000000000, 'A line of the agent.', 'road-a', $2)"#,
+      vec![OWNER.into(), AGENT.into()],
+    )
+    .await;
+
+  let outside = sent(&owner, OWNER, brief(BriefKind::Full, 60, "The line read out.", None, None)).await;
+
+  assert!(
+    outside["refusal"]
+      .as_str()
+      .is_some_and(|why| why.contains("a briefing is made only in the agent's own round")),
+    "{outside}"
+  );
+
+  notice_turn(&owner).await;
+  let job = sent_with(
+    &owner,
+    Asker {
+      room: Some(OWNER),
+      via: Some("road-a".to_owned()),
+      agent_name: Some(AGENT.to_owned()),
+      by: Some(format!("chat:{OWNER}")),
+      job: true,
+      ..Asker::default()
+    },
+    brief(BriefKind::Full, 60, "The line read out.", None, None),
+  )
+  .await;
+
+  assert!(
+    job["refusal"]
+      .as_str()
+      .is_some_and(|why| why.contains("a briefing is made only in the agent's own round")),
+    "{job}"
+  );
+  assert!(owner.standing.voice.briefed().is_empty());
+
+  owner.session.let_go();
+  owner.over(1).await;
+}
+
+#[tokio::test]
+async fn a_summary_brief_outside_a_notice_turn_is_refused() {
+  let owner = Owner::new(
+    StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_turn(1),
+    Some(VOICE),
+  )
+  .await;
+  let message = Inbound {
+    chat_id: OWNER,
+    message_id: 6,
+    sender_id: Some(OWNER),
+    sender_name: "tester".into(),
+    sent_at: 1_760_000_000_100,
+    text: "what is new".into(),
+    image_path: None,
+    image_state: None,
+    transcript: None,
+    voice_seconds: None,
+    voice_state: None,
+    reply_to_message_id: None,
+    quoted_passage: None,
+    via: "road-a".into(),
+    mode: Some("bot-account".into()),
+    via_reader: None,
+    agents_own: None,
+    reader_account: None,
+    album: None,
+  };
+
+  owner
+    .standing
+    .receiver
+    .message(&message, &Context::default(), owners_room())
+    .await
+    .unwrap();
+  until("the conversation turn working", || {
+    owner.session.prompts().len() == 1 && owner.session.working()
+  })
+  .await;
+  let said = sent(&owner, OWNER, say("The nightly backup finished.")).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  let last = last_message(&owner).await;
+  let answer =
+    sent(&owner, OWNER, brief(BriefKind::Summary, last, "The backup finished.", None, None)).await;
+
+  assert!(
+    answer["refusal"]
+      .as_str()
+      .is_some_and(|why| why.contains("is not the last line of a notice turn")),
+    "{answer}"
+  );
+  assert!(owner.standing.voice.briefed().is_empty());
+
+  owner.session.let_go();
+  owner.over(1).await;
+  assert!(owner.standing.voice.briefed().is_empty());
+}
+
 const TOKEN: &str = "the-token";
 
 // A send the agent's session asks into `room` from a turn of its in the owner's chat, as its tools ask it, and
@@ -618,6 +966,12 @@ async fn sent(owner: &Owner, room: i64, act: Act) -> Value {
     by: Some(format!("chat:{OWNER}")),
     ..Asker::default()
   };
+
+  sent_with(owner, asker, act).await
+}
+
+// A send or a briefing asked by `asker`, and what the receiver answered.
+async fn sent_with(owner: &Owner, asker: Asker, act: Act) -> Value {
   let request = Request::post("/sends")
     .header("authorization", format!("Bearer {TOKEN}"))
     .body(Body::from(serde_json::to_string(&Asked { asker, act }).unwrap()))
@@ -626,6 +980,53 @@ async fn sent(owner: &Owner, room: i64, act: Act) -> Value {
 
   assert_eq!(answer.status(), StatusCode::OK);
   serde_json::from_slice(&to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap()
+}
+
+// A line's full reading asked of the reading route from the owner token.
+async fn reading_post(owner: &Owner, message: i64) -> (StatusCode, Value) {
+  let request = Request::post(format!("/rooms/{OWNER}/messages/{message}/reading"))
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .body(Body::empty())
+    .unwrap();
+  let answer = routes(owner.standing.receiver.clone(), TOKEN).oneshot(request).await.unwrap();
+  let status = answer.status();
+  let body = serde_json::from_slice(&to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap();
+
+  (status, body)
+}
+
+// The newest message number kept in the owner's chat.
+async fn last_message(owner: &Owner) -> i64 {
+  owner
+    .scratch
+    .texts(&format!(r#"SELECT max("message_id")::text FROM "messages" WHERE "chat_id" = {OWNER}"#))
+    .await[0]
+    .parse()
+    .unwrap()
+}
+
+fn brief(kind: BriefKind, message: i64, text: &str, title: Option<&str>, emotion: Option<&str>) -> Act {
+  Act::Brief(BriefInput {
+    chat: None,
+    kind,
+    message,
+    text: text.to_owned(),
+    title: title.map(str::to_owned),
+    emotion: emotion.map(str::to_owned),
+  })
+}
+
+// Starts a notice turn of the owner's chat and waits until it works.
+async fn notice_turn(owner: &Owner) {
+  owner
+    .runner
+    .of(AGENT)
+    .instruct(OWNER, "The nightly backup finished.".to_owned(), None, None, vec![])
+    .await;
+  until("the notice turn working", || {
+    owner.session.prompts().len() == 1 && owner.session.working()
+  })
+  .await;
 }
 
 fn say(text: &str) -> Act {
