@@ -1,6 +1,6 @@
 //! The room's own record (docs/unified-bmo.md, 「The cases」): what is said in a room kept in the receiver's
 //! database as the room's, with every screen that reads the room told. It is no chat service's road; it stands
-//! among the roads so a turn and a send can name it. A word a road numbered is kept under the road's number; one no
+//! among the roads so a round and a send can name it. A word a road numbered is kept under the road's number; one no
 //! road numbered takes the record's own, counting down from minus one, so it never meets a number a platform gave.
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};

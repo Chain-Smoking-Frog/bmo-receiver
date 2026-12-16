@@ -62,7 +62,7 @@ async fn until(what: &str, holds: impl Fn() -> bool) {
 struct Row {
   settled: bool,
   session: Option<String>,
-  turn: Option<i64>,
+  attempts: Option<i64>,
   restarts: i64,
   failures: i64,
   let_go: Option<String>,
@@ -139,7 +139,7 @@ impl Cut {
   async fn row(&self, id: i64) -> Row {
     let read = bmo_receiver::one(
       self.scratch.db(),
-      r#"SELECT "delivered_at", "session", "turn", "restarts", "failures", "let_go" FROM "instructions"
+      r#"SELECT "delivered_at", "session", "attempts", "restarts", "failures", "let_go" FROM "instructions"
          WHERE "id" = $1"#,
       vec![id.into()],
     )
@@ -150,7 +150,7 @@ impl Cut {
     Row {
       settled: read.try_get::<Option<i64>>("", "delivered_at").unwrap().is_some(),
       session: read.try_get("", "session").unwrap(),
-      turn: read.try_get("", "turn").unwrap(),
+      attempts: read.try_get("", "attempts").unwrap(),
       restarts: read.try_get("", "restarts").unwrap(),
       failures: read.try_get("", "failures").unwrap(),
       let_go: read.try_get("", "let_go").unwrap(),
@@ -166,7 +166,7 @@ impl Cut {
         &Row {
           settled: false,
           session: Some(SESSION.to_owned()),
-          turn: Some(1),
+          attempts: Some(1),
           restarts: 0,
           failures: 0,
           let_go: None,
@@ -181,7 +181,7 @@ impl Cut {
       .scratch
       .texts(
         r#"SELECT "id"::text || '|' || "agent" || ' | ' || "chat_id"::text || ' | ' || "text"
-           FROM "instructions" WHERE "kind" = 'turn-cut' ORDER BY "id""#,
+           FROM "instructions" WHERE "kind" = 'round-cut' ORDER BY "id""#,
       )
       .await
       .into_iter()
@@ -211,7 +211,7 @@ impl Cut {
     assert_eq!(continuations.len(), 1, "one continuation stands: {continuations:?}");
 
     let (id, row) = &continuations[0];
-    let opening = format!("{AGENT} | {OWNER} | turn cut at ");
+    let opening = format!("{AGENT} | {OWNER} | round cut at ");
 
     assert!(
       row.starts_with(&opening),
@@ -225,7 +225,7 @@ impl Cut {
     assert_eq!(cut.len(), 1, "the round's end is told as cut: {cut:?}");
     assert!(self.standing.heard.events("run-failed").is_empty(), "and never as broken");
 
-    let text = row[opening.len() - "turn cut at ".len()..].to_owned();
+    let text = row[opening.len() - "round cut at ".len()..].to_owned();
 
     self.runner.of(AGENT).instruct(OWNER, text, Some(*id), None, vec![]).await;
 
@@ -235,11 +235,11 @@ impl Cut {
     let prompt = sends.last().unwrap()["prompt"].as_str().unwrap().to_owned();
 
     assert!(
-      prompt.contains("[session][time:") && prompt.contains("]: turn cut at "),
+      prompt.contains("[session][time:") && prompt.contains("]: round cut at "),
       "the turn opens on the continuation: {prompt}"
     );
 
-    let turn = *self.served.turns().last().unwrap();
+    let run = *self.served.runs().last().unwrap();
 
     // The turn is ended only once the receiver heard it named and wrote it down as carrying the continuation, so
     // its end is read as the continuation's own.
@@ -249,7 +249,7 @@ impl Cut {
         &Row {
           settled: false,
           session: Some(SESSION.to_owned()),
-          turn: Some(turn),
+          attempts: Some(1),
           restarts: 0,
           failures: 0,
           let_go: None,
@@ -257,7 +257,7 @@ impl Cut {
       )
       .await;
     self.says().await;
-    self.served.end(turn, ANSWER);
+    self.served.end(run, ANSWER);
     until("the continued work's answer in the room", || {
       self.sent().iter().any(|sent| sent.contains(ANSWER))
     })
@@ -300,7 +300,7 @@ async fn a_turn_the_agency_held_across_its_restart_is_re_attached_to_and_its_row
       &Row {
         settled: true,
         session: Some(SESSION.to_owned()),
-        turn: Some(1),
+        attempts: Some(1),
         restarts: 0,
         failures: 0,
         let_go: None,
@@ -332,7 +332,7 @@ async fn a_send_cut_before_its_turn_was_named_goes_again_under_its_key_to_one_tu
   cut.served.naming(true);
   cut.served.restart().await;
 
-  until("the turn named", || cut.served.turns() == [1]).await;
+  until("the turn named", || cut.served.runs() == [1]).await;
   cut.says().await;
   cut.served.end(1, ANSWER);
   until("the answer in the room", || !cut.sent().is_empty()).await;
@@ -343,7 +343,7 @@ async fn a_send_cut_before_its_turn_was_named_goes_again_under_its_key_to_one_tu
       &Row {
         settled: true,
         session: Some(SESSION.to_owned()),
-        turn: Some(1),
+        attempts: Some(1),
         restarts: 0,
         failures: 0,
         let_go: None,
@@ -378,7 +378,7 @@ async fn a_turn_the_restarted_agency_lost_fails_the_round_uncounted_and_gives_it
       &Row {
         settled: false,
         session: None,
-        turn: None,
+        attempts: None,
         restarts: 1,
         failures: 0,
         let_go: None,
@@ -412,7 +412,7 @@ async fn a_turn_that_ends_unheard_while_the_stream_listens_is_found_by_the_compa
       &Row {
         settled: false,
         session: None,
-        turn: None,
+        attempts: None,
         restarts: 1,
         failures: 0,
         let_go: None,
@@ -431,7 +431,7 @@ async fn a_turn_that_ends_unheard_while_the_stream_listens_is_found_by_the_compa
   // own this time, whose end is told as ever.
   cut.runner.of(AGENT).instruct(OWNER, CHECK.to_owned(), Some(id), None, vec![]).await;
 
-  until("the turn sent again", || cut.served.turns() == [1, 2]).await;
+  until("the turn sent again", || cut.served.runs() == [1, 2]).await;
   cut.says().await;
   cut.served.end(2, ANSWER);
   until("the answer in the room", || !cut.sent().is_empty()).await;
@@ -442,7 +442,7 @@ async fn a_turn_that_ends_unheard_while_the_stream_listens_is_found_by_the_compa
       &Row {
         settled: true,
         session: Some(SESSION.to_owned()),
-        turn: Some(2),
+        attempts: Some(1),
         restarts: 1,
         failures: 0,
         let_go: None,
@@ -476,7 +476,7 @@ async fn a_work_turn_the_agencys_restart_cut_is_continued_in_its_room_and_never_
       &Row {
         settled: false,
         session: None,
-        turn: None,
+        attempts: None,
         restarts: 1,
         failures: 0,
         let_go: None,
@@ -510,7 +510,7 @@ async fn a_work_turn_the_rest_cut_is_continued_in_its_room_once_the_rest_lifts()
       &Row {
         settled: false,
         session: None,
-        turn: None,
+        attempts: None,
         restarts: 1,
         failures: 0,
         let_go: None,

@@ -1,6 +1,6 @@
 //! The agency's events as the receiver hears them (docs/boundary-api.md, 「The agency」; docs/wake.md, 「What the
 //! agency's events wake」): one stream opened on every kind a hearer names, for as long as the service runs, and
-//! each event handed in turn to the hearers that name its kind. A hearer is the part of the receiver its event's
+//! each event handed in order to the hearers that name its kind. A hearer is the part of the receiver its event's
 //! effect belongs to; the hearing knows none of them and is handed them as the service stands. A stream that drops,
 //! or could not be opened, is opened again; each time it opens, the events the agency still keeps after the last
 //! one heard are handed first, where the agency's numbering still holds that one, and then everything handed what

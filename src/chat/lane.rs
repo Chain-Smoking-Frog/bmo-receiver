@@ -1,5 +1,5 @@
-//! A supervisor's lanes (docs/unified-bmo.md, 「A room with a program of its own」): its turns in every room go on
-//! its main lane, but for each room that keeps a program of its own, whose turns go on a lane and a session of the
+//! A supervisor's lanes (docs/unified-bmo.md, 「A room with a program of its own」): its rounds in every room go on
+//! its main lane, but for each room that keeps a program of its own, whose rounds go on a lane and a session of the
 //! room's own. A lane is named by its key, the id the agency gives its session: the supervisor's name for the main
 //! lane, and `<supervisor>@own-<room>` for a room's own. What the receiver keeps of a session is kept under the
 //! key, so the main lane's keys are the supervisor's name as they always were.
@@ -12,7 +12,7 @@ use receiver_ports::agency::Scope;
 // What stands between the supervisor's name and the room's number in an own room's key.
 const OWN: &str = "own-";
 
-/// One lane of a supervisor's turns: its main lane, or the lane of one room that keeps a program of its own.
+/// One lane of a supervisor's rounds: its main lane, or the lane of one room that keeps a program of its own.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Lane {
   agent: String,
@@ -49,7 +49,7 @@ impl Lane {
     }
   }
 
-  /// The lane a supervisor's turns in a room go on, as the room stands: its own where it keeps a program of its
+  /// The lane a supervisor's rounds in a room go on, as the room stands: its own where it keeps a program of its
   /// own, the main lane otherwise.
   pub async fn of_room<C: ConnectionTrait>(db: &C, agent: &str, chat_id: i64) -> Result<Self, Fault> {
     Ok(match crate::roads::own_program::own_program(db, chat_id).await? {
@@ -76,7 +76,7 @@ impl Lane {
     self.own_room
   }
 
-  /// The room a turn of the lane answers where nothing names one: the own room for an own lane, `otherwise` for the
+  /// The room a round of the lane answers where nothing names one: the own room for an own lane, `otherwise` for the
   /// main lane.
   pub fn home(&self, otherwise: Option<i64>) -> Option<i64> {
     self.own_room.or(otherwise)

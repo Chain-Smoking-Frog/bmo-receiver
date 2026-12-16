@@ -129,7 +129,7 @@ impl Rounds {
     let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
     let mut added = owned_by(registration(ADDED, "Agent C", vec!["agent-c"], None), OWNERS_ACCOUNT);
 
-    added.row.insert("turnShape".to_owned(), json!("pieces"));
+    added.row.insert("promptShape".to_owned(), json!("pieces"));
     standing
       .agency
       .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), added]);
@@ -313,7 +313,7 @@ async fn a_cut_off_lets_go_unread_what_a_push_holds_for_the_working_turn() {
       .lock()
       .unwrap()
       .iter()
-      .any(|(_, _, words)| words.contains(WAITED))
+      .any(|(_, words)| words.contains(WAITED))
   })
   .await;
   // The cut-off comes while the agency has not yet answered the push.
@@ -374,7 +374,7 @@ async fn a_quiet_instruction_for_a_supervisor_not_woken_yet_is_handed() {
   let receiver = rounds.standing.receiver.clone();
   let mut added = owned_by(registration(ADDED, "Agent C", vec!["agent-c"], None), OWNERS_ACCOUNT);
 
-  added.row.insert("turnShape".to_owned(), json!("pieces"));
+  added.row.insert("promptShape".to_owned(), json!("pieces"));
   rounds.standing.agency.registering(vec![
     registration(AGENT, "Agent A", vec![ADDRESS], None),
     added,

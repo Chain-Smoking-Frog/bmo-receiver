@@ -1,28 +1,28 @@
-//! The turn a call of the receiver's tool is made in, read afresh from the call's session record
-//! (docs/chat-mcp.md, 「Turn context」), and the refusal of a turn its agent's reset overtook (docs/wake.md,
-//! 「An agent's reset」): a turn begun at or before the agent's reset point does nothing more, whichever tool
-//! it calls. The tool host hands the turn's variables whole — its own run's, overlaid by the run a resident
+//! The line a call of the receiver's tool is made in, read afresh from the call's session record
+//! (docs/chat-mcp.md, 「Call context」), and the refusal of a round its agent's reset overtook (docs/wake.md,
+//! 「An agent's reset」): a round begun at or before the agent's reset point does nothing more, whichever tool
+//! it calls. The tool host hands the line's variables whole — its own run's, overlaid by the run a resident
 //! program's place names — and the receiver, which keeps each agent's point as the agency's cut-off names
-//! it, judges the turn by the moment it began.
+//! it, judges the round by the moment it began.
 
 use std::collections::BTreeMap;
 
-/// The turn variable naming the agent the turn is.
-pub const AGENT_VARIABLE: &str = "BMO_TURN_AGENT";
+/// The run variable naming the agent the call is for.
+pub const AGENT_VARIABLE: &str = "BMO_RUN_AGENT";
 
-/// The turn variable carrying the moment the turn took its words, in unix milliseconds.
-pub const BEGAN_VARIABLE: &str = "BMO_TURN_BEGAN";
+/// The run variable carrying the moment the round took its words, in unix milliseconds.
+pub const BEGAN_VARIABLE: &str = "BMO_RUN_BEGAN";
 
-/// The turn variable naming the room the turn answers.
-pub const CHAT_VARIABLE: &str = "BMO_TURN_CHAT";
+/// The run variable naming the room the round answers.
+pub const CHAT_VARIABLE: &str = "BMO_RUN_CHAT";
 
-/// The turn variable naming the road the turn answers its room on.
-pub const VIA_VARIABLE: &str = "BMO_TURN_VIA";
+/// The run variable naming the road the round answers its room on.
+pub const VIA_VARIABLE: &str = "BMO_RUN_VIA";
 
-/// The turn variable naming the messages the turn answers, by their ids, separated by commas.
-pub const MESSAGES_VARIABLE: &str = "BMO_TURN_MESSAGES";
+/// The run variable naming the messages the round answers, by their ids, separated by commas.
+pub const MESSAGES_VARIABLE: &str = "BMO_RUN_MESSAGES";
 
-/// The variable naming the run the turn keeps its records under.
+/// The variable naming the run the call keeps its records under.
 pub const RUN_NAME_VARIABLE: &str = "BMO_RUN_NAME";
 
 /// The job runner's own marker, set once it holds its checkout's lock: a run carrying it is a job's.
@@ -30,7 +30,7 @@ pub const JOB_VARIABLE: &str = "BMO_TASK_LOCKED";
 
 /// What a call that needs a room and reads none is refused with.
 pub const NO_ROOM: &str =
-  "this call was made outside any room's turn, so it has no room to act in: name one with chat";
+  "this call was made outside any round, so it has no room to act in: name one with chat";
 
 /// Where an agent's reset point is kept among the receiver's settings: the moment its last reset cut it off
 /// at, in unix milliseconds.
@@ -38,22 +38,22 @@ pub fn reset_point_key(agent: &str) -> String {
   format!("reset_point:{agent}")
 }
 
-/// Whether the point overtakes a turn begun at `began`.
+/// Whether the point overtakes a round begun at `began`.
 pub fn overtakes(point: Option<i64>, began: i64) -> bool {
   point.is_some_and(|point| began <= point)
 }
 
-/// The words a call of an overtaken turn is refused with.
+/// The words a call of an overtaken round is refused with.
 pub fn overtaken_refusal(agent: &str) -> String {
   format!(
-    "{agent} was reset after this turn began, so nothing the turn does is kept any more: end the turn without another call"
+    "{agent} was reset after this round began, so nothing the round does is kept any more: end the round without another call"
   )
 }
 
-/// What a call reads of its turn: the agent it is, the moment it took its words, the room it answers and the road
+/// What a call reads of its line: the agent it is, the moment it took its words, the room it answers and the road
 /// it answers on, the messages it answers, the run it keeps its records under, and whether a job runs it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Turn {
+pub struct Line {
   pub agent: Option<String>,
   /// In unix milliseconds.
   pub began: Option<i64>,
@@ -64,15 +64,15 @@ pub struct Turn {
   pub job: bool,
 }
 
-/// The room a call acts in, and the road it goes out on where the turn names one for it.
+/// The room a call acts in, and the road it goes out on where the line names one for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Room {
   pub chat: i64,
   pub via: Option<String>,
 }
 
-impl Turn {
-  /// The turn the record's call is made in, out of the variables the tool host hands the call.
+impl Line {
+  /// The line the record's call is made in, out of the variables the tool host hands the call.
   pub fn of(variables: &BTreeMap<String, String>) -> Self {
     let named = |name: &str| -> Option<String> {
       variables
@@ -96,7 +96,7 @@ impl Turn {
     }
   }
 
-  /// The room a call acts in: the one it named, or the turn's own. The turn's road goes with the turn's own room
+  /// The room a call acts in: the one it named, or the round's own. The round's road goes with the round's own room
   /// alone; a call addressed to another room goes out on that room's own road.
   pub fn room(&self, named: Option<i64>) -> Option<Room> {
     let chat = named.or(self.chat)?;

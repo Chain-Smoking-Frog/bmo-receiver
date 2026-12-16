@@ -221,16 +221,16 @@ pub trait News: Send + Sync {
 
   fn forget_room(&self, _chat_id: i64) {}
 
-  fn begin_turn(&self, _turn: &Value) -> u64 {
+  fn begin_round(&self, _round: &Value) -> u64 {
     0
   }
 
-  fn move_turn(&self, _id: u64, _message_ids: &[i64]) {}
+  fn move_round(&self, _id: u64, _message_ids: &[i64]) {}
 
-  fn end_turn(&self, _id: u64) {}
+  fn end_round(&self, _id: u64) {}
 
   fn picture(&self) -> Value {
-    json!({ "at": now_ms() / 1000, "turns": [], "compacting": [], "queued": [] })
+    json!({ "at": now_ms() / 1000, "rounds": [], "compacting": [], "queued": [] })
   }
 
   fn held(&self) -> Vec<Value> {
@@ -323,7 +323,7 @@ pub trait Pass: Send + Sync {
   fn hold(&self, _agent: &str) {}
 }
 
-/// Where a woken agent's turn goes: its conversations, which take the files leading up to the message ahead of
+/// Where a woken agent's round goes: its conversations, which take the files leading up to the message ahead of
 /// it and the message itself into the room's queue, opening the room's window where its ground does and marking
 /// the message as admitted by the open window alone where that was its only ground; whether anything stood to
 /// take it. And everything the agent keeps of a room, forgotten as the room's registration is removed.
@@ -354,7 +354,7 @@ pub trait Runner: Send + Sync {
     true
   }
 
-  /// The situation notes the agent owes written by its session, each in one light turn that judges no
+  /// The situation notes the agent owes written by its session, each in one light round that judges no
   /// replacement (docs/instruction.md, 「The situation note」): asked before that session is asked for its handoff.
   /// Nothing is written where no conversations stand.
   fn owed_notes<'a>(&'a self, _agent: &'a str, _session: &'a str) -> BoxFuture<'a, ()> {
@@ -378,35 +378,35 @@ pub trait Runner: Send + Sync {
     None
   }
 
-  /// The turn of the agent that is being carried now, and whose words it answers: none where no conversations stand
-  /// or it carries no turn. The route naming the account an agent's verbs act as reads it to say whether the turn
+  /// The round of the agent that is being carried now, and whose words it answers: none where no conversations stand
+  /// or it carries no round. The route naming the account an agent's verbs act as reads it to say whether the round
   /// is one person's own (docs/api.md, 「Supervisors」).
   fn answering(&self, _agent: &str) -> Option<crate::chat::conversation::Answering> {
     None
   }
 
-  /// Whether a lane of a room's own program carries a turn of the agent now: a program apart from the one in its
+  /// Whether a lane of a room's own program carries a round of the agent now: a program apart from the one in its
   /// head pane, which a tool may be called from at the same time.
   fn room_lane_answering(&self, _agent: &str) -> bool {
     false
   }
 
-  /// Whether a quiet turn of the agent's is working in the room now: no room's words opened it and it holds only
+  /// Whether a quiet round of the agent's is working in the room now: no room's words opened it and it holds only
   /// agent-only rows, so no send of the agent's into the room is carried (docs/bmo-window.md, 「Quiet
   /// instruction」); none is where no conversations stand.
-  fn in_quiet_turn(&self, _agent: &str, _chat_id: i64) -> bool {
+  fn in_quiet_round(&self, _agent: &str, _chat_id: i64) -> bool {
     false
   }
 
-  /// The agent's own round puts words into a room it answers: the room's gates, the send on the road the turn
+  /// The agent's own round puts words into a room it answers: the room's gates, the send on the road the round
   /// answers on, and everything that follows the room's answer going out (docs/messages.md, 「What an agent can
-  /// send back」). `turn_chat` is the room the asking round works in and `chat_id` the room the words go into; the
+  /// send back」). `round_chat` is the room the asking round works in and `chat_id` the room the words go into; the
   /// message they went out as, or the one sentence saying why nothing went. No round works where no conversations
   /// stand.
   fn say<'a>(
     &'a self,
     _agent: &'a str,
-    _turn_chat: i64,
+    _round_chat: i64,
     _chat_id: i64,
     _said: crate::chat::conversation::Saying,
   ) -> BoxFuture<'a, Result<crate::chat::conversation::Sent, String>> {
@@ -414,7 +414,7 @@ pub trait Runner: Send + Sync {
   }
 }
 
-/// The conversations where none stand: no turn is taken.
+/// The conversations where none stand: no round is taken.
 pub struct NoRunner;
 
 impl Runner for NoRunner {
@@ -460,7 +460,7 @@ pub struct Deployment {
 }
 
 /// The units a receiver reaches: the chat services through their roads, the gate, the web unit, the agency whose
-/// sessions carry a woken turn, bmo-job whose questions the owner answers in his chat, the cache warmer the
+/// sessions carry a woken round, bmo-job whose questions the owner answers in his chat, the cache warmer the
 /// default answerer's one session prefix is kept warm through, and the units declared holders of a room's rows.
 #[derive(Clone)]
 pub struct Units {
@@ -474,7 +474,7 @@ pub struct Units {
   pub voice: Option<Arc<dyn VoiceEngine>>,
   /// The listening tool, where the tool host stands: a deployment without it hears no voice note.
   pub hearing: Option<Arc<dyn Hearing>>,
-  /// The brain, where the deployment names it: a deployment without it tells no turn of a due consolidation and
+  /// The brain, where the deployment names it: a deployment without it tells no round of a due consolidation and
   /// reports no fold.
   pub brain: Option<Arc<dyn BrainUnit>>,
   /// The units declared holders of rows naming a room, each asked at the address its declaration names.
@@ -488,7 +488,7 @@ pub struct Units {
 /// The receiver: the database it keeps messages in, the deployment it answers for, the data root it keeps files
 /// under, the units it reaches and the agency's list of agents kept for a moment, where its news is heard, whom a
 /// message wakes, the instruction pass its acknowledgements are handed over by, and the conversations a woken
-/// turn goes into.
+/// round goes into.
 #[derive(Clone)]
 pub struct Receiver {
   db: DatabaseConnection,
@@ -519,21 +519,21 @@ pub struct Receiver {
   // How many replacements and handoffs of each agent's session have ended since the service stood, by which a
   // round tells that its session was replaced while it went.
   handovers: Arc<std::sync::Mutex<std::collections::HashMap<String, u64>>>,
-  // How many rounds of each agent wait on the agency now, their turn sent and not ended or refused and waited
-  // out: a handoff the agency asks from such a turn never waits for that round (docs/unified-bmo.md,
+  // How many rounds of each agent wait on the agency now, their round sent and not ended or refused and waited
+  // out: a handoff the agency asks from such a round never waits for that round (docs/unified-bmo.md,
   // 「Replacing the session」).
   at_agency: Arc<tokio::sync::watch::Sender<std::collections::HashMap<String, usize>>>,
-  // The agents whose handoff turn waits on the agency now, counted as `at_agency` is.
+  // The agents whose handoff round waits on the agency now, counted as `at_agency` is.
   handing_at_agency: Arc<tokio::sync::watch::Sender<std::collections::HashMap<String, usize>>>,
   // Whether the service was told to stop: a request that waits without a bound ends on it.
   stop: Arc<tokio::sync::watch::Sender<bool>>,
   // Whether the agent's session writes the situation notes it owes, at a handoff and a keepalive touch, and a
   // round keeps the room's note on the messages it judges: on for the service, off where a test stands the receiver
-  // without those turns.
+  // without those rounds.
   situation_updates: bool,
   // Whether a round runs its instruction stages: on for the service, off where a test stands the receiver with the
   // message sent unchecked.
-  // How long a round waits between two tries to re-attach to a cut turn while the agency answers nothing.
+  // How long a round waits between two tries to re-attach to a cut round while the agency answers nothing.
   re_attach_pace: Duration,
   // How long a round waits between two tries to put its message into its room.
   send_again_pace: Duration,
@@ -599,7 +599,7 @@ impl Drop for AtAgency {
 
 impl Receiver {
   /// A receiver on its database and data root, for its deployment, reaching its units; its news heard nowhere,
-  /// its messages waking nobody and no conversations standing to take a turn until a hearer, a wake and a
+  /// its messages waking nobody and no conversations standing to take a round until a hearer, a wake and a
   /// runner are given.
   pub fn new(db: DatabaseConnection, data_root: DataRoot, deployment: Deployment, units: Units) -> Self {
     let deployment = Arc::new(deployment);
@@ -701,7 +701,7 @@ impl Receiver {
     }
   }
 
-  /// The holder of the agent's turn marked as waiting on the agency, until the mark is dropped.
+  /// The holder of the agent's round marked as waiting on the agency, until the mark is dropped.
   pub fn waits_on_agency(&self, agent: &str) -> AtAgency {
     self.at_agency.send_modify(|waiting| *waiting.entry(agent.to_owned()).or_default() += 1);
 
@@ -711,7 +711,7 @@ impl Receiver {
     }
   }
 
-  /// The agent's handoff turn marked as waiting on the agency, until the mark is dropped.
+  /// The agent's handoff round marked as waiting on the agency, until the mark is dropped.
   pub fn handoff_waits_on_agency(&self, agent: &str) -> AtAgency {
     self
       .handing_at_agency
@@ -723,12 +723,12 @@ impl Receiver {
     }
   }
 
-  /// Ends once the agent's handoff turn waits on the agency; never where none comes to.
+  /// Ends once the agent's handoff round waits on the agency; never where none comes to.
   pub async fn handoff_at_agency(&self, agent: &str) {
     Self::came(&self.handing_at_agency, agent).await;
   }
 
-  /// Ends once a holder of the agent's turn waits on the agency; never where none comes to.
+  /// Ends once a holder of the agent's round waits on the agency; never where none comes to.
   pub async fn round_at_agency(&self, agent: &str) {
     Self::came(&self.at_agency, agent).await;
   }
@@ -781,7 +781,7 @@ impl Receiver {
     self.platform_mode
   }
 
-  /// The same receiver, with the situation update turn on or off.
+  /// The same receiver, with the situation update on or off.
   pub fn with_situation_updates(mut self, on: bool) -> Self {
     self.situation_updates = on;
     self
@@ -792,13 +792,13 @@ impl Receiver {
     self.situation_updates
   }
 
-  /// The same receiver, waiting `pace` between two tries to re-attach to a cut turn rather than the policy's.
+  /// The same receiver, waiting `pace` between two tries to re-attach to a cut round rather than the policy's.
   pub fn re_attaching_every(mut self, pace: Duration) -> Self {
     self.re_attach_pace = pace.max(Duration::from_millis(1));
     self
   }
 
-  /// How long a round waits between two tries to re-attach to a cut turn while the agency answers nothing.
+  /// How long a round waits between two tries to re-attach to a cut round while the agency answers nothing.
   pub fn re_attach_pace(&self) -> Duration {
     self.re_attach_pace
   }
@@ -873,18 +873,18 @@ impl Receiver {
     self.touching.get().cloned()
   }
 
-  /// Where the receiver's talks stand: no talk begun, and nothing taking their turns until a taker is held.
+  /// Where the receiver's talks stand: no talk begun, and nothing taking their rounds until a taker is held.
   pub fn talking(&self) -> &Standing {
     &self.talking
   }
 
-  /// The conversations that take a talk's turns from now on; the first given stands, for every clone alike.
+  /// The conversations that take a talk's rounds from now on; the first given stands, for every clone alike.
   pub fn hold_talks(self, taker: Arc<dyn Talking>) -> Self {
     self.talking.hold(taker);
     self
   }
 
-  /// What takes a talk's turns, where any stand.
+  /// What takes a talk's rounds, where any stand.
   pub fn talks(&self) -> Option<Arc<dyn Talking>> {
     self.talking.taker()
   }
@@ -913,12 +913,12 @@ impl Receiver {
     let _ = self.pass.set(pass);
   }
 
-  /// The receiver handing a woken turn to these conversations; the first given stands, for every clone alike.
+  /// The receiver handing a woken round to these conversations; the first given stands, for every clone alike.
   pub fn hold_runner(&self, runner: Arc<dyn Runner>) {
     let _ = self.runner.set(runner);
   }
 
-  /// The conversations a woken turn goes into, where any stand.
+  /// The conversations a woken round goes into, where any stand.
   pub fn runner(&self) -> Option<Arc<dyn Runner>> {
     self.runner.get().cloned()
   }
@@ -1435,7 +1435,7 @@ impl Receiver {
 
     hearing::hear(self, inbound, handed).await?;
 
-    // The files and the hearing have written their paths and their transcript onto the row: the turn reads that
+    // The files and the hearing have written their paths and their transcript onto the row: the round reads that
     // row, not the hand-over that came before either.
     let kept = rows::message(&self.db, inbound.chat_id, inbound.message_id, &inbound.via)
       .await?
@@ -1495,7 +1495,7 @@ impl Receiver {
 
     hearing::hear(self, &inbound, &patch.files).await?;
 
-    // The kept file and its hearing stand on the row: the turn reads that row, not the message as it came.
+    // The kept file and its hearing stand on the row: the round reads that row, not the message as it came.
     let kept = rows::message(&self.db, chat_id, message_id, via)
       .await?
       .unwrap_or_else(|| inbound.clone());

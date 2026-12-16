@@ -56,7 +56,7 @@ units = ["deploy/*.service"]
 health = "~/.local/share/bmo-receiver/deploy/bin/bmo-receiver --config ~/.local/share/bmo-receiver/deploy/settings.toml health"
 # The service is up once its health answers ready: no span it must stay up for besides.
 stay_up_seconds = 0
-# Answers 0 where no work stands under way that the restart would cut, a chat turn or a research run, asked from
+# Answers 0 where no work stands under way that the restart would cut, a chat round or a research run, asked from
 # the release just before the flip and waited on (docs/boundary-api.md, 「The service and its commands」, `quiet`).
 quiet = "bin/bmo-receiver --config settings.toml quiet"
 

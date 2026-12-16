@@ -1,7 +1,7 @@
 //! What a send of the receiver's command line, and a send asked of the running receiver, stands on (docs/messages.md,
 //! 「What an agent can send back」): the road the room is answered on, asked before anything is sent — the road
-//! its caller's turn is read on where that road answers in the room, the room's own otherwise — the agent whose
-//! turn asks it, who sends only into a room it answers and only where its role gives sending, and whether the
+//! its caller's round is read on where that road answers in the room, the room's own otherwise — the agent whose
+//! round asks it, who sends only into a room it answers and only where its role gives sending, and whether the
 //! road performs the verb at all, as its chat service declares. A read-only room takes no send at all
 //! (docs/receiver.md, 「A read-only room」). A refusal is the road's one sentence, and nothing is sent. Every send
 //! goes through bmo-chat-client to the chat service the room's road names, or is kept in the room's own record
@@ -68,20 +68,20 @@ impl From<String> for NotSent {
   }
 }
 
-/// What sending stands on: the receiver's own lines, and the agent whose turn asks with the road the caller was
-/// told the turn is read on.
+/// What sending stands on: the receiver's own lines, and the agent whose round asks with the road the caller was
+/// told the round is read on.
 #[derive(Clone)]
 pub struct Sends {
   receiver: Receiver,
-  turn_agent: Option<String>,
+  round_agent: Option<String>,
   via: Option<String>,
 }
 
 impl Sends {
-  pub fn new(receiver: Receiver, turn_agent: Option<String>, via: Option<String>) -> Self {
+  pub fn new(receiver: Receiver, round_agent: Option<String>, via: Option<String>) -> Self {
     Self {
       receiver,
-      turn_agent,
+      round_agent,
       via,
     }
   }
@@ -105,13 +105,13 @@ impl Sends {
     self.receiver.speech().clone()
   }
 
-  /// The agent whose turn asks the sends, none for a send no agent's turn makes.
-  pub fn turn_agent(&self) -> Option<&str> {
-    self.turn_agent.as_deref()
+  /// The agent whose round asks the sends, none for a send no agent's round makes.
+  pub fn round_agent(&self) -> Option<&str> {
+    self.round_agent.as_deref()
   }
 
-  /// The road a room's send of a verb goes out on — the one its turn answers on, given the road the caller
-  /// named — speaking as the agent whose turn it is, or the one sentence saying why it cannot go there.
+  /// The road a room's send of a verb goes out on — the one its round answers on, given the road the caller
+  /// named — speaking as the agent whose round it is, or the one sentence saying why it cannot go there.
   pub async fn road(&self, chat_id: i64, verb: &str) -> Result<Going, VerbError> {
     let Some(road) = self.sending(chat_id, verb).await? else {
       return Err(VerbError::Refused(no_road(chat_id)));
@@ -119,7 +119,7 @@ impl Sends {
 
     // The delegation chain keeps a supervisor's sends off a chat service its account may not use, as it keeps its
     // words (docs/wake.md, 「Who reaches the session」).
-    if let Some(agent) = self.turn_agent()
+    if let Some(agent) = self.round_agent()
       && let Some(why) = crate::receiver::chain::bars_agent(&self.receiver, agent, &road).await
     {
       return Err(VerbError::Refused(format!("Nothing was sent to chat {chat_id}: {why}.")));
@@ -284,13 +284,13 @@ impl Sends {
   }
 
   // Who a send goes out as, or why it may not go: an agent sends only into a room it answers, and in its own
-  // turn only where its role gives sending. The default answerer is the road's own voice and names no speaker.
+  // round only where its role gives sending. The default answerer is the road's own voice and names no speaker.
   async fn sender(&self, chat_id: i64) -> Result<Option<Speaker>, VerbError> {
     let default = wake::agents::default_designated(&self.receiver).await.ok();
     let default = default
       .map(|designated| designated.name)
       .unwrap_or_else(|| self.receiver.default_answerer());
-    let agent = self.turn_agent.clone().unwrap_or_else(|| default.clone());
+    let agent = self.round_agent.clone().unwrap_or_else(|| default.clone());
     let named = wake::agents::named_designated(&self.receiver, chat_id, crate::listings::Asked::Send)
       .await
       .ok();
@@ -312,7 +312,7 @@ impl Sends {
       return Err(VerbError::Refused(SendRefusal::AnotherAgentsRoom { agent: name }.to_string()));
     }
 
-    if self.turn_agent.is_some() && !self.sends(&agent).await {
+    if self.round_agent.is_some() && !self.sends(&agent).await {
       return Err(VerbError::Refused(SendRefusal::RoleWithoutSends { agent: name }.to_string()));
     }
 

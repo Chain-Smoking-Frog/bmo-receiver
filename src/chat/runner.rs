@@ -2,7 +2,7 @@
 //! its rooms, made the first time the agent is woken and kept for as long as the process stands, all on the same
 //! surroundings and the same timings. An agent's conversations stand one to a lane (docs/unified-bmo.md, 「A room
 //! with a program of its own」): its main lane, under its name, and the lane of each room keeping a program of its
-//! own, under that room's key, so a turn in such a room never waits on a turn of another. The conversations of the
+//! own, under that room's key, so a round in such a room never waits on a round of another. The conversations of the
 //! default answerer the receiver starts with stand from the start and keep its clocks; the console's talks, the
 //! warmer's touch and a typed line go to the main lane of the supervisor the default answerer setting names as each
 //! comes (docs/api.md, 「Supervisors」).
@@ -68,7 +68,7 @@ impl Runner {
       .clone()
   }
 
-  /// The conversations an agent's turns in a room go on as the room stands now, made on first asking: the room's
+  /// The conversations an agent's rounds in a room go on as the room stands now, made on first asking: the room's
   /// own lane where it keeps a program of its own, the agent's main lane otherwise, which it also is where that
   /// could not be read.
   pub async fn in_room(&self, agent: &str, chat_id: i64) -> Conversations {
@@ -129,7 +129,7 @@ impl Runner {
   }
 }
 
-// The runner, as the receiver hands a woken turn to it and forgets a room through it.
+// The runner, as the receiver hands a woken round to it and forgets a room through it.
 impl crate::receiver::Runner for Runner {
   fn hand<'a>(
     &'a self,
@@ -181,8 +181,8 @@ impl crate::receiver::Runner for Runner {
     self.holding(agent, chat_id)
   }
 
-  // The one turn an agent carries now. Where its lanes carry several at once, no one turn is the agent's: none is
-  // answered, so nothing judged off it reads one person's turn for another's.
+  // The one round an agent carries now. Where its lanes carry several at once, no one round is the agent's: none is
+  // answered, so nothing judged off it reads one person's round for another's.
   fn answering(&self, agent: &str) -> Option<super::conversation::Answering> {
     let mut answering = self.lanes(agent).into_iter().filter_map(|conversations| conversations.answering());
     let one = answering.next();
@@ -197,24 +197,24 @@ impl crate::receiver::Runner for Runner {
       .any(|conversations| conversations.own_room().is_some() && conversations.answering().is_some())
   }
 
-  fn in_quiet_turn(&self, agent: &str, chat_id: i64) -> bool {
-    self.lanes(agent).iter().any(|conversations| conversations.in_quiet_turn(chat_id))
+  fn in_quiet_round(&self, agent: &str, chat_id: i64) -> bool {
+    self.lanes(agent).iter().any(|conversations| conversations.in_quiet_round(chat_id))
   }
 
   fn say<'a>(
     &'a self,
     agent: &'a str,
-    turn_chat: i64,
+    round_chat: i64,
     chat_id: i64,
     said: super::conversation::Saying,
   ) -> BoxFuture<'a, Result<super::conversation::Sent, String>> {
     Box::pin(async move {
-      let Some(turns) = self.holding(agent, turn_chat) else {
-        return Err(format!("no round of {agent} is working in chat {turn_chat}"));
+      let Some(asking) = self.holding(agent, round_chat) else {
+        return Err(format!("no round of {agent} is working in chat {round_chat}"));
       };
       let target = self.in_room(agent, chat_id).await;
 
-      turns.say(&target, turn_chat, chat_id, said).await
+      asking.say(&target, round_chat, chat_id, said).await
     })
   }
 }
@@ -228,7 +228,7 @@ impl Talking for Runner {
 }
 
 // The warmer's touch goes to the main lane of the agent it names: a room's own program keeps its cache by its own
-// turns. A handoff the agency asks goes to the lane its session's id names.
+// rounds. A handoff the agency asks goes to the lane its session's id names.
 impl Touching for Runner {
   fn touch<'a>(
     &'a self,

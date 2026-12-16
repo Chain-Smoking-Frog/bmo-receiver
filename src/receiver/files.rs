@@ -504,7 +504,7 @@ async fn row(db: &DatabaseConnection, inbound: &Inbound, kept: Kept<'_>) -> Resu
 }
 
 /// The stored files of room `chat_id` that `words` name by their path, a message file's and a picture's, each once:
-/// what a turn or words pushed into one hand over, which the agency lays where the session's program opens them
+/// what a round or words pushed into one hand over, which the agency lays where the session's program opens them
 /// (docs/room-files.md, 「Message files」). A path of another room's file is never among them.
 pub async fn named_in(db: &DatabaseConnection, chat_id: i64, words: &str) -> Result<Vec<String>, Fault> {
   let rows = all(

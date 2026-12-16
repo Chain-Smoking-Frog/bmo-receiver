@@ -144,7 +144,7 @@ impl Turns {
     let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
     let mut added = owned_by(registration(ADDED, "Agent C", vec!["agent-c"], None), OWNERS_ACCOUNT);
 
-    added.row.insert("turnShape".to_owned(), json!("pieces"));
+    added.row.insert("promptShape".to_owned(), json!("pieces"));
     standing
       .agency
       .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), added]);
@@ -581,7 +581,7 @@ async fn a_console_talk_is_recorded_as_the_speaker_s_own_words() {
       .default_answerer()
       .talk(&TalkRequest {
         head: vec![],
-        turns: vec![],
+        messages: vec![],
         said: "what does this say".into(),
       })
       .await

@@ -70,9 +70,9 @@ pub enum Asked {
   Screen(&'static str),
   /// The wake judging whom a message in the room reaches.
   Wake,
-  /// A round reading a room, other than its own, for the turn it answers.
-  Turn,
-  /// A room's audience, read for a turn's window.
+  /// A round reading a room, other than its own, for the round it answers.
+  Round,
+  /// A room's audience, read for a round's window.
   Audience,
   /// The check of who governs a room.
   Governing,
@@ -96,14 +96,14 @@ impl Asked {
       // not lost, and the send that carries an answer back out judges itself by that same evidence, so a
       // supervisor the wake called in by its account answers there in its own account and not the owner's.
       Self::Wake | Self::Send => Holds::Record,
-      // Who hears a turn, and who governs the room, are not judged off a list that has passed its span.
+      // Who hears a round, and who governs the room, are not judged off a list that has passed its span.
       Self::Audience | Self::Governing => Holds::Current,
       // A screen shows the list itself, so it is given the ask's own end rather than a list it does not have.
       Self::Screen(_) => Holds::Screen,
       // Every other reading answers what stands kept and calls nobody in beyond it. A round reading another room
-      // for the turn it answers decides whose words are handed into it, which is a reading and not a placing of
+      // for the round it answers decides whose words are handed into it, which is a reading and not a placing of
       // words before the room.
-      Self::By(_) | Self::Turn | Self::Start | Self::Notice | Self::Instruction | Self::Matching => {
+      Self::By(_) | Self::Round | Self::Start | Self::Notice | Self::Instruction | Self::Matching => {
         Holds::Kept
       }
     }
@@ -128,7 +128,7 @@ pub enum Holds {
   /// this; a reading that judges something off the list holds `Kept` and waits on nothing after the first of them.
   Screen,
   /// Only a listing within its span answers: a newer one is waited for within the bound the reading gives, and
-  /// where none comes nobody answers. A reading that decides whose audience a turn is said before, or who governs
+  /// where none comes nobody answers. A reading that decides whose audience a round is said before, or who governs
   /// a room, holds this.
   Current,
 }
@@ -138,7 +138,7 @@ impl fmt::Display for Asked {
     match self {
       Self::By(whose) | Self::Screen(whose) => out.write_str(whose),
       Self::Wake => out.write_str("a wake"),
-      Self::Turn => out.write_str("a turn"),
+      Self::Round => out.write_str("a round"),
       Self::Audience => out.write_str("the audience"),
       Self::Governing => out.write_str("the governing check"),
       Self::Send => out.write_str("a send"),
@@ -445,7 +445,7 @@ impl Listings {
           && match asking.holds() {
             // A room that has been listed once answers a reading that carries words into it, or judges anything
             // off its members, off what stands kept however long ago that was: only the first listing the room ever
-            // had is waited for, and a road slow to re-list holds up no wake, no leader and no turn.
+            // had is waited for, and a road slow to re-list holds up no wake, no leader and no round.
             Holds::Record | Holds::Kept => !row.as_ref().is_some_and(Row::ever_listed),
             // A screen was asked for the list itself and has nothing to show, and a reading that answers off a
             // listing of its own span alone has no answer at all: both wait the bound they name.

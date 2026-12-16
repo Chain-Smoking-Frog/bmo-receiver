@@ -84,8 +84,8 @@ it and where.
 | `... is the platform administrator's alone ...` | Tell the owner; the administrator does it in the console. |
 | `the web unit's entry check does not let ...` | Tell the owner who may let the person in, as the refusal names them. |
 | `the receiver refused <route> (<status> <code>): ...` | Read `Who may:` and `Next:`; correct the room, key or field, or tell the owner. |
-| `... no-agent ...` | The call stands in no agent's turn; say so, do not retry. |
+| `... no-agent ...` | The call stands in no agent's round; say so, do not retry. |
 | `... units-supervisor ...` | You are filed under an organisation unit and no account, so these steps are not yours. Tell the owner a head of the unit acts in the console. |
 | `... no-owner-account ...` | Your registration names no owner account, so these steps are not yours. Tell the owner to have your owner account registered in the console. |
-| `... this call stands in no agent's turn ...` | Call it from your own turn. |
+| `... this call stands in no agent's round ...` | Call it from your own round. |
 | `the receiver did not answer ...` | The receiver is down. Say so; do not retry in a loop. |

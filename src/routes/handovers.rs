@@ -1,7 +1,7 @@
 //! A handover asked for an agent's one session (docs/api.md, 「Handovers」; docs/unified-bmo.md, 「Replacing the
 //! session」): the owner's word to start the session afresh is written with the reason `asked`, and the session is
 //! replaced through its handoff once the agent is quiet: at once where it is, else when the round it is in ends.
-//! The route waits on no turn, so the agent may ask it of its own session from inside its own turn. The asking is
+//! The route waits on no round, so the agent may ask it of its own session from inside its own round. The asking is
 //! kept for the replacement that answers it, whose line names the asker's words, the person who asked and the room
 //! the asking named.
 

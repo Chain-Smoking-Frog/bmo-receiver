@@ -1,5 +1,5 @@
 //! A talk the owner has with the default answerer, handed over by bmo-job (docs/api.md, 「Talks」,
-//! `POST /talks`): the topic, the turns said so far and what he says now, taken as a round of the owner's
+//! `POST /talks`): the topic, the messages said so far and what he says now, taken as a round of the owner's
 //! private chat and answered with what the agent said, or refused with why it came back with nothing.
 
 use axum::{body::Bytes, extract::State, http::StatusCode};
@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::{Answered, Served, answered, code, read, ready, refused};
 use crate::chat::talk::{
-  DocumentTopic, ItemTopic, SaidTurn, TalkFailure, TalkRequest, document_request, general_request,
+  DocumentTopic, ItemTopic, TalkFailure, TalkMessage, TalkRequest, document_request, general_request,
   item_request,
 };
 use receiver_codes::TalkRefusal;
@@ -16,7 +16,7 @@ use receiver_codes::TalkRefusal;
 #[derive(Deserialize)]
 struct TalkBody {
   topic: Value,
-  turns: Vec<Turn>,
+  messages: Vec<Message>,
   said: String,
 }
 
@@ -48,12 +48,12 @@ struct DocBody {
 }
 
 #[derive(Deserialize)]
-struct Turn {
+struct Message {
   owner: bool,
   text: String,
 }
 
-/// Why a turn came back with nothing, as the receiver answers it.
+/// Why a message came back with nothing, as the receiver answers it.
 fn talk_refusal(failure: TalkFailure) -> TalkRefusal {
   match failure {
     TalkFailure::Resting => TalkRefusal::Resting,
@@ -71,12 +71,12 @@ pub async fn talk(State(served): State<Served>, body: Bytes) -> Answered {
     return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "said (non-empty string) is required"));
   }
 
-  let turns = asked
-    .turns
+  let messages = asked
+    .messages
     .iter()
-    .map(|turn| SaidTurn {
-      owner: turn.owner,
-      text: turn.text.clone(),
+    .map(|message| TalkMessage {
+      owner: message.owner,
+      text: message.text.clone(),
     })
     .collect();
   let kind = asked
@@ -104,7 +104,7 @@ pub async fn talk(State(served): State<Served>, body: Bytes) -> Answered {
             approved: item.approved,
             status: item.status.clone(),
           },
-          turns,
+          messages,
           said.to_owned(),
         ),
         format!("item:{}", item.id),
@@ -127,7 +127,7 @@ pub async fn talk(State(served): State<Served>, body: Bytes) -> Answered {
             passage: document.passage.clone(),
             translated: document.translated,
           },
-          turns,
+          messages,
           said.to_owned(),
         ),
         format!("document:{}", document.document),
@@ -139,7 +139,7 @@ pub async fn talk(State(served): State<Served>, body: Bytes) -> Answered {
       let empty = serde_json::Map::new();
 
       (
-        general_request(other, heading, fields.unwrap_or(&empty), turns, said.to_owned()),
+        general_request(other, heading, fields.unwrap_or(&empty), messages, said.to_owned()),
         format!("{other}:{}", asked.topic.get("key").and_then(Value::as_str).unwrap_or("")),
       )
     }

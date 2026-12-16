@@ -1,5 +1,5 @@
 //! The voice briefing (docs/voiced-notices.md, 「The voice briefing」): its two switches, the engine's summaries
-//! stopped when the whole one is switched off, the voice an agent speaks in, a notice turn's summary handed to the
+//! stopped when the whole one is switched off, the voice an agent speaks in, a notice round's summary handed to the
 //! voice engine, and a line's full reading made or answered as it stands there whichever way the switch stands. The
 //! engine speaks and keeps every briefing; this decides when one is spoken.
 
@@ -171,7 +171,7 @@ async fn label_of(receiver: &Receiver, agent: &str) -> String {
     .unwrap_or_else(|| agent.to_owned())
 }
 
-/// The opening of a line, spoken for a notice turn whose `brief` gave no summary: its first sentence, or its first
+/// The opening of a line, spoken for a notice round whose `brief` gave no summary: its first sentence, or its first
 /// two where the first is short.
 pub fn line_opening(text: &str) -> String {
   let mut sentences: Vec<String> = vec![];
@@ -205,7 +205,7 @@ pub fn line_opening(text: &str) -> String {
   }
 }
 
-/// What a notice turn's summary says: the emotion it is said with where one is known, its title where it has one,
+/// What a notice round's summary says: the emotion it is said with where one is known, its title where it has one,
 /// and its words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
@@ -258,15 +258,15 @@ pub async fn speak_summary(
   };
 
   match hand_over_summary(receiver, engine.as_ref(), &briefing).await {
-    Some(Ok(taken)) => println!("notice turn in {chat_id}: summary taken as briefing {}", taken.id),
-    Some(Err(why)) => eprintln!("notice turn in {chat_id} could not be summarised: {why}"),
+    Some(Ok(taken)) => println!("notice round in {chat_id}: summary taken as briefing {}", taken.id),
+    Some(Err(why)) => eprintln!("notice round in {chat_id} could not be summarised: {why}"),
     None => {
-      println!("notice turn in {chat_id}: the voice briefing was switched off, so no summary is spoken")
+      println!("notice round in {chat_id}: the voice briefing was switched off, so no summary is spoken")
     }
   }
 }
 
-/// Whether a turn of this agent may be summarised at all: the switch on, a voice engine named and the agent's
+/// Whether a round of this agent may be summarised at all: the switch on, a voice engine named and the agent's
 /// registration naming a voice.
 pub async fn speaks(receiver: &Receiver, agent: &str) -> bool {
   receiver.units().voice.is_some()
@@ -274,7 +274,7 @@ pub async fn speaks(receiver: &Receiver, agent: &str) -> bool {
     && voice_of(receiver, agent).await.is_some()
 }
 
-/// Whether somebody spoke in a round's new messages (docs/voiced-notices.md, 「The summary of a notice turn」):
+/// Whether somebody spoke in a round's new messages (docs/voiced-notices.md, 「The summary of a notice round」):
 /// neither an agent's line, which the row's agent or the handed line's stamp names, nor a line the service
 /// itself put in the room, which stands under no sender (`docs/messages.md`, 「The archive」).
 pub fn somebody_spoke(batch: &[Inbound], agents: &std::collections::HashSet<i64>) -> bool {
@@ -389,7 +389,7 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
 }
 
 /// A voice briefing the agent asks for its own line (docs/voiced-notices.md, 「The voice briefing」): a summary of
-/// the last line of a notice turn while that round works, or a line's full reading given ahead of its chip.
+/// the last line of a notice round while that round works, or a line's full reading given ahead of its chip.
 /// Nothing is handed to another room's supervisor: a briefing is made only in the agent's own round, for a line
 /// of its own.
 pub async fn briefed(
@@ -463,15 +463,15 @@ pub async fn briefed(
   match input.kind {
     BriefKind::Summary => {
       let conversations = receiver.runner().and_then(|runner| runner.round_conversations(&agent, chat));
-      let line_is_notice = handed::turn_room(asker) == Some(chat)
+      let line_is_notice = handed::round_room(asker) == Some(chat)
         && conversations
           .as_ref()
           .is_some_and(|conversations| conversations.notice_line(chat, input.message));
 
       if !line_is_notice {
         return Err(format!(
-          "message {} is not the last line of a notice turn of {agent} in chat {chat}: a summary is made only for \
-           that line, after saying it in the notice turn",
+          "message {} is not the last line of a notice round of {agent} in chat {chat}: a summary is made only for \
+           that line, after saying it in the notice round",
           input.message
         ));
       }

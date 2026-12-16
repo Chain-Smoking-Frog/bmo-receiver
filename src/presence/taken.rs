@@ -237,7 +237,7 @@ pub async fn spoke(receiver: &Receiver, inbound: &Inbound, own: bool) {
   }
 }
 
-/// The room's answerer shown typing on its chat services, or no longer, told under the speaker its turns are told
+/// The room's answerer shown typing on its chat services, or no longer, told under the speaker its rounds are told
 /// under; its mark stands until it is told off.
 pub fn answerer(receiver: &Receiver, room: i64, agent: &str, speaker: Option<Value>, on: bool) {
   receiver.present().mark(

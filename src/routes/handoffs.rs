@@ -1,7 +1,7 @@
 //! A handoff asked for ahead of a fresh session (docs/api.md, 「Handoffs」; docs/unified-bmo.md, 「Replacing the
 //! session」): the agency, before it opens a fresh session for an agent that had one, asks the receiver to have the
 //! agent's standing session write its handoff file as a replacement does, and the file is kept for the next fresh
-//! session's first turn; or to close it clean, consolidated with no handoff, so the fresh session opens on no note;
+//! session's first round; or to close it clean, consolidated with no handoff, so the fresh session opens on no note;
 //! or, asking no session, to tell the room's line of a handover the agency made itself. The session is named as the
 //! agency names it, which is the key of the lane it stands for: the supervisor's name for its main lane,
 //! `<supervisor>@own-<room>` for a room keeping a program of its own (docs/unified-bmo.md, 「A room with a program of
@@ -46,10 +46,10 @@ fn asks() -> bool {
 }
 
 /// 200 with the file's path and size where the standing session wrote it, 204 where the agent has no session to
-/// ask, it wrote nothing, it closed clean or no session was asked. A round doing its own work between two turns is
-/// waited for, one that itself waits on the agency is not, and a session already in a turn is waited for until
-/// that turn ends. An asking while a handoff of the same agent is under way waits for it in line, and is then
-/// answered by the handoff kept, as an asking again within the policy's span is; one made while that handoff's turn
+/// ask, it wrote nothing, it closed clean or no session was asked. A round doing its own work between two rounds is
+/// waited for, one that itself waits on the agency is not, and a session already in a round is waited for until
+/// that round ends. An asking while a handoff of the same agent is under way waits for it in line, and is then
+/// answered by the handoff kept, as an asking again within the policy's span is; one made while that handoff's round
 /// waits on the agency comes from inside it and is answered 204 at once. An asking still waiting as the service is
 /// told to stop is answered 503 `stopping`. An asking that asks no session tells the room's line alone, at once.
 pub async fn hand_off(
@@ -161,7 +161,7 @@ async fn asked_of(
   };
 
   // A handoff is asked at most once in the policy's span: an asking again within it is answered with the one kept,
-  // and counted, so a road that cannot keep its session shows instead of asking turn after turn.
+  // and counted, so a road that cannot keep its session shows instead of asking round after round.
   match handoff::in_a_row(receiver, agent, "handoff", false).await {
     Some(times) => {
       eprintln!(

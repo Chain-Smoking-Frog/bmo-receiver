@@ -1,5 +1,5 @@
 //! A room that keeps a program of its own (`docs/unified-bmo.md`, 「A room with a program of its own」): every
-//! supervisor's turns there go on a lane and a session of the room's own, beside its turns in its other rooms.
+//! supervisor's rounds there go on a lane and a session of the room's own, beside its rounds in its other rooms.
 
 use crate::{Fault, one, run};
 use sea_orm::ConnectionTrait;

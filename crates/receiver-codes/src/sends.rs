@@ -55,14 +55,14 @@ pub enum SendRefusal {
   /// A job asked to send a room's file, which a check never takes.
   #[error("a job never sends a file a room keeps; make the material for the check yourself")]
   JobSendsRoomFile,
-  /// The agent's session asked a send into a room while its quiet turn works there: a turn no room's words opened
-  /// that holds only agent-only rows, of which nothing goes into the room.
+  /// The agent's session asked a send into a room while its quiet round works there: a round no room's words
+  /// opened that holds only agent-only rows, of which nothing goes into the room.
   #[error(
-    "this is a quiet turn of {agent} in the room {room}: no one in the room called you, and the instructions it \
+    "this is a quiet round of {agent} in the room {room}: no one in the room called you, and the instructions it \
      carries are for you alone, so nothing is sent into the room from it; act on them with your other tools and \
      put no words in the room"
   )]
-  QuietTurn { agent: String, room: i64 },
+  Quiet { agent: String, room: i64 },
   /// `speak` named an emotion outside the set an answer is said with.
   #[error("{emotion} is not an emotion an answer is said with; name one of {emotions}, or none")]
   SpeakEmotion { emotion: String, emotions: String },
@@ -100,7 +100,7 @@ impl SendRefusal {
       | Self::SpeakerRefused { .. }
       | Self::Unnumbered { .. }
       | Self::ArchivedRoom { .. }
-      | Self::QuietTurn { .. }
+      | Self::Quiet { .. }
       | Self::SpeakVoiceless { .. }
       | Self::SpeakNoEngine
       | Self::BriefVoiceless { .. }

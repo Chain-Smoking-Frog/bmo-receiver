@@ -1,7 +1,7 @@
 # The rooms an agent opens, reads and names its answerers for: a room on the record alone, with no chat
 # service behind it, its supervisors one by one, and the rooms a supervisor answers. The owner reads such a room as any
 # room; its members wake by a call by name or a reply to their words. Beside them, the room and message nouns, each
-# worked through list, show, add, set and remove as the account the turn's agent acts as (docs/verbs.md).
+# worked through list, show, add, set and remove as the account the round's agent acts as (docs/verbs.md).
 
 [tool]
 name = "rooms"

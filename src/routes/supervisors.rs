@@ -717,18 +717,18 @@ pub struct Acting {
   supervisor: Option<String>,
 }
 
-/// Whether the turn the named supervisor carries now answers the account it acts as and nobody else's
+/// Whether the round the named supervisor carries now answers the account it acts as and nobody else's
 /// (docs/api.md, 「Supervisors」).
-async fn personal_turn(receiver: &Receiver, supervisor: &str, account: i64) -> bool {
+async fn personal_round(receiver: &Receiver, supervisor: &str, account: i64) -> bool {
   let runner = receiver.runner();
   let answering = runner.as_ref().and_then(|runner| runner.answering(supervisor));
 
-  // A line typed straight into the supervisor's program, which the agency reads as the turn it is on now, is the
+  // A line typed straight into the supervisor's program, which the agency reads as the line it is on now, is the
   // typist's own; the agency names the account that alone reaches the pane, and none where no one does. A room's
-  // own program answering at the same time could be the one calling, so the typed turn then opens nothing, and a
-  // round the service carries into the same program must be that account's own as well. A typed turn the agency
-  // cannot read is none: the turn is judged by its round alone.
-  if let Ok(Some(typed)) = receiver.units().agency.typed_turn(supervisor).await {
+  // own program answering at the same time could be the one calling, so the typed line then opens nothing, and a
+  // round the service carries into the same program must be that account's own as well. A typed line the agency
+  // cannot read is none: the round is judged by its own record alone.
+  if let Ok(Some(typed)) = receiver.units().agency.typed_line(supervisor).await {
     if typed.typed_by != Some(account)
       || runner.is_some_and(|runner| runner.room_lane_answering(supervisor))
     {
@@ -760,15 +760,15 @@ async fn round_personal(
     return false;
   }
 
-  // A turn holding no person's words — a notice, a quiet instruction or an agent's line — is one person's own only
-  // in the room that is his alone.
+  // A round holding no person's words — a notice, a quiet instruction or an agent's line — is one person's own
+  // only in the room that is his alone.
   if answering.peoples.is_empty() {
     return accounts::private_account(receiver, answering.room).await.ok().flatten() == Some(account);
   }
 
   // Every speaker of the account it acts as, by whichever of its sender numbers the web unit links. A number it
-  // links to nothing is somebody else, and a web unit that answers nothing links nothing: the turn then reads as
-  // not one person's own, rather than slowing or failing the turn it stands in.
+  // links to nothing is somebody else, and a web unit that answers nothing links nothing: the round then reads as
+  // not one person's own, rather than slowing or failing the round it stands in.
   for sender in &answering.peoples {
     if taken::linked(receiver, *sender).await != Some(account) {
       return false;
@@ -781,14 +781,14 @@ async fn round_personal(
 /// `GET /acting-account`: the account the agent verbs of an agent act as (docs/verbs.md, 「Who may act」): the
 /// account the agency registers as the named agent's owner and never another's, a call naming no agent refused;
 /// whether that account is a platform administrator, the relation store's answer; and `personalTurn`, whether the
-/// turn the agent carries now answers that account's own words and nobody else's.
+/// round the agent carries now answers that account's own words and nobody else's.
 pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answered {
   let asked = query::<Acting>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
   let account = acting_as(&receiver, asked.supervisor.as_deref()).await?;
   let supervisor = named(asked.supervisor.as_deref()).unwrap_or_default();
   let administrator = super::is_administrator(&receiver, &account.to_string()).await?;
-  let personal = personal_turn(&receiver, &supervisor, account).await;
+  let personal = personal_round(&receiver, &supervisor, account).await;
 
   // Every account, a platform administrator's among them, is answered the folders that are its own, which a unit
   // opening a path a caller names judges the path against (docs/api.md, 「Supervisors」).

@@ -1,6 +1,6 @@
 //! The wake (docs/wake.md, 「Who reaches the session」): which designated agents of the room a message wakes,
-//! decided for every one of them by one rule, and each woken agent's turn handed on to its conversations in the
-//! one runner, every agent the same way. Everything else stops here, before any queue, so no gate and no turn is
+//! decided for every one of them by one rule, and each woken agent's round handed on to its conversations in the
+//! one runner, every agent the same way. Everything else stops here, before any queue, so no gate and no round is
 //! spent on it. A conversation already running in the room is no ground: an instruction or a skipped round keeps
 //! one alive with no window, and a room is never listened to on that account. A read-only room wakes no agent at
 //! all.
@@ -141,7 +141,7 @@ pub async fn woken_on(
   }
 
   // The owner's private chat is gated like any room: his words wait for the rest to lift rather than going into a
-  // turn that could only fail (docs/receiver.md, 「What it carries」).
+  // round that could only fail (docs/receiver.md, 「What it carries」).
   let rest_gated = resting(receiver).await?;
   let (agents, alone) = room_designated(receiver, chat_id, room, crate::listings::Asked::Wake).await?;
   let mut kept_out = KeptOut::default();
@@ -168,7 +168,7 @@ pub async fn woken_on(
       Vec::new()
     };
 
-    // Every woken agent's turn goes to its own conversations, which open and close its window in the room.
+    // Every woken agent's round goes to its own conversations, which open and close its window in the room.
     let handed = hand(
       receiver,
       &agent.name,
@@ -518,9 +518,9 @@ async fn files_leading_up(
   Ok(files)
 }
 
-/// A woken agent's turn handed to its conversations: the files leading up to the message first, then the
+/// A woken agent's round handed to its conversations: the files leading up to the message first, then the
 /// message, opening the window where its ground does, each read through a reader where it came by a mode its
-/// road cannot pin an answer to; taken, or why not. A turn the rest's gate closed is taken only where the agent's
+/// road cannot pin an answer to; taken, or why not. A round the rest's gate closed is taken only where the agent's
 /// one road answers through the rest.
 #[allow(clippy::too_many_arguments)]
 pub async fn hand(

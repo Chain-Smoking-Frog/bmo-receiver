@@ -1,4 +1,4 @@
-//! The lines a console talk's turn is composed in (docs/api.md, 「Talks」, `POST /talks`).
+//! The lines a console talk's message is composed in (docs/api.md, 「Talks」, `POST /talks`).
 
 use serde::Deserialize;
 
@@ -49,8 +49,8 @@ pub struct About {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Talk {
-  pub turns_given: usize,
-  pub turn_clip: usize,
+  pub messages_given: usize,
+  pub message_clip: usize,
   pub before: String,
   pub owner: String,
   pub agent: String,

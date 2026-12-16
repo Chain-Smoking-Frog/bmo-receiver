@@ -66,11 +66,11 @@ async fn a_turn_broken_in_a_room_the_default_answerer_does_not_answer_is_ordered
     orders(&scratch).await,
     [
       format!(
-        "{OWNER} | failure-order:{PERSONS_ROOM} | {AGENT} | a chat turn of {PERSONS_AGENT} in a person's room broke | no \
+        "{OWNER} | failure-order:{PERSONS_ROOM} | {AGENT} | a chat round of {PERSONS_AGENT} in a person's room broke | no \
          supply is left for this run"
       ),
       format!(
-        "{OPEN_ROOM} | failure-order | {AGENT} | a chat turn of your own in {OPEN_ROOM} broke | the engine failed"
+        "{OPEN_ROOM} | failure-order | {AGENT} | a chat round of your own in {OPEN_ROOM} broke | the engine failed"
       ),
     ],
     "the person's room holds no order the default answerer is never handed; its owner account's private room names it instead",
@@ -120,7 +120,7 @@ async fn a_turn_broken_in_a_room_no_service_speaks_in_with_its_own_voice_is_orde
   assert_eq!(
     orders(&scratch).await,
     [format!(
-      "{OWNER} | failure-order:{READ_ALONE} | {AGENT} | a chat turn of your own in {READ_ALONE} broke | the send was \
+      "{OWNER} | failure-order:{READ_ALONE} | {AGENT} | a chat round of your own in {READ_ALONE} broke | the send was \
        refused"
     )],
     "the order goes to the administrator's private room, never back into the room its turn could not be said in",

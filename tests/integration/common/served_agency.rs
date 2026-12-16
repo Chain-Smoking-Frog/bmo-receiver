@@ -1,8 +1,8 @@
-//! The agency's turn routes served on a real loopback port, which a test stops and starts again in the middle of a
-//! turn as a deploy does: a stop closes the listener and cuts every connection it holds, the send waiting on its
-//! turn and the event stream alike, while what the agency keeps (its turns, the turn each key names, its events)
-//! stands across it as its store does. It takes a turn under the caller's key and attaches a send made again under
-//! the same key to the turn standing, as the agency's re-attach does.
+//! The agency's session routes served on a real loopback port, which a test stops and starts again in the middle of
+//! a run as a deploy does: a stop closes the listener and cuts every connection it holds, the send waiting on its
+//! run and the event stream alike, while what the agency keeps (its runs, the run each key names, its events)
+//! stands across it as its store does. It takes a send under the caller's key and attaches a send made again under
+//! the same key to the run standing, as the agency's re-attach does.
 
 use std::collections::{BTreeMap, HashMap};
 use std::convert::Infallible;
@@ -37,22 +37,22 @@ struct Kept {
 
 #[derive(Default)]
 struct Book {
-  /// Every send of a turn taken, its body as it came.
+  /// Every send of a run taken, its body as it came.
   sends: Vec<Value>,
   events: Vec<Kept>,
-  /// Each turn's session and its answer once it has ended.
-  turns: BTreeMap<i64, (String, Option<String>)>,
+  /// Each run's session and its answer once it has ended.
+  runs: BTreeMap<i64, (String, Option<String>)>,
   keys: HashMap<String, i64>,
-  /// The turns that ended failed, each with why.
+  /// The runs that ended failed, each with why.
   failed: HashMap<i64, String>,
-  /// Whether a send names its turn now; one taken while it does not waits, unnamed, until it is cut.
+  /// Whether a send names its run now; one taken while it does not waits, unnamed, until it is cut.
   silent: bool,
 }
 
 struct Shared {
   book: Mutex<Book>,
   live: broadcast::Sender<Kept>,
-  /// Moves on every turn's end.
+  /// Moves on every run's end.
   ends: watch::Sender<u64>,
   /// Moves on every stop.
   stops: watch::Sender<u64>,
@@ -75,8 +75,8 @@ impl Shared {
     let _ = self.live.send(kept);
   }
 
-  fn answer_of(&self, turn: i64) -> Option<String> {
-    self.book.lock().unwrap().turns.get(&turn).and_then(|(_, answer)| answer.clone())
+  fn answer_of(&self, run: i64) -> Option<String> {
+    self.book.lock().unwrap().runs.get(&run).and_then(|(_, answer)| answer.clone())
   }
 
   // Waits until the stand-in is stopped next.
@@ -124,7 +124,7 @@ struct Serving {
   held: Arc<Mutex<Vec<std::net::TcpStream>>>,
 }
 
-/// The agency's turn routes on a loopback port, until it is dropped.
+/// The agency's session routes on a loopback port, until it is dropped.
 pub struct ServedAgency {
   shared: Arc<Shared>,
   addr: SocketAddr,
@@ -152,44 +152,43 @@ async fn send(
 
     if book.silent {
       None
-    } else if let Some(turn) = key.as_ref().and_then(|key| book.keys.get(key).copied()) {
-      Some((turn, false))
+    } else if let Some(run) = key.as_ref().and_then(|key| book.keys.get(key).copied()) {
+      Some((run, false))
     } else {
-      let turn = book.turns.keys().last().copied().unwrap_or(0) + 1;
+      let run = book.runs.keys().last().copied().unwrap_or(0) + 1;
 
-      book.turns.insert(turn, (session.clone(), None));
+      book.runs.insert(run, (session.clone(), None));
 
       if let Some(key) = key {
-        book.keys.insert(key, turn);
+        book.keys.insert(key, run);
       }
 
-      Some((turn, true))
+      Some((run, true))
     }
   };
 
-  let Some((turn, fresh)) = named else {
+  let Some((run, fresh)) = named else {
     shared.stopped().await;
 
     return StatusCode::SERVICE_UNAVAILABLE.into_response();
   };
 
   if fresh {
-    shared.publish(
-      "turn.created",
-      json!({ "session": session, "turnId": turn, "run": format!("run-{turn}") }),
-    );
+    shared.publish("session.changed", json!({ "session": session, "run": format!("run-{run}"), "at": 0 }));
   }
 
   let mut ends = shared.ends.subscribe();
 
-  // The send answers the turn's end once it came, as the agency's does.
+  // The send answers the run's end once it came, as the agency's does.
   tokio::select! {
-    _ = ends.wait_for(|_| shared.answer_of(turn).is_some()) => {
-      let answer = shared.answer_of(turn);
-      let failed = shared.book.lock().unwrap().failed.get(&turn).cloned();
+    _ = ends.wait_for(|_| shared.answer_of(run).is_some()) => {
+      let answer = shared.answer_of(run);
+      let failed = shared.book.lock().unwrap().failed.get(&run).cloned();
       let outcome = if failed.is_some() { "failed" } else { "answered" };
 
-      Json(json!({ "turn": turn, "delivery": "delivered", "outcome": outcome, "answer": answer, "reason": failed }))
+      Json(json!({
+        "delivery": "taken", "run": format!("run-{run}"), "outcome": outcome, "answer": answer, "reason": failed,
+      }))
         .into_response()
     }
     () = shared.stopped() => StatusCode::SERVICE_UNAVAILABLE.into_response(),
@@ -251,21 +250,34 @@ async fn events(
   Sse::new(heard).into_response()
 }
 
-async fn read(State(shared): State<Arc<Shared>>, Path((_session, turn)): Path<(String, i64)>) -> Response {
-  let standing = shared.book.lock().unwrap().turns.get(&turn).cloned();
+async fn output(State(shared): State<Arc<Shared>>, Path(session): Path<String>) -> Response {
+  let standing = shared
+    .book
+    .lock()
+    .unwrap()
+    .runs
+    .iter()
+    .rev()
+    .find(|(_, (held, _))| *held == session)
+    .map(|(run, (_, answer))| (*run, answer.clone()));
 
   match standing {
     None => (
       StatusCode::NOT_FOUND,
-      Json(json!({ "code": "unknown-turn", "error": "The session holds no such turn." })),
+      Json(json!({ "code": "unknown-session", "error": "The session holds no run to read." })),
     )
       .into_response(),
-    // The agency's read names whether the turn ended and carries nothing of its end.
-    Some((_, answer)) => {
-      let state = if answer.is_some() { "ended" } else { "running" };
+    // The output read names whether the run ended and carries its text, never its end.
+    Some((run, answer)) => {
+      let running = answer.is_none();
 
-      Json(json!({ "id": turn, "state": state, "outcome": null, "answer": null, "delivery": null }))
-        .into_response()
+      Json(json!({
+        "run": format!("run-{run}"),
+        "running": running,
+        "text": answer.unwrap_or_default(),
+        "waiting": null,
+      }))
+      .into_response()
     }
   }
 }
@@ -292,8 +304,8 @@ impl ServedAgency {
 
   fn serve(&self, listener: TcpListener) {
     let router = Router::new()
-      .route("/sessions/{session}/turns", post(send))
-      .route("/sessions/{session}/turns/{turn}", get(read))
+      .route("/sessions/{session}/messages", post(send))
+      .route("/sessions/{session}/output", get(output))
       .route("/events", get(events))
       .with_state(self.shared.clone());
     let held = Arc::new(Mutex::new(Vec::new()));
@@ -351,72 +363,78 @@ impl ServedAgency {
     self.serve(listener);
   }
 
-  /// Whether a send names its turn from now on.
+  /// Whether a send names its run from now on.
   pub fn naming(&self, names: bool) {
     self.shared.book.lock().unwrap().silent = !names;
   }
 
-  /// The turn ended answered with `answer`, its end published whether or not anyone listens.
-  pub fn end(&self, turn: i64, answer: &str) {
+  /// The run ended answered with `answer`, its end published whether or not anyone listens.
+  pub fn end(&self, run: i64, answer: &str) {
     let session = {
       let mut book = self.shared.book.lock().unwrap();
-      let standing = book.turns.get_mut(&turn).expect("the turn stands");
+      let standing = book.runs.get_mut(&run).expect("the run stands");
 
       standing.1 = Some(answer.to_owned());
       standing.0.clone()
     };
 
-    // The end as the agency publishes it: its turn under `turn`, and the words taken.
+    // The end as the agency publishes it: its run, and the words taken.
     self.shared.publish(
-      "turn.ended",
+      "session.changed",
       json!({
         "session": session,
-        "turn": turn,
-        "run": format!("run-{turn}"),
-        "outcome": "answered",
-        "answer": answer,
-        "delivery": "taken",
+        "run": format!("run-{run}"),
+        "at": 0,
+        "end": {
+          "delivery": "taken",
+          "run": format!("run-{run}"),
+          "outcome": "answered",
+          "answer": answer,
+        },
       }),
     );
     self.shared.ends.send_modify(|ends| *ends += 1);
   }
 
-  /// The turn ended failed for `reason`, its end published whether or not anyone listens, as a turn the agency's
+  /// The run ended failed for `reason`, its end published whether or not anyone listens, as a run the agency's
   /// next server could not take up again ends.
-  pub fn fail(&self, turn: i64, reason: &str) {
+  pub fn fail(&self, run: i64, reason: &str) {
     let session = {
       let mut book = self.shared.book.lock().unwrap();
-      let standing = book.turns.get_mut(&turn).expect("the turn stands");
+      let standing = book.runs.get_mut(&run).expect("the run stands");
 
       standing.1 = Some(String::new());
 
       let session = standing.0.clone();
 
-      book.failed.insert(turn, reason.to_owned());
+      book.failed.insert(run, reason.to_owned());
       session
     };
 
     self.shared.publish(
-      "turn.ended",
+      "session.changed",
       json!({
         "session": session,
-        "turn": turn,
-        "run": format!("run-{turn}"),
-        "outcome": "failed",
-        "reason": reason,
-        "answer": null,
-        "delivery": "taken",
+        "run": format!("run-{run}"),
+        "at": 0,
+        "end": {
+          "delivery": "taken",
+          "run": format!("run-{run}"),
+          "outcome": "failed",
+          "reason": reason,
+          "answer": null,
+        },
       }),
     );
     self.shared.ends.send_modify(|ends| *ends += 1);
   }
 
-  /// The turn ended answered with `answer` as the stream never told it: the send waiting on it is answered and
-  /// the turn read says `ended`, but no end event is kept or published, as one dropped between the agency and a
-  /// listening stream is.
-  pub fn end_unheard(&self, turn: i64, answer: &str) {
+  /// The run ended answered with `answer` as the stream never told it: the send waiting on it is answered and
+  /// the output read says the run ended, but no end event is kept or published, as one dropped between the agency
+  /// and a listening stream is.
+  pub fn end_unheard(&self, run: i64, answer: &str) {
     let mut book = self.shared.book.lock().unwrap();
-    let standing = book.turns.get_mut(&turn).expect("the turn stands");
+    let standing = book.runs.get_mut(&run).expect("the run stands");
 
     standing.1 = Some(answer.to_owned());
     drop(book);
@@ -427,7 +445,7 @@ impl ServedAgency {
   pub fn forget(&self) {
     let mut book = self.shared.book.lock().unwrap();
 
-    book.turns.clear();
+    book.runs.clear();
     book.keys.clear();
     book.events.clear();
   }
@@ -437,9 +455,9 @@ impl ServedAgency {
     self.shared.book.lock().unwrap().sends.clone()
   }
 
-  /// The turns it named, in order.
-  pub fn turns(&self) -> Vec<i64> {
-    self.shared.book.lock().unwrap().turns.keys().copied().collect()
+  /// The runs it named, in order.
+  pub fn runs(&self) -> Vec<i64> {
+    self.shared.book.lock().unwrap().runs.keys().copied().collect()
   }
 }
 

@@ -2,7 +2,7 @@
   "additionalProperties": false,
   "properties": {
     "chat": {
-      "description": "The room, by chat id, where it is not this turn's own.",
+      "description": "The room, by chat id, where it is not this round's own.",
       "format": "int64",
       "type": [
         "integer",
@@ -85,7 +85,7 @@
       ]
     },
     "via": {
-      "description": "The road to send on, where it is not the one this turn answers on.",
+      "description": "The road to send on, where it is not the one this round answers on.",
       "type": [
         "string",
         "null"

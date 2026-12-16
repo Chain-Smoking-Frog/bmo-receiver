@@ -11,8 +11,8 @@ use receiver_codes::{
   AvatarRefusal, Code, Fact, FileFillRefusal, FileUnsent, FixedLine, HandoverCause, HealthFact,
   MessageActRefusal, OwnerSendRefusal, ReceiverError, Refused, RemovalLeft, RoomAccountRefusal,
   RoomAdditionRefusal, RoomMembersRefusal, RoomReadRefusal, RoomRemovalRefusal, RoomRemovalWarning,
-  RunTitle, SendRefusal, SessionReason, SettingFact, SkipReason, SupervisorFact, SupervisorRefusal,
-  TalkRefusal, TurnOpening, VoiceFact, VoiceRefusal,
+  RoundOpening, RunTitle, SendRefusal, SessionReason, SettingFact, SkipReason, SupervisorFact,
+  SupervisorRefusal, TalkRefusal, VoiceFact, VoiceRefusal,
 };
 use serde_json::json;
 use strum::VariantNames;
@@ -54,7 +54,7 @@ fn enums() -> Vec<(&'static str, Names, &'static [&'static str])> {
     ("RunTitle", Kinds, RunTitle::VARIANTS),
     ("SessionReason", Kinds, SessionReason::VARIANTS),
     ("HandoverCause", Kinds, HandoverCause::VARIANTS),
-    ("TurnOpening", Kinds, TurnOpening::VARIANTS),
+    ("RoundOpening", Kinds, RoundOpening::VARIANTS),
     ("SkipReason", Kinds, SkipReason::VARIANTS),
   ]
 }
@@ -306,7 +306,7 @@ fn a_kind_is_its_kebab_case_word() {
     .unwrap(),
     json!({ "kind": "voice-briefing", "room": "room-a" })
   );
-  assert_eq!(TurnOpening::FoldDeferred.to_string(), "fold-deferred");
+  assert_eq!(RoundOpening::FoldDeferred.to_string(), "fold-deferred");
   assert_eq!(SkipReason::ProviderOff.to_string(), "provider-off");
   assert_eq!(
     serde_json::to_value(SupervisorFact::RoomTakenBack {

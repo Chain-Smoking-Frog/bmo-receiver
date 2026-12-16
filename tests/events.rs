@@ -42,18 +42,18 @@ fn hands_the_picture_after_the_replay_with_nothing_of_this_process_running_yet()
 
   assert!(empty.ends_with("\n\n") && empty.contains("event: live\ndata: {\"at\":"));
   assert_eq!(
-    (events.picture()["turns"].clone(), events.picture()["queued"].clone()),
+    (events.picture()["rounds"].clone(), events.picture()["queued"].clone()),
     (json!([]), json!([])),
   );
 
-  events.begin_turn(json!({ "chatId": -104 }));
+  events.begin_round(json!({ "chatId": -104 }));
 
   let (opening, _) = frames_of(&events, 0, Some(&events.run()));
   let live = opening.rfind("event: live").unwrap();
 
   assert!(live > opening.find("id: 1\nevent: bot").unwrap());
   assert!(!opening[live - 10..live].contains("id:"));
-  assert_eq!(events.picture()["turns"][0]["chatId"], -104);
+  assert_eq!(events.picture()["rounds"][0]["chatId"], -104);
 }
 
 #[test]
@@ -137,11 +137,11 @@ fn draws_its_folds_and_queued_messages_and_a_turn_reading_the_queued_one_takes_i
   assert_eq!(picture["queued"][0]["messageId"], 9);
 
   // A turn reading another message leaves the queued one standing; one reading it takes it.
-  events.begin_turn(json!({ "chatId": -105, "messageId": 8 }));
+  events.begin_round(json!({ "chatId": -105, "messageId": 8 }));
 
   assert_eq!(events.picture()["queued"][0]["messageId"], 9);
 
-  events.begin_turn(json!({ "chatId": -105, "messageId": 9 }));
+  events.begin_round(json!({ "chatId": -105, "messageId": 9 }));
   events.end_fold(-105);
 
   let picture = events.picture();
@@ -154,7 +154,7 @@ fn draws_its_folds_and_queued_messages_and_a_turn_reading_the_queued_one_takes_i
   // A turn shown as another speaker and reading the queued message takes it as any turn does: what says
   // the message was taken is that the turn read it.
   events.queue_message(-105, 10);
-  events.begin_turn(json!({ "chatId": -105, "messageId": 10, "speaker": { "agent": "agent-d" } }));
+  events.begin_round(json!({ "chatId": -105, "messageId": 10, "speaker": { "agent": "agent-d" } }));
 
   assert_eq!(events.picture()["queued"].as_array().map(Vec::len), Some(1));
   assert_eq!(events.picture()["queued"][0]["chatId"], -7);
@@ -165,7 +165,7 @@ fn a_turn_whose_batch_carries_the_queued_message_takes_it() {
   let events = Events::new();
 
   events.queue_message(-5, 10);
-  events.begin_turn(json!({ "chatId": -5, "messageId": 12, "messageIds": [11, 10, 12] }));
+  events.begin_round(json!({ "chatId": -5, "messageId": 12, "messageIds": [11, 10, 12] }));
 
   assert_eq!(events.picture()["queued"].as_array().map(Vec::len), Some(0));
 }
@@ -173,17 +173,18 @@ fn a_turn_whose_batch_carries_the_queued_message_takes_it() {
 #[test]
 fn a_turn_moved_on_to_words_it_took_while_it_works_reads_them_and_takes_the_queued_one() {
   let events = Events::new();
-  let turn = events.begin_turn(json!({ "chatId": -5, "messageId": 10, "messageIds": [10], "messages": 1 }));
+  let turn =
+    events.begin_round(json!({ "chatId": -5, "messageId": 10, "messageIds": [10], "messages": 1 }));
 
   events.queue_message(-5, 11);
-  events.move_turn(turn, &[11]);
+  events.move_round(turn, &[11]);
 
   let picture = events.picture();
 
   assert_eq!(picture["queued"], json!([]), "the turn read the queued message");
-  assert_eq!(picture["turns"][0]["messageId"], 11, "it reads the newest it took last");
-  assert_eq!(picture["turns"][0]["messageIds"], json!([10, 11]));
-  assert_eq!(picture["turns"][0]["messages"], 2);
+  assert_eq!(picture["rounds"][0]["messageId"], 11, "it reads the newest it took last");
+  assert_eq!(picture["rounds"][0]["messageIds"], json!([10, 11]));
+  assert_eq!(picture["rounds"][0]["messages"], 2);
   assert_eq!(
     events.held().last().map(|event| event["type"].clone()),
     Some(json!("live")),
@@ -193,15 +194,15 @@ fn a_turn_moved_on_to_words_it_took_while_it_works_reads_them_and_takes_the_queu
   // A message that came after the words it took stands queued until the turn takes it too; a turn no longer in
   // the picture moves nothing.
   events.queue_message(-5, 13);
-  events.move_turn(turn, &[12]);
+  events.move_round(turn, &[12]);
 
   assert_eq!(events.picture()["queued"][0]["messageId"], 13);
-  assert_eq!(events.picture()["turns"][0]["messageIds"], json!([10, 11, 12]));
+  assert_eq!(events.picture()["rounds"][0]["messageIds"], json!([10, 11, 12]));
 
-  events.end_turn(turn);
-  events.move_turn(turn, &[13]);
+  events.end_round(turn);
+  events.move_round(turn, &[13]);
 
-  assert_eq!(events.picture()["turns"], json!([]));
+  assert_eq!(events.picture()["rounds"], json!([]));
   assert_eq!(events.picture()["queued"][0]["messageId"], 13);
 }
 
@@ -211,14 +212,14 @@ fn a_room_whose_registration_is_removed_leaves_its_fold_and_its_queued_message()
 
   events.begin_fold(-9);
   events.queue_message(-9, 4);
-  events.begin_turn(json!({ "chatId": -9 }));
+  events.begin_round(json!({ "chatId": -9 }));
   events.forget_room(-9);
 
   let picture = events.picture();
 
   assert_eq!((picture["compacting"].clone(), picture["queued"].clone()), (json!([]), json!([])));
   // A round still running in the room ends on its own, and its turn with it.
-  assert_eq!(picture["turns"].as_array().map(Vec::len), Some(1));
+  assert_eq!(picture["rounds"].as_array().map(Vec::len), Some(1));
 }
 
 // A stream that is never read waits out the flush it is given before the process goes on to end, so the wait

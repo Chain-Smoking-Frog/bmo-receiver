@@ -1,5 +1,5 @@
 //! The rest's gate as the agency holds it (docs/receiver.md, 「What it carries」): the receiver closes a room's
-//! turn while the deployment rests, and takes it only where the agent's one road answers through it. A rest
+//! round while the deployment rests, and takes it only where the agent's one road answers through it. A rest
 //! lifted past its end is reported here for the restart's clock, and a rest that silenced the deployment, as the
 //! agency publishes it, is told to the owner in its fixed line. The rest itself, when a login begins it and the
 //! logins it is read against, are the agency's: the receiver reads them across its port.
@@ -68,7 +68,7 @@ pub async fn resting(receiver: &Receiver) -> Result<bool, NotReceived> {
   Ok(rest(receiver).await?.resting)
 }
 
-/// Whether an agent's one road takes a turn now, while the rest closes Claude Code's.
+/// Whether an agent's one road takes a round now, while the rest closes Claude Code's.
 pub async fn road_answers(receiver: &Receiver, agent: &str) -> Result<bool, NotReceived> {
   receiver.units.agency.road_answers(agent).await.map_err(NotReceived::from)
 }

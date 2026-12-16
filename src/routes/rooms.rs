@@ -1298,8 +1298,8 @@ pub async fn set_room_keeping(State(served): State<Served>, writable: WritableRo
   answered(json!({ "keep": asked.keep }))
 }
 
-/// `PUT /rooms/{roomId}/own-program`: whether the room keeps a program of its own, its supervisors' turns there
-/// going on a lane and a session of the room's own from its next turn (docs/unified-bmo.md, 「A room with a
+/// `PUT /rooms/{roomId}/own-program`: whether the room keeps a program of its own, its supervisors' rounds there
+/// going on a lane and a session of the room's own from its next round (docs/unified-bmo.md, 「A room with a
 /// program of its own」).
 pub async fn set_own_program(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let room = writable.room;
@@ -1355,7 +1355,7 @@ pub async fn set_avatar_mode(
 }
 
 /// `PUT /rooms/{roomId}/brief`: the room's brief, or none where it is null or blank (docs/bmo-window.md, 「What
-/// every turn carries」).
+/// every round carries」).
 pub async fn set_brief(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let room = writable.room;
   let asked = read::<BriefBody>(writable.writer.body())?;

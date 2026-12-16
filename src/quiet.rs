@@ -7,7 +7,7 @@ use sea_orm::DatabaseConnection;
 
 use crate::chat::double_slots;
 
-/// Whether a restart of the receiver would cut what follows the run: a turn the receiver carries, every one of
+/// Whether a restart of the receiver would cut what follows the run: a round the receiver carries, every one of
 /// which names a round. What a run is decides, never a word of its name; a room it answers is no sign, since a
 /// job's run names its room too.
 pub fn counts(run: &OpenRun) -> bool {
@@ -47,7 +47,7 @@ pub fn jobs_under_way(jobs: &[RunningJob]) -> Vec<String> {
 }
 
 /// What stands under way now: the runs that count as the agency answers them, every double's slot the store still
-/// keeps, since the agency opens no run for a double's turn, and with `jobs` every job starting or running; the
+/// keeps, since the agency opens no run for a double's round, and with `jobs` every job starting or running; the
 /// failure of whichever did not answer.
 pub async fn asked(
   agency: &dyn Agency,

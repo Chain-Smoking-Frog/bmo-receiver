@@ -231,7 +231,7 @@ impl Round {
       .await;
   }
 
-  fn pushes(&self) -> Vec<(String, i64, String)> {
+  fn pushes(&self) -> Vec<(String, String)> {
     self.standing.agency.pushes.lock().unwrap().clone()
   }
 
@@ -339,7 +339,7 @@ async fn pushed_into(answer: &str) -> (Round, Arc<Events>, Value) {
   until("the first turn", || round.session.working()).await;
   round.hear(2, LATER).await;
   until("the words said meanwhile pushed into the turn", || {
-    events.picture()["turns"][0]["messageId"] == 2
+    events.picture()["rounds"][0]["messageId"] == 2
   })
   .await;
 
@@ -348,7 +348,7 @@ async fn pushed_into(answer: &str) -> (Round, Arc<Events>, Value) {
   round.session.let_go();
   until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
   // The conversation stands idle a moment before its round's turn leaves the picture.
-  until("the turn's end in the picture", || events.picture()["turns"] == json!([])).await;
+  until("the turn's end in the picture", || events.picture()["rounds"] == json!([])).await;
 
   (round, events, during)
 }
@@ -359,11 +359,11 @@ async fn words_pushed_into_the_working_turn_leave_the_queue_and_move_the_turn_on
 
   assert_eq!(round.pushes().len(), 1, "the words said meanwhile went into the working turn");
   assert_eq!(during["queued"], json!([]), "the turn read the pushed message: {during}");
-  assert_eq!(during["turns"][0]["messageIds"], json!([1, 2]), "{during}");
+  assert_eq!(during["rounds"][0]["messageIds"], json!([1, 2]), "{during}");
 
   let after = events.picture();
 
-  assert_eq!((after["turns"].clone(), after["queued"].clone()), (json!([]), json!([])), "{after}");
+  assert_eq!((after["rounds"].clone(), after["queued"].clone()), (json!([]), json!([])), "{after}");
   assert!(
     round.sent().is_empty(),
     "the round's own text goes out as no message, and the pushed words open no round: {:?}",
@@ -387,7 +387,7 @@ async fn another_rooms_waiting_words_go_into_the_working_turns_push_beside_its_o
 
   round.enqueue_in(OTHER, 3, ELSEWHERE).await;
   until("the other room's words pushed into the working turn", || {
-    round.pushes().iter().any(|(_, _, words)| words.contains(ELSEWHERE))
+    round.pushes().iter().any(|(_, words)| words.contains(ELSEWHERE))
       && events.picture()["queued"] == json!([])
   })
   .await;
@@ -396,15 +396,14 @@ async fn another_rooms_waiting_words_go_into_the_working_turns_push_beside_its_o
 
   assert_eq!(pushes.len(), 1, "the other room's words made one push: {pushes:?}");
   assert!(
-    pushes[0].2.contains(&format!("[chat:{OTHER}]")),
+    pushes[0].1.contains(&format!("[chat:{OTHER}]")),
     "the pushed line keeps the other room's tag: {}",
-    pushes[0].2
+    pushes[0].1
   );
 
   round.hear(2, LATER).await;
   until("the working room's own words pushed into the working turn", || {
-    round.pushes().iter().any(|(_, _, words)| words.contains(LATER))
-      && events.picture()["queued"] == json!([])
+    round.pushes().iter().any(|(_, words)| words.contains(LATER)) && events.picture()["queued"] == json!([])
   })
   .await;
 
@@ -412,9 +411,9 @@ async fn another_rooms_waiting_words_go_into_the_working_turns_push_beside_its_o
 
   assert_eq!(pushes.len(), 2, "the working room's own push still works: {pushes:?}");
   assert!(
-    pushes[1].2.contains(&format!("[chat:{OWNER}]")),
+    pushes[1].1.contains(&format!("[chat:{OWNER}]")),
     "the working room's line keeps its room's tag: {}",
-    pushes[1].2
+    pushes[1].1
   );
 
   round.session.let_go();
@@ -438,7 +437,7 @@ async fn delivered_words_of_another_room_advance_its_read_mark_and_open_no_round
   until("the first turn", || round.session.working()).await;
   round.enqueue_in(OTHER, 3, ELSEWHERE).await;
   until("the other room's words pushed into the working turn", || {
-    round.pushes().iter().any(|(_, _, words)| words.contains(ELSEWHERE))
+    round.pushes().iter().any(|(_, words)| words.contains(ELSEWHERE))
       && events.picture()["queued"] == json!([])
   })
   .await;
@@ -469,7 +468,7 @@ async fn a_failed_working_turn_returns_another_rooms_words_unread_to_their_room(
   until("the first turn", || round.session.working()).await;
   round.enqueue_in(OTHER, 3, ELSEWHERE).await;
   until("the other room's words pushed into the working turn", || {
-    round.pushes().iter().any(|(_, _, words)| words.contains(ELSEWHERE))
+    round.pushes().iter().any(|(_, words)| words.contains(ELSEWHERE))
       && events.picture()["queued"] == json!([])
   })
   .await;
@@ -520,23 +519,23 @@ async fn a_cross_room_push_clears_the_other_rooms_queue_and_keeps_its_ids_off_th
   until("the cross-room push taken", || {
     !round.pushes().is_empty()
       && events.picture()["queued"] == json!([])
-      && !events.picture()["turns"].as_array().unwrap().is_empty()
+      && !events.picture()["rounds"].as_array().unwrap().is_empty()
   })
   .await;
 
   let during = events.picture();
 
   assert_eq!(during["queued"], json!([]), "the other room's queued mark cleared: {during}");
-  assert_eq!(during["turns"][0]["chatId"], json!(OWNER), "{during}");
+  assert_eq!(during["rounds"][0]["chatId"], json!(OWNER), "{during}");
   assert_eq!(
-    during["turns"][0]["messageIds"],
+    during["rounds"][0]["messageIds"],
     json!([1]),
     "the other room's ids stay off the working turn: {during}"
   );
 
   round.session.let_go();
   until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
-  until("the turn's end in the picture", || events.picture()["turns"] == json!([])).await;
+  until("the turn's end in the picture", || events.picture()["rounds"] == json!([])).await;
 }
 
 #[tokio::test]
@@ -553,14 +552,14 @@ async fn the_owners_words_go_into_a_working_round_a_quiet_instruction_opened() {
   until("the instruction's turn", || round.session.working()).await;
   round.hear(2, LATER).await;
   until("the owner's words pushed into the working turn", || {
-    events.picture()["turns"][0]["messageId"] == 2
+    events.picture()["rounds"][0]["messageId"] == 2
   })
   .await;
 
   let during = events.picture();
 
   assert_eq!(round.pushes().len(), 1, "the owner's words went into the working turn");
-  assert!(round.pushes()[0].2.contains(LATER), "{:?}", round.pushes());
+  assert!(round.pushes()[0].1.contains(LATER), "{:?}", round.pushes());
   assert_eq!(during["queued"], json!([]), "the turn read the pushed message: {during}");
 
   round.session.let_go();
@@ -610,7 +609,7 @@ async fn the_words_of_a_round_that_failed_wait_unread_and_are_the_next_rounds_ne
     .await;
   until("the next round's end", || round.runner.idle() && !round.session.working()).await;
 
-  let turns = round.session.turns.lock().unwrap().clone();
+  let turns = round.session.sends.lock().unwrap().clone();
   let next = &turns.last().unwrap().prompt;
 
   assert!(turns.len() > 1, "the next round carried a turn of its own");
@@ -649,7 +648,7 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
   // the first word goes read with the second of them, and the order is let go with the third.
   round.hear(1, FIRST).await;
   until("the order's last turn", || {
-    round.session.turns.lock().unwrap().len() >= 4 && round.session.working()
+    round.session.sends.lock().unwrap().len() >= 4 && round.session.working()
   })
   .await;
 
@@ -666,7 +665,7 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
   // word is answered.
   round.session.end_as(None);
   until("the lane's own turn", || {
-    round.session.turns.lock().unwrap().len() >= 5 && round.session.working()
+    round.session.sends.lock().unwrap().len() >= 5 && round.session.working()
   })
   .await;
   round.say(ANSWER).await;
@@ -676,7 +675,7 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
   })
   .await;
 
-  let turns = round.session.turns.lock().unwrap().clone();
+  let turns = round.session.sends.lock().unwrap().clone();
 
   assert_eq!(turns.len(), 5, "the lane opened the room's fifth round");
   assert!(
@@ -716,7 +715,7 @@ async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_a
   // second word comes in.
   round.hear(1, FIRST).await;
   until("the limiting round's turn", || {
-    round.session.turns.lock().unwrap().len() >= 3 && round.session.working()
+    round.session.sends.lock().unwrap().len() >= 3 && round.session.working()
   })
   .await;
   round.hear(2, LATER).await;
@@ -724,7 +723,7 @@ async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_a
   round.session.let_go();
   // The order's next round is caught as its turn is carried, before it ends: the first word has gone read with
   // its limit, and the second waits below the limit for this round to take it.
-  until("the order's next turn", || round.session.turns.lock().unwrap().len() >= 4).await;
+  until("the order's next turn", || round.session.sends.lock().unwrap().len() >= 4).await;
 
   assert_eq!(read_mark(&round).await, ["1".to_owned()], "the first word went read with its limit");
 
@@ -739,7 +738,7 @@ async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_a
   })
   .await;
 
-  let turns = round.session.turns.lock().unwrap().clone();
+  let turns = round.session.sends.lock().unwrap().clone();
 
   assert_eq!(turns.len(), 4, "the order's round answered, and the lane opened none of its own");
   assert!(
@@ -777,7 +776,7 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
 
   round.hear(1, FIRST).await;
   until("the order's last turn", || {
-    round.session.turns.lock().unwrap().len() >= 4 && round.session.working()
+    round.session.sends.lock().unwrap().len() >= 4 && round.session.working()
   })
   .await;
   round.hear(2, LATER).await;
@@ -792,7 +791,7 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
     .unwrap();
   round.session.end_as(None);
   until("the row's turn", || {
-    round.session.turns.lock().unwrap().len() >= 5 && round.session.working()
+    round.session.sends.lock().unwrap().len() >= 5 && round.session.working()
   })
   .await;
   round.say(ANSWER).await;
@@ -804,7 +803,7 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
 
   tokio::time::sleep(Duration::from_millis(700)).await;
 
-  let turns = round.session.turns.lock().unwrap().clone();
+  let turns = round.session.sends.lock().unwrap().clone();
 
   assert_eq!(turns.len(), 5, "the row's round answered, and the lane opened no second one");
   assert_eq!(
@@ -943,7 +942,7 @@ async fn a_turn_names_its_round_and_the_line_it_said_is_attached_to_the_rounds_n
   assert!(answer.get("refusal").is_none(), "{answer}");
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
-  let turns = round.session.turns.lock().unwrap().clone();
+  let turns = round.session.sends.lock().unwrap().clone();
   let named = turns[0].round.clone().expect("the turn names its round");
   let kept = round
     ._scratch
@@ -989,7 +988,7 @@ async fn a_turn_hands_the_agency_no_base_persona_even_where_the_deployment_keeps
   })
   .await;
 
-  let body = serde_json::to_value(&session.turns.lock().unwrap()[0]).unwrap();
+  let body = serde_json::to_value(&session.sends.lock().unwrap()[0]).unwrap();
 
   assert!(body.get("basePersona").is_none(), "the turn's body names no base persona");
   assert!(
@@ -1542,7 +1541,7 @@ async fn an_agents_line_beside_the_owners_words_in_one_round_goes_in_with_them()
   })
   .await;
 
-  let turns = session.turns.lock().unwrap().clone();
+  let turns = session.sends.lock().unwrap().clone();
   let owners = turns.iter().find(|turn| turn.prompt.contains("file this as an item")).unwrap();
 
   assert!(
@@ -1618,7 +1617,7 @@ async fn a_turn_and_the_words_pushed_into_it_name_the_room_files_they_hand_over(
   round.session.let_go();
   until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
 
-  assert_eq!(round.session.turns.lock().unwrap()[0].files, [kept(1, "plan one.xlsx")]);
+  assert_eq!(round.session.sends.lock().unwrap()[0].files, [kept(1, "plan one.xlsx")]);
   assert_eq!(*round.standing.agency.pushed_files.lock().unwrap(), [vec![kept(2, "plan two.xlsm")]]);
 }
 
@@ -1648,7 +1647,7 @@ async fn a_cross_room_pushed_file_reaches_the_agencys_push_files() {
   until("the first turn", || round.session.working()).await;
   round.enqueue_in(OTHER, 3, "[file]").await;
   until("the other room's words pushed into the working turn", || {
-    round.pushes().iter().any(|(_, _, words)| words.contains(&stored))
+    round.pushes().iter().any(|(_, words)| words.contains(&stored))
       && events.picture()["queued"] == json!([])
   })
   .await;
@@ -1726,7 +1725,7 @@ async fn a_rounds_own_text_goes_out_as_no_message_and_is_kept_in_the_round_log_a
   assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round read the words it opened on");
   let kept = round
     ._scratch
-    .texts(r#"SELECT "answer" FROM "instruction_rounds" WHERE "kind" = 'turn' AND "answer" IS NOT NULL"#)
+    .texts(r#"SELECT "answer" FROM "instruction_rounds" WHERE "kind" = 'round' AND "answer" IS NOT NULL"#)
     .await;
 
   assert_eq!(kept, [ANSWER.to_owned()], "the round log keeps the text the room never heard");
@@ -1810,7 +1809,7 @@ async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
   );
   let kept = round
     ._scratch
-    .texts(r#"SELECT "answer" FROM "instruction_rounds" WHERE "kind" = 'turn' AND "answer" IS NOT NULL"#)
+    .texts(r#"SELECT "answer" FROM "instruction_rounds" WHERE "kind" = 'round' AND "answer" IS NOT NULL"#)
     .await;
 
   assert_eq!(kept, [ANSWER.to_owned()], "the turn's text stayed out of the room all the same");

@@ -1,6 +1,6 @@
 //! A send a `bmo` command asks the running receiver for (docs/chat-mcp.md, 「How a call runs」): a shell holds
 //! none of the receiver's lines, so a line said, a picture or an album, a reaction, a pin, a sticker or a fair
-//! draw is carried by the receiver, as the agent whose turn the shell works in, through the asking part of
+//! draw is carried by the receiver, as the agent whose round the shell works in, through the asking part of
 //! `room-calls` the sending tools ask it by too. Outside that agent's own round the receiver hands it to the
 //! room's supervisor instead (docs/messages.md, 「Words handed to the room's supervisor」).
 
@@ -9,32 +9,32 @@ use std::path::Path;
 use room_calls::bot::Service;
 use room_calls::sends::{Act, Asked, Asker, Unsent};
 
-use crate::verbs::{VerbError, turn};
+use crate::verbs::{VerbError, line};
 
 /// Who a shell's send is asked by: the room, the road the shell names, the chat that set it off (the room of the
-/// turn the shell works in where none is named), the agent whose turn the shell works in, whether a job runs it,
-/// and the command the words come through.
+/// round the shell works in where none is named), the agent whose round the shell works in, whether a job runs
+/// it, and the command the words come through.
 pub fn shell_asker(chat: i64, via: Option<String>, by: Option<String>, noun: &str) -> Asker {
-  let turn = shell_turn(noun);
+  let line = shell_line(noun);
 
   Asker {
     room: Some(chat),
     via,
-    by: by.or(turn.by.clone()),
-    ..turn
+    by: by.or(line.by.clone()),
+    ..line
   }
 }
 
-/// The shell's turn as an asker names it, with no room of its own: the agent whose turn the shell works in, the
-/// room of that turn as the chat that set it off, whether a job runs it, and the command the words come through.
-pub fn shell_turn(noun: &str) -> Asker {
+/// The shell's line as an asker names it, with no room of its own: the agent whose round the shell works in, the
+/// room of that round as the chat that set it off, whether a job runs it, and the command the words come through.
+pub fn shell_line(noun: &str) -> Asker {
   Asker {
     room: None,
     via: None,
-    agent_name: turn::agent(),
-    began: turn::began(),
-    by: turn::chat().map(|chat| format!("chat:{chat}")),
-    job: turn::inside_job(),
+    agent_name: line::agent(),
+    began: line::began(),
+    by: line::chat().map(|chat| format!("chat:{chat}")),
+    job: line::inside_job(),
     from: Some(format!("bmo {noun}")),
   }
 }

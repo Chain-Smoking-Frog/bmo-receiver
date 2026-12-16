@@ -1,6 +1,6 @@
-//! What a round of BMO's chat session is handed (docs/bmo-window.md, 「What every turn carries」): the lines the
+//! What a round of BMO's chat session is handed (docs/bmo-window.md, 「What every round carries」): the lines the
 //! room's catch-up gives where its window opens again, then the batch's chat lines and the quiet instructions' lines
-//! in the order they arrived (docs/messages.md, 「The line grammar」). A turn carries no head, scope, count or
+//! in the order they arrived (docs/messages.md, 「The line grammar」). A round carries no head, scope, count or
 //! closing line of its own.
 
 use std::collections::HashSet;
@@ -17,9 +17,9 @@ use crate::{Fault, one};
 /// What a round is composed for: its room, the words it reads, its quiet instructions with the rows they carry, and
 /// what the conversation knows of the round.
 pub struct Round<'a> {
-  /// The agent whose turn it is.
+  /// The agent whose round it is.
   pub agent: &'a str,
-  /// The lane the turn goes on, by its key: the agent's name for its main lane, an own room's key for a room
+  /// The lane the round goes on, by its key: the agent's name for its main lane, an own room's key for a room
   /// keeping a program of its own (docs/unified-bmo.md, 「A room with a program of its own」).
   pub lane: &'a str,
   pub chat_id: i64,
@@ -40,8 +40,8 @@ pub struct Composed {
   pub context: Vec<(String, String)>,
 }
 
-// Whether the turn opens on a session that does not hold the room's conversation: a handover, to a session the
-// agency never opened or one this turn will replace, or a return to a room the agent's one session has not
+// Whether the round opens on a session that does not hold the room's conversation: a handover, to a session the
+// agency never opened or one this round will replace, or a return to a room the agent's one session has not
 // answered in (docs/instruction.md, 「The round」; docs/unified-bmo.md, 「Moving between rooms」).
 async fn opening_turn(
   receiver: &Receiver,
@@ -76,7 +76,7 @@ async fn opening_turn(
     return Ok(true);
   }
 
-  // A session this turn replaces is a handover too, though the old one still stands and holds this room.
+  // A session this round replaces is a handover too, though the old one still stands and holds this room.
   let asked = Route {
     provider: state.provider.clone().unwrap_or_default(),
     model: state.model.clone().unwrap_or_default(),
@@ -93,9 +93,9 @@ async fn opening_turn(
   )
 }
 
-// What the session missed, the agent's own lines left out of every turn's (docs/bmo-window.md, 「What every turn
-// carries」): everything since the agent last answered on a turn that opens or returns, and on an ordinary round
-// the messages after the read marker no turn handed it; the batch's own messages are shown a few lines further
+// What the session missed, the agent's own lines left out of every round's (docs/bmo-window.md, 「What every round
+// carries」): everything since the agent last answered on a round that opens or returns, and on an ordinary round
+// the messages after the read marker no round handed it; the batch's own messages are shown a few lines further
 // on. A session fresh to the room is handed the room's recent messages instead, so it can carry on before
 // answering; a window that was off and opens again is handed the unread since the read marker as one block.
 async fn archived(
@@ -108,8 +108,8 @@ async fn archived(
   let db = receiver.db();
   let last_read = rows::last_read(db, round.chat_id).await?;
 
-  // A later call of the round carries only what no turn handed it yet; a round no room's words opened carries
-  // none, since words that called nobody are no turn's to answer and wait for the next window to open.
+  // A later call of the round carries only what no round handed it yet; a round no room's words opened carries
+  // none, since words that called nobody are no round's to answer and wait for the next window to open.
   if !opening {
     return if round.batch.is_empty() {
       Ok(vec![])
@@ -148,8 +148,8 @@ async fn archived(
 }
 
 // The messages after the room's read marker that an ordinary round's session was never handed: those of nobody
-// calling the agent, which no turn put in, the agent's own and the round's batch left out. A room with no read
-// marker has none such, since its first turn opens.
+// calling the agent, which no round put in, the agent's own and the round's batch left out. A room with no read
+// marker has none such, since its first round opens.
 async fn never_handed(
   db: &sea_orm::DatabaseConnection,
   round: &Round<'_>,
@@ -182,7 +182,7 @@ pub fn carried_unread(mut unread: Vec<Inbound>, cap: usize) -> (Vec<Inbound>, us
   (unread.split_off(left_out), left_out)
 }
 
-// The stretch of a room a turn went back and read, as one line.
+// The stretch of a room a round went back and read, as one line.
 fn archive_range(chat_id: i64, messages: &[Inbound]) -> String {
   let reads = &CHAT_ROUND.reads;
   let first = messages.iter().map(|message| message.message_id).min().unwrap_or_default();
@@ -199,7 +199,7 @@ fn archive_range(chat_id: i64, messages: &[Inbound]) -> String {
   )
 }
 
-/// The lines a turn's words are, one to a message and one to an instruction, in the order they arrived, and the
+/// The lines a round's words are, one to a message and one to an instruction, in the order they arrived, and the
 /// instructions' own lines as the session reads them.
 pub async fn lines_in_order(
   receiver: &Receiver,
@@ -234,7 +234,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
   let chat_id = round.chat_id;
   let mut lines: Vec<String> = Vec::new();
   let mut context: Vec<(String, String)> = Vec::new();
-  // The session the turn goes on, which says whether it already holds the conversation: the one the round holds,
+  // The session the round goes on, which says whether it already holds the conversation: the one the round holds,
   // else the one the agency stands for the agent, which a start writes nothing of.
   let standing = match round.session {
     Some(session) => Some(session.to_owned()),
@@ -245,8 +245,8 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
       receiver.units().agency.start(round.agent, scope).await.ok().map(|session| session.id)
     }
   };
-  // The catch-up lines ride the turn that opens a conversation on the room's words, which is the room's window
-  // opening after it was off, and the turn that opens a session or returns to a room; never an ordinary round. A
+  // The catch-up lines ride the round that opens a conversation on the room's words, which is the room's window
+  // opening after it was off, and the round that opens a session or returns to a room; never an ordinary round. A
   // session fresh to the room reads the room's recent messages there before it answers.
   let reopening = round.first_call && !round.batch.is_empty();
   let fresh_session = reopening && opening_turn(receiver, round, standing.as_deref()).await?;

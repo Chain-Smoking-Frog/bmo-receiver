@@ -1,4 +1,4 @@
-//! The gate port: a turn's envelope handed over for its reference, the brain's index read, a room's judgements
+//! The gate port: a round's envelope handed over for its reference, the brain's index read, a room's judgements
 //! written and a supervisor's gate options copied (`docs/boundary-api.md`, 「The gate」). The bodies are the gate's
 //! published shapes (`docs/api.md`): camelCase keys, epoch milliseconds, and the gate's own names — `roomId`,
 //! `messageId`, `speakerIds`, `peopleSpoke`, `gateName`, `agentName` and `fromAgentName`, with the situation road
@@ -10,16 +10,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::http::{Answer, Caller, Peer};
 
-/// An event a turn carries: its kind, and the item it is about where it is about one.
+/// An event a round carries: its kind, and the item it is about where it is about one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TurnEvent {
+pub struct SituationEvent {
   pub kind: String,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub item_id: Option<i64>,
 }
 
-/// The situation a turn is read in: the agent whose turn it is, whose one-to-one the room is, the events it carries
+/// The situation a round is read in: the agent whose round it is, whose one-to-one the room is, the events it carries
 /// and the moment it is read at, in epoch milliseconds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,7 +29,7 @@ pub struct Situation {
   /// several.
   #[serde(default)]
   pub private_to: Option<i64>,
-  pub events: Vec<TurnEvent>,
+  pub events: Vec<SituationEvent>,
   pub now_at: i64,
 }
 
@@ -53,32 +53,32 @@ impl Audience {
   }
 }
 
-/// A turn's envelope, as the gate's reference road reads it.
+/// A round's envelope, as the gate's reference road reads it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Envelope {
   pub room_id: i64,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub message_id: Option<i64>,
-  /// The room's recent messages in the room shape, with every line the turn brought.
+  /// The room's recent messages in the room shape, with every line the round brought.
   pub lines: Vec<String>,
-  /// The people whose words the turn answers.
+  /// The people whose words the round answers.
   pub speaker_ids: Vec<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub situation: Option<Situation>,
-  /// The holds the turn stands under, where it names any.
+  /// The holds the round stands under, where it names any.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub holds: Option<Vec<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub round: Option<String>,
-  /// Whether anyone but the agents spoke in the turn's words.
+  /// Whether anyone but the agents spoke in the round's words.
   pub people_spoke: bool,
-  /// What the turn answered already, where it is asked again.
+  /// What the round answered already, where it is asked again.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub answered: Option<String>,
-  /// Whether the turn's road records its gates.
+  /// Whether the round's road records its gates.
   pub records: bool,
-  /// Whom the room's reference may reach for the turn's agent.
+  /// Whom the room's reference may reach for the round's agent.
   pub audience: Audience,
 }
 
@@ -95,7 +95,7 @@ pub enum Source {
   Archive,
 }
 
-/// One piece a turn is handed: where it was read from, its text, its sort, and the fragment row it was offered
+/// One piece a round is handed: where it was read from, its text, its sort, and the fragment row it was offered
 /// from where it was offered from one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -129,7 +129,7 @@ pub struct Judgement {
 
 /// Every call the receiver makes on the gate.
 pub trait Gate: Send + Sync {
-  /// The pieces the turn's envelope calls for, in the order chosen.
+  /// The pieces the round's envelope calls for, in the order chosen.
   fn reference<'a>(&'a self, envelope: &'a Envelope) -> BoxFuture<'a, Answer<Vec<Entry>>>;
 
   fn judge<'a>(&'a self, judgement: &'a Judgement) -> BoxFuture<'a, Answer<()>>;

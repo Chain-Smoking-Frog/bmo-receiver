@@ -199,14 +199,14 @@ fn every_noun_reads_as_the_command_bmo_dispatches() {
 }
 
 #[test]
-fn the_handoff_help_says_the_session_hands_over_at_its_next_turn() {
+fn the_handoff_help_says_the_session_hands_over_at_its_next_round() {
   let help = run(&["handoff", "--help"]);
   let words = said(&help);
 
   assert!(help.status.success(), "the help was refused: {words}");
   assert!(
     words
-      .contains("hands over at its next turn: it writes its handoff note and a fresh session opens on it"),
+      .contains("hands over at its next round: it writes its handoff note and a fresh session opens on it"),
     "{words}"
   );
   assert!(!words.contains("--room"), "the handover is the agent's, not a room's: {words}");
@@ -298,7 +298,7 @@ fn a_noun_steps_words_make_its_request() {
 }
 
 #[tokio::test]
-async fn a_room_verb_goes_under_the_turns_key_or_the_command_lines_and_once_more_under_the_token() {
+async fn a_room_verb_goes_under_the_rounds_key_or_the_command_lines_and_once_more_under_the_token() {
   let carried: Arc<Mutex<Vec<String>>> = Arc::default();
   let heard = carried.clone();
   // A receiver that takes its token and refuses every key.
@@ -329,17 +329,17 @@ async fn a_room_verb_goes_under_the_turns_key_or_the_command_lines_and_once_more
 
   let config = configuration(folder.path(), data.path(), &listen, "shared-token");
 
-  for (turn, key) in [(Some("agent-a"), "key-of-the-agency"), (None, "key-of-the-command-line")] {
+  for (round, key) in [(Some("agent-a"), "key-of-the-agency"), (None, "key-of-the-command-line")] {
     let mut verb = tokio::process::Command::new(env!("CARGO_BIN_EXE_bmo-receiver"));
 
     verb
       .arg("--config")
       .arg(&config)
       .args(["handoff", "agent-a", "--reason", "start afresh"]);
-    verb.env_remove("BMO_AGENT_PLACE").env_remove("BMO_TURN_AGENT");
+    verb.env_remove("BMO_AGENT_PLACE").env_remove("BMO_RUN_AGENT");
 
-    if let Some(agent) = turn {
-      verb.env("BMO_TURN_AGENT", agent);
+    if let Some(agent) = round {
+      verb.env("BMO_RUN_AGENT", agent);
     }
 
     let output = verb.output().await.unwrap();
@@ -348,7 +348,7 @@ async fn a_room_verb_goes_under_the_turns_key_or_the_command_lines_and_once_more
     assert_eq!(
       std::mem::take(&mut *carried.lock().unwrap()),
       [key, "shared-token"],
-      "in the turn of {turn:?}"
+      "in the round of {round:?}"
     );
   }
 }

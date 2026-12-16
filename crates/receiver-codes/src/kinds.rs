@@ -1,5 +1,5 @@
 //! The kinds a field takes where it names a sort of thing a screen or a record shows: the title a run stands
-//! under, why a session was replaced, what opened a turn that no person's words opened, why a road was passed
+//! under, why a session was replaced, what opened a round that no person's words opened, why a road was passed
 //! over. Each is a word the console's language pack renders.
 
 use serde::{Deserialize, Serialize};
@@ -25,7 +25,7 @@ pub enum RunTitle {
 #[serde(rename_all = "kebab-case")]
 #[strum(serialize_all = "kebab-case")]
 pub enum SessionReason {
-  /// The provider or the model the turn runs on changed.
+  /// The provider or the model the round runs on changed.
   Route,
   /// The account changed.
   Account,
@@ -84,20 +84,20 @@ impl HandoverCause {
   }
 }
 
-/// What opened a turn of a room that no person's words opened, as the console's verdicts show it.
+/// What opened a round of a room that no person's words opened, as the console's verdicts show it.
 #[derive(
   Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, strum::Display, IntoStaticStr, VariantNames,
 )]
 #[serde(rename_all = "kebab-case")]
 #[strum(serialize_all = "kebab-case")]
-pub enum TurnOpening {
+pub enum RoundOpening {
   /// The words before a room's fold.
   Fold,
-  /// A fold put off until the turn running ends.
+  /// A fold put off until the round running ends.
   FoldDeferred,
 }
 
-/// Why a road was passed over for a turn, or a keepalive touch passed over for a session.
+/// Why a road was passed over for a round, or a keepalive touch passed over for a session.
 #[derive(
   Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, strum::Display, IntoStaticStr, VariantNames,
 )]
@@ -116,7 +116,7 @@ pub enum SkipReason {
   NoConversation,
   /// The ping names a target other than the chat touch.
   NotChatTouch,
-  /// The session's last turn is older than its provider's cache lifetime, so a touch would pay its whole prefix
+  /// The session's last round is older than its provider's cache lifetime, so a touch would pay its whole prefix
   /// again.
   Expired,
 }

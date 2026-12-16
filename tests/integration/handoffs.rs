@@ -18,7 +18,7 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
-use receiver_ports::agency::Turn;
+use receiver_ports::agency::SendAsk;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
@@ -190,7 +190,7 @@ async fn a_handoff_turn_that_meets_the_session_in_a_turn_waits_for_it_to_end() {
 
     tokio::spawn(async move {
       session
-        .turn(&Turn {
+        .send(&SendAsk {
           session: "agent-a@agent".to_owned(),
           prompt: "a turn already working".to_owned(),
           room: None,
@@ -605,7 +605,7 @@ async fn a_round_refused_because_the_session_is_in_another_turn_waits_for_it_and
 
     tokio::spawn(async move {
       session
-        .turn(&Turn {
+        .send(&SendAsk {
           session: "agent-a@agent".to_owned(),
           prompt: "a turn of the agency's own".to_owned(),
           room: None,
@@ -656,7 +656,7 @@ async fn a_supervisor_no_handoff_was_asked_for_keeps_the_session_its_next_turn_r
 
   assert_eq!(standing.agency.ended(), Vec::<String>::new(), "the session was not replaced");
   assert!(
-    session.turns.lock().unwrap().iter().all(|turn| turn.session == "agent-a@standing"),
+    session.sends.lock().unwrap().iter().all(|send| send.session == "agent-a@standing"),
     "every turn went on the standing session"
   );
   assert_eq!(

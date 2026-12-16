@@ -85,19 +85,19 @@ fn write_env(root: &Path, base: String) {
   .unwrap();
 }
 
-// The variables of the turn the call is made in.
-fn turn() -> BTreeMap<String, String> {
+// The variables of the round the call is made in.
+fn line() -> BTreeMap<String, String> {
   BTreeMap::from([
-    ("BMO_TURN_CHAT".to_owned(), ROOM.to_string()),
-    ("BMO_TURN_MESSAGES".to_owned(), "7".to_owned()),
+    ("BMO_RUN_CHAT".to_owned(), ROOM.to_string()),
+    ("BMO_RUN_MESSAGES".to_owned(), "7".to_owned()),
   ])
 }
 
-// A call's record: the data root naming the stood receiver, and the turn the call is made in.
+// A call's record: the data root naming the stood receiver, and the round the call is made in.
 fn record(data_root: &Path) -> Session {
   Session {
     data_root: data_root.to_path_buf(),
-    run_variables: turn(),
+    run_variables: line(),
     ..Session::default()
   }
 }
@@ -278,7 +278,7 @@ async fn a_room_not_named_exactly_lists_the_providers_rooms_and_contacts_by_name
 }
 
 #[tokio::test]
-async fn a_noun_step_acts_as_the_turns_agent_and_a_call_in_no_agents_turn_is_refused() {
+async fn a_noun_step_acts_as_the_rounds_agent_and_a_call_in_no_agents_round_is_refused() {
   let book = Book::default();
 
   book.answers.lock().unwrap().insert(
@@ -299,10 +299,10 @@ async fn a_noun_step_acts_as_the_turns_agent_and_a_call_in_no_agents_turn_is_ref
   let alone = call(&session, "default_answerer", json!({ "step": "show" })).await;
 
   assert!(alone.is_error, "{}", alone.plain());
-  assert!(alone.plain().contains("stands in no agent's turn"), "{}", alone.plain());
+  assert!(alone.plain().contains("stands in no agent's round"), "{}", alone.plain());
   assert!(taken(&book).is_empty(), "nothing is asked of the receiver");
 
-  session.run_variables.insert("BMO_TURN_AGENT".to_owned(), "agent-a".to_owned());
+  session.run_variables.insert("BMO_RUN_AGENT".to_owned(), "agent-a".to_owned());
 
   let shown = call(&session, "default_answerer", json!({ "step": "show" })).await;
   let paths: Vec<String> = taken(&book).into_iter().map(|(path, _)| path).collect();

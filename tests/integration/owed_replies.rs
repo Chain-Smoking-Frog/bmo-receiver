@@ -15,7 +15,7 @@ use bmo_receiver::now_ms;
 use futures_util::future::BoxFuture;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::Event;
-use receiver_ports::gate::TurnEvent;
+use receiver_ports::gate::SituationEvent;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
@@ -39,7 +39,7 @@ impl Rooms for Recorded {
     _text: String,
     id: i64,
     _via: Option<String>,
-    _events: Vec<TurnEvent>,
+    _events: Vec<SituationEvent>,
   ) -> BoxFuture<'_, ()> {
     self.handed.lock().unwrap().push(id);
     Box::pin(async {})
@@ -105,7 +105,7 @@ async fn a_failed_round_gives_back_every_row_and_counts_only_a_failure_the_agenc
   }
 
   // The round's turn carried the reply's text; the record never reached a turn.
-  carried_by(scratch.db(), &[reply], "session-a", 7).await.unwrap();
+  carried_by(scratch.db(), &[reply], "session-a").await.unwrap();
 
   // A failure where the agency was unreachable counts nothing, however often it comes.
   for _ in 0..CHAT_ROUND.instructions.failure_limit + 1 {
@@ -248,15 +248,15 @@ async fn a_round_settles_only_the_rows_a_turn_carried_and_a_restart_deletes_none
     handed(&scratch, id).await;
   }
 
-  carried_by(scratch.db(), &[carried], "session-a", 7).await.unwrap();
+  carried_by(scratch.db(), &[carried], "session-a").await.unwrap();
 
   // A later turn names no carrying of a row a turn carried before.
-  carried_by(scratch.db(), &[carried], "double-a", 9).await.unwrap();
+  carried_by(scratch.db(), &[carried], "double-a").await.unwrap();
   assert_eq!(
     scratch
-      .count(r#"SELECT "turn" FROM "instructions" WHERE "id" = $1"#, vec![carried.into()])
+      .count(r#"SELECT "attempts" FROM "instructions" WHERE "id" = $1"#, vec![carried.into()])
       .await,
-    7
+    1
   );
 
   assert_eq!(settle(scratch.db(), "round-a", &[carried, uncarried]).await.unwrap(), [uncarried]);
@@ -269,7 +269,7 @@ async fn a_round_settles_only_the_rows_a_turn_carried_and_a_restart_deletes_none
 
   // A restart gives back a row it cut off however often it did, and deletes none.
   for _ in 0..4 {
-    carried_by(scratch.db(), &[cut], "session-a", 8).await.unwrap();
+    carried_by(scratch.db(), &[cut], "session-a").await.unwrap();
     requeue_interrupted(scratch.db()).await.unwrap();
     handed(&scratch, cut).await;
   }
@@ -344,7 +344,7 @@ async fn the_stream_resumes_after_the_last_event_heard_and_hears_a_fresh_numberi
   agency.keeping(vec![
     event(4, "rest.changed", 400),
     event(5, "rest.changed", 500),
-    event(6, "turn.ended", 600),
+    event(6, "session.changed", 600),
     event(7, "rest.changed", 700),
   ]);
 

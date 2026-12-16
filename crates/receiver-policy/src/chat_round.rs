@@ -1,4 +1,4 @@
-//! What a round of a chat session is handed (docs/bmo-window.md, 「What every turn carries」): every fixed
+//! What a round of a chat session is handed (docs/bmo-window.md, 「What every round carries」): every fixed
 //! line its prompt is written in.
 
 use serde::Deserialize;
@@ -114,7 +114,7 @@ pub struct Handed {
   pub job: String,
   pub agent: String,
   /// How an agent's own round names itself when its words are handed to another room: `{agent}` the agent and
-  /// `{room}` the room its turn works in.
+  /// `{room}` the room its round works in.
   pub round: String,
   pub nobody: String,
   pub through: String,
@@ -141,7 +141,7 @@ pub struct Said {
   pub line: String,
 }
 
-/// The continuation a round whose turn was cut is carried on with: the tag its line stands under, its words with
+/// The continuation a round whose send was cut is carried on with: the tag its line stands under, its words with
 /// the moment and the cause, and the words each cause is named by.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -152,7 +152,7 @@ pub struct Cut {
   pub rest: String,
 }
 
-/// How often a working turn is offered the words that came for its room, and how long it is offered none after
+/// How often a working round is offered the words that came for its room, and how long it is offered none after
 /// the agency refused a push.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -161,7 +161,7 @@ pub struct Pushing {
   pub refused_gap_ms: u64,
 }
 
-/// How a turn cut from the round that follows it is re-attached to: the wait between two tries while the agency
+/// How a send cut from the round that follows it is re-attached to: the wait between two tries while the agency
 /// answers nothing, and how long the round keeps trying before it fails.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -179,14 +179,14 @@ pub struct Send {
   pub gap_ms: u64,
 }
 
-/// How often a working turn's picture is published where only its counts changed.
+/// How often a working round's picture is published where only its counts changed.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Progress {
   pub gap_ms: u64,
 }
 
-/// The thinking block the picture of a turn working in the owner's private chat carries: the most characters of
+/// The thinking block the picture of a round working in the owner's private chat carries: the most characters of
 /// the block carried, an ellipsis marking the cut.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -269,7 +269,7 @@ pub struct ChatRound {
   pub situation: Situation,
 }
 
-/// The room's situation note, updated by one turn before the supervisor's judgement.
+/// The room's situation note, updated by one send before the supervisor's judgement.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Situation {
@@ -277,7 +277,7 @@ pub struct Situation {
   /// The most messages between the note's mark and the newest before the update reads the newest this many alone;
   /// 0 reads every message since the mark.
   pub gap_messages: usize,
-  /// The tag the note turn's line stands under, and its words, `{room}` the room the note is of.
+  /// The tag the note send's line stands under, and its words, `{room}` the room the note is of.
   pub tag: String,
   pub line: String,
   pub cut: String,

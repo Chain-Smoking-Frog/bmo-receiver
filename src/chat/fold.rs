@@ -1,28 +1,28 @@
 //! A room's full session folded (docs/wake.md, 「The room's queue and the round」): the fold is a command to the
 //! agent's program, carried by the agency, not words to the agent, and neither before nor after it does the room
-//! hear a line of its own. Before the fold the session is asked one quiet turn to consolidate its brain, and a
+//! hear a line of its own. Before the fold the session is asked one quiet send to consolidate its brain, and a
 //! fold the agency answered is reported to the agent's brain; a fold that failed is the journal's, and the room
 //! is told nothing.
 
 use receiver_codes::SessionReason;
 use receiver_policy::providers::{Handover, PROVIDERS};
-use receiver_policy::resident_turn::RESIDENT_TURN;
+use receiver_policy::resident_run::RESIDENT_RUN;
 
 use super::cache::{active_route, force_reset};
 use crate::receiver::Receiver;
 use crate::store::Fault;
 
 /// Whether a room's session is past its fold: a session stands, and the context it carries is past the share the
-/// resident turn folds at.
+/// resident round folds at.
 pub fn past_fold(session: Option<&str>, context_ratio: Option<f64>, fold_ratio: Option<f64>) -> bool {
-  let share = fold_ratio.unwrap_or(RESIDENT_TURN.fold_ratio);
+  let share = fold_ratio.unwrap_or(RESIDENT_RUN.fold_ratio);
   session.is_some() && context_ratio.is_some_and(|ratio| ratio >= share)
 }
 
 /// The fold of one room's session; whether it folded.
 pub async fn compact(receiver: &Receiver, agent: &str, chat_id: i64, session: Option<&str>) -> bool {
   // The session consolidates its brain first, a fold being one of the brain's two triggers; the fold goes ahead
-  // whatever became of that turn (docs/unified-bmo.md, 「The brain's consolidation」).
+  // whatever became of that round (docs/unified-bmo.md, 「The brain's consolidation」).
   if let Some(session) = session {
     super::consolidation::before_fold(receiver, agent, session, chat_id).await;
   }
@@ -51,7 +51,7 @@ pub async fn compact(receiver: &Receiver, agent: &str, chat_id: i64, session: Op
 }
 
 /// What a folded session no longer holds, let go: the brain's marks of what it handed the session, every
-/// document and note version handed in full, so the next turn hands them in full again. A session its program compacted inside a turn is let go of the same way (docs/unified-bmo.md, 「The
+/// document and note version handed in full, so the next send hands them in full again. A session its program compacted inside a send is let go of the same way (docs/unified-bmo.md, 「The
 /// system prompt and the room switch」).
 pub async fn forget_held(receiver: &Receiver, agent: &str, chat_id: i64, session: &str) {
   super::consolidation::report_fold(receiver, agent, session).await;
@@ -71,7 +71,7 @@ pub async fn handover_of(receiver: &Receiver, agent: &str) -> Result<Handover, F
 }
 
 /// An agent's one full session handed over by its own note rather than folded: the owner's word to start it
-/// afresh written with the reason `full`, so its next turn asks it for its handoff file and opens the new session
+/// afresh written with the reason `full`, so its next round asks it for its handoff file and opens the new session
 /// on it, the one way a session is replaced (docs/unified-bmo.md, 「Replacing the session」); whether the word
 /// was written.
 pub async fn hand_off(receiver: &Receiver, agent: &str) -> bool {

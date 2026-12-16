@@ -18,7 +18,7 @@ use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::store::settings;
 use futures_util::future::BoxFuture;
 use receiver_codes::SkipReason;
-use receiver_ports::gate::TurnEvent;
+use receiver_ports::gate::SituationEvent;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
@@ -81,7 +81,7 @@ impl Rooms for Recorded {
     _text: String,
     id: i64,
     _via: Option<String>,
-    _events: Vec<TurnEvent>,
+    _events: Vec<SituationEvent>,
   ) -> BoxFuture<'_, ()> {
     self.0.lock().unwrap().push(id);
     Box::pin(async {})

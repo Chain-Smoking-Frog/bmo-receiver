@@ -259,7 +259,7 @@
             ]
           },
           "personalTurn": {
-            "description": "Whether the turn the named supervisor carries now answers this account's own words and nobody else's, which a\ntool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no turn; a\ncaller finding it absent reads it as false.",
+            "description": "Whether the round the named supervisor carries now answers this account's own words and nobody else's, which a\ntool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no round; a\ncaller finding it absent reads it as false.",
             "type": [
               "boolean",
               "null"
@@ -626,7 +626,7 @@
             ]
           },
           "began": {
-            "description": "The moment the asking turn took its words, in epoch milliseconds: a turn begun at or before its\nagent's reset point is refused.",
+            "description": "The moment the asking round took its words, in epoch milliseconds: a round begun at or before its\nagent's reset point is refused.",
             "format": "int64",
             "type": [
               "integer",
@@ -1313,7 +1313,7 @@
         "type": "object"
       },
       "HandoverPending": {
-        "description": "A handover written for an agent's one session, which its next turn carries out: the agent, and the reason the\nreplacement goes by.",
+        "description": "A handover written for an agent's one session, which its next round carries out: the agent, and the reason the\nreplacement goes by.",
         "properties": {
           "agentName": {
             "type": "string"
@@ -1400,7 +1400,7 @@
         "oneOf": [
           {
             "const": "reply",
-            "description": "It answers something a room or the owner asked or set going, and opens the agent's turn by itself, on a\nsession past its cache lifetime too.",
+            "description": "It answers something a room or the owner asked or set going, and opens the agent's round by itself, on a\nsession past its cache lifetime too.",
             "type": "string"
           },
           {
@@ -1456,7 +1456,7 @@
           },
           "publisher": {
             "default": null,
-            "description": "The unit or source that published the row, kept with it and named in every turn it rides; a row naming none\nis read by the first word of its kind.",
+            "description": "The unit or source that published the row, kept with it and named in every round it rides; a row naming none\nis read by the first word of its kind.",
             "type": [
               "string",
               "null"
@@ -1464,7 +1464,7 @@
           },
           "ridesForGood": {
             "default": false,
-            "description": "Whether it rides its room's rounds for good, opening no turn of its own.",
+            "description": "Whether it rides its room's rounds for good, opening no round of its own.",
             "type": "boolean"
           },
           "ridesUntil": {
@@ -1513,7 +1513,7 @@
           },
           "whisper": {
             "default": false,
-            "description": "Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a turn, which an\nagent-only row does not.",
+            "description": "Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a round, which an\nagent-only row does not.",
             "type": "boolean"
           }
         },
@@ -1946,7 +1946,7 @@
         "type": "object"
       },
       "Live": {
-        "description": "The live board: the process's turns, folds and each room's queued message.",
+        "description": "The live board: the process's rounds, folds and each room's queued message.",
         "properties": {
           "at": {
             "description": "Epoch milliseconds.",
@@ -1965,14 +1965,14 @@
             },
             "type": "array"
           },
-          "turns": {
+          "rounds": {
             "items": true,
             "type": "array"
           }
         },
         "required": [
           "at",
-          "turns",
+          "rounds",
           "compacting",
           "queued"
         ],
@@ -3143,7 +3143,7 @@
         "type": "object"
       },
       "PipelineRound": {
-        "description": "One turn of a round, or its end.",
+        "description": "One send of a round, or its end.",
         "properties": {
           "agentName": {
             "type": "string"
@@ -3177,7 +3177,7 @@
             "type": "integer"
           },
           "kind": {
-            "description": "`turn` (the round's own turn) or `end`.",
+            "description": "`round` (the round's own send) or `end`.",
             "type": "string"
           },
           "loaded": {
@@ -3194,16 +3194,16 @@
             "type": "integer"
           },
           "number": {
-            "description": "From 1: the round's own turn, then the round's end.",
+            "description": "From 1: the round's own send, then the round's end.",
             "format": "int64",
             "type": "integer"
           },
           "outcome": {
-            "description": "`answered` or `failed` for the turn, `message` for the end.",
+            "description": "`answered` or `failed` for the send, `message` for the end.",
             "type": "string"
           },
           "question": {
-            "description": "The row's name: `message` for the round's own turn, empty for its end.",
+            "description": "The row's name: `message` for the round's own send, empty for its end.",
             "type": "string"
           },
           "reads": {
@@ -3216,7 +3216,7 @@
           },
           "session": {
             "default": null,
-            "description": "On the end, the agency session the round's turn ran on, null where it ran on none; null on every other row.",
+            "description": "On the end, the agency session the round's send ran on, null where it ran on none; null on every other row.",
             "type": [
               "string",
               "null"
@@ -3224,7 +3224,7 @@
           },
           "versions": {
             "default": [],
-            "description": "On a turn's row whose turn spanned more than one turn of the agent's program, each of those turns' answers in\norder, the row's answer built from them; empty on every other row.",
+            "description": "On a send's row whose send spanned more than one round of the agent's program, each of those rounds' answers\nin order, the row's answer built from them; empty on every other row.",
             "items": {
               "$ref": "#/components/schemas/RoundVersion"
             },
@@ -3386,7 +3386,7 @@
         "type": "object"
       },
       "QueuedMessage": {
-        "description": "The message a room queued for a turn.",
+        "description": "The message a room queued for a round.",
         "properties": {
           "messageId": {
             "format": "int64",
@@ -3670,7 +3670,7 @@
           },
           "ownProgram": {
             "default": false,
-            "description": "Whether the room keeps a program of its own, its supervisors' turns there going on a lane and a session of\nthe room's own.",
+            "description": "Whether the room keeps a program of its own, its supervisors' rounds there going on a lane and a session of\nthe room's own.",
             "type": "boolean"
           },
           "pair": {
@@ -4413,7 +4413,7 @@
         "type": "object"
       },
       "RoundPipeline": {
-        "description": "What a round's turns wrote in the round log, row by row (docs/instruction.md, 「The round log」).",
+        "description": "What a round's sends wrote in the round log, row by row (docs/instruction.md, 「The round log」).",
         "properties": {
           "round": {
             "type": "string"
@@ -4442,7 +4442,7 @@
             ]
           },
           "how": {
-            "description": "`attached` (a piece of the turn's core that went in full), `held` (one that went as a mark, the session\nholding that version, or a piece the agent read again through the index at a version the session already\nheld) or `read` (a piece the agent read itself through the index during the round at a version new to it).",
+            "description": "`attached` (a piece of the send's core that went in full), `held` (one that went as a mark, the session\nholding that version, or a piece the agent read again through the index at a version the session already\nheld) or `read` (a piece the agent read itself through the index during the round at a version new to it).",
             "type": "string"
           },
           "memoryId": {
@@ -4465,14 +4465,14 @@
         "type": "object"
       },
       "RoundVersion": {
-        "description": "One answer of the program's turns a turn of the process spanned (docs/instruction.md, 「The round log」).",
+        "description": "One answer of the program's rounds a send of the process spanned (docs/instruction.md, 「The round log」).",
         "properties": {
           "opened": {
-            "description": "What opened that turn: `handed`, words handed over (the turn's own prompt or words pushed into it), or\n`program`, the program on its own (a background task's notice).",
+            "description": "What opened that round: `handed`, words handed over (the send's own prompt or words pushed into it), or\n`program`, the program on its own (a background task's notice).",
             "type": "string"
           },
           "text": {
-            "description": "That turn's answer as it wrote it.",
+            "description": "That round's answer as it wrote it.",
             "type": "string"
           }
         },
@@ -4884,29 +4884,29 @@
       "Talk": {
         "description": "A talk's topic and what the owner says.",
         "properties": {
+          "messages": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TalkMessage"
+            },
+            "type": "array"
+          },
           "said": {
             "type": "string"
           },
           "topic": {
             "description": "What the talk is about: `kind` names it, `heading` is its head paragraph and `fields` are the values its\nhead carries; a caller's own kind needs no code in the receiver."
-          },
-          "turns": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/TalkTurn"
-            },
-            "type": "array"
           }
         },
         "required": [
           "topic",
-          "turns",
+          "messages",
           "said"
         ],
         "type": "object"
       },
       "TalkAnswer": {
-        "description": "What a talk's turn answered.",
+        "description": "What a talk's message answered.",
         "properties": {
           "answer": {
             "type": [
@@ -4920,8 +4920,8 @@
         ],
         "type": "object"
       },
-      "TalkTurn": {
-        "description": "A turn of a talk.",
+      "TalkMessage": {
+        "description": "A message of a talk.",
         "properties": {
           "owner": {
             "type": "boolean"
@@ -5031,7 +5031,7 @@
     }
   },
   "info": {
-    "description": "The chat receiver: the rooms and their messages, the rules, rights and windows of each room, the envelope a turn goes out in, and the waking of the agents a room's words, a quiet instruction or a job's end calls for. Every route answers in the common wire format: camelCase keys, times as integers of epoch milliseconds, rooms, messages and people as signed 64-bit integers, lists as pages of items and more, and every failure as a non-2xx answer carrying code and error. The routes a chat provider hands messages over on stand under /chat, as bmo-chat's protocol states them.",
+    "description": "The chat receiver: the rooms and their messages, the rules, rights and windows of each room, the envelope a round goes out in, and the waking of the agents a room's words, a quiet instruction or a job's end calls for. Every route answers in the common wire format: camelCase keys, times as integers of epoch milliseconds, rooms, messages and people as signed 64-bit integers, lists as pages of items and more, and every failure as a non-2xx answer carrying code and error. The routes a chat provider hands messages over on stand under /chat, as bmo-chat's protocol states them.",
     "title": "bmo-receiver",
     "version": "0.0.0"
   },
@@ -5954,7 +5954,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, upstream-failed, stopping"
           }
         },
-        "summary": "A standing session, named as the agency names it, asked for its handoff file ahead of a fresh session, kept for that session's first turn.",
+        "summary": "A standing session, named as the agency names it, asked for its handoff file ahead of a fresh session, kept for that session's first round.",
         "tags": [
           "Handoffs"
         ],
@@ -6011,7 +6011,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed"
           }
         },
-        "summary": "An agent's one session asked to hand over at its next turn: it writes its handoff note and a fresh session opens on it.",
+        "summary": "An agent's one session asked to hand over at its next round: it writes its handoff note and a fresh session opens on it.",
         "tags": [
           "Handovers"
         ],
@@ -8812,7 +8812,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, private-room, failed"
           }
         },
-        "summary": "Sets a room's brief, which rides that room's turns alone, or takes it away with null.",
+        "summary": "Sets a room's brief, which rides that room's rounds alone, or takes it away with null.",
         "tags": [
           "Rooms"
         ],
@@ -10856,7 +10856,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, private-room, failed"
           }
         },
-        "summary": "Sets whether a room keeps a program of its own: every supervisor's turns there go on a lane and a session of the room's own from its next turn.",
+        "summary": "Sets whether a room keeps a program of its own: every supervisor's rounds there go on a lane and a session of the room's own from its next round.",
         "tags": [
           "Rooms"
         ],
@@ -12832,7 +12832,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, not-found, conflict, upstream-failed, failed"
           }
         },
-        "summary": "A supervisor taken out, the rooms naming it handed to the agency as shared; a seeded supervisor, the default answerer and one a turn holds are refused.",
+        "summary": "A supervisor taken out, the rooms naming it handed to the agency as shared; a seeded supervisor, the default answerer and one a round holds are refused.",
         "tags": [
           "Supervisors"
         ],

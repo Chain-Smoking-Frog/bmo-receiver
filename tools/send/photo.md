@@ -10,10 +10,10 @@ Send one picture, or several as one album, into a room. What you say of the pict
     such as `data/collected/<file>.png`; it is read against the folder that holds the data root, then the data
     root, then the working folder.
   - `label`: a word drawn on a dark band along the lower edge of that picture; default: none.
-- `chat`: the room, by chat id; default: the room this turn answers.
+- `chat`: the room, by chat id; default: the room this round answers.
 - `replyTo`: the message this send replies to, by its number in that room, written as a string of
   digits; default: none.
-- `via`: the road to send on; default: the road this turn answers on. Pass it only when the room is reached on more
+- `via`: the road to send on; default: the road this round answers on. Pass it only when the room is reached on more
   than one road.
 - `caption`: words under the pictures. In your own round's room a caption is refused; leave it out and put the words
   in your answer.
@@ -30,8 +30,8 @@ Plain text lines:
 - `sent` for one picture, `sent N of M pictures as an album` for several.
 - `not sent as pictures (N):` with each address and why, when some did not go.
 - `sent without the label drawn in (N):` with each address, when a label could not be drawn.
-- Outside your own round in that room (a job, a worker, another room's turn) the pictures are handed to the room's
-  supervisor instead, and the answer is `Handed to <agent> to say in chat <room> in its own turn (order <id>)`.
+- Outside your own round in that room (a job, a worker, another room's round) the pictures are handed to the room's
+  supervisor instead, and the answer is `Handed to <agent> to say in chat <room> in its own round (order <id>)`.
   Nothing went out on that call; do not send it again.
 
 ## Refusals
@@ -40,8 +40,8 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 
 | Refusal | What to do |
 |---|---|
-| `... was reset after this turn began ...` | End the turn. Make no other call. |
-| `this call was made outside any room's turn ...` | Call again with `chat`. |
+| `... was reset after this round began ...` | End the round. Make no other call. |
+| `this call was made outside any round ...` | Call again with `chat`. |
 | `a picture to send and the room to send it to` | Pass at least one `url` that is not empty. |
 | `<url> is neither a web address nor a file of the data root`, `... is not a file on this machine`, `... is outside the data root of <agent>` | Pass a web address or a path of a file under the data root. |
 | `path-outside: the path is not one of the caller's own` | That picture stands beyond your account's own folders, which is answered the same whether a file stands there or not. Lay the picture in the room's outbox or pass a web address, and call again. |
@@ -51,6 +51,6 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | `the road <road> does not perform ...` | That road carries no pictures. Pass `via` with another road that reaches the room, or say so in your answer. |
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... has its avatar switch off ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Say so in your answer. |
 | `<road> cannot send under the name of <agent>`, `<road> gave <agent> no number ...` | The road cannot send as you there. Say so in your answer. |
-| `this is a quiet turn ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
+| `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | The pictures may still have gone. Look at the room before calling again. |

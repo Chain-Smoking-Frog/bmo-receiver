@@ -606,7 +606,7 @@ export function receiverClient(options: ReceiverOptions) {
       return result.response.status === 204 ? (answered(result), null) : answered(result);
     },
 
-    /** `POST /handovers/{agentName}`: the agent's one session hands over at its next turn. */
+    /** `POST /handovers/{agentName}`: the agent's one session hands over at its next round. */
     async handOver(agentName: string, body: HandoverAsked): Promise<HandoverPending> {
       return answered(await client.POST("/handovers/{agentName}", { params: { path: { agentName } }, body }));
     },

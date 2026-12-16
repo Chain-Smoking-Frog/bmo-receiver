@@ -39,12 +39,12 @@ struct Hub {
   run: String,
   next_id: i64,
   ring: VecDeque<Value>,
-  // The turns this process runs, by the id each is moved and ended by.
-  turns: std::collections::BTreeMap<u64, Value>,
-  next_turn: u64,
+  // The rounds this process runs, by the id each is moved and ended by.
+  rounds: std::collections::BTreeMap<u64, Value>,
+  next_round: u64,
   // The rooms whose session this process is folding, and since when.
   compacting: std::collections::BTreeMap<i64, i64>,
-  // The last message each room queued for a turn of this process's that no turn has taken yet.
+  // The last message each room queued for a round of this process's that no round has taken yet.
   queued: std::collections::BTreeMap<i64, Value>,
   // The events that stand for a screen connecting later, by the slot their publisher names.
   standing: std::collections::BTreeMap<u64, Value>,
@@ -71,8 +71,8 @@ impl Events {
         run: started.to_string(),
         next_id: 1,
         ring: VecDeque::new(),
-        turns: std::collections::BTreeMap::new(),
-        next_turn: 1,
+        rounds: std::collections::BTreeMap::new(),
+        next_round: 1,
         compacting: std::collections::BTreeMap::new(),
         queued: std::collections::BTreeMap::new(),
         standing: std::collections::BTreeMap::new(),
@@ -185,52 +185,52 @@ impl Events {
     gone.await;
   }
 
-  /// A turn of this process's own begun in a room, as the picture's turns hold one: the id it is moved and
+  /// A round of this process's own begun in a room, as the picture's rounds hold one: the id it is moved and
   /// ended by. The picture goes out again with it.
-  pub fn begin_turn(&self, turn: Value) -> u64 {
+  pub fn begin_round(&self, round: Value) -> u64 {
     let mut hub = self.hub();
-    let id = hub.next_turn;
+    let id = hub.next_round;
 
-    hub.next_turn += 1;
-    hub.take_queued(&turn);
-    hub.turns.insert(id, turn);
+    hub.next_round += 1;
+    hub.take_queued(&round);
+    hub.rounds.insert(id, round);
     hub.redraw();
 
     id
   }
 
-  /// A turn of this process's own moved on to messages of its room it read while it works, pushed into it or shown
-  /// under a question: it reads the newest of them last, among the rest it read, and a queued one among them is
-  /// taken (docs/receiver.md, 「The event stream」). The picture goes out again with it.
-  pub fn move_turn(&self, id: u64, message_ids: &[i64]) {
+  /// A round of this process's own moved on to messages of its room it read while it works, pushed into it or
+  /// shown under a question: it reads the newest of them last, among the rest it read, and a queued one among them
+  /// is taken (docs/receiver.md, 「The event stream」). The picture goes out again with it.
+  pub fn move_round(&self, id: u64, message_ids: &[i64]) {
     let mut hub = self.hub();
-    let Some(turn) = hub.turns.get_mut(&id) else {
+    let Some(round) = hub.rounds.get_mut(&id) else {
       return;
     };
     let Some(newest) = message_ids.last() else {
       return;
     };
     let mut read: Vec<i64> =
-      turn["messageIds"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
+      round["messageIds"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
     let fresh: Vec<i64> = message_ids.iter().copied().filter(|id| !read.contains(id)).collect();
-    let messages = turn["messages"].as_u64().unwrap_or_default() + fresh.len() as u64;
+    let messages = round["messages"].as_u64().unwrap_or_default() + fresh.len() as u64;
 
     read.extend(fresh);
-    turn["messageId"] = json!(newest);
-    turn["messageIds"] = json!(read);
-    turn["messages"] = json!(messages);
+    round["messageId"] = json!(newest);
+    round["messageIds"] = json!(read);
+    round["messages"] = json!(messages);
 
-    let turn = turn.clone();
+    let round = round.clone();
 
-    hub.take_queued(&turn);
+    hub.take_queued(&round);
     hub.redraw();
   }
 
-  /// A turn of this process's own over.
-  pub fn end_turn(&self, id: u64) {
+  /// A round of this process's own over.
+  pub fn end_round(&self, id: u64) {
     let mut hub = self.hub();
 
-    if hub.turns.remove(&id).is_some() {
+    if hub.rounds.remove(&id).is_some() {
       hub.redraw();
     }
   }
@@ -252,8 +252,8 @@ impl Events {
     }
   }
 
-  /// A message put into its room's queue for a turn of this process's, which stands as the room's queued one
-  /// until a turn takes it or another is put in after it (docs/receiver.md, 「The event stream」).
+  /// A message put into its room's queue for a round of this process's, which stands as the room's queued one
+  /// until a round takes it or another is put in after it (docs/receiver.md, 「The event stream」).
   pub fn queue_message(&self, chat_id: i64, message_id: i64) {
     let mut hub = self.hub();
 
@@ -352,7 +352,7 @@ impl Hub {
   }
 
   // A reader naming no run starts at the present: the picture, then every standing event, which the picture
-  // names the turns of. A reader with a cursor is handed what the ring holds after it, a cursor of another run
+  // names the rounds of. A reader with a cursor is handed what the ring holds after it, a cursor of another run
   // counting from the ring's start, and ahead of that the standing events after it that the ring no longer
   // holds, so the ids it is handed still rise. The picture goes after the replay: the ring may hold an earlier
   // picture of the same run, and a screen keeps whichever arrives last.
@@ -399,7 +399,7 @@ impl Hub {
     (opening, frames)
   }
 
-  // The picture of what runs: this process's turns, its folds and each room's queued message.
+  // The picture of what runs: this process's rounds, its folds and each room's queued message.
   fn picture_now(&self) -> Value {
     let folds: Vec<Value> = self
       .compacting
@@ -409,18 +409,18 @@ impl Hub {
 
     json!({
       "at": now_ms() / 1000,
-      "turns": self.turns.values().cloned().collect::<Vec<_>>(),
+      "rounds": self.rounds.values().cloned().collect::<Vec<_>>(),
       "compacting": folds,
       "queued": self.queued.values().cloned().collect::<Vec<_>>(),
     })
   }
 
-  // A turn that read the room's queued message has taken it; one reading another leaves it standing. What
-  // says it was taken is the message standing among the turn's own, whether or not the room's road gives the
-  // turn a speaker to be shown as — any agent's turn reading the message answered it as surely as the chat
+  // A round that read the room's queued message has taken it; one reading another leaves it standing. What
+  // says it was taken is the message standing among the round's own, whether or not the room's road gives the
+  // round a speaker to be shown as — any agent's round reading the message answered it as surely as the chat
   // agent's.
-  fn take_queued(&mut self, turn: &Value) {
-    let Some(chat) = turn["chatId"].as_i64() else {
+  fn take_queued(&mut self, round: &Value) {
+    let Some(chat) = round["chatId"].as_i64() else {
       return;
     };
 
@@ -428,9 +428,9 @@ impl Hub {
       return;
     }
 
-    let reading = turn["messageId"].as_i64();
+    let reading = round["messageId"].as_i64();
     let read: Vec<i64> =
-      turn["messageIds"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
+      round["messageIds"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
     let taken = self.queued.get(&chat).is_some_and(|queued| {
       queued["messageId"].as_i64().is_some_and(|id| Some(id) == reading || read.contains(&id))
     });
@@ -602,16 +602,16 @@ impl News for Events {
     self.forget_room(chat_id)
   }
 
-  fn begin_turn(&self, turn: &Value) -> u64 {
-    self.begin_turn(turn.clone())
+  fn begin_round(&self, round: &Value) -> u64 {
+    self.begin_round(round.clone())
   }
 
-  fn move_turn(&self, id: u64, message_ids: &[i64]) {
-    self.move_turn(id, message_ids)
+  fn move_round(&self, id: u64, message_ids: &[i64]) {
+    self.move_round(id, message_ids)
   }
 
-  fn end_turn(&self, id: u64) {
-    self.end_turn(id)
+  fn end_round(&self, id: u64) {
+    self.end_round(id)
   }
 
   fn picture(&self) -> Value {

@@ -1,4 +1,4 @@
-//! The room's situation note (docs/instruction.md, 「The situation note」): one light turn reads the room's note as it
+//! The room's situation note (docs/instruction.md, 「The situation note」): one light round reads the room's note as it
 //! stands and the messages that came in since it last read the room's record, writes it afresh and keeps it for the
 //! room with the row it read to. The note is the receiver's own row, one a room. It is written when the agent's
 //! session leaves a room it answered in, before a handoff and on a keepalive touch, and a session reads a room's
@@ -32,7 +32,7 @@ pub async fn read(db: &DatabaseConnection, chat_id: i64) -> Result<Option<String
   Ok((!text.trim().is_empty() && !first_person_claim(&text, &CHAT_ROUND.situation.claim)).then_some(text))
 }
 
-/// The room's note replaced by what the update turn wrote, and the row of the room's record it has read to, taken
+/// The room's note replaced by what the update round wrote, and the row of the room's record it has read to, taken
 /// only where the note changed; the position moves even where the note stands.
 pub async fn write(
   db: &DatabaseConnection,
@@ -119,14 +119,14 @@ pub async fn attach(
 }
 
 /// Whether a gap as long as `standing` messages is read as its newest `gap` alone: a room the note has not read
-/// for long is caught up from its latest messages, so one turn is never asked to read a whole backlog; a gap of 0
+/// for long is caught up from its latest messages, so one round is never asked to read a whole backlog; a gap of 0
 /// reads every message since the mark.
 pub fn catch_up(gap: usize, standing: i64) -> bool {
   gap > 0 && standing > i64::try_from(gap).unwrap_or(i64::MAX)
 }
 
-/// The one turn that updates the note: the system's own whispered line naming the room. The session reads the note
-/// and the room's record for itself; what the turn is asked is the page's rule.
+/// The one round that updates the note: the system's own whispered line naming the room. The session reads the note
+/// and the room's record for itself; what the round is asked is the page's rule.
 pub fn update_prompt(chat_id: i64) -> String {
   let said = &CHAT_ROUND.situation;
 
@@ -163,7 +163,7 @@ fn flattened(text: &str) -> String {
     .to_owned()
 }
 
-/// Whether the note repeats a sentence of a line the turn was shown: a message, the agent's own answer, or a
+/// Whether the note repeats a sentence of a line the round was shown: a message, the agent's own answer, or a
 /// quiet instruction.
 fn copies(answer: &str, shown: &[String]) -> bool {
   let lines: Vec<String> = shown.iter().map(|line| flattened(line)).collect();
@@ -175,7 +175,7 @@ fn copies(answer: &str, shown: &[String]) -> bool {
   })
 }
 
-/// The note an update turn's answer writes: one line, under the policy's ceiling, none where the turn skipped,
+/// The note an update round's answer writes: one line, under the policy's ceiling, none where the round skipped,
 /// waited or said nothing, and none that copies a shown line or makes a first-person claim of a reply, a fix, an
 /// attachment or a send.
 pub fn note_from_answer(answer: &str, shown: &[String]) -> Option<String> {
@@ -255,7 +255,7 @@ pub async fn settle(db: &DatabaseConnection, agent: &str, chat_id: i64) {
   keep_owed(db, agent, &rooms).await;
 }
 
-/// One room's note update, ready to be asked: the turn's prompt, and what its answer is read against.
+/// One room's note update, ready to be asked: the round's prompt, and what its answer is read against.
 pub struct Update {
   pub chat_id: i64,
   pub prompt: String,
@@ -264,7 +264,7 @@ pub struct Update {
   through: Option<i64>,
 }
 
-/// The update of a room's note as its turn is asked (docs/instruction.md, 「The situation note」): the note as it
+/// The update of a room's note as its round is asked (docs/instruction.md, 「The situation note」): the note as it
 /// stands and what it has not read — the room's record after the row it read to, or, where the room has no note
 /// yet, the latest messages the policy names, so the first note has a room to stand on. A gap longer than the
 /// policy's bound is read as its newest messages alone. None where the record holds nothing the note has not read.
@@ -305,8 +305,8 @@ pub async fn update_of(receiver: &Receiver, chat_id: i64) -> Result<Option<Updat
   }))
 }
 
-/// What an update turn answered, kept: the note it wrote, or the note as it stood where it wrote none, with the
-/// row the turn read to; and the session that answered recorded as holding the note it wrote.
+/// What an update round answered, kept: the note it wrote, or the note as it stood where it wrote none, with the
+/// row the round read to; and the session that answered recorded as holding the note it wrote.
 pub async fn written(db: &DatabaseConnection, update: &Update, answer: &str) -> Result<(), Fault> {
   let Some(note) = note_from_answer(answer, &update.lines).or(update.old.clone()) else {
     return Ok(());

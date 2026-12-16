@@ -76,19 +76,19 @@ struct Instruction {
   events: Vec<String>,
   #[serde(default)]
   agent_only: bool,
-  /// Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a turn.
+  /// Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a round.
   #[serde(default)]
   whisper: bool,
   #[serde(default)]
   rides_until: Option<i64>,
-  /// Whether it rides its room's rounds for good, opening no turn of its own.
+  /// Whether it rides its room's rounds for good, opening no round of its own.
   #[serde(default)]
   rides_for_good: bool,
   #[serde(default)]
   via: Option<String>,
   #[serde(default)]
   run: Option<i64>,
-  /// The unit that published it, kept with the row and named in every turn it rides.
+  /// The unit that published it, kept with the row and named in every round it rides.
   #[serde(default)]
   publisher: Option<String>,
   /// A fixed line the room hears at once as the service's own, as the row is written, for a fact a person must not
@@ -292,7 +292,7 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
     println!("chat {chat_id}: the {} line beside instruction {id} went unsaid: {why}", line.code());
   }
 
-  // A room reply, or a quiet instruction, opens the agent's turn there at once; housekeeping and a row that rides
+  // A room reply, or a quiet instruction, opens the agent's round there at once; housekeeping and a row that rides
   // wait for the pass.
   let replies = queued.cause == Cause::Reply
     && !queued.agent_only

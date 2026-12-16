@@ -1,12 +1,12 @@
-//! Words that arrive while a round's turn is working, put into that turn at its next look rather than held for
-//! the next round (the agency's `docs/agent-control.md`, 「Words that arrive while a turn is working」;
+//! Words that arrive while a round's send is working, put into that run at its next look rather than held for
+//! the next round (the agency's `docs/agent-control.md`, 「Words that arrive while a round is working」;
 //! docs/bmo-window.md, 「The openings」, `push`): the one paragraph they go in as, the chat and system lines a round's
-//! own turn carries, in the order they arrived, with no marker, count or scope line of their own.
+//! own send carries, in the order they arrived, with no marker, count or scope line of their own.
 
 use crate::Fault;
 use crate::receiver::{Inbound, Receiver};
 
-/// What a push carries into the working turn.
+/// What a push carries into the working run.
 pub struct Push<'a> {
   pub receiver: &'a Receiver,
   pub messages: &'a [Inbound],
@@ -21,7 +21,7 @@ pub struct Paragraph {
   pub instructions: String,
 }
 
-/// The paragraph the push's words go into the working turn as: the lines the round's own are, one to a message and one
+/// The paragraph the push's words go into the working run as: the lines the round's own are, one to a message and one
 /// to an instruction, in the order they arrived, each message from another room on the lane keeping its room's tag.
 pub async fn paragraph(push: &Push<'_>) -> Result<Paragraph, Fault> {
   let (lines, shown) =

@@ -114,7 +114,7 @@ async fn a_say_a_command_asks_outside_any_turn_becomes_an_order_for_the_rooms_su
   // SAFETY: this process runs this one test alone, so no other thread reads the environment.
   unsafe {
     std::env::remove_var("BMO_AGENT_PLACE");
-    std::env::remove_var("BMO_TURN_AGENT");
+    std::env::remove_var("BMO_RUN_AGENT");
     std::env::remove_var("BMO_TASK_LOCKED");
   }
 
@@ -156,7 +156,7 @@ async fn a_say_a_command_asks_outside_any_turn_becomes_an_order_for_the_rooms_su
   assert_eq!((agent.as_str(), *room, sort.as_str()), (AGENT, ROOM, "handed"));
   assert_eq!(
     text,
-    "a process outside any agent's turn, through bmo room say: a line: The build is green."
+    "a process outside any agent's round, through bmo room say: a line: The build is green."
   );
 }
 

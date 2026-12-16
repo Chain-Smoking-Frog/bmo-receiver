@@ -1,5 +1,5 @@
 //! The cache warmer's touch of a quiet room's session (docs/bmo-window.md, 「The touch」; docs/boundary-api.md,
-//! 「The cache warmer」): the touch is a turn of the room the default answerer's session last stood
+//! 「The cache warmer」): the touch is a round of the room the default answerer's session last stood
 //! in, handed the keepalive prompt; it goes in only where nothing else of the conversation stands, and the answer
 //! to the warmer's ping names which of the four it was — warmed, busy, skipped with a code, or failed with a
 //! reason.
@@ -210,8 +210,8 @@ pub async fn touch(
     };
   }
 
-  // A touch writes the situation notes the session owes, and those turns are what keeps the prefix warm
-  // (docs/instruction.md, 「The situation note」): the keepalive prompt goes in only where no note's turn did.
+  // A touch writes the situation notes the session owes, and those rounds are what keeps the prefix warm
+  // (docs/instruction.md, 「The situation note」): the keepalive prompt goes in only where no note's round did.
   match conversations.owed_notes(None).await {
     Ok(0) => {}
     Ok(_) => {

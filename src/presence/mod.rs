@@ -1,6 +1,6 @@
 //! Who is writing in a room now and who is reachable now (docs/receiver.md, 「Typing and presence」): the typing
 //! marks that stand, by room and by who writes, and the presence each source told, by its source, held in memory
-//! alone and told on the event stream per room. Nothing here is filed, wakes anybody or reaches a turn.
+//! alone and told on the event stream per room. Nothing here is filed, wakes anybody or reaches a round.
 //!
 //! This module holds and tells; what is taken from a chat service, the console and a round, and the rooms a person
 //! stands in, are read by `taken`.
@@ -24,7 +24,7 @@ pub enum Who {
   Account(i64),
   /// A chat service's person linked to no account, by the service's key and the person's number.
   Person { via: String, person: i64 },
-  /// The room's answerer, by the agent's registration name; the stream names it by the turn's speaker.
+  /// The room's answerer, by the agent's registration name; the stream names it by the round's speaker.
   Answerer(String),
 }
 
@@ -66,7 +66,7 @@ pub enum Source {
 
 /// One typing mark as it is told: the room, who writes, the chat service that told it where one did, whether it
 /// is on, how long it stands unless told again (none for one that stands until told off), and the speaker the
-/// stream names the room's turns under, for the answerer's.
+/// stream names the room's rounds under, for the answerer's.
 #[derive(Clone, Debug)]
 pub struct Mark {
   pub room: i64,
@@ -366,7 +366,7 @@ fn presence_key(room: i64, who: &Who) -> String {
 }
 
 /// A typing mark as the stream tells it: its room, who writes, whether on, and its life in milliseconds, null for
-/// a mark that stands until told off; the answerer's under the speaker the room's turns are told under.
+/// a mark that stands until told off; the answerer's under the speaker the room's rounds are told under.
 pub fn typing_event(
   (room, who): &(i64, Who),
   speaker: Option<&Value>,

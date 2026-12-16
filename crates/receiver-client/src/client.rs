@@ -753,7 +753,7 @@ impl ReceiverClient {
       .map_err(|why| ClientFailure::Unreadable(why.to_string()))
   }
 
-  /// `POST /handovers/{agentName}`: the agent's one session hands over at its next turn.
+  /// `POST /handovers/{agentName}`: the agent's one session hands over at its next round.
   pub async fn hand_over(&self, agent_name: &str, asked: &HandoverAsked) -> Answer<HandoverPending> {
     self.answered(self.send(Method::POST, &["handovers", agent_name], asked)).await
   }

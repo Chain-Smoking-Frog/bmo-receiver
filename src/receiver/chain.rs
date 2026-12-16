@@ -1,6 +1,6 @@
 //! The delegation chain's word on the chat services a supervisor's account may use (docs/wake.md, 「Who reaches the
 //! session」): one judgement, asked afresh each time, for every way a supervisor reaches a chat service through the
-//! receiver: the words that would wake it, the answer its turn writes and the sends its tools make. And the
+//! receiver: the words that would wake it, the answer its round writes and the sends its tools make. And the
 //! messenger account a person set on a chat service (docs/receiver.md, 「A person's messenger account」), read
 //! afresh for each call that acts in their own account.
 

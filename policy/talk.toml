@@ -1,14 +1,14 @@
 # A talk the owner has with the default answerer from the console about one thing the owner has open there (docs/boundary-
-# api.md, 「For bmo-job」, `POST /talks`): the line a turn of it is composed in, on the system's own grammar (docs/messages.md, 「The line grammar」): the
+# api.md, 「For bmo-job」, `POST /talks`): the line a message of it is composed in, on the system's own grammar (docs/messages.md, 「The line grammar」): the
 # tags it stands under, the owner's words, and a note on a line of its own for each fact beside them. `{owner}` is the
 # owner's name as the configuration gives it, `{agent}` the default answerer's registered label; `{name}` marks what
 # each other line carries.
 
-# How many of the last turns a turn restates, and how much of each, in characters.
-turns_given = 6
-turn_clip = 1500
+# How many of the last messages a message restates, and how much of each, in characters.
+messages_given = 6
+message_clip = 1500
 
-# An earlier turn restated as a note under the words, by its speaker.
+# An earlier message restated as a note under the words, by its speaker.
 before = "before: {speaker}: {text}"
 owner = "{owner}"
 agent = "{agent}"

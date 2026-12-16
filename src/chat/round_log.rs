@@ -1,4 +1,4 @@
-//! The round log (docs/instruction.md, 「The round log」): a row for a round's own turn and one for its end, read
+//! The round log (docs/instruction.md, 「The round log」): a row for a round's own send and one for its end, read
 //! back by round. The rows of a judgement, an audit, a closing check or an instruction stage are no longer written.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -11,7 +11,7 @@ use crate::receiver::Receiver;
 use crate::store::{Fault, settings};
 use crate::{all, now_ms, one, run};
 
-/// What the session held as a round's turn went out: the session it continued and each path it held with the
+/// What the session held as a round's send went out: the session it continued and each path it held with the
 /// version.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Before {
@@ -128,14 +128,14 @@ async fn logged_reads(receiver: &Receiver, runs: &[String], index: &[(String, In
   paths
 }
 
-/// The name the message turn's row goes by.
+/// The name the message send's row goes by.
 pub const MESSAGE: &str = "message";
 
 /// What a row of the log is a row of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-  /// The round's own turn, whose answer is the message.
-  Turn,
+  /// The round's own send, whose answer is the message.
+  Round,
   /// The round's end.
   End,
 }
@@ -143,7 +143,7 @@ pub enum Kind {
 impl Kind {
   pub fn word(self) -> &'static str {
     match self {
-      Self::Turn => "turn",
+      Self::Round => "round",
       Self::End => "end",
     }
   }
@@ -152,7 +152,7 @@ impl Kind {
 /// What the journal records where a run failed with nothing said of why.
 pub const NO_REASON: &str = "none given";
 
-/// How a turn of the round ended: answered, or failed.
+/// How a send of the round ended: answered, or failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answered {
   Answered,
@@ -188,7 +188,7 @@ impl Read {
 }
 
 /// The log of one round as it is written: the round, the room and the agent, whose conversations tell each row,
-/// the number the next row takes, counted from 1, and the answer the last turn gave, which the next is compared
+/// the number the next row takes, counted from 1, and the answer the last send gave, which the next is compared
 /// with.
 pub struct Log {
   receiver: Receiver,
@@ -211,9 +211,9 @@ impl Log {
     }
   }
 
-  /// A turn of the round written down: its question, its answer where it gave one, how it ended, what the row says
+  /// A send of the round written down: its question, its answer where it gave one, how it ended, what the row says
   /// beside that ending (why a run failed) and how long it took.
-  pub async fn turn(
+  pub async fn round(
     &mut self,
     kind: Kind,
     question: &str,
@@ -245,8 +245,8 @@ impl Log {
     }
   }
 
-  /// The round's end written down, why it ended so, what the round read from the brain and the session its turn ran
-  /// on.
+  /// The round's end written down, why it ended so, what the round read from the brain and the session its send
+  /// ran on.
   pub async fn end(&mut self, detail: &str, ms: i64, reads: &[Read], session: Option<&str>) {
     let row = Row {
       kind: Kind::End,

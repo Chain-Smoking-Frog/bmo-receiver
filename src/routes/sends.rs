@@ -1,15 +1,15 @@
 //! A send asked of the running receiver (docs/boundary-api.md, 「Sends」; docs/chat-mcp.md, 「How a call runs」):
 //! a picture or an album, a file or an album of files, a reaction, a pin, a sticker or a fair draw, carried on the
-//! receiver's own lines as the agent the asker names, on the road the turn names — since a sending tool's process
+//! receiver's own lines as the agent the asker names, on the road the round names — since a sending tool's process
 //! and a shell's hold none of them — and the verbs the road a room is answered on performs, which a procedure
 //! read there is held to.
 //!
 //! Words go into a room as a `say` of the agent's own round (docs/messages.md, 「What an agent can send back」):
 //! an act holding words — a line, a voice note, words said aloud, a picture or a file with a caption — asked in
-//! its agent's own round for the room its turn works in goes straight there through the round's own gates, and
+//! its agent's own round for the room its round works in goes straight there through the round's own gates, and
 //! every other send — words for any other room, even one the same agent answers — is handed to that room's
-//! supervisor as an order, whose round there takes it up in its own turn, and nothing goes out on that call. A
-//! send an agent asks into a room its quiet turn works in is refused before any of these, which no room's words
+//! supervisor as an order, whose round there takes it up in its own round, and nothing goes out on that call. A
+//! send an agent asks into a room its quiet round works in is refused before any of these, which no room's words
 //! opened and which holds only agent-only rows.
 
 use axum::{
@@ -23,15 +23,15 @@ use serde_json::json;
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
+use room_calls::line::NO_ROOM;
 use room_calls::reach::Reach;
 use room_calls::sends::{Act, Asked, Asker};
-use room_calls::turn::NO_ROOM;
 
 use super::{Answered, Served, answered, query, read, refused};
 use crate::chat::conversation::Saying;
 use crate::chat::cut_off;
 use crate::chat::handed;
-use crate::chat::quiet_turn;
+use crate::chat::quiet_round;
 use crate::chat::relays::{self, Relay};
 use crate::chat::spoken;
 use crate::form::outgoing;
@@ -87,7 +87,7 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
   }
 }
 
-// One act holding words, asked by the agent's own round for the room its turn works in: its send built as the
+// One act holding words, asked by the agent's own round for the room its round works in: its send built as the
 // tool asked it, and put into the room through the round's own gates, which carry everything that follows the
 // room's answer going out (docs/messages.md, 「What an agent can send back」). The lines the room is answered with.
 async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String> {
@@ -99,7 +99,7 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
     .map(str::trim)
     .filter(|agent| !agent.is_empty())
     .ok_or_else(|| "no agent's round asks this send".to_owned())?;
-  let turn_chat = handed::turn_room(asker).ok_or_else(|| NO_ROOM.to_owned())?;
+  let round_chat = handed::round_room(asker).ok_or_else(|| NO_ROOM.to_owned())?;
   let runner = receiver.runner().ok_or_else(|| "no conversations stand to say anything".to_owned())?;
   let (words, send, reply_to, via, spoken, mut lines) = match act {
     Act::Say(input) => (
@@ -208,7 +208,7 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
   let sent = runner
     .say(
       agent,
-      turn_chat,
+      round_chat,
       chat,
       Saying {
         words,
@@ -228,7 +228,7 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
   Ok(lines)
 }
 
-// Whether the words of the asker's own round go straight into the room the act names: only the room its turn
+// Whether the words of the asker's own round go straight into the room the act names: only the room its round
 // works in. Every other room is handed to its supervisor, even one the asker's own agent answers.
 fn goes_direct(asked: &Asked) -> bool {
   let Asked { asker, act } = asked;
@@ -265,7 +265,7 @@ async fn handed(receiver: &Receiver, asked: &Asked) -> Result<serde_json::Value,
 
   if let Act::Say(input) = act
     && input.reply
-    && let Some(asking) = handed::turn_room(asker).filter(|asking| *asking != chat)
+    && let Some(asking) = handed::round_room(asker).filter(|asking| *asking != chat)
     && relays::wait_on_order(receiver.db(), chat, asking, handing.id, &input.text)
       .await
       .map_err(VerbError::Store)?
@@ -302,7 +302,7 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
     return answered(answer);
   }
 
-  if let Some(refusal) = quiet_turn::refused(&receiver, &asked.asker) {
+  if let Some(refusal) = quiet_round::refused(&receiver, &asked.asker) {
     return answered(json!({ "lines": [], "refusal": refusal }));
   }
 

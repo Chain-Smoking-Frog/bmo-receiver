@@ -1,5 +1,5 @@
-//! The parts of a request's session record the receiver's tools read, and the turn's variables read afresh from
-//! it (docs/chat-mcp.md, 「Turn context»). The record is the launcher's; a field it holds that no tool of this
+//! The parts of a request's session record the receiver's tools read, and the line's variables read afresh from
+//! it (docs/chat-mcp.md, 「Call context」). The record is the launcher's; a field it holds that no tool of this
 //! repository reads is passed over.
 
 use std::collections::BTreeMap;
@@ -49,9 +49,9 @@ impl Session {
     self
   }
 
-  /// Every variable of the turn the request is made in: the run the resident program's place names standing over
-  /// the run's own variables, and a person's turn naming none from the place.
-  pub fn turn_variables(&self) -> BTreeMap<String, String> {
+  /// Every variable of the line the request is made in: the run the resident program's place names standing over
+  /// the run's own variables, and a person's line naming none from the place.
+  pub fn line_variables(&self) -> BTreeMap<String, String> {
     let mut variables = self.run_variables.clone();
 
     variables.extend(place_variables(self));
@@ -59,7 +59,7 @@ impl Session {
   }
 }
 
-// The place's run variables, none where it names a person's turn or holds no run.
+// The place's run variables, none where it names a person's line or holds no run.
 fn place_variables(session: &Session) -> BTreeMap<String, String> {
   let from_place = session.place.as_ref().and_then(|place| -> Option<BTreeMap<String, String>> {
     let read = std::fs::read_to_string(place.join("run.json")).ok()?;

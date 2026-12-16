@@ -1,4 +1,4 @@
-//! The receiver's side of the tool host's call protocol: a request read or refused, the turn's variables read from
+//! The receiver's side of the tool host's call protocol: a request read or refused, the round's variables read from
 //! the record, an answer written as the protocol writes one, and the units found under the data root.
 
 use std::collections::BTreeMap;
@@ -64,7 +64,7 @@ fn a_call_is_read_with_its_record_and_another_protocol_or_shape_is_refused() {
         "capabilities": ["room.tools"],
         "dataRoot": "/data",
         "place": "/data/places/a",
-        "runVariables": { "BMO_TURN_CHAT": "-5" },
+        "runVariables": { "BMO_RUN_CHAT": "-5" },
       },
       "callback": "/run/socket",
     })
@@ -105,7 +105,7 @@ fn a_call_is_read_with_its_record_and_another_protocol_or_shape_is_refused() {
 }
 
 #[test]
-fn the_places_run_variables_stand_over_the_records_own_and_a_persons_turn_names_none_from_the_place() {
+fn the_places_run_variables_stand_over_the_records_own_and_a_persons_line_names_none_from_the_place() {
   let place = tempfile::tempdir().unwrap();
   let record = |run: serde_json::Value| {
     std::fs::write(place.path().join("run.json"), run.to_string()).unwrap();
@@ -113,28 +113,28 @@ fn the_places_run_variables_stand_over_the_records_own_and_a_persons_turn_names_
     Session {
       place: Some(place.path().to_path_buf()),
       run_variables: BTreeMap::from([
-        ("BMO_TURN_AGENT".to_owned(), "agent-b".to_owned()),
-        ("BMO_TURN_CHAT".to_owned(), " 1 ".to_owned()),
+        ("BMO_RUN_AGENT".to_owned(), "agent-b".to_owned()),
+        ("BMO_RUN_CHAT".to_owned(), " 1 ".to_owned()),
       ]),
       ..Session::default()
     }
   };
 
   assert_eq!(
-    record(json!({ "env": { "BMO_TURN_AGENT": "agent-a", "BMO_TURN_CHAT": "-5" } })).turn_variables(),
+    record(json!({ "env": { "BMO_RUN_AGENT": "agent-a", "BMO_RUN_CHAT": "-5" } })).line_variables(),
     BTreeMap::from([
-      ("BMO_TURN_AGENT".to_owned(), "agent-a".to_owned()),
-      ("BMO_TURN_CHAT".to_owned(), "-5".to_owned()),
+      ("BMO_RUN_AGENT".to_owned(), "agent-a".to_owned()),
+      ("BMO_RUN_CHAT".to_owned(), "-5".to_owned()),
     ]),
   );
   assert_eq!(
-    record(json!({ "person": true, "env": { "BMO_TURN_AGENT": "agent-a" } })).turn_variables(),
+    record(json!({ "person": true, "env": { "BMO_RUN_AGENT": "agent-a" } })).line_variables(),
     BTreeMap::from([
-      ("BMO_TURN_AGENT".to_owned(), "agent-b".to_owned()),
-      ("BMO_TURN_CHAT".to_owned(), " 1 ".to_owned()),
+      ("BMO_RUN_AGENT".to_owned(), "agent-b".to_owned()),
+      ("BMO_RUN_CHAT".to_owned(), " 1 ".to_owned()),
     ]),
   );
-  assert_eq!(Session::default().turn_variables(), BTreeMap::new());
+  assert_eq!(Session::default().line_variables(), BTreeMap::new());
 }
 
 #[test]

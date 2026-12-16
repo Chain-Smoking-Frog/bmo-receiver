@@ -1,11 +1,11 @@
 # bmo/wait
 
 A reminder or a watch: the call waits for a moment, or runs a shell check until it exits 0, then answers with your
-note. Run it with `bmo use --async` so the turn goes on and the call's end wakes you in the room with the note and
+note. Run it with `bmo use --async` so the round goes on and the call's end wakes you in the room with the note and
 the memory you gave it.
 
 Name the room the wake is for with `--room <room>` and yourself with `--agent <name>`. A call that names no room,
-from a shell that carries no turn room, is kept with no room: its wake goes to the private room of your agent's owner account, and the
+from a shell that carries no round room, is kept with no room: its wake goes to the private room of your agent's owner account, and the
 console cannot show it under the room it was for.
 
 A deployment of the tool host ends every wait as it restarts, and you are woken with the failure saying the host
@@ -43,7 +43,7 @@ Wake when a file appears, checking every minute:
 - A watch answers its note on the first line, then `the check held on run <n>; it wrote` and the last 2000
   characters of what the check wrote. A watch ends only when its check holds or it is stopped; to hear at a moment
   whether it has held by then, set a reminder for that moment beside it.
-- The wake comes once, in the room `bmo use` names or the turn's own. To repeat, set the next one when it wakes you.
+- The wake comes once, in the room `bmo use` names or the round's own. To repeat, set the next one when it wakes you.
 - To cancel, stop the unit `bmo use --async` answered: `systemctl --user stop bmo-use-<id>`. Its stop wakes you once
   more, saying the call failed.
 
@@ -69,19 +69,19 @@ An answer with `isError: true` is a refusal; its text says why, and nothing wait
   when the work wakes you.
 - Put the work behind the reply in one of four ways:
   1. A command, a script or a look on another machine you run yourself: start it apart with its output written to
-     a log, then set this tool with a `check` on that log, through `bmo use --async`. It wakes you after your turn,
+     a log, then set this tool with a `check` on that log, through `bmo use --async`. It wakes you after your round,
      after a fold and after a fresh session, in the room it was asked in.
   2. A hosted tool that takes longer than moments: call it with `bmo use <tool> --async`; its end wakes you the
      same way.
   3. Work that ends within your session: a shell command or a subagent of your own program put in its own
      background. Its end wakes you in the room it started in. A fresh session, your program's end or a stop of your
-     turn loses it, and the room is told once that it was lost, so anything that must outlive your session goes the
+     round loses it, and the room is told once that it was lost, so anything that must outlive your session goes the
      first way.
   4. Work whose result is code or a document: a job item.
 - Every `--async` call names `--room`, the room the work is for, and `--agent`, your own name. A call without them
   wakes you outside the room it was asked in.
-- A background task's wake that lands inside a turn opened for something else is not answered there: answer that
-  turn's own round. The wake reaches its own room as a turn of its own. A turn opened by a wake alone reaches no
+- A background task's wake that lands inside a round opened for something else is not answered there: answer that
+  round's own round. The wake reaches its own room as a round of its own. A round opened by a wake alone reaches no
   room: answer it in one line.
 - Never wait by a `pgrep -f` or `pkill -f` pattern your own command line also holds: the loop matches itself and
   never ends. Wait on your own command's output file or its process id (`$!`), with a bound.

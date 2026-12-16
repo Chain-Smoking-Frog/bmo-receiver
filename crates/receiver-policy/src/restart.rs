@@ -25,7 +25,7 @@ pub struct Deployed {
   pub titled_item: String,
   pub no_item: String,
   pub job: String,
-  pub cut_turn: String,
+  pub cut_round: String,
   pub cut_job: String,
   pub cut_none: String,
   pub joiner: String,

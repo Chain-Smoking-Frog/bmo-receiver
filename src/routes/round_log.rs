@@ -1,5 +1,5 @@
 //! A room's round log as the console reads it (docs/instruction.md, 「The round log」): the rounds named, or the
-//! room's newest rounds where the read names none, each with the rows its turns and its end wrote.
+//! room's newest rounds where the read names none, each with the rows its rounds and its end wrote.
 
 use axum::extract::{RawQuery, State};
 use serde::Deserialize;

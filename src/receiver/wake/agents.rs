@@ -1183,7 +1183,7 @@ pub async fn open_window(
   )
 }
 
-/// An agent's window in a room moved to its own end at `until`, in epoch milliseconds; zero closes it. A turn of the
+/// An agent's window in a room moved to its own end at `until`, in epoch milliseconds; zero closes it. A round of the
 /// agent's sets the end it read, whatever was written before, so a window it did not open is not closed by it.
 pub async fn set_window(
   db: &DatabaseConnection,

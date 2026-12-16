@@ -1,5 +1,5 @@
 //! A console talk that came back with nothing (bmo-job's `docs/api.md`, 「Talks」): the three codes bmo-job names
-//! with their statuses, and the receiver's own for every other way a talk's turn ends unanswered.
+//! with their statuses, and the receiver's own for every other way a talk's round ends unanswered.
 
 use http::StatusCode;
 use strum::{IntoStaticStr, VariantNames};

@@ -14,8 +14,8 @@ use receiver_policy::open_files::OPEN_FILES;
 use receiver_policy::owner_facts::OWNER_FACTS;
 use receiver_policy::person_joins::PERSON_JOINS;
 use receiver_policy::presence::PRESENCE;
-use receiver_policy::providers::{Handover, PROVIDERS, Turns};
-use receiver_policy::resident_turn::RESIDENT_TURN;
+use receiver_policy::providers::{Handover, PROVIDERS, Record};
+use receiver_policy::resident_run::RESIDENT_RUN;
 use receiver_policy::rest::REST;
 use receiver_policy::restart::RESTART;
 use receiver_policy::roads::ROADS;
@@ -33,7 +33,7 @@ const POLICY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../policy");
 fn parts() -> Vec<&'static str> {
   let _ = (&*CHAT_HEALTH, &*CHAT_ROUND, &*COMMANDS);
   let _ = (&*FILES, &*HANDOVER, &*KEEPALIVE, &*PROVIDERS);
-  let _ = (&*RESIDENT_TURN, &*REST, &*RESTART, &*ROADS, &*ROLES, &*RUN_LINES, &*SCRIPTS);
+  let _ = (&*RESIDENT_RUN, &*REST, &*RESTART, &*ROADS, &*ROLES, &*RUN_LINES, &*SCRIPTS);
   let _ = (&*ANSWER_READING, &*KEPT, &*OPEN_FILES, &*PRESENCE);
   let _ = (&*TALK, &*WAKE, &*OWNER_FACTS, &*TOOL_HOST, &*VOICE_BRIEFING);
   let _ = &*PERSON_JOINS;
@@ -53,7 +53,7 @@ fn parts() -> Vec<&'static str> {
     "person-joins.toml",
     "presence.toml",
     "providers.toml",
-    "resident-turn.toml",
+    "resident-run.toml",
     "rest.toml",
     "restart.toml",
     "roads.toml",
@@ -97,7 +97,7 @@ fn the_rounds_lines_carry_their_marks() {
 
 #[test]
 fn the_talks_name_the_owner_and_the_agent_by_their_marks() {
-  assert_eq!(TALK.turns_given, 6);
+  assert_eq!(TALK.messages_given, 6);
   assert!(TALK.item.tag.contains("{id}") && TALK.document.tag.contains("{file}"));
   assert_eq!((TALK.owner.as_str(), TALK.agent.as_str()), ("{owner}", "{agent}"));
   assert_eq!(fill_marks(&TALK.owner, &[("owner", "the-owner")]), "the-owner");
@@ -113,11 +113,11 @@ fn the_other_lines_carry_their_marks_and_numbers() {
   assert!(HANDOVER.transcript.answer.contains("{agent}"));
   assert!(CHAT_HEALTH.order.what.contains("{where}") && CHAT_HEALTH.order.check_seconds > 0);
   assert!(REST.lift_check_seconds > 0);
-  assert!(RESIDENT_TURN.fold_ratio > 0.0 && RESIDENT_TURN.fold_ratio < 1.0);
+  assert!(RESIDENT_RUN.fold_ratio > 0.0 && RESIDENT_RUN.fold_ratio < 1.0);
   assert!(!KEEPALIVE.prompt.is_empty());
 }
 
-// A replacement's lines are each one tagged line of the system's own, and the first turn of the new session names how
+// A replacement's lines are each one tagged line of the system's own, and the first round of the new session names how
 // it opens (docs/messages.md, 「The line grammar」).
 #[test]
 fn a_replacement_s_lines_are_short_and_each_names_what_it_asks() {
@@ -144,11 +144,11 @@ fn the_roads_roles_lines_and_providers_answer_what_the_receiver_asks() {
   assert!(ROLES.supervisor_sends() && !ROLES.sends(&["graph.read", "queue.read"]));
   assert!(RUN_LINES.composes_typed_lines("chat") && !RUN_LINES.composes_typed_lines("worker"));
   let claude = PROVIDERS.provider("claude-code").expect("claude-code is declared");
-  assert_eq!((claude.turns, claude.handover), (Turns::Transcript, Handover::Fold));
+  assert_eq!((claude.record, claude.handover), (Record::Transcript, Handover::Fold));
   assert_eq!(claude.keepalive_idle_minutes, Some(40));
   assert_eq!(claude.lifetime_minutes(), Some(60), "the touch is due before the cache expires");
   let registered = PROVIDERS.provider("registered").expect("registered is declared");
-  assert_eq!((registered.turns, registered.handover), (Turns::Endpoint, Handover::Handoff));
+  assert_eq!((registered.record, registered.handover), (Record::Endpoint, Handover::Handoff));
   assert!(!registered.own_words.is_empty());
 }
 

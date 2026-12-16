@@ -1,6 +1,6 @@
 //! The conversations of every conversational agent in its rooms (docs/wake.md; docs/bmo-window.md): each room's
-//! queue, rounds, window and waits, the round's turn on the agent's session with the words pushed into it, the
-//! answer sent on the road the turn answers on, and the instruction pass over every agent's rows.
+//! queue, rounds, window and waits, the round's send on the agent's session with the words pushed into it, the
+//! answer sent on the road the round answers on, and the instruction pass over every agent's rows.
 
 pub mod around;
 pub mod ask;
@@ -20,11 +20,11 @@ pub mod handoff;
 pub mod health;
 pub mod instructions;
 pub mod lane;
-pub mod mid_turn;
+pub mod mid_round;
 pub mod notices;
 pub mod overtime;
 pub mod progress;
-pub mod quiet_turn;
+pub mod quiet_round;
 pub use room_calls::promises;
 pub mod prompt;
 pub mod records;

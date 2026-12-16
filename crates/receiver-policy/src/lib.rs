@@ -17,7 +17,7 @@ pub mod owner_facts;
 pub mod person_joins;
 pub mod presence;
 pub mod providers;
-pub mod resident_turn;
+pub mod resident_run;
 pub mod rest;
 pub mod restart;
 pub mod roads;

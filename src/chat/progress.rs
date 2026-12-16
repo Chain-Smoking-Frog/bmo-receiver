@@ -1,8 +1,8 @@
-//! What a turn of a conversational agent is doing, read off the lines its run leaves in the agency's log as they
+//! What a send of a conversational agent is doing, read off the lines its run leaves in the agency's log as they
 //! are written (the agency's `docs/run-records.md`, 「Agent log」; docs/receiver.md, 「The event stream」): whether it thinks, writes or calls a tool, the thinking it
 //! counted, what its last request carried and what its requests spent, an estimate of what it wrote, the last
 //! few things it did — what it was handed and each call with how it ended — and the last few lines it wrote and
-//! then went on working, so a room watching the console sees the turn as it goes.
+//! then went on working, so a room watching the console sees the round as it goes.
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use serde::Serialize;
@@ -13,22 +13,22 @@ use crate::json::Json;
 use crate::run_lines::{Line, called_tool, record_lines, rollout_input, rollout_item, rollout_lines};
 use serde_json::{Value, json};
 
-/// How many of a turn's actions the picture keeps.
-pub const MAX_TURN_ACTIONS: usize = 8;
+/// How many of a round's actions the picture keeps.
+pub const MAX_ACTIONS: usize = 8;
 
-/// How many of a turn's progress lines the picture keeps.
+/// How many of a round's progress lines the picture keeps.
 pub const MAX_SAID_LINES: usize = 3;
 
 /// How many characters of a progress line the picture keeps, an ellipsis marking the cut.
 pub const SAID_CHARS: usize = 240;
 
-// How many bytes of what a turn writes make a token, by estimate.
+// How many bytes of what a round writes make a token, by estimate.
 const BYTES_PER_TOKEN: usize = 3;
 
-/// One thing a turn did: something it was handed, or a call it made with how it ended.
+/// One thing a round did: something it was handed, or a call it made with how it ended.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TurnAction {
+pub struct RunAction {
   pub kind: &'static str,
   pub name: Option<String>,
   pub text: String,
@@ -37,8 +37,8 @@ pub struct TurnAction {
   pub reference: Option<String>,
 }
 
-/// A line the turn wrote and then went on working, shown to the room while the turn works: its words, run into one
-/// line, and how many actions the turn had made when the call it led to was made, those dropped counted.
+/// A line the round wrote and then went on working, shown to the room while the round works: its words, run into one
+/// line, and how many actions the round had made when the call it led to was made, those dropped counted.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaidLine {
@@ -46,7 +46,7 @@ pub struct SaidLine {
   pub before: usize,
 }
 
-/// What the turn's requests have reported, each added once.
+/// What the round's requests have reported, each added once.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestSpend {
@@ -55,7 +55,7 @@ pub struct RequestSpend {
   pub cache_write_tokens: i64,
 }
 
-/// The picture of a turn as it goes.
+/// The picture of a round as it goes.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunProgress {
@@ -67,24 +67,24 @@ pub struct RunProgress {
   pub request_id: Option<String>,
   pub spent: Option<RequestSpend>,
   pub written_tokens: Option<i64>,
-  pub actions: Vec<TurnAction>,
+  pub actions: Vec<RunAction>,
   pub dropped_actions: usize,
   pub dropped_context: usize,
   pub said: Vec<SaidLine>,
-  /// The last thinking block the run wrote, on a turn working in the owner's private chat; none on every other.
+  /// The last thinking block the run wrote, on a round working in the owner's private chat; none on every other.
   pub thinking: Option<String>,
-  /// What the turn waits for while its program is held back, as the agency's reason code (its `docs/api.md`,
+  /// What the send waits for while its program is held back, as the agency's reason code (its `docs/api.md`,
   /// 「sessions」, `server-concurrency` among them), whatever its phase; none while nothing holds it.
   pub waiting_on: Option<String>,
-  // What the turn wrote since its last call, which a call coming after it makes progress lines of and which is
+  // What the round wrote since its last call, which a call coming after it makes progress lines of and which is
   // otherwise its answer.
   #[serde(skip)]
   held: Vec<String>,
-  // The block the turn is still writing, which no line says yet: whether it is thinking, and the bytes it has
+  // The block the round is still writing, which no line says yet: whether it is thinking, and the bytes it has
   // written so far.
   #[serde(skip)]
   open: Option<(bool, u64)>,
-  // What the turn's requests measured they wrote, each counted once at the largest figure its reports gave,
+  // What the round's requests measured they wrote, each counted once at the largest figure its reports gave,
   // and that largest figure of the request counted last.
   #[serde(skip)]
   measured: i64,
@@ -129,12 +129,12 @@ impl Default for RunProgress {
 }
 
 impl RunProgress {
-  /// The picture a turn starts from: what it was handed, by where it came from, what it is and how it went in.
+  /// The picture a round starts from: what it was handed, by where it came from, what it is and how it went in.
   pub fn starting(handed: &[(String, String, Option<&str>)]) -> Self {
     Self::default().with_actions(
       handed
         .iter()
-        .map(|(source, text, state)| TurnAction {
+        .map(|(source, text, state)| RunAction {
           kind: "context",
           name: Some(source.clone()),
           text: text.clone(),
@@ -145,7 +145,7 @@ impl RunProgress {
     )
   }
 
-  /// The picture carrying what the agency says the turn waits for: its `for` code while it waits and nothing once
+  /// The picture carrying what the agency says the round waits for: its `for` code while it waits and nothing once
   /// it clears. The phase stays the log's, since the program may already be at work while its request waits.
   pub fn waited(mut self, waiting: Option<&Value>) -> Self {
     self.waiting_on = waiting
@@ -157,7 +157,7 @@ impl RunProgress {
   }
 
   /// The picture carrying `block` as the run's last thinking block: as it stands, cut at the policy's ceiling
-  /// with the cut marked (docs/messages.md, 「A working turn's thinking」).
+  /// with the cut marked (docs/messages.md, 「A working round's thinking」).
   pub fn thought(mut self, block: &str) -> Self {
     self.thinking = Some(clip(block, CHAT_ROUND.thinking.ceiling_chars));
 
@@ -165,7 +165,7 @@ impl RunProgress {
   }
 
   // The picture with more actions on it, the oldest dropped where the bound is met and counted.
-  fn with_actions(mut self, added: Vec<TurnAction>) -> Self {
+  fn with_actions(mut self, added: Vec<RunAction>) -> Self {
     if added.is_empty() {
       return self;
     }
@@ -174,8 +174,8 @@ impl RunProgress {
 
     all.extend(added);
 
-    let cut = all.len().saturating_sub(MAX_TURN_ACTIONS);
-    let dropped: Vec<TurnAction> = all.drain(..cut).collect();
+    let cut = all.len().saturating_sub(MAX_ACTIONS);
+    let dropped: Vec<RunAction> = all.drain(..cut).collect();
 
     self.dropped_actions += dropped.len();
     self.dropped_context += dropped.iter().filter(|action| action.kind == "context").count();
@@ -235,7 +235,7 @@ impl RunProgress {
 
   /// One line the agency filed already told apart — a thinking block, words, a call or a call's result — against
   /// what is already known; none where it is no such line. Such a line names what it is, so the phase and the
-  /// call are read off the line itself and what the turn thought and wrote is counted by estimate; the request
+  /// call are read off the line itself and what the round thought and wrote is counted by estimate; the request
   /// its metadata names is counted exactly (docs/receiver.md, 「The event stream」).
   pub fn filed(&self, line: &serde_json::Map<String, Value>) -> Option<Self> {
     let request = line.get("metadata").and_then(|metadata| metadata.get("request"));
@@ -244,7 +244,7 @@ impl RunProgress {
   }
 
   // The request a filed line's message answers, counted into the picture: how full the session stands by that
-  // request's input, and what the turn spent with the request added once, by its id.
+  // request's input, and what the round spent with the request added once, by its id.
   fn requested(self, before: &Self, request: Option<&Value>) -> Self {
     let Some(usage) = request.and_then(|request| request.get("usage")).filter(|usage| usage.is_object())
     else {
@@ -278,7 +278,7 @@ impl RunProgress {
   }
 
   // The picture with one request's measured output counted: a fresh request adds what it reported, a request
-  // already counted moves to the larger of its reports, and the turn's figures then reach at least what its
+  // already counted moves to the larger of its reports, and the round's figures then reach at least what its
   // requests measured, the written figure making up what the thinking counted does not.
   fn with_request_output(self, fresh: bool, output: i64) -> Self {
     let (earlier, last) =
@@ -342,9 +342,9 @@ impl RunProgress {
     }
   }
 
-  /// The block the turn is still writing, of the kind named and with the bytes written so far, or none open: it
-  /// stands beside what the lines have said until a line says it (docs/receiver.md, 「A turn's progress」).
-  /// The look draws the figures it reaches, and no later look of the turn draws them lower: a block that ended
+  /// The block the round is still writing, of the kind named and with the bytes written so far, or none open: it
+  /// stands beside what the lines have said until a line says it (docs/receiver.md, 「A round's progress」).
+  /// The look draws the figures it reaches, and no later look of the round draws them lower: a block that ended
   /// keeps what it drew until its line, which may say less than the bytes it streamed, has come.
   pub fn with_open(&self, open: Option<(&str, u64)>) -> Self {
     let looked = Self {
@@ -387,7 +387,7 @@ impl RunProgress {
 
     let event = Json::parse(trimmed)?;
 
-    // A pane program's own record: what the turn is doing as it goes, and the answer it ended on with its
+    // A pane program's own record: what the round is doing as it goes, and the answer it ended on with its
     // usage (the agency's `docs/run-records.md`, 「A pane program's record」).
     if event.get("type").is_none()
       && let Some(kind) = event.get("kind").and_then(Json::as_str)
@@ -407,7 +407,7 @@ impl RunProgress {
       && event.get("subtype").and_then(Json::as_str) == Some("thinking_tokens")
     {
       // The event names either one stretch's count, added to what was counted, or the running count, which
-      // stands the figure at the greater of the two so it never moves back while the turn runs.
+      // stands the figure at the greater of the two so it never moves back while the round runs.
       let delta = event.get("estimated_tokens_delta").and_then(number);
       let counted = match (delta, event.get("estimated_tokens").and_then(number)) {
         (Some(more), _) => added(self.thinking_tokens, more),
@@ -424,7 +424,7 @@ impl RunProgress {
     }
 
     if event.get("type").and_then(Json::as_str) == Some("user") {
-      // Words handed over open the program's next turn, so what the turn before held was its answer, never a line.
+      // Words handed over open the program's next round, so what the round before held was its answer, never a line.
       if handed_words(&event) {
         return (!self.held.is_empty()).then(|| Self {
           held: vec![],
@@ -553,8 +553,8 @@ impl RunProgress {
     }
   }
 
-  // One progress record of a pane program's turn: the phase it stands in, the tool it calls where it calls
-  // one, how full the session stands and what the turn has spent so far, each where the program reported it.
+  // One progress record of a pane program's round: the phase it stands in, the tool it calls where it calls
+  // one, how full the session stands and what the round has spent so far, each where the program reported it.
   fn read_progress(&self, event: &Json) -> Option<Self> {
     let phase = match event.get("phase").and_then(Json::as_str) {
       Some("thinking") => "thinking",
@@ -572,8 +572,8 @@ impl RunProgress {
       .and_then(|context| context.get("used"))
       .and_then(number)
       .or(self.context_tokens);
-    // The record's own figures are the turn's spend so far, so the spend and how full the session stands
-    // are set where they stand, while the output it states is the whole the turn's figures reach: the
+    // The record's own figures are the round's spend so far, so the spend and how full the session stands
+    // are set where they stand, while the output it states is the whole the round's figures reach: the
     // estimates the run's filed lines add stay where they are above it, so the figures never go back.
     let usage = event.get("usage").filter(|usage| !matches!(usage, Json::Null));
     let used = |name: &str| usage.and_then(|usage| usage.get(name)).and_then(number);
@@ -594,9 +594,9 @@ impl RunProgress {
     })
   }
 
-  // The answer a pane program's turn ended on, with the usage it reported: the turn's whole spend and the
+  // The answer a pane program's round ended on, with the usage it reported: the round's whole spend and the
   // context its last request carried, where the program gave them. Its measured output replaces the running
-  // figure and what the looks drew, so the turn ends on the program's own count.
+  // figure and what the looks drew, so the round ends on the program's own count.
   fn read_answer(&self, event: &Json) -> Option<Self> {
     let Some(usage) = event.get("usage").filter(|usage| !matches!(usage, Json::Null)) else {
       return Some(self.clone());
@@ -700,15 +700,15 @@ fn standing(held: Option<i64>, whole: i64) -> Option<i64> {
   if whole <= 0 { held } else { Some(held.unwrap_or(0).max(whole)) }
 }
 
-// The written figure the measured output of the turn reaches, beside the thinking counted: thinking and words
+// The written figure the measured output of the round reaches, beside the thinking counted: thinking and words
 // together come to at least that output, the written figure making up what the thinking does not.
 fn reaching(written: Option<i64>, thinking: Option<i64>, output: i64) -> Option<i64> {
   standing(written, output - thinking.unwrap_or(0))
 }
 
 // A call among a line's pieces, as the action the picture keeps of it.
-fn action_of(line: &Line) -> TurnAction {
-  TurnAction {
+fn action_of(line: &Line) -> RunAction {
+  RunAction {
     kind: "tool",
     name: line.name.clone(),
     text: line.text.clone(),
@@ -717,7 +717,7 @@ fn action_of(line: &Line) -> TurnAction {
   }
 }
 
-// Text the turn wrote before a call, as the progress line the room is shown: its whitespace run together into
+// Text the round wrote before a call, as the progress line the room is shown: its whitespace run together into
 // one line and cut at the bound; none where nothing is left.
 fn said_line(text: &str, before: usize) -> Option<SaidLine> {
   let flat = text.split(is_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
@@ -742,13 +742,13 @@ pub fn picture_of(progress: &RunProgress) -> Value {
   serde_json::to_value(progress.counted_open()).unwrap_or(json!({}))
 }
 
-// The part of a turn's picture a screen draws: all of it but the counts, the tokens, the request and its spend,
+// The part of a round's picture a screen draws: all of it but the counts, the tokens, the request and its spend,
 // which move on nearly every look.
 #[derive(Debug, PartialEq)]
 struct Drawn {
   phase: &'static str,
   tool: Option<String>,
-  actions: Vec<TurnAction>,
+  actions: Vec<RunAction>,
   dropped_actions: usize,
   dropped_context: usize,
   said: Vec<SaidLine>,
@@ -771,7 +771,7 @@ impl Drawn {
   }
 }
 
-/// What a turn's screens were last told of its picture, and when (docs/receiver.md, 「The event stream」): a
+/// What a round's screens were last told of its picture, and when (docs/receiver.md, 「The event stream」): a
 /// picture they were told already is never told again, one whose drawn part changed is told at once, and one whose
 /// counts alone moved at most once a gap.
 #[derive(Debug, Default)]
@@ -797,8 +797,8 @@ impl Told {
   }
 }
 
-/// Whether a record's user event hands words over — a prompt, or words pushed into the turn — rather than carrying a
-/// tool's result or the program's own bookkeeping: such words open the program's next turn.
+/// Whether a record's user event hands words over — a prompt, or words pushed into the round — rather than carrying a
+/// tool's result or the program's own bookkeeping: such words open the program's next round.
 pub fn handed_words(event: &Json) -> bool {
   if event.get("isMeta").and_then(Json::as_bool) == Some(true)
     || event.get("isSidechain").and_then(Json::as_bool) == Some(true)

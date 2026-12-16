@@ -1,5 +1,5 @@
 //! The generation of an agent's session the receiver last answered on (docs/unified-bmo.md, 「Replacing the
-//! session」): the agency opens a new generation as it hands a session over, and a turn that finds a generation
+//! session」): the agency opens a new generation as it hands a session over, and a round that finds a generation
 //! past the one the receiver answered on releases what the ended generation held.
 
 use sea_orm::ConnectionTrait;
@@ -14,7 +14,7 @@ use crate::store::{Fault, settings};
 /// What a session that ended or was handed over no longer holds: the note versions it
 /// was handed, the cache record of its head, and the round log's count of what it read, cut where it ended
 /// (docs/unified-bmo.md, 「Replacing the session」; docs/instruction.md, 「The round log」). The agency
-/// releases the loads as it opens the generation, so a record already emptied is not deleted again; a turn the
+/// releases the loads as it opens the generation, so a record already emptied is not deleted again; a round the
 /// receiver composed against the ended generation may have written its loads back after that, and those are the
 /// receiver's to clear.
 pub async fn forget(receiver: &Receiver, agent: &str, session: &str) {
@@ -52,7 +52,7 @@ pub fn key(agent: &str, session: &str) -> String {
   format!("{agent}_generation:{session}")
 }
 
-/// The generation the receiver last answered on a session, none where no turn of it was answered.
+/// The generation the receiver last answered on a session, none where no round of it was answered.
 pub async fn answered_on(
   db: &impl ConnectionTrait,
   agent: &str,
@@ -75,29 +75,29 @@ pub async fn keep(
   settings::set(db, &key(agent, session), &generation.to_string()).await
 }
 
-/// Where a generation the agency said it was opening under a session is kept until the turn after it.
+/// Where a generation the agency said it was opening under a session is kept until the round after it.
 pub fn pending_key(agent: &str, session: &str) -> String {
   format!("{agent}_generation_pending:{session}")
 }
 
-/// Whether the agency said it was opening a generation under the session and no turn has released it yet.
+/// Whether the agency said it was opening a generation under the session and no round has released it yet.
 pub async fn pending(db: &impl ConnectionTrait, agent: &str, session: &str) -> Result<bool, Fault> {
   Ok(settings::get(db, &pending_key(agent, session)).await?.is_some())
 }
 
-/// The agency's word that a generation opened under the session kept for the next turn, which releases it. The
+/// The agency's word that a generation opened under the session kept for the next round, which releases it. The
 /// session's state names a higher generation where the agency keeps one per room; the one session across rooms
 /// names none, so its handover is heard on the agency's event stream alone.
 pub async fn expect(db: &impl ConnectionTrait, agent: &str, session: &str) -> Result<(), Fault> {
   settings::set(db, &pending_key(agent, session), "1").await
 }
 
-/// The kept word let go, by the turn that released the generation it named.
+/// The kept word let go, by the round that released the generation it named.
 pub async fn settle(db: &impl ConnectionTrait, agent: &str, session: &str) -> Result<(), Fault> {
   settings::forget(db, &pending_key(agent, session)).await
 }
 
-/// What a read of a session's state says of the generation its turn goes on.
+/// What a read of a session's state says of the generation its round goes on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
   /// The state names the generation the session stands in; 0 is a session never opened.
@@ -128,8 +128,8 @@ impl Standing {
     }
   }
 
-  /// The generation to keep once the release is made: the one the turn found, and 0 where the session is gone, so
-  /// a turn that finds it gone again releases nothing twice.
+  /// The generation to keep once the release is made: the one the round found, and 0 where the session is gone, so
+  /// a round that finds it gone again releases nothing twice.
   pub fn released(self) -> Option<u64> {
     match self {
       Standing::At(generation) => Some(generation),
@@ -139,9 +139,9 @@ impl Standing {
   }
 }
 
-/// Whether a turn opens a generation past the one the session last answered on: a higher generation, or a session
+/// Whether a round opens a generation past the one the session last answered on: a higher generation, or a session
 /// gone where one was answered on before (docs/unified-bmo.md, 「Replacing the session」). A session never opened,
-/// one no turn answered on before, and a state that named no generation open nothing.
+/// one no round answered on before, and a state that named no generation open nothing.
 pub fn changed(answered: Option<u64>, standing: Standing) -> bool {
   let Some(answered) = answered.filter(|answered| *answered > 0) else {
     return false;
@@ -154,8 +154,8 @@ pub fn changed(answered: Option<u64>, standing: Standing) -> bool {
   }
 }
 
-/// The generation to keep after a turn: the one the turn opened where a session was never opened or came back, and
-/// the one the turn was composed against otherwise, so a generation the agency opened while the turn ran is
+/// The generation to keep after a round: the one the round opened where a session was never opened or came back, and
+/// the one the round was composed against otherwise, so a generation the agency opened while the round ran is
 /// released by the next one. A session the receiver replaced starts its record at the generation it ended on.
 pub fn after(answered: Option<u64>, standing: Standing, ended: Option<u64>, replaced: bool) -> Option<u64> {
   if replaced {
@@ -164,7 +164,7 @@ pub fn after(answered: Option<u64>, standing: Standing, ended: Option<u64>, repl
 
   match standing.at() {
     Some(before) if before > 0 => match ended {
-      // A generation opened or a session lost while the turn ran is the next turn's to release.
+      // A generation opened or a session lost while the round ran is the next round's to release.
       Some(ended) if ended > before || ended == 0 => Some(before),
       Some(ended) => Some(ended),
       None => Some(before),

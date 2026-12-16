@@ -33,7 +33,7 @@ static SCAFFOLDING: LazyLock<Vec<Regex>> = LazyLock::new(|| {
   .collect()
 });
 
-// A context summary belongs to the program that carries a turn: where a reply opens with one, only what follows
+// A context summary belongs to the program that carries a round: where a reply opens with one, only what follows
 // its closing separator is the message.
 static SUMMARY_OPENING: LazyLock<Regex> = LazyLock::new(|| {
   Regex::new(r"(?m)^[ \t]*#{1,3}[ \t]*(?:Session[ \t]+)?Context Summary[ \t]*$")

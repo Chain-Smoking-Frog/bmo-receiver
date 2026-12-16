@@ -247,7 +247,7 @@ async fn react(room: &OwnersChat) -> Value {
 
 fn quiet_refusal() -> Value {
   Value::String(
-    SendRefusal::QuietTurn {
+    SendRefusal::Quiet {
       agent: AGENT.to_owned(),
       room: OWNER,
     }

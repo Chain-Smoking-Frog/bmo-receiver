@@ -1,6 +1,6 @@
-//! A turn's prompt opened on its way out (docs/unified-bmo.md, 「The system prompt and the room switch」): the room's
-//! situation note an update turn carries goes whole or as the line saying the session holds that version, and once
-//! the turn is answered the room is written down as one the session has seen. A turn carries nothing of its room
+//! A round's prompt opened on its way out (docs/unified-bmo.md, 「The system prompt and the room switch」): the room's
+//! situation note an update round carries goes whole or as the line saying the session holds that version, and once
+//! the round is answered the room is written down as one the session has seen. A round carries nothing of its room
 //! beside its own lines.
 
 use std::collections::HashMap;
@@ -35,8 +35,8 @@ pub async fn forget_documents(receiver: &Receiver, session: Option<&str>) -> Res
   Ok(())
 }
 
-/// The room a delivered turn was in, written under the session that took it as one the session has seen, which a
-/// later turn of the session tells a return to a room from a first visit by.
+/// The room a delivered round was in, written under the session that took it as one the session has seen, which a
+/// later round of the session tells a return to a room from a first visit by.
 pub async fn remember_room(receiver: &Receiver, session: &str, chat_id: i64) -> Result<(), Fault> {
   run(
     receiver.db(),

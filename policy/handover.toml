@@ -1,6 +1,6 @@
 # What passes from a closed session to the one that replaces it (docs/unified-bmo.md, 「Replacing the session」): the
 # instruction the closing session writes its handoff file by, how much of the old conversation a transcript keeps,
-# and the lines the new session's first turn opens on.
+# and the lines the new session's first round opens on.
 
 # How much of an old conversation a transcript keeps, in UTF-16 units: the tail is what a session is in the middle
 # of.
@@ -24,9 +24,9 @@ answer = "{agent} (room {chat}): {text}"
 
 # The lines a session about to be replaced, folded or closed is asked by, and the lines its replacement opens on, each
 # on the system's own line (docs/messages.md, 「The line grammar」) under the tag `tag` as a whisper: `ask`, the one
-# more turn a session about to be replaced is asked, `{path}` the file its handoff is written to; `consolidate`,
-# the one quiet turn a session about to be folded is asked first; `clean`, the one more turn a session about to be
-# closed clean is asked; and, for the new session's first turn, `handed` where a handoff file stands (`{path}`),
+# more round a session about to be replaced is asked, `{path}` the file its handoff is written to; `consolidate`,
+# the one quiet round a session about to be folded is asked first; `clean`, the one more round a session about to be
+# closed clean is asked; and, for the new session's first round, `handed` where a handoff file stands (`{path}`),
 # `carried` where only the receiver's transcript of the old session stands, and `lost` where nothing was
 # recovered. What each asks of the session is the page's rule.
 [chat]

@@ -5,12 +5,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use room_calls::bot::Service;
+use room_calls::line::{Line, Room};
 use room_calls::sends::{
   Act, Asked, Asker, BriefInput, BriefKind, FileInput, FileToSend, PhotoInput, Picture, RandomDrawInput,
   ReactInput, SENDS_PATH, SayInput, SpeakInput, StickerInput, TalkInput, Unsent, VoiceInput, answered,
   ask_within,
 };
-use room_calls::turn::{Room, Turn};
 use schemars::schema_for;
 use serde_json::{Value, json};
 use tokio::io::AsyncReadExt;
@@ -290,18 +290,18 @@ fn a_draw_naming_a_mode_does_not_read() {
 }
 
 #[test]
-fn the_asker_of_a_turn_sets_the_send_off_from_the_turns_own_chat() {
-  let turn = Turn {
+fn the_asker_of_a_line_sets_the_send_off_from_the_lines_own_chat() {
+  let line = Line {
     agent: Some("agent-a".to_owned()),
     began: Some(1_000),
     chat: Some(ROOM),
     via: Some("road-a".to_owned()),
     job: true,
-    ..Turn::default()
+    ..Line::default()
   };
 
   assert_eq!(
-    Asker::of_turn(&turn, turn.room(Some(-200)).as_ref()),
+    Asker::of_line(&line, line.room(Some(-200)).as_ref()),
     Asker {
       room: Some(-200),
       via: None,
@@ -312,10 +312,10 @@ fn the_asker_of_a_turn_sets_the_send_off_from_the_turns_own_chat() {
       from: None,
     },
   );
-  assert_eq!(turn.room(None).unwrap().via.as_deref(), Some("road-a"));
-  assert_eq!(Turn::default().room(None), None);
+  assert_eq!(line.room(None).unwrap().via.as_deref(), Some("road-a"));
+  assert_eq!(Line::default().room(None), None);
   assert_eq!(
-    turn.room(Some(ROOM)).as_ref(),
+    line.room(Some(ROOM)).as_ref(),
     Some(&Room {
       chat: ROOM,
       via: Some("road-a".to_owned())

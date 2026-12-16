@@ -1,27 +1,27 @@
-# What each harness provider declares, as far as the receiver reads it to compose a conversation's turns: how a
-# turn of its standing program goes in and is read back, how a full session is handed over, how long a session
+# What each harness provider declares, as far as the receiver reads it to compose a conversation's rounds: how a
+# send of its standing program goes in and is read back, how a full session is handed over, how long a session
 # stands idle before the cache warmer's touch is due on it, how long its cache keeps a session's prefix
 # (`cache_minutes`; a session idle longer is expired, never touched or woken for housekeeping, and replaced by
 # the next round a room's words or a room reply open), and
-# the words its program writes into a turn that are its own rather than the agent's. One table to a provider, by its key. The rest of each declaration is the
+# the words its program writes into a round that are its own rather than the agent's. One table to a provider, by its key. The rest of each declaration is the
 # agency's, which keeps the whole of it.
 
 [claude-code]
-turns = "transcript"
+record = "transcript"
 handover = "fold"
 keepalive_idle_minutes = 40
 cache_minutes = 60
 own_words = ["You have been invoked in the following environment", "<system-reminder>"]
 
 [codex]
-turns = "rollout"
+record = "rollout"
 handover = "fold"
 
 [openrouter]
-turns = "loop"
+record = "loop"
 handover = "fold"
 
 [registered]
-turns = "endpoint"
+record = "endpoint"
 handover = "handoff"
 own_words = ["originally a mid-conversation system-role reminder"]

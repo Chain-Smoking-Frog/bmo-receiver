@@ -906,7 +906,7 @@ fn wrote(rows: u64) -> i64 {
   i64::try_from(rows).unwrap_or(i64::MAX)
 }
 
-/// The room a lane's turn answers where nothing names one: its own room, else the private room of the person its
+/// The room a lane's round answers where nothing names one: its own room, else the private room of the person its
 /// agent concerns, none where that person has none.
 pub async fn home_of(receiver: &Receiver, lane: &crate::chat::lane::Lane) -> Option<i64> {
   if let Some(room) = lane.own_room() {

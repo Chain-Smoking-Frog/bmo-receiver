@@ -1,4 +1,4 @@
-//! The lines a turn runs on, as far as the receiver reads them (docs/bmo-window.md, 「A line typed into the
+//! The lines a round runs on, as far as the receiver reads them (docs/bmo-window.md, 「A line typed into the
 //! program」).
 
 use std::collections::BTreeMap;
@@ -9,9 +9,9 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunLine {
-  /// Whether its turns follow one another on one session.
+  /// Whether its rounds follow one another on one session.
   pub keeps_session: bool,
-  /// Whether a line a person types into its standing program is handed the composition a turn would carry.
+  /// Whether a line a person types into its standing program is handed the composition a send would carry.
   #[serde(default)]
   pub composes_typed_lines: bool,
 }

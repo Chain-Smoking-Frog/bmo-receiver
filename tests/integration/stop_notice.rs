@@ -171,7 +171,7 @@ async fn the_back_notice_says_a_turn_was_cut_when_a_handed_row_was_left_behind()
   assert_eq!(
     told[0],
     "The service is back up after a deployment; unit unit-a; why it went live, as the deployer put it: why; commit \
-     abc; subject: the subject; it cut a chat turn that was running; what that turn had read is handed back after \
+     abc; subject: the subject; it cut a chat round that was running; what that round had read is handed back after \
      the restart"
   );
 }
@@ -198,7 +198,7 @@ fn the_back_notice_names_the_unit_commit_subject_item_and_whether_it_cut_a_turn_
     "subject": "the deploy's subject",
     "purpose": "why it went live",
     "job": { "todoId": 7, "title": "the item it served" },
-    "cut": "turn",
+    "cut": "round",
   });
   let told = back_notice(Some(&reason)).fact;
 
@@ -207,7 +207,7 @@ fn the_back_notice_names_the_unit_commit_subject_item_and_whether_it_cut_a_turn_
     "The service is back up after a deployment; unit unit-a; why it went live, as the deployer put it: why it \
      went live; commit 0123456789ab; subject: the deploy's subject; the deployment was run by the job for TODO \
      #7 \"the item it served\", which is still at work and sends its own report when it ends; it cut a chat \
-     turn that was running; what that turn had read is handed back after the restart"
+     round that was running; what that round had read is handed back after the restart"
   );
 
   let job = json!({ "unit": "unit-a", "commit": "0123456789ab", "subject": "s", "cut": "job" });
@@ -218,7 +218,7 @@ fn the_back_notice_names_the_unit_commit_subject_item_and_whether_it_cut_a_turn_
   );
 
   let none = json!({ "unit": "unit-a", "commit": "0123456789ab", "subject": "s" });
-  assert!(back_notice(Some(&none)).fact.ends_with("; no chat turn or job was cut"));
+  assert!(back_notice(Some(&none)).fact.ends_with("; no chat round or job was cut"));
 }
 
 #[tokio::test]

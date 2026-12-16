@@ -169,9 +169,9 @@ async fn an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(scope: Opti
   until("the own room's turn beside the held one", || session.rooms().contains(&Some(OWN))).await;
 
   assert_eq!(
-    session.read(1).map(|turn| turn.state),
-    Some("running".to_owned()),
-    "the main lane's turn still stands held"
+    session.read(1).map(|output| output.running),
+    Some(true),
+    "the main lane's send still stands held"
   );
   assert_eq!(session.rooms()[0], Some(OWNER));
   assert!(

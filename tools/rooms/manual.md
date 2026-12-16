@@ -85,7 +85,7 @@ An answer with `isError: true` is a refusal; its text, after `ERROR:`, says why.
 | `the receiver refused <path> (<status>): ...` for another reason | Correct the room or the name it points at, and call again. |
 | `path-outside: the path is not one of the caller's own` | That picture stands beyond the folders that are your account's own: your home and your agent's work folder, and the kept files, the pictures and the outbox of the rooms you stand in. It answers the same whether a file stands there or not. Lay the picture in one of those folders and call again. |
 | `the call names no supervisor to add or take off ...` | Call again with `supervisor`, a supervisor's name. |
-| `the call names no supervisor and stands in no agent's turn` | Call `bmo/room_list` again with `supervisor`. |
+| `the call names no supervisor and stands in no agent's round` | Call `bmo/room_list` again with `supervisor`. |
 | `A room to add names one of roomId, contactId or contactIds.` | Pass exactly one of them, or `provider` alone to list. |
 | `A group to start needs a title.` | Call again with `title`. |
 | `No chat service stands under <key>.` | Correct `provider` to a chat service's key. |

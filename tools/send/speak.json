@@ -1,9 +1,9 @@
 {
-  "description": "The agent's own words said aloud as a voice note in its own voice: the words it says, the emotion it says them\nwith, the room it says them in where that is not its turn's own, and the message it answers where it names one.",
+  "description": "The agent's own words said aloud as a voice note in its own voice: the words it says, the emotion it says them\nwith, the room it says them in where that is not its round's own, and the message it answers where it names one.",
   "additionalProperties": false,
   "properties": {
     "chat": {
-      "description": "The room, by chat id, where it is not this turn's own.",
+      "description": "The room, by chat id, where it is not this round's own.",
       "format": "int64",
       "type": [
         "integer",
@@ -22,7 +22,7 @@
       "type": "string"
     },
     "via": {
-      "description": "The road to send on, where it is not the one this turn answers on.",
+      "description": "The road to send on, where it is not the one this round answers on.",
       "type": [
         "string",
         "null"

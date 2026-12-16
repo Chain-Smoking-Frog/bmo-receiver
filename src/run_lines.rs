@@ -1,5 +1,5 @@
 //! What one line of a run's log says: a Claude Code record's line, or a Codex thread's rollout line, read into
-//! the pieces a turn's picture is built from (the agency's `docs/run-records.md`, 「Agent log」). The agency writes these lines
+//! the pieces a round's picture is built from (the agency's `docs/run-records.md`, 「Agent log」). The agency writes these lines
 //! and masks what stood where a credential did; this only reads them.
 
 use std::sync::LazyLock;
@@ -285,7 +285,7 @@ fn result_lines(event: &Json, blocks: &[Json], source_id: Option<String>) -> Vec
   lines
 }
 
-/// What one line of a thread's rollout is, where it is one of the turn's own response items.
+/// What one line of a thread's rollout is, where it is one of the round's own response items.
 pub fn rollout_item(record: &Json) -> Option<&Json> {
   (text_field(record, "type") == Some("response_item"))
     .then(|| record.get("payload"))
@@ -374,7 +374,7 @@ pub fn rollout_lines(record: &Json) -> Vec<Line> {
   }
 }
 
-/// The calls among a line's pieces, as the actions a turn's picture keeps of them.
+/// The calls among a line's pieces, as the actions a round's picture keeps of them.
 pub fn called(lines: &[Line]) -> Vec<Line> {
   lines.iter().filter(|line| line.kind == "tool").cloned().collect()
 }

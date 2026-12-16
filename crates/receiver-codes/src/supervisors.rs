@@ -33,13 +33,13 @@ pub enum SupervisorRefusal {
   Seeded { label: String },
   #[error("{label} is the default answerer, so it cannot be removed until another supervisor is")]
   DefaultAnswerer { label: String },
-  #[error("{label} is running a turn now; removing it anyway asks force")]
+  #[error("{label} is working now; removing it anyway asks force")]
   Running { label: String },
   #[error("the asked action is not one this route takes")]
   Action,
   #[error("a supervisor is added for account {account} by that account or a head of its unit alone")]
   NotOwnersAccount { account: i64 },
-  #[error("a call naming no agent acts as no account; call it from an agent's own turn")]
+  #[error("a call naming no agent acts as no account; call it from an agent's own round")]
   NoAgent,
   #[error(
     "{supervisor} is filed under organisation unit {unit} and no account, so its verbs act as no account; a head \

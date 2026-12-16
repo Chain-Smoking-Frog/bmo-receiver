@@ -1,9 +1,9 @@
-//! What a turn's tool calls wrote down: the recording verbs read however their binary was named, the heredoc
+//! What a round's tool calls wrote down: the recording verbs read however their binary was named, the heredoc
 //! fed to one, and the calls that record nothing.
 
 use std::collections::HashMap;
 
-use bmo_receiver::chat::records::{RunCall, TurnRecord, record_of};
+use bmo_receiver::chat::records::{RunCall, RunRecord, record_of};
 
 fn bash(command: &str, result: &str) -> RunCall {
   RunCall {
@@ -33,7 +33,7 @@ fn a_verb_is_read_however_its_binary_was_named() {
 
   assert_eq!(
     note,
-    Some(TurnRecord {
+    Some(RunRecord {
       kind: "note".to_owned(),
       text: "keep it short".to_owned(),
       id: Some(39),
@@ -109,7 +109,7 @@ fn a_tool_call_counts_by_the_record_its_catalogue_declares() {
 
   assert_eq!(
     rule,
-    Some(TurnRecord {
+    Some(RunRecord {
       kind: "rule".to_owned(),
       text: "when asked".to_owned(),
       id: Some(5),

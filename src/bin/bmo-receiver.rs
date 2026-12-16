@@ -43,7 +43,7 @@ struct Cli {
   /// The configuration file; the release's own where none is given.
   #[arg(long)]
   config: Option<PathBuf>,
-  /// The road the caller's turn is read on, which a send goes out on where it answers in the room.
+  /// The road the caller's round is read on, which a send goes out on where it answers in the room.
   #[arg(long, global = true)]
   via: Option<String>,
   #[command(subcommand)]
@@ -83,7 +83,7 @@ enum Command {
   /// Whether work stands under way that a restart would cut: 0 where none does, 1 where some does, each one
   /// named, and 2 where the agency or the store did not answer.
   Quiet {
-    /// Counts every open run of a job too, for a unit whose restart can cut a worker's tool calls mid-turn.
+    /// Counts every open run of a job too, for a unit whose restart can cut a worker's tool calls mid-run.
     #[arg(long)]
     with_jobs: bool,
   },
@@ -133,7 +133,7 @@ enum Command {
     #[command(subcommand)]
     word: DrawWord,
   },
-  /// The agent's session hands over at its next turn: it writes its handoff note and a fresh session opens on it.
+  /// The agent's session hands over at its next round: it writes its handoff note and a fresh session opens on it.
   Handoff(HandoffArgs),
   /// The picture set on a room, a person or an agent: set or remove, the step first.
   Avatar(VerbArgs),

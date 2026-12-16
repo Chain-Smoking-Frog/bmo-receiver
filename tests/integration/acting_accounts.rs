@@ -8,7 +8,7 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-use receiver_ports::agency::{Agent, TypedTurn};
+use receiver_ports::agency::{Agent, TypedLine};
 use receiver_ports::web::{EntryAct, EntryCheck};
 
 use bmo_receiver::chat::conversation::Answering;
@@ -295,8 +295,8 @@ async fn a_web_unit_answering_nothing_links_no_speaker() {
 }
 
 // The typed turn the agency reads the supervisor's program on, typed by `typed_by`.
-fn typed(typed_by: Option<i64>) -> Option<TypedTurn> {
-  Some(TypedTurn {
+fn typed(typed_by: Option<i64>) -> Option<TypedLine> {
+  Some(TypedLine {
     started_at: 10,
     typed_by,
   })

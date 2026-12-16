@@ -3,8 +3,8 @@
 # are kept under. What each chat service's road sends, reads and says is that service's own declaration.
 
 # The room's own record: what an agent says in a room that nobody asked for on a road of its own, kept as the
-# room's and carried by no road, where a road reaching the room shows its whole line. The key a turn and a send
-# name it by, its label, what it keeps (the chat verbs a turn answering into it performs) and what a turn
+# room's and carried by no road, where a road reaching the room shows its whole line. The key a round and a send
+# name it by, its label, what it keeps (the chat verbs a send answering into it performs) and what a send
 # answering into it is told of who reads it.
 [record]
 key = "record"
@@ -15,7 +15,7 @@ rooms_from = -9000000000001
 rooms_to = -9000999999999
 # The stickers the record keeps, each by its emoji: what the console offers and a sticker send on the record takes.
 stickers = ["👍", "😂", "😍", "🥲", "😮", "😢", "🙏", "🎉", "🔥", "❤️"]
-shows = "What you say in this turn is kept in the room's own record, which no road carries to a platform: every screen that reads the room shows it — a voice message, a voice briefing or a sound file in its own player, any other file with its download, a picture as itself — and a road that carries only what is sent on it does not. Never tell the reader that something the record keeps cannot be seen or heard."
+shows = "What you say in this round is kept in the room's own record, which no road carries to a platform: every screen that reads the room shows it — a voice message, a voice briefing or a sound file in its own player, any other file with its download, a picture as itself — and a road that carries only what is sent on it does not. Never tell the reader that something the record keeps cannot be seen or heard."
 # What a document, a voice and an audio file an agent sent into the record are kept as, the same words a chat
 # service keeps a received one under: {name} is the file's name, {said} what a voice said, and the caption the
 # room read under it, where it differs from that, follows as caption_kept with {caption}.

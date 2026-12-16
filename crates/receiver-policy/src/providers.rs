@@ -1,13 +1,13 @@
-//! What each harness provider declares, as far as the receiver reads it to compose a conversation's turns
-//! (docs/policy.md): how a turn goes in and is read back, how a full session is handed over, when a touch is due,
+//! What each harness provider declares, as far as the receiver reads it to compose a conversation's rounds
+//! (docs/policy.md): how a send goes in and is read back, how a full session is handed over, when a touch is due,
 //! and the words its program writes that are its own.
 
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-/// How a conversation's full session is handed over: the program's own fold put into it as a turn, or the session
-/// asked in one more turn for a note a new session opens with.
+/// How a conversation's full session is handed over: the program's own fold put into it as a send, or the session
+/// asked in one more send for a note a new session opens with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Handover {
@@ -15,10 +15,10 @@ pub enum Handover {
   Handoff,
 }
 
-/// How a turn of a standing program goes in and is read back.
+/// How a send of a standing program goes in and is read back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Turns {
+pub enum Record {
   Transcript,
   Endpoint,
   Rollout,
@@ -29,7 +29,7 @@ pub enum Turns {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Provider {
-  pub turns: Turns,
+  pub record: Record,
   pub handover: Handover,
   /// How long a session stands idle before the touch is due on it, in minutes, where the provider keeps a cache.
   #[serde(default)]
@@ -38,7 +38,7 @@ pub struct Provider {
   /// expired, neither touched nor woken, and replaced by its next round.
   #[serde(default)]
   pub cache_minutes: Option<u64>,
-  /// The words its program writes into a turn that are its own, never the agent's.
+  /// The words its program writes into a round that are its own, never the agent's.
   #[serde(default)]
   pub own_words: Vec<String>,
 }

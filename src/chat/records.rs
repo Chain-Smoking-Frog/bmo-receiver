@@ -1,4 +1,4 @@
-//! What a chat turn wrote down (docs/answer-checks.md, 「A promise stands on a record」): a note, a memory, a
+//! What a chat round wrote down (docs/answer-checks.md, 「A promise stands on a record」): a note, a memory, a
 //! situation rule, a TODO row added or appended to, a watch. A run's writing verbs keep what they wrote under
 //! the run they worked for; a run that kept nothing is read off its logged calls instead — a call of one of the
 //! recording tools of BMO's own server, by the record the server's catalogue declares for it, or a shell command
@@ -35,10 +35,10 @@ crate::room_holding!(RoomHolding::Goes {
 // The server the recording tools are served under, which a logged call of one names it by.
 const SERVER: &str = "bmo";
 
-/// One thing a turn wrote down: its kind, what it said, the row it landed in where its answer named one, and
+/// One thing a round wrote down: its kind, what it said, the row it landed in where its answer named one, and
 /// whether it set something that wakes the agent.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct TurnRecord {
+pub struct RunRecord {
   pub kind: String,
   pub text: String,
   pub id: Option<i64>,
@@ -471,7 +471,7 @@ fn args_from(command: &[char], from: usize) -> Vec<String> {
 
 // What a call of one of the server's tools recorded: the kind the catalogue declares for what it named, the
 // words it wrote, and the number its answer names.
-fn tool_call_record(tool: &str, call: &RunCall, declared: &HashMap<String, String>) -> Option<TurnRecord> {
+fn tool_call_record(tool: &str, call: &RunCall, declared: &HashMap<String, String>) -> Option<RunRecord> {
   let args = match serde_json::from_str::<Json>(&call.text) {
     Ok(Json::Object(args)) => args,
     _ => serde_json::Map::new(),
@@ -512,7 +512,7 @@ fn tool_call_record(tool: &str, call: &RunCall, declared: &HashMap<String, Strin
     .flatten()
     .filter(|number| number.unsigned_abs() < (1 << 53) && number.to_string() == item);
 
-  Some(TurnRecord {
+  Some(RunRecord {
     kind: kind.to_owned(),
     text,
     id: appended.or_else(|| id_of(kind, &[], call.result.as_deref())),
@@ -522,7 +522,7 @@ fn tool_call_record(tool: &str, call: &RunCall, declared: &HashMap<String, Strin
 
 /// What a call recorded, if it was one of the writing verbs and did not fail: a call of BMO's own server's
 /// recording tools, by the records `declared` names for them, or a shell command that ran a recording verb.
-pub fn record_of(call: &RunCall, declared: &HashMap<String, String>) -> Option<TurnRecord> {
+pub fn record_of(call: &RunCall, declared: &HashMap<String, String>) -> Option<RunRecord> {
   if call.state.as_deref() == Some("failed") {
     return None;
   }
@@ -548,7 +548,7 @@ pub fn record_of(call: &RunCall, declared: &HashMap<String, String>) -> Option<T
       continue;
     };
 
-    return Some(TurnRecord {
+    return Some(RunRecord {
       kind: kind.to_owned(),
       text: text_of(kind, args),
       id: id_of(kind, args, call.result.as_deref()),
@@ -559,8 +559,8 @@ pub fn record_of(call: &RunCall, declared: &HashMap<String, String>) -> Option<T
   None
 }
 
-/// Every record a turn's calls made, in the order it made them.
-pub fn turn_records(calls: &[RunCall], declared: &HashMap<String, String>) -> Vec<TurnRecord> {
+/// Every record a round's calls made, in the order it made them.
+pub fn records_of_calls(calls: &[RunCall], declared: &HashMap<String, String>) -> Vec<RunRecord> {
   calls.iter().filter_map(|call| record_of(call, declared)).collect()
 }
 
@@ -575,7 +575,7 @@ pub async fn run_records(
   receiver: &Receiver,
   _agent: &str,
   runs: &[String],
-) -> Result<Vec<TurnRecord>, Fault> {
+) -> Result<Vec<RunRecord>, Fault> {
   if runs.is_empty() {
     return Ok(vec![]);
   }
@@ -599,7 +599,7 @@ pub async fn run_records(
     let wakes: i64 = row.try_get("", "wakes")?;
 
     keeping.insert(run);
-    records.push(TurnRecord {
+    records.push(RunRecord {
       kind: row.try_get("", "kind")?,
       text: row.try_get("", "text")?,
       id: row.try_get("", "record_id")?,
@@ -643,7 +643,7 @@ pub async fn run_records(
     }
   }
   // The tool host declares no recording tool the receiver reads, so only a recording verb run from a shell counts.
-  records.extend(turn_records(&calls, &HashMap::new()));
+  records.extend(records_of_calls(&calls, &HashMap::new()));
 
   Ok(records)
 }

@@ -3,8 +3,8 @@
 use futures_util::StreamExt;
 
 use receiver_ports::agency::{
-  Agency, Delivery, Event, FieldRefusal, Forgotten, HttpAgency, Load, NewSupervisor, Removal, RestKind,
-  Run, Said, Scope, Switches, Turn, TurnRead, TurnRoom, TypedTurn,
+  Agency, Delivery, Event, FieldRefusal, Forgotten, HttpAgency, Load, NewSupervisor, Output, Removal,
+  RestKind, Run, Said, Scope, SendAsk, SendRoom, Switches, TypedLine,
 };
 use serde_json::json;
 
@@ -67,7 +67,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
     }),
   );
   unit.answer("POST /sessions", 201, session.clone());
-  unit.answer("POST /sessions/agent-a@-7/turns", 201, json!({ "delivery": "blocked" }));
+  unit.answer("POST /sessions/agent-a@-7/messages", 201, json!({ "delivery": "blocked" }));
   unit.answer("GET /sessions/agent-a@-7", 200, session.clone());
   unit.answer("POST /sessions/agent-a@-7/folds", 201, json!({ "sessionId": "agent-a@-7", "at": 5 }));
   unit.answer("GET /sessions", 200, json!({ "items": [session], "more": false }));
@@ -104,10 +104,10 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
 
   assert_eq!(started.scope, Scope::Room { room: -7 });
 
-  let turn = Turn {
+  let send = SendAsk {
     session: started.id.clone(),
     prompt: "words".to_owned(),
-    room: Some(TurnRoom { chat_id: -7 }),
+    room: Some(SendRoom { chat_id: -7 }),
     via: None,
     answers: vec![11],
     began: Some(1_000),
@@ -116,7 +116,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
     files: vec!["/data/collected/-7/plan.xlsx".to_owned()],
   };
 
-  assert_eq!(agency.turn(&turn).await.unwrap(), Delivery::Blocked);
+  assert_eq!(agency.send(&send).await.unwrap(), Delivery::Blocked);
   let state = agency.state("agent-a@-7").await.unwrap();
 
   assert_eq!(state.provider.as_deref(), Some("claude-code"));
@@ -170,7 +170,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
         Some(json!({ "agentName": "agent-a", "scope": "room", "roomId": -7 }))
       ),
       call(
-        "POST /sessions/agent-a@-7/turns",
+        "POST /sessions/agent-a@-7/messages",
         "",
         Some(json!({
           "prompt": "words",
@@ -207,7 +207,7 @@ async fn a_session_fault_comes_back_with_its_outcome_code() {
   unit.answer(
     "DELETE /sessions/agent-a@-7",
     409,
-    json!({ "code": "session-busy", "error": "The session is in a turn." }),
+    json!({ "code": "session-busy", "error": "The session is in a run." }),
   );
 
   let failure = HttpAgency::new(&unit.peer("t")).end("agent-a@-7").await.unwrap_err();
@@ -222,15 +222,15 @@ async fn the_event_stream_reads_each_event_by_its_kind_and_ends_with_the_stream(
   unit.answer_events(
     "GET /events",
     concat!(
-      "event: turn.created\ndata: {\"id\":1,\"kind\":\"turn.created\",\"at\":7,\"data\":{\"session\":\"s\",\"run\":\"r\",\"turnId\":2,\"at\":5}}\n\n",
+      "event: session.changed\ndata: {\"id\":1,\"kind\":\"session.changed\",\"at\":7,\"data\":{\"session\":\"s\",\"run\":\"r\",\"at\":5}}\n\n",
       ": a comment\n\n",
-      "event: turn.ended\ndata: {\"id\":2,\"kind\":\"turn.ended\",\"at\":9,\"data\":{\"session\":\"s\",\"run\":\"r\",\"outcome\":\"answered\",\"answer\":\"hi\"}}\n\n",
+      "event: session.changed\ndata: {\"id\":2,\"kind\":\"session.changed\",\"at\":9,\"data\":{\"session\":\"s\",\"run\":\"r\",\"at\":8,\"end\":{\"delivery\":\"taken\",\"run\":\"r\",\"outcome\":\"answered\",\"answer\":\"hi\"}}}\n\n",
     ),
   );
 
   let agency = HttpAgency::new(&unit.peer("t"));
   let events: Vec<Event> = agency
-    .events(&["turn.created", "turn.ended"])
+    .events(&["session.changed"])
     .await
     .unwrap()
     .map(|event| event.unwrap())
@@ -241,20 +241,20 @@ async fn the_event_stream_reads_each_event_by_its_kind_and_ends_with_the_stream(
     events,
     [
       Event {
-        kind: "turn.created".to_owned(),
-        data: json!({ "session": "s", "run": "r", "turnId": 2, "at": 5 }),
+        kind: "session.changed".to_owned(),
+        data: json!({ "session": "s", "run": "r", "at": 5 }),
         id: Some(1),
         at: Some(7),
       },
       Event {
-        kind: "turn.ended".to_owned(),
-        data: json!({ "session": "s", "run": "r", "outcome": "answered", "answer": "hi" }),
+        kind: "session.changed".to_owned(),
+        data: json!({ "session": "s", "run": "r", "at": 8, "end": { "delivery": "taken", "run": "r", "outcome": "answered", "answer": "hi" } }),
         id: Some(2),
         at: Some(9),
       },
     ]
   );
-  assert_eq!(unit.took(), [call("GET /events", "kinds=turn.created%2Cturn.ended", None)]);
+  assert_eq!(unit.took(), [call("GET /events", "kinds=session.changed", None)]);
 }
 
 #[tokio::test]
@@ -299,7 +299,7 @@ async fn a_supervisor_is_added_removed_and_reset_on_the_routes_the_agency_serves
   unit.answer(
     "DELETE /supervisors/agent-d",
     409,
-    json!({ "code": "running", "error": "Agent D is running a turn." }),
+    json!({ "code": "running", "error": "Agent D is working now." }),
   );
 
   let refused = FieldRefusal {
@@ -347,7 +347,7 @@ async fn a_supervisor_is_added_removed_and_reset_on_the_routes_the_agency_serves
 }
 
 #[tokio::test]
-async fn words_pushed_into_a_working_turn_read_each_answer_the_agency_gives() {
+async fn words_pushed_into_a_working_send_read_each_answer_the_agency_gives() {
   let unit = StandIn::start().await;
   let agency = HttpAgency::new(&unit.peer("t"));
   let files = ["/data/collected/-7/plan.xlsx".to_owned()];
@@ -355,25 +355,25 @@ async fn words_pushed_into_a_working_turn_read_each_answer_the_agency_gives() {
   for (said, read) in
     [("delivered", Said::Delivered), ("waiting", Said::Waiting), ("refused", Said::Refused)]
   {
-    unit.answer("POST /sessions/agent-a@-7/turns/4/inputs", 201, json!({ "said": said }));
+    unit.answer("POST /sessions/agent-a@-7/words", 201, json!({ "words": "more words", "said": said }));
 
-    assert_eq!(agency.push("agent-a@-7", 4, "more words", &files).await.unwrap(), read);
+    assert_eq!(agency.push("agent-a@-7", "more words", &files).await.unwrap(), read);
   }
 
   unit.answer(
-    "POST /sessions/agent-a@-7/turns/4/inputs",
+    "POST /sessions/agent-a@-7/words",
     404,
     json!({ "code": "unknown-session", "error": "No such session." }),
   );
 
   assert_eq!(
-    agency.push("agent-a@-7", 4, "more words", &[]).await.unwrap_err().code(),
+    agency.push("agent-a@-7", "more words", &[]).await.unwrap_err().code(),
     Some("unknown-session")
   );
   assert_eq!(
     unit.took()[0],
     call(
-      "POST /sessions/agent-a@-7/turns/4/inputs",
+      "POST /sessions/agent-a@-7/words",
       "",
       Some(json!({ "words": "more words", "files": ["/data/collected/-7/plan.xlsx"] }))
     )
@@ -547,7 +547,7 @@ async fn the_runs_open_and_the_jobs_running_are_read_off_the_live_lists_newest_f
 }
 
 #[tokio::test]
-async fn the_kept_events_are_read_after_a_number_and_a_turn_is_read_by_its_id() {
+async fn the_kept_events_are_read_after_a_number_and_a_sessions_output_is_read() {
   let unit = StandIn::start().await;
 
   unit.answer(
@@ -559,14 +559,14 @@ async fn the_kept_events_are_read_after_a_number_and_a_turn_is_read_by_its_id() 
     }),
   );
   unit.answer(
-    "GET /sessions/agent-a@agent/turns/3",
+    "GET /sessions/agent-a@agent/output",
     200,
-    json!({ "id": 3, "state": "ended", "outcome": "answered", "answer": "hi", "text": "hi", "delivery": "delivered" }),
+    json!({ "run": "run-3", "running": false, "text": "hi", "waiting": null }),
   );
 
   let agency = HttpAgency::new(&unit.peer("t"));
   let kept = agency.kept_events(Some(4)).await.unwrap();
-  let read = agency.turn_read("agent-a@agent", 3).await.unwrap();
+  let read = agency.output("agent-a@agent").await.unwrap();
 
   assert_eq!(
     kept.items,
@@ -580,12 +580,10 @@ async fn the_kept_events_are_read_after_a_number_and_a_turn_is_read_by_its_id() 
   assert!(!kept.more);
   assert_eq!(
     read,
-    TurnRead {
-      state: "ended".to_owned(),
-      outcome: Some("answered".to_owned()),
-      answer: Some("hi".to_owned()),
-      reason: None,
-      delivery: Some(Delivery::Delivered),
+    Output {
+      run: "run-3".to_owned(),
+      running: false,
+      text: "hi".to_owned(),
       waiting: None,
     }
   );
@@ -594,7 +592,7 @@ async fn the_kept_events_are_read_after_a_number_and_a_turn_is_read_by_its_id() 
     unit.took(),
     [
       call("GET /events", "limit=1000&after=4", None),
-      call("GET /sessions/agent-a@agent/turns/3", "", None)
+      call("GET /sessions/agent-a@agent/output", "", None)
     ]
   );
 }
@@ -686,45 +684,45 @@ async fn a_supervisors_reset_point_is_read_alone_and_none_where_no_supervisor_ha
 }
 
 #[tokio::test]
-async fn a_typed_turn_is_read_with_its_typist_and_none_where_none_is_or_no_supervisor_has_the_name() {
+async fn a_typed_line_is_read_with_its_typist_and_none_where_none_is_or_no_supervisor_has_the_name() {
   let unit = StandIn::start().await;
   let agency = HttpAgency::new(&unit.peer("t"));
 
   unit.answer(
-    "GET /supervisors/agent-a/typed-turn",
+    "GET /supervisors/agent-a/typed-line",
     200,
-    json!({ "turn": { "startedAt": 10, "typedBy": 1 } }),
+    json!({ "line": { "startedAt": 10, "typedBy": 1 } }),
   );
   unit.answer(
-    "GET /supervisors/agent-b/typed-turn",
+    "GET /supervisors/agent-b/typed-line",
     200,
-    json!({ "turn": { "startedAt": 11, "typedBy": null } }),
+    json!({ "line": { "startedAt": 11, "typedBy": null } }),
   );
-  unit.answer("GET /supervisors/agent-c/typed-turn", 200, json!({ "turn": null }));
+  unit.answer("GET /supervisors/agent-c/typed-line", 200, json!({ "line": null }));
   unit.answer(
-    "GET /supervisors/agent-d/typed-turn",
+    "GET /supervisors/agent-d/typed-line",
     404,
     json!({ "code": "not-found", "error": "no such supervisor" }),
   );
 
   assert_eq!(
-    agency.typed_turn("agent-a").await.unwrap(),
-    Some(TypedTurn {
+    agency.typed_line("agent-a").await.unwrap(),
+    Some(TypedLine {
       started_at: 10,
       typed_by: Some(1)
     })
   );
   assert_eq!(
-    agency.typed_turn("agent-b").await.unwrap(),
-    Some(TypedTurn {
+    agency.typed_line("agent-b").await.unwrap(),
+    Some(TypedLine {
       started_at: 11,
       typed_by: None
     }),
     "a pane no one account reaches names no typist"
   );
-  assert_eq!(agency.typed_turn("agent-c").await.unwrap(), None);
+  assert_eq!(agency.typed_line("agent-c").await.unwrap(), None);
   assert_eq!(
-    agency.typed_turn("agent-d").await.unwrap(),
+    agency.typed_line("agent-d").await.unwrap(),
     None,
     "no supervisor of the name reads as none"
   );

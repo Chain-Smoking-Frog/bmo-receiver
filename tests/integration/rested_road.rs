@@ -248,7 +248,7 @@ async fn a_talk_while_the_rest_closes_the_default_road_is_refused_as_resting_wit
   let rested = Rested::new().await;
   let talk = TalkRequest {
     head: vec!["A document".to_owned()],
-    turns: vec![],
+    messages: vec![],
     said: "what does this say".to_owned(),
   };
   let conversations = rested.runner.default_answerer();

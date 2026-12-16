@@ -1,7 +1,7 @@
 //! The chat services' port: every provider route of bmo-chat's `docs/protocol.md`, reached through
 //! `bmo-chat-client` (`docs/boundary-api.md`, 「The chat services」). The receiver holds one client for each chat
 //! service its configuration lists, by the road's name, and no code of any one of them: what differs between them
-//! is read from what each declares. A refused connection is offered once and skipped for the turn; a live but slow
+//! is read from what each declares. A refused connection is offered once and skipped for the round; a live but slow
 //! service is waited on (docs/receiver.md, 「A room's chat providers」).
 
 use std::collections::BTreeMap;
@@ -378,7 +378,7 @@ impl ChatServices {
       roads: peers
         .iter()
         .map(|(road, peer)| {
-          // A chat service whose connection is refused is skipped at once: a turn must not wait for a road that
+          // A chat service whose connection is refused is skipped at once: a round must not wait for a road that
           // is down to come up. A service that answers slowly still waits; only a refusal is not
           // offered again (docs/receiver.md, 「A room's chat providers」).
           let client = |token: &str| -> Arc<dyn Chat> {

@@ -1,6 +1,6 @@
-# The lines a turn runs on, as far as the receiver reads them (docs/bmo-window.md, 「A line typed into the
-# program」): whether a line's turns follow one another on one session, and whether a line a person types into the
-# line's standing program is handed the composition a turn the receiver puts in would carry. What each line needs
+# The lines a round runs on, as far as the receiver reads them (docs/bmo-window.md, 「A line typed into the
+# program」): whether a line's rounds follow one another on one session, and whether a line a person types into the
+# line's standing program is handed the composition a send the receiver puts in would carry. What each line needs
 # of its program, its capabilities and the tools it is shown are the agency's, which keeps the whole of this file.
 
 [chat]

@@ -1,5 +1,5 @@
-//! A room's brief (`docs/bmo-window.md`, 「What every turn carries」): what the service holding the room says the
-//! room is for, which rides that room's turns alone.
+//! A room's brief (`docs/bmo-window.md`, 「What every round carries」): what the service holding the room says the
+//! room is for, which rides that room's rounds alone.
 
 use crate::{Fault, one, run};
 use sea_orm::ConnectionTrait;

@@ -30,8 +30,9 @@ use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
   Agency, Agent, Agents, Delivery, Event, Events, FieldRefusal, Forgotten, KeptEvents, Load, NewSupervisor,
-  OpenRun, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role, Run, RunGround,
-  RunLine, RunningJob, Said, Scope, Session, SessionState, Switches, Turn, TurnRead, TypedTurn, UnitGround,
+  OpenRun, Output, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role, Run,
+  RunGround, RunLine, RunningJob, Said, Scope, SendAsk, Session, SessionState, Switches, TypedLine,
+  UnitGround,
 };
 use receiver_ports::brain::{BrainUnit, Joined, Known};
 use receiver_ports::chat::{Chat, ChatAnswer, ChatServices};
@@ -1881,17 +1882,17 @@ pub struct StandInAgency {
   pub removal_refused: Mutex<Option<String>>,
   /// Every reset it was asked, the supervisor and the body, in order.
   pub resets: Mutex<Vec<(String, Value)>>,
-  pub pushes: Mutex<Vec<(String, i64, String)>>,
+  pub pushes: Mutex<Vec<(String, String)>>,
   /// The files each push named, in the order of `pushes`.
   pub pushed_files: Mutex<Vec<Vec<String>>>,
   pub saying: Mutex<Option<Said>>,
-  /// Whether every push is answered that no such turn is going.
-  pub turn_gone: Mutex<bool>,
-  /// Every turn it was asked to read, the session and the turn, in order.
-  pub turn_reads: Mutex<Vec<(String, i64)>>,
-  /// Whether its turn read reaches nothing at all, as an agency that is not there does. Where the read reaches
-  /// the session it stands, it answers that turn's standing as the session knows it.
-  pub turn_read_unreachable: std::sync::atomic::AtomicBool,
+  /// Whether every push is answered that no such run is going.
+  pub run_gone: Mutex<bool>,
+  /// Every session whose output it was asked to read, in order.
+  pub output_reads: Mutex<Vec<String>>,
+  /// Whether its output read reaches nothing at all, as an agency that is not there does. Where the read reaches
+  /// the session it stands, it answers that send's standing as the session knows it.
+  pub output_unreachable: std::sync::atomic::AtomicBool,
   /// Where a test holds pushes: each one, once recorded, answers only after the test lets one go here.
   pub held_pushes: Mutex<Option<Arc<tokio::sync::Notify>>>,
   pub agents: Mutex<Vec<Agent>>,
@@ -1944,9 +1945,9 @@ pub struct StandInAgency {
   /// The streams it opens in their order where a test scripts them: each carries its events and then ends, as a
   /// stream an agency's restart cuts; one opened past the script is refused as an agency that is down.
   pub streams: Mutex<Option<std::collections::VecDeque<Vec<Event>>>>,
-  /// What its progress read answers for each turn, where a test sets it; `unknown-turn` for any other.
-  pub turns: Mutex<BTreeMap<i64, TurnRead>>,
-  /// The agency on a real port that carries its turns, their events and their reads, where a test stands one.
+  /// What its output read answers for each session, where a test sets it; `unknown-session` for any other.
+  pub outputs: Mutex<BTreeMap<String, Output>>,
+  /// The agency on a real port that carries its sends, their events and their reads, where a test stands one.
   pub carrier: Mutex<Option<Arc<dyn Agency>>>,
   /// The supervisors whose settings switch their brain off, where a test names any.
   pub brain_off: Mutex<BTreeSet<String>>,
@@ -1954,8 +1955,8 @@ pub struct StandInAgency {
   pub reference_off: Mutex<BTreeSet<String>>,
   /// Whether no session stands to start, its program gone: a start answers 404.
   pub none_standing: Mutex<bool>,
-  /// The typed turn every supervisor's program is on, where a test sets one.
-  pub typed: Mutex<Option<TypedTurn>>,
+  /// The typed line every supervisor's program is on, where a test sets one.
+  pub typed: Mutex<Option<TypedLine>>,
 }
 
 impl StandInAgency {
@@ -1973,9 +1974,9 @@ impl StandInAgency {
       pushes: Mutex::default(),
       pushed_files: Mutex::default(),
       saying: Mutex::default(),
-      turn_gone: Mutex::default(),
-      turn_reads: Mutex::default(),
-      turn_read_unreachable: std::sync::atomic::AtomicBool::new(false),
+      run_gone: Mutex::default(),
+      output_reads: Mutex::default(),
+      output_unreachable: std::sync::atomic::AtomicBool::new(false),
       held_pushes: Mutex::default(),
       agents: Mutex::default(),
       agents_asked: AtomicUsize::new(0),
@@ -2008,18 +2009,18 @@ impl StandInAgency {
       ends: Mutex::default(),
       kept: Mutex::default(),
       streams: Mutex::default(),
-      turns: Mutex::default(),
+      outputs: Mutex::default(),
       carrier: Mutex::default(),
       typed: Mutex::default(),
     }
   }
 
-  /// The typed turn every supervisor's program is on from now on: none where `typed` is none.
-  pub fn typing(&self, typed: Option<TypedTurn>) {
+  /// The typed line every supervisor's program is on from now on: none where `typed` is none.
+  pub fn typing(&self, typed: Option<TypedLine>) {
     *self.typed.lock().unwrap() = typed;
   }
 
-  /// Its turns, their events and their reads carried from now on by `carrier`.
+  /// Its sends, their events and their reads carried from now on by `carrier`.
   pub fn carried_through(&self, carrier: Arc<dyn Agency>) {
     *self.carrier.lock().unwrap() = Some(carrier);
   }
@@ -2033,9 +2034,9 @@ impl StandInAgency {
     *self.streams.lock().unwrap() = Some(streams.into());
   }
 
-  /// What its progress read answers for the turn from now on.
-  pub fn reading(&self, turn: i64, read: TurnRead) {
-    self.turns.lock().unwrap().insert(turn, read);
+  /// What its output read answers for the session from now on.
+  pub fn reading(&self, session: &str, read: Output) {
+    self.outputs.lock().unwrap().insert(session.to_owned(), read);
   }
 
   /// The events it keeps from now on, oldest first.
@@ -2238,7 +2239,7 @@ impl Agency for StandInAgency {
     Box::pin(async move { Ok(answers) })
   }
 
-  fn typed_turn<'a>(&'a self, _supervisor: &'a str) -> BoxFuture<'a, Answer<Option<TypedTurn>>> {
+  fn typed_line<'a>(&'a self, _supervisor: &'a str) -> BoxFuture<'a, Answer<Option<TypedLine>>> {
     let typed = self.typed.lock().unwrap().clone();
 
     Box::pin(async move { Ok(typed) })
@@ -2328,14 +2329,14 @@ impl Agency for StandInAgency {
     Box::pin(async move { session.start(agent, scope).await })
   }
 
-  fn turn<'a>(&'a self, turn: &'a Turn) -> BoxFuture<'a, Answer<Delivery>> {
+  fn send<'a>(&'a self, send: &'a SendAsk) -> BoxFuture<'a, Answer<Delivery>> {
     if let Some(carrier) = self.carrier() {
-      return Box::pin(async move { carrier.turn(turn).await });
+      return Box::pin(async move { carrier.send(send).await });
     }
 
-    let Some(session) = self.standing_session() else { return not_asked_agency("a turn") };
+    let Some(session) = self.standing_session() else { return not_asked_agency("a send") };
 
-    Box::pin(async move { session.turn(turn).await })
+    Box::pin(async move { session.send(send).await })
   }
 
   fn state<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<SessionState>> {
@@ -2362,7 +2363,7 @@ impl Agency for StandInAgency {
     Box::pin(async { Ok(()) })
   }
 
-  fn interrupt<'a>(&'a self, _session: &'a str, _turn: i64) -> BoxFuture<'a, Answer<()>> {
+  fn interrupt<'a>(&'a self, _session: &'a str) -> BoxFuture<'a, Answer<()>> {
     not_asked_agency("an interrupt")
   }
 
@@ -2480,37 +2481,37 @@ impl Agency for StandInAgency {
     Box::pin(async { Ok(()) })
   }
 
-  fn turn_read<'a>(&'a self, session: &'a str, turn: i64) -> BoxFuture<'a, Answer<TurnRead>> {
-    self.turn_reads.lock().unwrap().push((session.to_owned(), turn));
+  fn output<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<Output>> {
+    self.output_reads.lock().unwrap().push(session.to_owned());
 
     if let Some(carrier) = self.carrier() {
-      return Box::pin(async move { carrier.turn_read(session, turn).await });
+      return Box::pin(async move { carrier.output(session).await });
     }
 
-    if self.turn_read_unreachable.load(Ordering::SeqCst) {
+    if self.output_unreachable.load(Ordering::SeqCst) {
       return Box::pin(async move {
         Err(PortFailure::Transport {
-          url: format!("agency/sessions/{session}/turns/{turn}"),
+          url: format!("agency/sessions/{session}/output"),
           why: "the agency is not there".to_owned(),
         })
       });
     }
 
     let read = self
-      .turns
+      .outputs
       .lock()
       .unwrap()
-      .get(&turn)
+      .get(session)
       .cloned()
-      .or_else(|| self.standing_session().and_then(|session| session.read(turn)));
+      .or_else(|| self.standing_session().and_then(|standing| standing.output()));
 
     Box::pin(async move {
       read.ok_or_else(|| PortFailure::Answered {
-        url: format!("http://agency.invalid/sessions/turns/{turn}"),
+        url: format!("http://agency.invalid/sessions/{session}/output"),
         status: 404,
         answer: Some(receiver_ports::WireError {
-          code: "unknown-turn".to_owned(),
-          error: "The session holds no such turn.".to_owned(),
+          code: "unknown-session".to_owned(),
+          error: "The session holds no run to read.".to_owned(),
         }),
       })
     })
@@ -2560,16 +2561,15 @@ impl Agency for StandInAgency {
   fn push<'a>(
     &'a self,
     session: &'a str,
-    turn: i64,
     words: &'a str,
     files: &'a [String],
   ) -> BoxFuture<'a, Answer<Said>> {
-    self.pushes.lock().unwrap().push((session.to_owned(), turn, words.to_owned()));
+    self.pushes.lock().unwrap().push((session.to_owned(), words.to_owned()));
     self.pushed_files.lock().unwrap().push(files.to_vec());
 
     let said = *self.saying.lock().unwrap();
     let held = self.held_pushes.lock().unwrap().clone();
-    let gone = *self.turn_gone.lock().unwrap();
+    let gone = *self.run_gone.lock().unwrap();
 
     Box::pin(async move {
       if let Some(held) = held {
@@ -2603,7 +2603,7 @@ impl Agency for StandInAgency {
 
     let mut row = serde_json::Map::<String, Value>::new();
 
-    row.insert("turnShape".to_owned(), serde_json::json!("pieces"));
+    row.insert("promptShape".to_owned(), serde_json::json!("pieces"));
     row.insert("seeded".to_owned(), serde_json::json!(false));
     row.insert("windowSeconds".to_owned(), serde_json::json!(180));
 

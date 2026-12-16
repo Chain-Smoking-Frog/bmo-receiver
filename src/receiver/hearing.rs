@@ -1,7 +1,7 @@
-//! A voice note heard before its turn (docs/messages.md, 「Every kind of message」; docs/instruction.md, 「A voice
+//! A voice note heard before its round (docs/messages.md, 「Every kind of message」; docs/instruction.md, 「A voice
 //! note」): the saved recording is handed to the listening tool through the tool host, and what it heard, how
 //! long it ran and whether it could be heard are kept on the message. A recording that cannot be heard is a
-//! state of its own, so the turn says so instead of saying nothing. One recording standing on the disk is heard
+//! state of its own, so the round says so instead of saying nothing. One recording standing on the disk is heard
 //! the one way, whether it comes with a hand-over or is taken up again by the mending of a room's lines
 //! (`docs/messages.md`, 「The archive」), so its row's hearing state is written from one place.
 

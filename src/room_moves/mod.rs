@@ -43,7 +43,7 @@ crate::room_holding!(RoomHolding::Goes {
 #[derive(Default)]
 pub struct Moves {
   moved: RwLock<Option<HashMap<i64, i64>>>,
-  turn: Mutex<()>,
+  lock: Mutex<()>,
 }
 
 /// One move as the receiver keeps it.
@@ -148,7 +148,7 @@ pub async fn told(receiver: &Receiver, told: &RoomMove) -> Result<(), Fault> {
 
 /// Every move still owed something taken up once, one at a time.
 pub async fn pass(receiver: &Receiver) {
-  let _turn = receiver.moves().turn.lock().await;
+  let _turn = receiver.moves().lock.lock().await;
   let moves = match every(receiver).await {
     Ok(moves) => moves,
     Err(why) => return eprintln!("bmo-receiver: the moved rooms were not read: {}", why.detail),
@@ -381,7 +381,7 @@ impl From<Fault> for NotUndone {
 /// A move undone: both rooms as they stood before it, with what was said in the new one since left there, and each
 /// unit told of the move owed the way back.
 pub async fn undo(receiver: &Receiver, from: i64) -> Result<Move, NotUndone> {
-  let turn = receiver.moves().turn.lock().await;
+  let held = receiver.moves().lock.lock().await;
   let Some(one) = of_room(receiver, from).await? else { return Err(NotUndone::Absent) };
   let to = one.told.to_room_id;
 
@@ -409,7 +409,7 @@ pub async fn undo(receiver: &Receiver, from: i64) -> Result<Move, NotUndone> {
 
   settled(receiver, from, to).await;
   println!("bmo-receiver: the room {from} stands again beside {to}");
-  drop(turn);
+  drop(held);
   pass(receiver).await;
 
   of_room(receiver, from).await?.ok_or(NotUndone::Absent)

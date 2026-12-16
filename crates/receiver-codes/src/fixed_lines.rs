@@ -63,7 +63,7 @@ pub enum FixedLine {
     by: Option<i64>,
   },
   /// A person's run found no supply source left, said straight to the room the run answers so the person hears why
-  /// while no turn can go out there: `why` names the reason as the agency gives it, a kebab-case word the web unit's
+  /// while no round can go out there: `why` names the reason as the agency gives it, a kebab-case word the web unit's
   /// packs carry a sentence for, and `until` the moment the source reopens in epoch seconds, where one is named.
   SupplyClosed { why: String, until: Option<i64> },
   /// An agent's brain slept the night through: its one pass over its brain outside every room, told in the agent's

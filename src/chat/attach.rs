@@ -1,12 +1,11 @@
-//! A turn followed to its end across cuts (docs/bmo-window.md, 「Quiet instruction」): a turn is a resource the
-//! round re-attaches to, never one held call. The round follows the turn's events on the agency's stream; a stream
-//! that ends or fails, or a send whose connection closed, is no end of the turn. A look that carried no words to
-//! the named turn reads it at the agency (`Followed::probe`), so an end the stream loses cannot pass unheard. The
-//! round then opens the stream again and reads the events the agency kept since the last one heard, where the
-//! turn's end stands once it came; where none does it reads the turn: one still running is followed on, one whose
-//! read carries its end gives it, and one read as ended with no end anywhere, or one the agency holds no record
-//! of, fails the round, uncounted. While the agency answers nothing the round keeps asking, and fails, uncounted,
-//! only past the policy's while.
+//! A send followed to its end across cuts (docs/bmo-window.md, 「Quiet instruction」): a send is a resource the
+//! round re-attaches to, never one held call. The round follows its session's `session.changed` events on the
+//! agency's stream; a stream that ends or fails, or a send whose connection closed, is no end of the send. A look
+//! that carried no words to the named run reads its output at the agency (`Followed::probe`), so an end the stream
+//! loses cannot pass unheard. The round then opens the stream again and reads the events the agency kept since the
+//! last one heard, where the send's end stands once it came; where none does it reads the run's output: one still
+//! running is followed on, one ended with no end anywhere fails the round, uncounted. While the agency answers
+//! nothing the round keeps asking, and fails, uncounted, only past the policy's while.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -23,7 +22,7 @@ use tokio::time::Instant;
 use super::conversation::Failure;
 
 /// Whether the agency's answer is no answer at all: nothing listened, the connection was cut, or what stands in
-/// front of the agency said it is not there yet. Such a failure is never a final outcome of a turn.
+/// front of the agency said it is not there yet. Such a failure is never a final outcome of a send.
 pub fn unreachable(why: &PortFailure) -> bool {
   match why {
     PortFailure::Unreachable { .. } | PortFailure::Transport { .. } => true,
@@ -34,7 +33,7 @@ pub fn unreachable(why: &PortFailure) -> bool {
   }
 }
 
-/// The failure a call to the agency ended a turn with: uncounted where the agency did not answer, counted where it
+/// The failure a call to the agency ended a send with: uncounted where the agency did not answer, counted where it
 /// did.
 pub fn failure_of(why: PortFailure) -> Failure {
   if unreachable(&why) {
@@ -44,8 +43,8 @@ pub fn failure_of(why: PortFailure) -> Failure {
   }
 }
 
-/// What following the turn came to: one of its session's events, its end, or word that no event the agency kept
-/// names a turn of the session since the turn went out, so a send that was cut may go again under its key.
+/// What following the send came to: one of its session's events, its end, or word that no event the agency kept
+/// names a run of the session since the send went out, so a send that was cut may go again under its key.
 #[derive(Debug)]
 pub enum Step {
   Event(Event),
@@ -53,28 +52,26 @@ pub enum Step {
   Unnamed,
 }
 
-/// What reading the named turn at the agency came to: the turn still going, the end the read itself carried,
-/// or the turn gone — read as ended with nothing carrying its end, or answered with no record of it.
+/// What reading the named run at the agency came to: the run still going, or the run gone — read as ended with
+/// nothing carrying its end, or answered with no record of it.
 #[derive(Debug)]
 pub enum Probed {
   Going,
-  Ended(Value),
   Gone,
 }
 
-/// The turn's id and run, once the agency named them, the number of the last event heard, and whether the agency
-/// ever let go of the following while the turn went.
+/// The run's name, once the agency named it, the number of the last event heard, and whether the agency ever let
+/// go of the following while the send went.
 #[derive(Clone, Debug, Default)]
 struct Named {
-  turn: Option<i64>,
   run: Option<String>,
   mark: Option<i64>,
   severed: bool,
 }
 
-/// The turn a round follows on one session, followed on a task of its own so that no step of a re-attachment is
-/// ever dropped halfway: the round reads its steps as they come, tells it of a cut send, and reads the turn's id
-/// and run once the agency named them. The following stops once the turn ended or failed, or the round lets it go.
+/// The run a round follows on one session, followed on a task of its own so that no step of a re-attachment is
+/// ever dropped halfway: the round reads its steps as they come, tells it of a cut send, and reads the run's name
+/// once the agency named it. The following stops once the send ended or failed, or the round lets it go.
 pub struct Followed {
   agency: Arc<dyn Agency>,
   session: String,
@@ -85,9 +82,9 @@ pub struct Followed {
 }
 
 impl Followed {
-  /// The turn of `session` followed from the event numbered `mark`, the last heard before it went out, on a
-  /// stream opened now; a stream that does not open is opened again as the first step asks for it, `pace` apart
-  /// while the agency answers nothing.
+  /// The send of `session` followed from the event numbered `mark`, the last heard before it went out, on a stream
+  /// opened now; a stream that does not open is opened again as the first step asks for it, `pace` apart while the
+  /// agency answers nothing.
   pub async fn open(
     agency: Arc<dyn Agency>,
     session: &str,
@@ -98,7 +95,7 @@ impl Followed {
     let stream = match agency.events(kinds).await {
       Ok(stream) => Some(stream),
       Err(why) => {
-        eprintln!("session {session}: the agency's events were not opened for its turn: {why}");
+        eprintln!("session {session}: the agency's events were not opened for its send: {why}");
         None
       }
     };
@@ -128,65 +125,50 @@ impl Followed {
     }
   }
 
-  /// What a look at the named turn standing gone comes to, read where the stream has said nothing: the turn's
-  /// end where the read itself carries it, nothing where the turn still runs or the agency answered nothing,
-  /// and gone where the read says ended with no end the read carries or the agency holds no record of it — a
-  /// turn gone is cut, and the re-attachment reads what became of it off the events kept or the turn, failing
-  /// the round uncounted where nothing carries its end any more.
+  /// What a look at the named run standing gone comes to, read where the stream has said nothing: nothing where
+  /// the run still runs or the agency answered nothing, and gone where the read says the run ended with no end the
+  /// read carries or the agency holds no record of it — a run gone is cut, and the re-attachment reads what became
+  /// of it off the events kept, failing the round uncounted where nothing carries its end any more.
   pub async fn probe(&self) -> Probed {
-    let Some(turn) = self.turn() else { return Probed::Going };
+    let Some(run) = self.run() else { return Probed::Going };
 
-    match self.agency.turn_read(&self.session, turn).await {
-      // A read carrying the end gives it whole, as the stream's own end would.
-      Ok(read) if read.ended() && read.outcome.is_some() => Probed::Ended(json!({
-        "session": self.session,
-        "turnId": turn,
-        "outcome": read.outcome,
-        "answer": read.answer,
-        "reason": read.reason,
-        "delivery": read.delivery,
-      })),
-      Ok(read) if read.ended() => Probed::Gone,
-      Ok(_) => Probed::Going,
+    match self.agency.output(&self.session).await {
+      Ok(read) if read.running && (read.run.is_empty() || read.run == run) => Probed::Going,
+      Ok(_) => Probed::Gone,
       Err(why) if unreachable(&why) => Probed::Going,
       Err(why) => {
-        eprintln!("session {}: the turn read answered nothing of it: {why}", self.session);
+        eprintln!("session {}: the output read answered nothing of it: {why}", self.session);
 
         Probed::Gone
       }
     }
   }
 
-  /// The next step of the turn: an event of its session, or its end, re-attaching across every cut; a failure,
-  /// uncounted, only where the agency holds no record of the turn or did not answer for the policy's while. Its
+  /// The next step of the send: an event of its session, or its end, re-attaching across every cut; a failure,
+  /// uncounted, only where the agency holds no record of the run or did not answer for the policy's while. Its
   /// future may be dropped at any point and asked again, losing nothing.
   pub async fn next(&mut self) -> Result<Step, Failure> {
     self
       .steps
       .recv()
       .await
-      .unwrap_or_else(|| Err(Failure::Transport("the turn's following ended with no end of it".to_owned())))
+      .unwrap_or_else(|| Err(Failure::Transport("the send's following ended with no end of it".to_owned())))
   }
 
-  /// The turn read gone where the stream told no end of it: the stream is let go and the next step re-attaches,
-  /// reading the end off the events kept or the turn.
+  /// The run read gone where the stream told no end of it: the stream is let go and the next step re-attaches,
+  /// reading the end off the events kept or the run's output.
   pub fn cut(&self) {
     self.cuts.notify_one();
   }
 
-  /// The send's connection was cut: the stream is let go and the next step re-attaches, so a turn the agency never
+  /// The send's connection was cut: the stream is let go and the next step re-attaches, so a send the agency never
   /// named is found unnamed and sent again, whichever of the stream and the send the cut reached first.
   pub fn severed(&self) {
     self.named.lock().unwrap_or_else(PoisonError::into_inner).severed = true;
     self.cuts.notify_one();
   }
 
-  /// The turn's id, as `turn.created` named it.
-  pub fn turn(&self) -> Option<i64> {
-    self.named.lock().unwrap_or_else(PoisonError::into_inner).turn
-  }
-
-  /// The turn's run, as `turn.created` named it.
+  /// The run's name, as `session.changed` named it.
   pub fn run(&self) -> Option<String> {
     self.named.lock().unwrap_or_else(PoisonError::into_inner).run.clone()
   }
@@ -196,8 +178,8 @@ impl Followed {
     self.named.lock().unwrap_or_else(PoisonError::into_inner).mark
   }
 
-  /// Whether the agency let go of the following while the turn went: its stream ended or failed, or its send's
-  /// connection was cut, as the agency's restart cuts both. A look that found the turn gone is no such thing.
+  /// Whether the agency let go of the following while the send went: its stream ended or failed, or its send's
+  /// connection was cut, as the agency's restart cuts both. A look that found the run gone is no such thing.
   pub fn was_severed(&self) -> bool {
     self.named.lock().unwrap_or_else(PoisonError::into_inner).severed
   }
@@ -224,7 +206,7 @@ struct Attached {
 }
 
 impl Attached {
-  // Every step told to the round as it comes, a cut send re-attaching, until the turn ended or failed or the round
+  // Every step told to the round as it comes, a cut send re-attaching, until the send ended or failed or the round
   // no longer listens.
   async fn follow(mut self, told: mpsc::UnboundedSender<Result<Step, Failure>>, cuts: Arc<Notify>) {
     loop {
@@ -243,8 +225,8 @@ impl Attached {
     }
   }
 
-  fn turn(&self) -> Option<i64> {
-    self.named.lock().unwrap_or_else(PoisonError::into_inner).turn
+  fn run(&self) -> Option<String> {
+    self.named.lock().unwrap_or_else(PoisonError::into_inner).run.clone()
   }
 
   // Whether an event is of the followed session.
@@ -252,8 +234,8 @@ impl Attached {
     event.data.get("session").and_then(Value::as_str).is_some_and(|one| one == self.session)
   }
 
-  // An event of the session read: the turn's id and run where it names them, its end where it is the end of the
-  // turn followed, or of the only turn the session carried since the turn went out.
+  // An event of the session read: the run's name where it names it, its end where it is the end of the run
+  // followed, or of the only run the session carried since the send went out.
   fn heard(&mut self, event: &Event) -> Option<Step> {
     self.mark = event.id.or(self.mark);
     self.named.lock().unwrap_or_else(PoisonError::into_inner).mark = self.mark;
@@ -262,26 +244,27 @@ impl Attached {
       return None;
     }
 
-    // `turn.created` names its turn `turnId`, and `turn.ended` names it `turn`.
-    let turn = ["turnId", "turn"]
-      .iter()
-      .find_map(|field| event.data.get(*field).and_then(Value::as_i64));
+    if event.kind == "session.changed" {
+      let run = event.data.get("run").and_then(Value::as_str).map(str::to_owned);
 
-    match event.kind.as_str() {
-      "turn.created" => {
-        let mut named = self.named.lock().unwrap_or_else(PoisonError::into_inner);
+      if let Some(end) = event.data.get("end") {
+        let ended = run.clone().or_else(|| end.get("run").and_then(Value::as_str).map(str::to_owned));
 
-        named.turn = turn.or(named.turn);
-        named.run = event.data.get("run").and_then(Value::as_str).map(str::to_owned).or(named.run.take());
+        if let (Some(ours), Some(theirs)) = (self.run(), ended.as_deref())
+          && ours != theirs
+        {
+          return None;
+        }
 
-        Some(Step::Event(event.clone()))
+        return Some(Step::Ended(end.clone()));
       }
-      "turn.ended" if turn.is_none() || self.turn().is_none() || turn == self.turn() => {
-        Some(Step::Ended(event.data.clone()))
+
+      if let Some(run) = run {
+        self.named.lock().unwrap_or_else(PoisonError::into_inner).run = Some(run);
       }
-      "turn.ended" => None,
-      _ => Some(Step::Event(event.clone())),
     }
+
+    Some(Step::Event(event.clone()))
   }
 
   // The stream let go, read as after a cut.
@@ -290,7 +273,7 @@ impl Attached {
     self.cut_since.get_or_insert_with(Instant::now);
   }
 
-  // The next step of the turn, re-attaching across every cut.
+  // The next step of the send, re-attaching across every cut.
   async fn next(&mut self) -> Result<Step, Failure> {
     loop {
       if let Some(stream) = self.stream.as_mut() {
@@ -308,7 +291,7 @@ impl Attached {
           None => eprintln!("session {}: the agency's event stream ended", self.session),
         }
 
-        // The agency let the stream go under the turn, as its restart does.
+        // The agency let the stream go under the send, as its restart does.
         self.named.lock().unwrap_or_else(PoisonError::into_inner).severed = true;
 
         self.stream = None;
@@ -327,7 +310,7 @@ impl Attached {
 
     if since.elapsed() >= self.bound {
       return Err(Failure::Transport(format!(
-        "the agency did not answer for session {}'s turn while it was re-attached to ({what}: {why})",
+        "the agency did not answer for session {}'s send while it was re-attached to ({what}: {why})",
         self.session
       )));
     }
@@ -337,8 +320,8 @@ impl Attached {
     Ok(())
   }
 
-  // One re-attachment: the stream opened again, the events kept since the mark read, and the turn read. Its end
-  // where it ended; nothing where it runs on; word that no turn of the session was named where none was.
+  // One re-attachment: the stream opened again, the events kept since the mark read, and the run's output read.
+  // Its end where it ended; nothing where it runs on; word that no run of the session was named where none was.
   async fn reattach(&mut self) -> Result<Option<Step>, Failure> {
     self.cut();
 
@@ -380,52 +363,39 @@ impl Attached {
       }
     }
 
-    let Some(turn) = self.turn() else {
+    let Some(run) = self.run() else {
       self.cut_since = None;
 
       return Ok(Some(Step::Unnamed));
     };
 
     loop {
-      match self.agency.turn_read(&self.session, turn).await {
-        // A read that carries the turn's end gives it.
-        Ok(read) if read.ended() && read.outcome.is_some() => {
-          self.cut_since = None;
-
-          return Ok(Some(Step::Ended(json!({
-            "session": self.session,
-            "turnId": turn,
-            "outcome": read.outcome,
-            "answer": read.answer,
-            "reason": read.reason,
-            "delivery": read.delivery,
-          }))));
-        }
-        // The read says the turn ended and carries no end of it; its end is the event's, which the agency no
-        // longer keeps. A turn whose answer was never read fails, uncounted, rather than be taken as answered.
-        Ok(read) if read.ended() => {
+      match self.agency.output(&self.session).await {
+        // The read says the run ended and carries no end of it; its end is the event's, which the agency no
+        // longer keeps. A send whose answer was never read fails, uncounted, rather than be taken as answered.
+        Ok(read) if read.ended() || (!read.run.is_empty() && read.run != run) => {
           return Err(Failure::Transport(format!(
-            "session {}'s turn {turn} ended with no end the agency still keeps",
+            "session {}'s run {run} ended with no end the agency still keeps",
             self.session
           )));
         }
-        // A turn that runs on is told as what it waits for now, since a `turn.changed` the cut swallowed would
+        // A run that runs on is told as what it waits for now, since a `session.changed` the cut swallowed would
         // otherwise leave a wait standing on its picture, or none where one began.
         Ok(read) => {
           self.cut_since = None;
-          println!("session {}: re-attached to turn {turn}, which runs on", self.session);
+          println!("session {}: re-attached to run {run}, which runs on", self.session);
 
           return Ok(Some(Step::Event(Event {
-            kind: "turn.changed".to_owned(),
-            data: json!({ "session": self.session, "turnId": turn, "waiting": read.waiting }),
+            kind: "session.changed".to_owned(),
+            data: json!({ "session": self.session, "run": run, "waiting": read.waiting }),
             id: None,
             at: None,
           })));
         }
-        Err(why) if unreachable(&why) => self.waited("its turn", &why).await?,
+        Err(why) if unreachable(&why) => self.waited("its output", &why).await?,
         Err(why) => {
           return Err(Failure::Transport(format!(
-            "the agency holds no record of session {}'s turn {turn}: {why}",
+            "the agency holds no record of session {}'s run {run}: {why}",
             self.session
           )));
         }

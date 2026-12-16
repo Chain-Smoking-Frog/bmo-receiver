@@ -351,7 +351,7 @@ impl Receiver {
     let acting = self.ask(call).await.map_err(|why| {
       why.refusal(
         "an agent acts as its own owner account alone, and a call naming no agent acts as no account",
-        "have the agent's owner account registered in the console, and call from the agent's own turn",
+        "have the agent's owner account registered in the console, and call from the agent's own round",
       )
     })?;
     let account = acting.get("account").and_then(Value::as_i64).ok_or_else(|| {

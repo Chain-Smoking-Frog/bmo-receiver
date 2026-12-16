@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use super::ask::Carry;
 use super::health::{FailureOrders, RoomHealth};
 use super::lane::Lane;
-use super::mid_turn::{Paragraph, Push};
+use super::mid_round::{Paragraph, Push};
 use super::progress::{RunProgress, Told};
 use super::prompt::{self, Round};
 use super::reply::{OutgoingReply, Sender};
@@ -39,13 +39,13 @@ use crate::verbs::sends::Sends;
 use crate::{one, run};
 use receiver_codes::SessionReason;
 use receiver_ports::agency::Said;
-use receiver_ports::gate::{Judgement, TurnEvent};
+use receiver_ports::gate::{Judgement, SituationEvent};
 
 /// A hook's answer, which it may take its time over.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// How long the room queue gathers a room's words, how long the default answerer's window keeps a room listening
-/// where its row says nothing else, and how often a working turn is looked at for words that came for its room.
+/// where its row says nothing else, and how often a working round is looked at for words that came for its room.
 #[derive(Clone, Copy, Debug)]
 pub struct Timings {
   pub queue: Duration,
@@ -73,9 +73,9 @@ pub trait Hooks: Send + Sync + 'static {
   fn typing(&self, agent: &str, chat_id: i64, on: bool) -> BoxFuture<'_, ()>;
 }
 
-/// Why a round's turn did not answer: it was stopped, the road closed it for a limit or an outage, it failed
+/// Why a round's round did not answer: it was stopped, the road closed it for a limit or an outage, it failed
 /// outright, or the session's engine ended it with an error, of the kind the engine named where it named one.
-/// The agency carries the turn and answers with its fault; the rest of the road's reason is the agency's to tell.
+/// The agency carries the round and answers with its fault; the rest of the road's reason is the agency's to tell.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
   Stopped,
@@ -87,7 +87,7 @@ pub enum Failure {
     reason: String,
     kind: Option<String>,
   },
-  /// The turn was cut before it ended, not broken: the agency went away under it, or the rest closed its road. Its
+  /// The round was cut before it ended, not broken: the agency went away under it, or the rest closed its road. Its
   /// round is continued in its room (docs/bmo-window.md, 「Quiet instruction」).
   Cut {
     by: CutBy,
@@ -95,12 +95,12 @@ pub enum Failure {
   },
 }
 
-/// What cut a round's turn before it ended.
+/// What cut a round's round before it ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CutBy {
-  /// The agency went away under the turn: a restart or a deployment of it, or an agency answering nothing.
+  /// The agency went away under the round: a restart or a deployment of it, or an agency answering nothing.
   Agency,
-  /// The rest closed the agent's road while the turn worked.
+  /// The rest closed the agent's road while the round worked.
   Rest,
 }
 
@@ -122,7 +122,7 @@ impl Failure {
     matches!(self, Failure::Failed(_) | Failure::Engine { .. })
   }
 
-  /// The failure as the turn's line says it.
+  /// The failure as the round's line says it.
   pub fn reason(&self) -> String {
     match self {
       Failure::Stopped => "stopped".to_owned(),
@@ -135,8 +135,8 @@ impl Failure {
     }
   }
 
-  /// The failure as a person reading the journal or the round's record is told it: what the turn's line says,
-  /// and where a turn ended with no reason named, the round log's own words for that, `none given`.
+  /// The failure as a person reading the journal or the round's record is told it: what the round's line says,
+  /// and where a round ended with no reason named, the round log's own words for that, `none given`.
   pub fn said(&self) -> String {
     let said = self.reason();
 
@@ -144,9 +144,9 @@ impl Failure {
   }
 }
 
-/// A turn's answer as the round reads it: its words, the mode it answered in, the session it went out on, what
+/// A round's answer as the round reads it: its words, the mode it answered in, the session it went out on, what
 /// the session now holds against the window it holds it in, the run whose log holds its calls and what the session
-/// held as the turn went out.
+/// held as the round went out.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reply {
   pub text: String,
@@ -162,7 +162,7 @@ pub struct Reply {
   pub folds_itself: bool,
   pub replaced: Vec<SessionReason>,
   pub run: Option<String>,
-  /// What the session held as the turn went out, which what a round read is counted from.
+  /// What the session held as the round went out, which what a round read is counted from.
   pub before: super::round_log::Before,
 }
 
@@ -176,8 +176,8 @@ impl Reply {
   }
 }
 
-/// What a conversation keeps of the session its room's turns go on: the session it resumes, why it was replaced,
-/// what it holds of its context and the message its turns have read up to.
+/// What a conversation keeps of the session its room's rounds go on: the session it resumes, why it was replaced,
+/// what it holds of its context and the message its rounds have read up to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
   /// The lane the session is kept for, by its key: the agent's name for its main lane, an own room's key for a room
@@ -191,7 +191,7 @@ pub struct Held {
   pub last_consumed_id: Option<i64>,
 }
 
-/// What a round hands the session: the composed prompt, the room its turn answers in, the road it answers on,
+/// What a round hands the session: the composed prompt, the room its round answers in, the road it answers on,
 /// the messages it answers and when it took them. The carrying fills what the session's own program needs
 /// beside these — its room block — from the receiver's own parts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -202,16 +202,16 @@ pub struct Asking {
   pub via: Option<String>,
   pub answers: Vec<i64>,
   pub began: i64,
-  /// What the turn was built with, each document by its source and its path, which the carrying writes down
+  /// What the round was built with, each document by its source and its path, which the carrying writes down
   /// beside its run.
   pub context: Vec<(String, String)>,
-  /// The turn goes on the session as it stands, and no replacement is judged for it: a situation note is written
+  /// The round goes on the session as it stands, and no replacement is judged for it: a situation note is written
   /// by the session that answered in the room, whatever is about to become of that session.
   pub standing: bool,
 }
 
-/// What carries a composed turn into the agent's session and answers with what the session said. The agency
-/// carries the turn; its answer comes back as the turn's end. Filled by the module that owns the carrying.
+/// What carries a composed round into the agent's session and answers with what the session said. The agency
+/// carries the round; its answer comes back as the round's end. Filled by the module that owns the carrying.
 pub trait Carrying: Send + Sync {
   fn carry<'a>(
     &'a self,
@@ -221,7 +221,7 @@ pub trait Carrying: Send + Sync {
   ) -> BoxFuture<'a, Result<Reply, Failure>>;
 }
 
-/// What sends the agent's own words into a room it answers, on the road the turn answers on: the number of the
+/// What sends the agent's own words into a room it answers, on the road the round answers on: the number of the
 /// message it went out as and its words, or why nothing went out. Filled by the module that owns the send.
 pub trait Sending: Send + Sync {
   fn send<'a>(
@@ -231,7 +231,7 @@ pub trait Sending: Send + Sync {
   ) -> BoxFuture<'a, Result<Sent, Unsent>>;
 }
 
-/// What writes a session's and its road's records as a turn went out, and what folds a session past its window.
+/// What writes a session's and its road's records as a round went out, and what folds a session past its window.
 /// Filled by the modules that own the notes and the fold.
 pub trait Noting: Send + Sync {
   fn note<'a>(
@@ -292,7 +292,7 @@ impl Unsent {
   }
 }
 
-/// What a turn of a console talk is asked with, and what it answers with (docs/unified-bmo.md, 「Console
+/// What a round of a console talk is asked with, and what it answers with (docs/unified-bmo.md, 「Console
 /// conversation in the private chat」): the conversations take it as a round of the owner's private chat.
 pub trait Talking: Send + Sync {
   fn talk<'a>(&'a self, request: &'a TalkRequest) -> BoxFuture<'a, Result<Option<String>, TalkFailure>>;
@@ -311,7 +311,7 @@ pub trait Touching: Send + Sync {
   ) -> BoxFuture<'a, Result<TouchAnswer, Fault>>;
 
   /// The replacement the agent's one session owes made now where the agent is quiet: true where one was made,
-  /// false where none was owed or a round holds the agent's turn, which makes it once it ends.
+  /// false where none was owed or a round holds the agent's round, which makes it once it ends.
   fn settle_owed<'a>(&'a self, receiver: &'a Receiver, agent: &'a str) -> BoxFuture<'a, bool>;
 
   /// The agent's standing session asked for its handoff, or to close clean, ahead of a fresh session the agency
@@ -351,7 +351,7 @@ struct Conv {
   instructions: Vec<String>,
   instruction_ids: Vec<i64>,
   instruction_roads: Vec<String>,
-  instruction_events: Vec<TurnEvent>,
+  instruction_events: Vec<SituationEvent>,
   seen: HashSet<i64>,
   asked_at: Option<i64>,
   held: Held,
@@ -369,12 +369,12 @@ struct Conv {
   // The last line the working round sent into this room with its own `say`, and the road it went on: the line the
   // `brief` tool summarises during the round, or whose opening the round's end speaks when none did.
   last_line: Option<(Sent, String)>,
-  // The round working here, as its own sends read it; none before its turn is carried and none once it ends.
+  // The round working here, as its own sends read it; none before its round is carried and none once it ends.
   working: Option<Working>,
 }
 
 /// The round working in a room, as the round's own `say` sends need it: its name, the moment it began, the road
-/// it answers on, and whether it is a notice turn whose line the voice briefing speaks.
+/// it answers on, and whether it is a notice round whose line the voice briefing speaks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Working {
   pub round: String,
@@ -414,7 +414,7 @@ struct GivenBack {
   times: i64,
 }
 
-/// The turn of a round that is working, as what is pushed into it grows it: whether this turn takes quiet
+/// The round of a round that is working, as what is pushed into it grows it: whether this round takes quiet
 /// instructions as well as the room's words, the room's messages pushed into it and waiting for the round's marks,
 /// the instructions it took with their roads and rows, the paragraphs pushed and the instructions among them as the
 /// session read them, and whether it still takes more.
@@ -431,17 +431,17 @@ pub struct Carried {
   // What the push under way took out of the conversation, until the agency answers for it; a cut-off takes it
   // from here.
   taken: Option<Taken>,
-  // The rows the round's own turn holds in its prompt, and the session and turn carrying the round now, as the
-  // agency named the turn.
+  // The rows the round's own send holds in its prompt, and the session carrying the round now, as the agency
+  // named its run.
   own: Vec<i64>,
-  turn: Option<(String, i64)>,
-  // A quiet turn: no room's words opened it and it holds only agent-only rows, so nothing of it goes into the room
-  // (docs/bmo-window.md, 「Quiet instruction」). Whatever a push puts in makes it a room's turn again.
+  session: Option<String>,
+  // A quiet round: no room's words opened it and it holds only agent-only rows, so nothing of it goes into the room
+  // (docs/bmo-window.md, 「Quiet instruction」). Whatever a push puts in makes it a room's round again.
   quiet: bool,
 }
 
 impl Carried {
-  /// A working turn of a round opened to pushes (docs/bmo-window.md, 「The openings」, `push`): the room's words, and
+  /// A working round of a round opened to pushes (docs/bmo-window.md, 「The openings」, `push`): the room's words, and
   /// the quiet instructions too where `takes_instructions`; `roads` are the roads it was opened with.
   pub fn open(takes_instructions: bool, roads: Vec<String>) -> Self {
     Carried {
@@ -456,41 +456,41 @@ impl Carried {
       pushing: false,
       taken: None,
       own: vec![],
-      turn: None,
+      session: None,
       quiet: false,
     }
   }
 
-  /// The rows the round's own turn holds in its prompt, written as carried by the turn the agency names for it.
+  /// The rows the round's own send holds in its prompt, written as carried by the session the agency names for it.
   pub fn holding(mut self, own: Vec<i64>) -> Self {
     self.own = own;
     self
   }
 
-  /// The turn marked quiet where `quiet` holds: no room's words opened it and every row it holds is agent-only.
+  /// The round marked quiet where `quiet` holds: no room's words opened it and every row it holds is agent-only.
   pub fn quiet(mut self, quiet: bool) -> Self {
     self.quiet = quiet;
     self
   }
 
-  /// The room's messages the turn took, shown to the round and settled by its marks (docs/instruction.md, 「What
+  /// The room's messages the round took, shown to the round and settled by its marks (docs/instruction.md, 「What
   /// came in meanwhile」).
   pub fn into_shown(self) -> Vec<Inbound> {
     self.shown
   }
 }
 
-// The words and quiet instructions a push took out of the lane's conversations, held with the working turn until
+// The words and quiet instructions a push took out of the lane's conversations, held with the working round until
 // the agency says what became of them.
 struct Taken {
   messages: Vec<Inbound>,
   instructions: Vec<String>,
   ids: Vec<i64>,
   roads: Vec<String>,
-  events: Vec<TurnEvent>,
+  events: Vec<SituationEvent>,
 }
 
-/// What became of words pushed into a working turn: the turn took them, its program waits on a person so it
+/// What became of words pushed into a working round: the round took them, its program waits on a person so it
 /// takes no more, or they did not go in. The carrying reads the agency's answer to the push and names one of
 /// these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -500,13 +500,13 @@ pub enum AsideOutcome {
   Refused,
 }
 
-/// What a working turn is offered words through: the words that came for the lane's rooms, composed, where it
+/// What a working round is offered words through: the words that came for the lane's rooms, composed, where it
 /// still takes some, and what became of them once the agency answered.
 pub trait Aside: Send + Sync {
   fn offer(&self) -> BoxFuture<'_, Option<String>>;
 
   /// The room's stored files `words` name, which go with them (docs/room-files.md, 「Message files」); none where
-  /// the turn stands in no room.
+  /// the round stands in no room.
   fn files<'a>(&'a self, _words: &'a str) -> BoxFuture<'a, Vec<String>> {
     Box::pin(async { vec![] })
   }
@@ -571,10 +571,10 @@ impl From<Said> for AsideOutcome {
 pub struct Quiet {
   pub id: i64,
   pub text: String,
-  pub events: Vec<TurnEvent>,
+  pub events: Vec<SituationEvent>,
 }
 
-/// What came into a room while its round waited, taken now for the turn that waited.
+/// What came into a room while its round waited, taken now for the round that waited.
 #[derive(Clone, Debug, Default)]
 pub struct Waiting {
   pub words: Vec<Inbound>,
@@ -592,14 +592,14 @@ impl Conv {
     self.buffer.iter().map(|message| message.message_id).collect()
   }
 
-  // Words a push took that the turn did not, back at the front of what waits, in the order they came.
+  // Words a push took that the round did not, back at the front of what waits, in the order they came.
   fn give_back(
     &mut self,
     messages: Vec<Inbound>,
     instructions: Vec<String>,
     ids: Vec<i64>,
     roads: Vec<String>,
-    events: Vec<TurnEvent>,
+    events: Vec<SituationEvent>,
   ) {
     self.buffer.splice(0..0, messages);
     self.instructions.splice(0..0, instructions);
@@ -655,13 +655,13 @@ impl Drop for UnderWay {
   }
 }
 
-/// The turn a supervisor carries now, as far as it is anyone's own: the room it answers in, the senders of the
+/// The round a supervisor carries now, as far as it is anyone's own: the room it answers in, the senders of the
 /// people's words it holds, whether it holds words brought in from elsewhere — an answer relayed out of another
 /// room, a line the record keeps under another agent's name, or a line whose agent that record could not be read
 /// for — and whether it holds a people's word the record gives no sender number to, which stands for nobody the
 /// receiver can ask about. The one thing it is read for is the route naming the account an agent's verbs act as,
-/// which settles from these whether the turn is one person's own, so a tool of that person's own data acts for him
-/// and for nobody else (docs/api.md, 「Supervisors」). Nor are `in_round`, `busy`, `round_room` or what a turn of
+/// which settles from these whether the round is one person's own, so a tool of that person's own data acts for him
+/// and for nobody else (docs/api.md, 「Supervisors」). Nor are `in_round`, `busy`, `round_room` or what a round of
 /// the round holds open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answering {
@@ -672,7 +672,7 @@ pub struct Answering {
 }
 
 impl Answering {
-  /// A turn answering no person's words in the room `room`: a notice, a quiet instruction or an agent's line.
+  /// A round answering no person's words in the room `room`: a notice, a quiet instruction or an agent's line.
   pub fn of(room: i64) -> Self {
     Answering {
       room,
@@ -682,14 +682,14 @@ impl Answering {
     }
   }
 
-  /// The same turn holding the words of `peoples`.
+  /// The same round holding the words of `peoples`.
   pub fn holding(mut self, peoples: impl IntoIterator<Item = i64>) -> Self {
     self.peoples.extend(peoples);
 
     self
   }
 
-  /// The same turn holding words brought in from another room or another agent, or words whose agent the record
+  /// The same round holding words brought in from another room or another agent, or words whose agent the record
   /// could not be read for, which are nobody's own anywhere.
   pub fn brought_in(mut self) -> Self {
     self.brought_in = true;
@@ -697,7 +697,7 @@ impl Answering {
     self
   }
 
-  /// The same turn holding a people's word the record gives no sender number to, which is somebody else's: nobody
+  /// The same round holding a people's word the record gives no sender number to, which is somebody else's: nobody
   /// answers for it.
   pub fn unattributed(mut self) -> Self {
     self.unattributed = true;
@@ -706,13 +706,13 @@ impl Answering {
   }
 }
 
-/// The turn a supervisor carries now, standing in its conversations for as long as this guard does. It is written
-/// under the lane's turn lock, which keeps one turn of a supervisor's lane going at a time, and goes before that lock
-/// is given back — on an error, a cancelled future or a reset the guard is dropped with the turn's future, so no
-/// turn is ever left recorded after it ended.
-pub struct AnsweringTurn(Conversations);
+/// The round a supervisor carries now, standing in its conversations for as long as this guard does. It is written
+/// under the lane's round lock, which keeps one round of a supervisor's lane going at a time, and goes before that lock
+/// is given back — on an error, a cancelled future or a reset the guard is dropped with the round's future, so no
+/// round is ever left recorded after it ended.
+pub struct AnsweringRound(Conversations);
 
-impl Drop for AnsweringTurn {
+impl Drop for AnsweringRound {
   fn drop(&mut self) {
     self.0.state().answering = None;
   }
@@ -730,7 +730,7 @@ pub struct Lines {
 impl Lines {
   /// The lines of `batch`, judged from what the record answered about each line's agent. A line the record keeps
   /// under another agent's name is one brought in, and a people's line it gives no sender number to is somebody
-  /// else's: its speaker answers for nobody, so the turn that holds it is not one person's own. Where the answer
+  /// else's: its speaker answers for nobody, so the round that holds it is not one person's own. Where the answer
   /// could not be read at all, no line is known to be an agent's and every one has to stand for a person's — in a
   /// room read through a person's own account the agent's words carry that person's number, so an unreadable read
   /// would hand another agent's words to one person's guard. Such a read is held to have brought words in from
@@ -753,10 +753,10 @@ impl Lines {
 #[derive(Default)]
 struct State {
   active: HashMap<i64, Conv>,
-  // The rounds under way, each from the moment it takes the agent's turn to the moment it gives it back, the
-  // replacement it may make after its last turn included.
+  // The rounds under way, each from the moment it takes the agent's round to the moment it gives it back, the
+  // replacement it may make after its last round included.
   rounds: usize,
-  // The turn the agent carries now: whose words it answers, in which room, for as long as its guard stands.
+  // The round the agent carries now: whose words it answers, in which room, for as long as its guard stands.
   answering: Option<Answering>,
   // Each room's words the queue is gathering.
   queue: HashMap<i64, Vec<Inbound>>,
@@ -764,15 +764,15 @@ struct State {
   delivering: usize,
   // The end of the window each call opened before its conversation stood, which that conversation takes over.
   called_windows: HashMap<i64, i64>,
-  // Why each room's session was last replaced, which its next turn is told.
+  // Why each room's session was last replaced, which its next round is told.
   woken: HashMap<i64, String>,
   // Every fold running now, by room.
   folding: HashSet<i64>,
   // The sessions the journal was told carry their own fold, so it is told once for each.
   folds_itself: HashSet<String>,
-  // The speaker each room's turns are shown as: the agent's name and the number its words are filed under there.
+  // The speaker each room's rounds are shown as: the agent's name and the number its words are filed under there.
   speakers: HashMap<i64, Value>,
-  // The turn each room's round stands as in the live picture while it runs, which the words it takes move on.
+  // The round each room's round stands as in the live picture while it runs, which the words it takes move on.
   pictured: HashMap<i64, u64>,
   // The agent's own runs going now, by name with the room each runs for, which a reset or a room's removal
   // stands its cancellation over.
@@ -795,7 +795,7 @@ impl State {
     instructions: Vec<String>,
     ids: Vec<i64>,
     roads: Vec<String>,
-    events: Vec<TurnEvent>,
+    events: Vec<SituationEvent>,
   ) {
     let mut working_messages = vec![];
     let mut others: Vec<(i64, Vec<Inbound>)> = vec![];
@@ -835,7 +835,7 @@ impl State {
   }
 
   // What the working room's push under way takes out of the lane's conversations: the working room's quiet
-  // instructions where the turn takes them, and every room's waiting words, held with the working turn until the
+  // instructions where the round takes them, and every room's waiting words, held with the working round until the
   // agency answers. Returns the instructions and row ids taken; none where there is nothing to push, with every word
   // back in its own room.
   fn take_push(&mut self, working: i64, messages: Vec<Inbound>) -> Option<(Vec<String>, Vec<i64>)> {
@@ -946,7 +946,7 @@ struct Inner {
   hooks: Arc<dyn Hooks>,
   timings: Timings,
   state: Mutex<State>,
-  turn: tokio::sync::Mutex<()>,
+  round: tokio::sync::Mutex<()>,
   // Read by every room's queue as its delay is up, before it hands over what it gathered: whoever holds it
   // written keeps every queue gathering until it lets go.
   queue_hold: Arc<tokio::sync::RwLock<()>>,
@@ -963,7 +963,7 @@ struct Inner {
 pub struct Conversations(Arc<Inner>);
 
 impl Conversations {
-  /// An agent's conversations on the receiver's own parts of a round: its turns carried into the agency's
+  /// An agent's conversations on the receiver's own parts of a round: its rounds carried into the agency's
   /// sessions, its answers made into messages by the instruction stages and sent on the road they answer on, its
   /// sessions noted and folded, and the health and failure orders of its rooms. The
   /// talk and the touch are the conversations' own, taken behind whatever round is running, and so is the typed
@@ -986,7 +986,7 @@ impl Conversations {
       hooks,
       timings,
       state: Mutex::new(State::default()),
-      turn: tokio::sync::Mutex::new(()),
+      round: tokio::sync::Mutex::new(()),
       queue_hold: Arc::default(),
     }))
   }
@@ -1033,12 +1033,12 @@ impl Conversations {
     crate::accounts::agents_private_room(&self.0.receiver, self.agent()).await
   }
 
-  /// Every event of a room goes out as the agent's own: under the speaker its turns there are shown as.
+  /// Every event of a room goes out as the agent's own: under the speaker its rounds there are shown as.
   pub(crate) fn publish(&self, event: Value) {
     self.0.receiver.news().publish(&self.under_speaker(event));
   }
 
-  // An event of a room's working turn that also stands, in `slot`, for a screen that connects later.
+  // An event of a room's working round that also stands, in `slot`, for a screen that connects later.
   fn publish_standing(&self, slot: u64, event: Value) {
     self.0.receiver.news().publish_standing(slot, &self.under_speaker(event));
   }
@@ -1062,7 +1062,7 @@ impl Conversations {
     self.0.hooks.typing(self.agent(), chat_id, on).await;
   }
 
-  // The speaker the agent's turns in a room are shown as, read again as each turn begins.
+  // The speaker the agent's rounds in a room are shown as, read again as each round begins.
   async fn speaker_in(&self, chat_id: i64) -> Result<(), String> {
     let speaker = speaker(&self.0.receiver, self.agent(), chat_id).await?;
 
@@ -1087,8 +1087,8 @@ impl Conversations {
     }
   }
 
-  /// Everything waiting for the agent's turns in every room let go unread, as its reset cuts it off: the words the
-  /// queue gathers, those a conversation holds or waits on and those a push took for a working turn the agency
+  /// Everything waiting for the agent's rounds in every room let go unread, as its reset cuts it off: the words the
+  /// queue gathers, those a conversation holds or waits on and those a push took for a working round the agency
   /// has not answered for, and its quiet instructions, among them a push's, whose rows it answers with the runs of
   /// its own going now (docs/wake.md, 「An agent's reset」).
   pub fn cut_off(&self) -> CutOff {
@@ -1182,22 +1182,22 @@ impl Conversations {
       && state.active.values().all(|conv| conv.buffer.is_empty() && conv.instructions.is_empty())
   }
 
-  /// The replacement the agent's one session owes made now where the agent is quiet, behind its turn: true where
-  /// one was made. A round holding the turn makes it once it ends.
+  /// The replacement the agent's one session owes made now where the agent is quiet, behind its round: true where
+  /// one was made. A round holding the round makes it once it ends.
   pub async fn settle_owed(&self) -> bool {
-    let Ok(turn) = self.0.turn.try_lock() else {
+    let Ok(held) = self.0.round.try_lock() else {
       return false;
     };
-    let settled = self.settle_owed_behind_turn(None).await;
+    let settled = self.settle_owed_behind_round(None).await;
 
-    drop(turn);
+    drop(held);
     settled
   }
 
-  // The owed replacement made by whoever holds the agent's turn, where no words wait; words that arrive while
+  // The owed replacement made by whoever holds the agent's round, where no words wait; words that arrive while
   // it is made wait for the fresh session, and words failed rounds gave back go to it. `behind` is the room of the
   // round that just ended, where a round's end makes it.
-  async fn settle_owed_behind_turn(&self, behind: Option<i64>) -> bool {
+  async fn settle_owed_behind_round(&self, behind: Option<i64>) -> bool {
     if !self.quiet() {
       return false;
     }
@@ -1212,19 +1212,19 @@ impl Conversations {
   }
 
   /// The agent's standing session asked for its handoff ahead of a fresh session the agency opens
-  /// (docs/unified-bmo.md, 「Replacing the session」), behind the agent's turn as an owed replacement is: a round
-  /// doing its own work between two of its turns is waited for, and words that arrive meanwhile wait for the
-  /// fresh session. A round that itself waits on the agency is not waited for, since the turn it waits on cannot
-  /// end before the handoff is answered; it keeps the agent's turn while the asking goes. Once it is asked, the
-  /// words failed rounds gave back go to the fresh session's first turn in their rooms. The room's line for it
+  /// (docs/unified-bmo.md, 「Replacing the session」), behind the agent's round as an owed replacement is: a round
+  /// doing its own work between two of its rounds is waited for, and words that arrive meanwhile wait for the
+  /// fresh session. A round that itself waits on the agency is not waited for, since the round it waits on cannot
+  /// end before the handoff is answered; it keeps the agent's round while the asking goes. Once it is asked, the
+  /// words failed rounds gave back go to the fresh session's first round in their rooms. The room's line for it
   /// goes to the room `asked` names, else the room of the round it was asked behind, else the owner's private room.
   pub async fn hand_off(
     &self,
     asked: super::handoff::Request,
   ) -> Result<Option<super::handoff::Handoff>, Failure> {
-    let turn = tokio::select! {
+    let held = tokio::select! {
       biased;
-      held = self.0.turn.lock() => Some(held),
+      guard = self.0.round.lock() => Some(guard),
       () = self.0.receiver.round_at_agency(self.lane()) => None,
     };
     let behind = self.round_room();
@@ -1234,7 +1234,7 @@ impl Conversations {
       self.hand_given_back(None).await;
     }
 
-    drop(turn);
+    drop(held);
     handed
   }
 
@@ -1253,10 +1253,10 @@ impl Conversations {
   }
 
   // The words failed rounds gave back while the agent's old session stood, each room's put at the front of what
-  // waits for its next round and that round opened on them, so the fresh session's first turn in the room holds
+  // waits for its next round and that round opened on them, so the fresh session's first round in the room holds
   // them as its new messages (docs/messages.md, 「Read marker」). The failures the old session counted on them are
   // cleared. `except` is a room whose words a round failed on the fresh session gave back, left as they stand.
-  // Called by whoever holds the agent's turn: the rounds it opens wait for it.
+  // Called by whoever holds the agent's round: the rounds it opens wait for it.
   async fn hand_given_back(&self, except: Option<i64>) {
     let backs: Vec<(i64, GivenBack)> = {
       let mut state = self.state();
@@ -1322,12 +1322,12 @@ impl Conversations {
     UnderWay(self.clone())
   }
 
-  // The turn this supervisor carries now, written down for as long as the guard this answers stands. The agent's
-  // turn lock keeps one turn of it going at a time, so one record stands at most.
-  fn begin_answering(&self, answering: Answering) -> AnsweringTurn {
+  // The round this supervisor carries now, written down for as long as the guard this answers stands. The agent's
+  // round lock keeps one round of it going at a time, so one record stands at most.
+  fn begin_answering(&self, answering: Answering) -> AnsweringRound {
     self.state().answering = Some(answering);
 
-    AnsweringTurn(self.clone())
+    AnsweringRound(self.clone())
   }
 
   // How long the agent's window runs, read as each window opens so a change to its row reaches the next.
@@ -1366,7 +1366,7 @@ impl Conversations {
     }
   }
 
-  // The session the room's turns go on: the one the agent's row keeps, resumed where one stands.
+  // The session the room's rounds go on: the one the agent's row keeps, resumed where one stands.
   pub async fn held_session(&self, chat_id: i64) -> Held {
     Held {
       lane: self.lane().to_owned(),
@@ -1468,7 +1468,7 @@ impl Conversations {
 
     let mut state = self.state();
 
-    // From here until a turn takes it the message stands queued in the picture (docs/receiver.md, 「The event
+    // From here until a round takes it the message stands queued in the picture (docs/receiver.md, 「The event
     // stream」).
     if !state.active.get(&chat_id).is_some_and(|conv| conv.seen.contains(&message.message_id)) {
       self.0.receiver.news().queue_message(chat_id, message.message_id);
@@ -1630,7 +1630,7 @@ impl Conversations {
     text: String,
     id: Option<i64>,
     via: Option<String>,
-    events: Vec<TurnEvent>,
+    events: Vec<SituationEvent>,
   ) {
     self.remember_room(chat_id).await;
     println!("quiet instruction for chat {chat_id}: {}", text.split('\n').next().unwrap_or_default());
@@ -1815,14 +1815,14 @@ impl Conversations {
     self.state().active.values().any(|conv| conv.in_flight)
   }
 
-  /// Whether a round of the agent's is working in the room now, from its first turn to the send of its answer.
+  /// Whether a round of the agent's is working in the room now, from its first round to the send of its answer.
   pub fn in_round(&self, chat_id: i64) -> bool {
     self.state().active.get(&chat_id).is_some_and(|conv| conv.in_flight)
   }
 
-  /// Whether the turn working in the room now is a quiet one, which sends nothing into the room
+  /// Whether the round working in the room now is a quiet one, which sends nothing into the room
   /// (docs/bmo-window.md, 「Quiet instruction」).
-  pub fn in_quiet_turn(&self, chat_id: i64) -> bool {
+  pub fn in_quiet_round(&self, chat_id: i64) -> bool {
     self
       .state()
       .active
@@ -1830,9 +1830,9 @@ impl Conversations {
       .is_some_and(|conv| conv.in_flight && conv.carried.as_ref().is_some_and(|carried| carried.quiet))
   }
 
-  /// Words taken into the lane's turn that is being carried join its record as they are taken, before any paragraph
-  /// built from them reaches the turn: their speakers, any word they give no sender to, and any brought in from
-  /// elsewhere. Nothing leaves the record before its turn ends, so a turn that once held another's words is nobody's
+  /// Words taken into the lane's round that is being carried join its record as they are taken, before any paragraph
+  /// built from them reaches the round: their speakers, any word they give no sender to, and any brought in from
+  /// elsewhere. Nothing leaves the record before its round ends, so a round that once held another's words is nobody's
   /// own to its end.
   pub fn join_answering(&self, lines: &Lines, relayed: bool) {
     let mut state = self.state();
@@ -1844,7 +1844,7 @@ impl Conversations {
     }
   }
 
-  /// The turn the agent carries now, where one stands: whose words it answers, and in which room.
+  /// The round the agent carries now, where one stands: whose words it answers, and in which room.
   pub fn answering(&self) -> Option<Answering> {
     self.state().answering.clone()
   }
@@ -1876,15 +1876,15 @@ impl Conversations {
 
   /// The agent's own round puts words into a room it answers: the room's gates first — its silence, the chain's
   /// hold on the agent, the verb the road performs and the agent's standing to send there — then the send on the
-  /// road the turn answers on, tried the policy's number of times, then everything that follows the room's answer
+  /// road the round answers on, tried the policy's number of times, then everything that follows the room's answer
   /// going out: the window, the situation note, the sent event, the hand to the receiver, the relays waiting on
   /// the round's orders (docs/messages.md, 「What an agent can send back」).
-  /// `turn_chat` is the room the asking round works in, whose conversations these are; `target` holds the room the
+  /// `round_chat` is the room the asking round works in, whose conversations these are; `target` holds the room the
   /// words go into, `chat_id` — the same room wherever the call named none.
   pub async fn say(
     &self,
     target: &Conversations,
-    turn_chat: i64,
+    round_chat: i64,
     chat_id: i64,
     said: Saying,
   ) -> Result<Sent, String> {
@@ -1893,7 +1893,7 @@ impl Conversations {
     let working = self
       .state()
       .active
-      .get(&turn_chat)
+      .get(&round_chat)
       .filter(|conv| conv.in_flight)
       .and_then(|conv| conv.working.clone())
       .ok_or_else(|| format!("no round of {agent} is working to say this with"))?;
@@ -1952,12 +1952,12 @@ impl Conversations {
       conv.asked_at = None;
     }
 
-    // The line stays for the round: the `brief` tool reads it during the round, and a notice turn that ends
+    // The line stays for the round: the `brief` tool reads it during the round, and a notice round that ends
     // without a summary has its opening spoken.
-    if let Some(conv) = self.state().active.get_mut(&turn_chat) {
+    if let Some(conv) = self.state().active.get_mut(&round_chat) {
       conv.said = true;
 
-      if chat_id == turn_chat {
+      if chat_id == round_chat {
         conv.last_line = Some((sent.clone(), via.clone().unwrap_or_default()));
       }
     }
@@ -1987,7 +1987,7 @@ impl Conversations {
     let ids = self
       .state()
       .active
-      .get(&turn_chat)
+      .get(&round_chat)
       .and_then(|conv| conv.carried.as_ref().map(|carried| carried.own.clone()))
       .unwrap_or_default();
 
@@ -2049,7 +2049,7 @@ impl Conversations {
       return_instructions(self.0.receiver.db(), conv.instruction_ids).await;
     }
 
-    // A turn closes the window it opened and never one it did not; one closed before its end is told closed now.
+    // A round closes the window it opened and never one it did not; one closed before its end is told closed now.
     let standing = self.window_until(chat_id).await;
 
     if standing <= conv.window_until {
@@ -2093,10 +2093,10 @@ impl Conversations {
       conv.working = None;
     }
 
-    // Every turn is shown as its agent's, from whatever it comes to: the default answerer as the room's own voice,
+    // Every round is shown as its agent's, from whatever it comes to: the default answerer as the room's own voice,
     // any other agent under the number its words are filed under.
     if let Err(why) = self.speaker_in(chat_id).await {
-      eprintln!("chat {chat_id}: {why}; the room's turn does not begin");
+      eprintln!("chat {chat_id}: {why}; the room's round does not begin");
 
       if let Some(conv) = self.state().active.get_mut(&chat_id) {
         conv.in_flight = false;
@@ -2128,11 +2128,11 @@ impl Conversations {
       return;
     }
 
-    let turn_lock = self.0.turn.lock().await;
+    let round_lock = self.0.round.lock().await;
     let (messages, instructions, read, empty) = {
       let mut state = self.state();
       let Some(conv) = state.active.get_mut(&chat_id) else {
-        drop(turn_lock);
+        drop(round_lock);
         return;
       };
       let read: Vec<i64> = conv.buffer.iter().map(|message| message.message_id).collect();
@@ -2148,13 +2148,13 @@ impl Conversations {
       }
     };
 
-    // A conversation whose words went into another room's working turn has nothing of its own to open a turn on.
+    // A conversation whose words went into another room's working round has nothing of its own to open a round on.
     if let Some(close) = empty {
       if close {
         self.close(chat_id).await;
       }
 
-      drop(turn_lock);
+      drop(round_lock);
       return;
     }
 
@@ -2174,9 +2174,9 @@ impl Conversations {
       picture["speaker"] = speaker;
     }
 
-    let turn = self.0.receiver.news().begin_turn(&picture);
+    let pictured = self.0.receiver.news().begin_round(&picture);
 
-    self.state().pictured.insert(chat_id, turn);
+    self.state().pictured.insert(chat_id, pictured);
 
     self.publish(json!({
       "type": "run-started",
@@ -2201,7 +2201,7 @@ impl Conversations {
     let failed = ended.is_err() && !stopped;
     let counted = matches!(&ended, Err(failure) if failure.counted());
     // What a round that failed says of itself: the journal says it with the rows the round gives back, and the
-    // round log keeps it on the turn whose run failed. A round that ended has nothing to say.
+    // round log keeps it on the round whose run failed. A round that ended has nothing to say.
     let why = ended.as_ref().err().map(Failure::said).unwrap_or_default();
 
     if let Err(failure) = ended {
@@ -2224,9 +2224,9 @@ impl Conversations {
 
     let settling = record.settling.clone();
 
-    // The rows the round took end with it: settled where a turn carried them and the round ended with its message
+    // The rows the round took end with it: settled where a round carried them and the round ended with its message
     // or its skip, let go where a stop was asked of it, and back to pending otherwise. A write that failed leaves
-    // them handed, for the reconcile or the next start to give back. Its turn's mark goes with it.
+    // them handed, for the reconcile or the next start to give back. Its round's mark goes with it.
     let db = self.0.receiver.db();
     let ending = if stopped {
       super::instructions::let_go(db, &settling, super::instructions::why::STOPPED, Some(&round))
@@ -2249,10 +2249,10 @@ impl Conversations {
     }
 
     self.state().pictured.remove(&chat_id);
-    self.0.receiver.news().end_turn(turn);
+    self.0.receiver.news().end_round(pictured);
     self.shown_typing(chat_id, false).await;
 
-    // A session the round replaced ahead of its turn leaves the words failed rounds gave back in other rooms to
+    // A session the round replaced ahead of its round leaves the words failed rounds gave back in other rooms to
     // the fresh session.
     if self.0.receiver.handovers(self.lane()) != handovers {
       self.hand_given_back(Some(chat_id)).await;
@@ -2260,7 +2260,7 @@ impl Conversations {
 
     // A replacement the round found owed is made now that it has ended, where no words wait (docs/unified-bmo.md,
     // 「Replacing the session」).
-    self.settle_owed_behind_turn(Some(chat_id)).await;
+    self.settle_owed_behind_round(Some(chat_id)).await;
 
     // Words a counted failure gave back with no row of the agent waiting in the room would stand unread until a
     // new word or a restart: the lane takes the room's next round upon itself once the reopen wait has passed
@@ -2278,7 +2278,7 @@ impl Conversations {
     }
 
     drop(under_way);
-    drop(turn_lock);
+    drop(round_lock);
   }
 
   // The words of a round that failed for anything but a stop left unread (docs/messages.md, 「Read marker」): the
@@ -2343,7 +2343,7 @@ impl Conversations {
   }
 
   // A round's failure read as a cut where the agency's going away or the rest explains it (docs/bmo-window.md,
-  // 「Quiet instruction」): the agency answering nothing, holding no record or no end of the turn, or cutting it
+  // 「Quiet instruction」): the agency answering nothing, holding no record or no end of the round, or cutting it
   // under its restart is a cut by the agency, and a failure the agency answered while the rest closes the agent's
   // road is a cut by the rest. Neither counts, and the round is continued rather than ordered.
   async fn cut_or(&self, ended: Result<(), Failure>) -> Result<(), Failure> {
@@ -2390,7 +2390,7 @@ impl Conversations {
       "detail": said,
     });
 
-    // A cut turn ends as cut, naming what cut it, never as broken or as finished.
+    // A cut round ends as cut, naming what cut it, never as broken or as finished.
     if let Failure::Cut { by, .. } = &failure {
       ended["type"] = json!("run-cut");
       ended["cut"] = json!(by.word());
@@ -2401,7 +2401,7 @@ impl Conversations {
     self.0.health.failed(&self.0.receiver, self.agent(), chat_id, &failure).await;
   }
 
-  // The road this turn's answer goes back on, as the roads its words came in on and its instructions were asked
+  // The road this round's answer goes back on, as the roads its words came in on and its instructions were asked
   // on choose it.
   async fn road_of(&self, chat_id: i64, batch: &[Inbound], roads: &[String]) -> Result<String, Failure> {
     let came: Vec<&str> = batch.iter().map(|message| message.via.as_str()).collect();
@@ -2412,7 +2412,7 @@ impl Conversations {
         .0
         .receiver
         .roads()
-        .turn_road(chat_id, &came, &asked)
+        .round_road(chat_id, &came, &asked)
         .await
         .map_err(Failure::Failed)?
         .map(|road| road.key().to_owned())
@@ -2512,10 +2512,10 @@ impl Conversations {
     let (mut batch, roads, mut instructions, ids, first_call, mut held) = taken;
     let lines = self.lines_of(chat_id, &batch).await;
 
-    // The turn this supervisor carries now, written down for whoever asks whose account its verbs act as
+    // The round this supervisor carries now, written down for whoever asks whose account its verbs act as
     // (docs/api.md, 「Supervisors」). A word brought in from another room, a line kept under another agent's name
-    // and a word the record gives no sender to are each said here once for the whole turn, whether they came with
-    // the round or into its working turn.
+    // and a word the record gives no sender to are each said here once for the whole round, whether they came with
+    // the round or into its working round.
     let mut answering = Answering::of(chat_id).holding(lines.peoples.iter().copied());
 
     if lines.brought_in || super::instructions::relayed(receiver.db(), &ids).await {
@@ -2565,7 +2565,7 @@ impl Conversations {
     let follower = Follower::new(self, chat_id);
     let quiet = batch.is_empty() && Self::agent_only_round(&receiver, &record.settling).await;
 
-    self.carry_turn(chat_id, Carried::open(true, roads.clone()).holding(ids.clone()).quiet(quiet));
+    self.carry_round(chat_id, Carried::open(true, roads.clone()).holding(ids.clone()).quiet(quiet));
 
     let agents = rows::agent_message_ids(receiver.db(), chat_id, &batch).await.unwrap_or_default();
     let notice = !instructions.is_empty()
@@ -2573,7 +2573,7 @@ impl Conversations {
       && self.own_account_room().await == Some(chat_id);
 
     // The round stands for its own sends to read: its name, the moment it began, the road it answers on, and
-    // whether it is a notice turn.
+    // whether it is a notice round.
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
       conv.working = Some(Working {
         round: round.to_owned(),
@@ -2605,7 +2605,7 @@ impl Conversations {
     let mut pushed: Vec<Inbound> = vec![];
     let mut read_elsewhere = false;
 
-    // The instructions the turn took while it worked are the round's as much as those it froze, so the road the
+    // The instructions the round took while it worked are the round's as much as those it froze, so the road the
     // answer goes back on reads the grown set. The room's messages it took are the round's own, shown to it as they
     // came.
     if let Some(carried) = carried {
@@ -2625,15 +2625,15 @@ impl Conversations {
       pushed = carried.into_shown();
     }
 
-    // A turn whose run failed showed nothing: what was pushed into it goes back to wait, and the round log keeps
-    // the turn's row with why the run failed.
+    // A round whose run failed showed nothing: what was pushed into it goes back to wait, and the round log keeps
+    // the round's row with why the run failed.
     if let Err(failure) = &asked {
       self.give_back_words(chat_id, std::mem::take(&mut pushed));
       let why = failure.said();
 
       log
-        .turn(
-          super::round_log::Kind::Turn,
+        .round(
+          super::round_log::Kind::Round,
           super::round_log::MESSAGE,
           None,
           super::round_log::Answered::Failed,
@@ -2660,7 +2660,7 @@ impl Conversations {
 
     self.keep_session(chat_id, &held);
 
-    // The words pushed into the working turn were shown to it, so they are read now and wait no longer. The working
+    // The words pushed into the working round were shown to it, so they are read now and wait no longer. The working
     // room's own words join its batch; each other room's words are marked read and answered in that room alone.
     if !pushed.is_empty() {
       let mut own: Vec<Inbound> = vec![];
@@ -2710,7 +2710,7 @@ impl Conversations {
       }
     }
 
-    // An agent-only notice alone in a round is a quiet turn: the agent reads it, and nothing goes into the room.
+    // An agent-only notice alone in a round is a quiet round: the agent reads it, and nothing goes into the room.
     if batch.is_empty()
       && !read_elsewhere
       && !instructions.is_empty()
@@ -2719,7 +2719,7 @@ impl Conversations {
       return self.silent_end(chat_id, &batch, &mut held, None).await;
     }
 
-    // A turn that says nothing sends nothing.
+    // A round that says nothing sends nothing.
     if stripped.is_empty() {
       return self.silent_end(chat_id, &batch, &mut held, None).await;
     }
@@ -2728,7 +2728,7 @@ impl Conversations {
       text: stripped,
       ..reply.clone()
     };
-    // The fold reads the context the process's last turn left.
+    // The fold reads the context the process's last round left.
     let ratio = reply.context_ratio().or(ratio);
     let fold_at = reply.fold_ratio.or(fold_at);
     let folds_itself = reply.folds_itself || folds_itself;
@@ -2746,8 +2746,8 @@ impl Conversations {
     .await;
 
     log
-      .turn(
-        super::round_log::Kind::Turn,
+      .round(
+        super::round_log::Kind::Round,
         super::round_log::MESSAGE,
         Some(&reply.text),
         super::round_log::Answered::Answered,
@@ -2761,7 +2761,7 @@ impl Conversations {
     // The room is about to be answered, so a replacement is behind it.
     self.state().woken.remove(&chat_id);
 
-    // The turn's text never goes out: the round's words reach the room only as its own `say` calls put them there
+    // The round's text never goes out: the round's words reach the room only as its own `say` calls put them there
     // (docs/messages.md, 「What an agent can send back」). The round log keeps the text, and the round ends as a
     // silent one does — its read mark kept and its room answered — its skip written only where the round said
     // nothing at all.
@@ -2798,8 +2798,8 @@ impl Conversations {
       (conv.held.last_consumed_id, conv.said, conv.last_line.take())
     };
 
-    // A notice turn that ended without a `brief` summary has the line's opening spoken here (docs/voiced-notices.md,
-    // 「The summary of a notice turn」).
+    // A notice round that ended without a `brief` summary has the line's opening spoken here (docs/voiced-notices.md,
+    // 「The summary of a notice round」).
     if let Some((sent, _)) = line
       && self.summary_owed(chat_id).await
     {
@@ -2848,9 +2848,9 @@ impl Conversations {
     Ok(())
   }
 
-  /// The situation notes the agent owes written, each by one turn of its one session in the room the note
-  /// is of: every room it answered in since that room's note was last updated. A turn whose run failed leaves its
-  /// room owed and the rest go on; a stop ends them. How many turns went in.
+  /// The situation notes the agent owes written, each by one round of its one session in the room the note
+  /// is of: every room it answered in since that room's note was last updated. A round whose run failed leaves its
+  /// room owed and the rest go on; a stop ends them. How many rounds went in.
   pub async fn owed_notes(&self, session: Option<&str>) -> Result<usize, Failure> {
     let receiver = self.receiver();
     let agent = self.lane();
@@ -2887,8 +2887,8 @@ impl Conversations {
     }
   }
 
-  // Whether the round that ends is a notice turn of a private room where the agent's owner account is reached and
-  // the agent speaks: a notice turn that is heard as well as read.
+  // Whether the round that ends is a notice round of a private room where the agent's owner account is reached and
+  // the agent speaks: a notice round that is heard as well as read.
   async fn summary_owed(&self, chat_id: i64) -> bool {
     let receiver = self.receiver();
     let notice = self
@@ -2901,8 +2901,8 @@ impl Conversations {
     notice && super::briefing::speaks(&receiver, self.agent()).await
   }
 
-  /// Whether the round working in the room is a notice turn whose last line is `message_id`: the line the `brief`
-  /// tool may summarise while the round works (docs/voiced-notices.md, 「The summary of a notice turn」).
+  /// Whether the round working in the room is a notice round whose last line is `message_id`: the line the `brief`
+  /// tool may summarise while the round works (docs/voiced-notices.md, 「The summary of a notice round」).
   pub fn notice_line(&self, chat_id: i64, message_id: i64) -> bool {
     self.state().active.get(&chat_id).is_some_and(|conv| {
       conv.in_flight
@@ -2944,7 +2944,7 @@ impl Conversations {
   }
 
   /// The words waiting in every conversation of the lane, the working room's first, taken for the lane's working
-  /// turn, whatever their senders and rooms (docs/instruction.md, 「What came in meanwhile」): every waiting word
+  /// round, whatever their senders and rooms (docs/instruction.md, 「What came in meanwhile」): every waiting word
   /// joins the working round.
   pub async fn meanwhile(&self, chat_id: i64) -> Vec<Inbound> {
     let waiting: Vec<(i64, Vec<Inbound>)> = {
@@ -2994,9 +2994,9 @@ impl Conversations {
     took
   }
 
-  /// The working room's turn in the live picture moved on to its own messages its round took while it works, pushed
-  /// into a turn or shown under a question; each other room's queued mark clears where its words went into the
-  /// working turn instead (docs/receiver.md, 「The event stream」).
+  /// The working room's round in the live picture moved on to its own messages its round took while it works, pushed
+  /// into a round or shown under a question; each other room's queued mark clears where its words went into the
+  /// working round instead (docs/receiver.md, 「The event stream」).
   pub fn took_meanwhile(&self, chat_id: i64, messages: &[Inbound]) {
     let own: Vec<i64> = messages
       .iter()
@@ -3012,9 +3012,9 @@ impl Conversations {
     }
 
     if !own.is_empty()
-      && let Some(turn) = self.state().pictured.get(&chat_id).copied()
+      && let Some(pictured) = self.state().pictured.get(&chat_id).copied()
     {
-      self.0.receiver.news().move_turn(turn, &own);
+      self.0.receiver.news().move_round(pictured, &own);
     }
 
     for room in others {
@@ -3063,15 +3063,15 @@ impl Conversations {
     }
   }
 
-  /// A turn of the room's round about to go out opened to what is pushed into it while it works; its follower's
+  /// A round of the room's round about to go out opened to what is pushed into it while it works; its follower's
   /// finish closes it again.
-  pub fn carry_turn(&self, chat_id: i64, carried: Carried) {
+  pub fn carry_round(&self, chat_id: i64, carried: Carried) {
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
       conv.carried = Some(carried);
     }
   }
 
-  // What the turn's session keeps of the room: the read mark the conversation holds.
+  // What the round's session keeps of the room: the read mark the conversation holds.
   fn keep_session(&self, chat_id: i64, kept: &Held) {
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
       let consumed = conv.held.last_consumed_id;
@@ -3259,13 +3259,13 @@ impl Conversations {
 
   // Whose the lines of a batch are, off the record's own read of the room's rows (`docs/messages.md`,
   // 「The archive」). A sender number settles nothing of whose a line is: in a room read through a person's account
-  // the person's words and the agent's share one number. What the read says of each line is what the turn's record
-  // is judged from, and what it cannot say closes that turn rather than leaving it open (`Lines::of`).
+  // the person's words and the agent's share one number. What the read says of each line is what the round's record
+  // is judged from, and what it cannot say closes that round rather than leaving it open (`Lines::of`).
   async fn lines_of(&self, chat_id: i64, batch: &[Inbound]) -> Lines {
     let read = rows::agent_lines(self.0.receiver.db(), chat_id, batch).await;
 
     if let Err(why) = &read {
-      eprintln!("chat {chat_id}: whose each line of the turn is could not be read: {}", why.detail);
+      eprintln!("chat {chat_id}: whose each line of the round is could not be read: {}", why.detail);
     }
 
     Lines::of(self.agent(), batch, read)
@@ -3299,11 +3299,11 @@ impl Conversations {
   /// The keepalive's touch of the quiet rooms' sessions, on the idle stretch the pass names where it shortens
   /// it.
   pub async fn touch(&self, idle_override_ms: Option<i64>) -> TouchAnswer {
-    let lock = self.0.turn.lock().await;
+    let lock = self.0.round.lock().await;
 
     // A replacement owed is made ahead of the touch: the agent is quiet, and the fresh session is what the touch
     // keeps warm (docs/unified-bmo.md, 「Replacing the session」).
-    self.settle_owed_behind_turn(None).await;
+    self.settle_owed_behind_round(None).await;
 
     let touched = super::touch::touch(&self.0.receiver, self, self.lane(), idle_override_ms).await;
 
@@ -3313,7 +3313,7 @@ impl Conversations {
 
   /// What a line a person typed into the default answerer's program at `at_ms` goes with (docs/bmo-window.md,
   /// 「A line typed into the program」): the line itself as one of the system's own, under its tag. Nothing is asked
-  /// and nothing waits behind a running round: the person's turn is already under way in the program, and its
+  /// and nothing waits behind a running round: the person's round is already under way in the program, and its
   /// answer is the program's.
   pub async fn typed_line(&self, text: &str, _session_id: &str, at_ms: i64) -> Result<String, Fault> {
     self
@@ -3324,18 +3324,18 @@ impl Conversations {
     Ok(super::typed::context(text, at_ms))
   }
 
-  /// A turn of a console talk (docs/unified-bmo.md, 「Console conversation in the private chat」): the owner
+  /// A round of a console talk (docs/unified-bmo.md, 「Console conversation in the private chat」): the owner
   /// speaking, so a round of his private chat on the session that chat resumes — his tools, his room's context,
   /// waiting its place behind whatever round is running or fold under way — whose answer is handed back rather
   /// than sent: no output gate reads it, no room sees it, and no room's window, read mark or typing moves for it.
   pub async fn talk(&self, request: &TalkRequest) -> Result<Option<String>, TalkFailure> {
-    let _turn = self.0.turn.lock().await;
+    let _lock = self.0.round.lock().await;
 
     while !self.state().folding.is_empty() {
       tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
-    // The talk is one person's words, his own, in his own room, so it is carried as his turn: the speaker is the
+    // The talk is one person's words, his own, in his own room, so it is carried as his round: the speaker is the
     // one the room's words are his under, and his tools stand open to it for as long as it runs.
     let owners = self
       .own_account_room()
@@ -3369,20 +3369,20 @@ impl Conversations {
 // The slots followers' pictures stand in, one a follower.
 static FOLLOWERS: AtomicU64 = AtomicU64::new(1);
 
-// A paragraph offered to the working turn, with the rooms its words and instructions came from, which the files it
+// A paragraph offered to the working round, with the rooms its words and instructions came from, which the files it
 // names are looked up in.
 struct Offered {
   paragraph: Paragraph,
   rooms: Vec<i64>,
 }
 
-// What follows a round's turn on its conversation's behalf: the turn's picture published to the room's screens
-// only where it changed, standing for a screen that connects later until the turn ends, and what the rooms of the
-// lane say meanwhile put into the turn at its next look.
+// What follows a round's round on its conversation's behalf: the round's picture published to the room's screens
+// only where it changed, standing for a screen that connects later until the round ends, and what the rooms of the
+// lane say meanwhile put into the round at its next look.
 pub struct Follower {
   conversations: Conversations,
   chat_id: i64,
-  // The slot the turn's picture stands in.
+  // The slot the round's picture stands in.
   slot: u64,
   told: Mutex<Told>,
   offered: Mutex<Option<Offered>>,
@@ -3403,9 +3403,9 @@ impl Follower {
     self.offered.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
-  // What came for the lane's rooms while the turn works, taken where the turn still takes it (docs/bmo-window.md,
+  // What came for the lane's rooms while the round works, taken where the round still takes it (docs/bmo-window.md,
   // 「The openings」, `push`): the rooms' words, as a question boundary takes them, and the working room's quiet
-  // instructions delivered meanwhile where the turn takes those too.
+  // instructions delivered meanwhile where the round takes those too.
   pub async fn offer(&self) -> Option<String> {
     let chat_id = self.chat_id;
     let conversations = &self.conversations;
@@ -3420,7 +3420,7 @@ impl Follower {
       carried.pushing = true;
     }
     let messages = conversations.meanwhile(chat_id).await;
-    // What the push takes stands with the turn until the agency answers, where a cut-off reaches it; the paragraph
+    // What the push takes stands with the round until the agency answers, where a cut-off reaches it; the paragraph
     // is built from a copy.
     let (instructions, ids) = ({
       let mut state = conversations.state();
@@ -3428,10 +3428,10 @@ impl Follower {
       state.take_push(chat_id, messages.clone())
     })?;
 
-    // Whose the words the turn was given are, whether one came in relayed from another room and whether one stands
+    // Whose the words the round was given are, whether one came in relayed from another room and whether one stands
     // under no sender at all are written into its record here, before a paragraph built from them can reach it: a
-    // turn holding another person's words answers as nobody's own. A push that never goes in leaves the record
-    // closed for that turn (docs/api.md, 「Supervisors」).
+    // round holding another person's words answers as nobody's own. A push that never goes in leaves the record
+    // closed for that round (docs/api.md, 「Supervisors」).
     let lines = conversations.lines_of_any(&messages).await;
     let relayed = super::instructions::relayed(conversations.0.receiver.db(), &ids).await;
 
@@ -3445,7 +3445,7 @@ impl Follower {
       }
     }
 
-    let built = super::mid_turn::paragraph(&Push {
+    let built = super::mid_round::paragraph(&Push {
       receiver: &conversations.0.receiver,
       messages: &messages,
       instructions: &instructions,
@@ -3470,7 +3470,7 @@ impl Follower {
       }
       built => {
         if let Err(why) = built {
-          eprintln!("chat {chat_id}: words for the working turn could not be put in: {}", why.detail);
+          eprintln!("chat {chat_id}: words for the working send could not be put in: {}", why.detail);
         }
 
         state.give_back_taken(chat_id);
@@ -3484,32 +3484,32 @@ impl Follower {
     }
   }
 
-  /// The turn carrying the round now, as the agency named it: the rows its prompt holds written as carried by it
-  /// where no turn carried them before, and every row pushed into it from now on.
-  pub async fn carried_by(&self, session: &str, turn: i64) {
+  /// The session carrying the round now, as the agency named its run: the rows its prompt holds written as
+  /// carried by it where no send carried them before, and every row pushed into it from now on.
+  pub async fn carried_by(&self, session: &str) {
     let own = {
       let mut state = self.conversations.state();
       let Some(carried) = state.active.get_mut(&self.chat_id).and_then(|conv| conv.carried.as_mut()) else {
         return;
       };
 
-      carried.turn = Some((session.to_owned(), turn));
+      carried.session = Some(session.to_owned());
       carried.own.clone()
     };
 
     if let Err(why) =
-      super::instructions::carried_by(self.conversations.0.receiver.db(), &own, session, turn).await
+      super::instructions::carried_by(self.conversations.0.receiver.db(), &own, session).await
     {
       eprintln!(
-        "chat {}: the rows turn {turn} carries were not written down: {}",
+        "chat {}: the rows the working send carries were not written down: {}",
         self.chat_id, why.detail
       );
     }
   }
 
-  // What the turn took joins the round: its messages shown to the round, waiting for the marks that settle them,
-  // its instructions among the rows the round settles, carried by the turn that took them. What it refused goes
-  // back to the front of what waits, and a turn that says it is waiting takes no more. What a cut-off let go while
+  // What the round took joins the round: its messages shown to the round, waiting for the marks that settle them,
+  // its instructions among the rows the round settles, carried by the round that took them. What it refused goes
+  // back to the front of what waits, and a round that says it is waiting takes no more. What a cut-off let go while
   // the push was out neither joins the round nor goes back.
   pub async fn settle(&self, outcome: AsideOutcome) {
     let chat_id = self.chat_id;
@@ -3538,8 +3538,13 @@ impl Follower {
             roads,
             ..
           } = taken;
-          let took =
-            (messages.len(), instructions.len(), messages.clone(), ids.clone(), carried.turn.clone());
+          let took = (
+            messages.len(),
+            instructions.len(),
+            messages.clone(),
+            ids.clone(),
+            carried.session.clone(),
+          );
 
           carried.quiet = false;
           carried.shown.extend(messages);
@@ -3563,23 +3568,25 @@ impl Follower {
 
       took
     };
-    let Some((messages, pushed, took, ids, turn)) = took else { return };
+    let Some((messages, pushed, took, ids, session)) = took else { return };
 
-    if let Some((session, turn)) = turn
-      && let Err(why) =
-        super::instructions::carried_by(conversations.0.receiver.db(), &ids, &session, turn).await
+    if let Some(session) = session
+      && let Err(why) = super::instructions::carried_by(conversations.0.receiver.db(), &ids, &session).await
     {
-      eprintln!("chat {chat_id}: the rows pushed into turn {turn} were not written down: {}", why.detail);
+      eprintln!(
+        "chat {chat_id}: the rows pushed into the working send were not written down: {}",
+        why.detail
+      );
     }
 
     conversations.took_meanwhile(chat_id, &took);
 
     println!(
-      "chat {chat_id}: {messages} message(s) and {pushed} instruction(s) went into the working turn"
+      "chat {chat_id}: {messages} message(s) and {pushed} instruction(s) went into the working send"
     );
   }
 
-  // The working turn is over: it takes no more, words offered and never answered for go back, and what the
+  // The working round is over: it takes no more, words offered and never answered for go back, and what the
   // pushes grew the round by is the round's to decide on.
   pub fn finish(&self) -> Option<Carried> {
     self.offered().take();
@@ -3594,7 +3601,7 @@ impl Follower {
     conv.carried.take()
   }
 
-  // The turn's picture, published to the room's screens where it changed (docs/receiver.md, 「The event stream」).
+  // The round's picture, published to the room's screens where it changed (docs/receiver.md, 「The event stream」).
   pub fn progressed(&self, progress: &RunProgress) {
     let told = self.told.lock().unwrap_or_else(PoisonError::into_inner).tell(
       progress,
@@ -3616,7 +3623,7 @@ impl Follower {
     );
   }
 
-  // The paragraphs pushed into the round's turn so far, in the order they went in.
+  // The paragraphs pushed into the round's round so far, in the order they went in.
   pub fn pushed(&self) -> Vec<String> {
     self
       .conversations
@@ -3629,7 +3636,7 @@ impl Follower {
   }
 }
 
-// A turn left on a way that never finished it lets its picture go all the same.
+// A round left on a way that never finished it lets its picture go all the same.
 impl Drop for Follower {
   fn drop(&mut self) {
     self.conversations.0.receiver.news().clear_standing(self.slot);
@@ -3660,7 +3667,7 @@ fn left_waiting(chat_id: i64, messages: &[i64], why: &str) {
   println!("chat {chat_id}: message(s) {named} wait for the room's next round: {why}");
 }
 
-/// Every event of a room goes out as the agent's own: under the speaker its turns there are shown as, unless the
+/// Every event of a room goes out as the agent's own: under the speaker its rounds there are shown as, unless the
 /// event already names its own.
 pub fn told_as(mut event: Value, speaker: Option<Value>) -> Value {
   if event.get("speaker").is_none()
@@ -3672,7 +3679,7 @@ pub fn told_as(mut event: Value, speaker: Option<Value>) -> Value {
   event
 }
 
-/// Who an agent's turns in a room are shown as (docs/api.md, 「Events and the live board」): `{id, name}`, its
+/// Who an agent's rounds in a room are shown as (docs/api.md, 「Events and the live board」): `{id, name}`, its
 /// registration name and the number its words are filed under there — the room's own identity for the default
 /// answerer, the number the room's road or else the record gave any other agent — or a null number where the room
 /// gives it none.
@@ -3766,12 +3773,12 @@ async fn return_instructions(db: &DatabaseConnection, ids: Vec<i64>) {
   }
 }
 
-/// Whether the agent's turns go on one session across its rooms, as its registration says.
-/// One room's situation note updated by one turn of the agent's one session, in that room (docs/instruction.md,
+/// Whether the agent's rounds go on one session across its rooms, as its registration says.
+/// One room's situation note updated by one round of the agent's one session, in that room (docs/instruction.md,
 /// 「The situation note」): the note as it stands and what the room's record holds past it go in, the answer is the
 /// note, and the room is owed none from then on. A room whose record holds nothing the note has not read is
-/// settled with no turn. A turn whose run failed leaves the room owed. The turn goes on the session as it stands:
-/// the session that answered in the room writes its note, whatever is about to become of it. Whether a turn went in.
+/// settled with no round. A round whose run failed leaves the room owed. The round goes on the session as it stands:
+/// the session that answered in the room writes its note, whatever is about to become of it. Whether a round went in.
 async fn update_note(
   receiver: &Receiver,
   conversations: &Conversations,

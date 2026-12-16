@@ -121,7 +121,7 @@ async fn a_row_a_round_that_took_it_never_ended_on_is_again_and_otherwise_the_sa
 
   scratch
     .run(
-      r#"UPDATE "instructions" SET "handed_at" = 1, "session" = 's', "turn" = 1 WHERE "id" = $1"#,
+      r#"UPDATE "instructions" SET "handed_at" = 1, "session" = 's', "attempts" = 1 WHERE "id" = $1"#,
       vec![id.into()],
     )
     .await;
@@ -160,7 +160,7 @@ fn message(id: i64, sent_at: i64, text: &str) -> bmo_receiver::receiver::Inbound
 // marker, count or scope line stands about them.
 #[tokio::test]
 async fn words_pushed_into_a_working_turn_are_plain_lines_in_the_order_they_arrived() {
-  use bmo_receiver::chat::mid_turn::{Push, paragraph};
+  use bmo_receiver::chat::mid_round::{Push, paragraph};
 
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();

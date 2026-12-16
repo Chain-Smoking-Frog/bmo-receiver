@@ -1,7 +1,7 @@
 //! The sends the receiver's tools and the `bmo` commands doing the same sends ask the running receiver for
 //! (docs/chat-mcp.md, 「How a call runs」): a line for a room, a spoken talk, a picture or an album, a reaction, a
 //! pin, a sticker, a fair draw, a file or an album of files, a voice note and words said aloud, each the arguments
-//! its tool takes, asked with who asks it — the room, the road the turn names for it, the agent whose turn it is,
+//! its tool takes, asked with who asks it — the room, the road the round names for it, the agent whose round it is,
 //! the chat that set it off and whether a job asks — since only the running receiver carries a send on its own
 //! lines (docs/messages.md, 「What an agent can send back」): an act holding words asked in the agent's own round
 //! for a room the agent answers goes straight there, and every other send is handed to the room's supervisor
@@ -15,7 +15,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::bot::Service;
-use crate::turn::{Room, Turn};
+use crate::line::{Line, Room};
 
 /// The route every send is asked of.
 pub const SENDS_PATH: &str = "/sends";
@@ -69,10 +69,10 @@ fn number_schema(_: &mut SchemaGenerator) -> Schema {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SayInput {
-  /// The room, by chat id, where it is not this turn's own.
+  /// The room, by chat id, where it is not this round's own.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this turn answers on.
+  /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The words.
@@ -105,10 +105,10 @@ pub struct Picture {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PhotoInput {
-  /// The room, by chat id, where it is not this turn's own.
+  /// The room, by chat id, where it is not this round's own.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this turn answers on.
+  /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The pictures, in order.
@@ -141,10 +141,10 @@ pub struct FileToSend {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FileInput {
-  /// The room, by chat id, where it is not this turn's own.
+  /// The room, by chat id, where it is not this round's own.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this turn answers on.
+  /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The files, in order: one goes as a document, several as one album.
@@ -166,10 +166,10 @@ pub struct FileInput {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VoiceInput {
-  /// The room, by chat id, where it is not this turn's own.
+  /// The room, by chat id, where it is not this round's own.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this turn answers on.
+  /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The path of an OGG/Opus file on this machine.
@@ -199,10 +199,10 @@ pub struct VoiceInput {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TalkInput {
-  /// The room, by chat id, where it is not this turn's own.
+  /// The room, by chat id, where it is not this round's own.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this turn answers on.
+  /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The trained voice the line is spoken in.
@@ -224,14 +224,14 @@ pub struct TalkInput {
 }
 
 /// The agent's own words said aloud as a voice note in its own voice: the words it says, the emotion it says them
-/// with, the room it says them in where that is not its turn's own, and the message it answers where it names one.
+/// with, the room it says them in where that is not its round's own, and the message it answers where it names one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SpeakInput {
-  /// The room, by chat id, where it is not this turn's own.
+  /// The room, by chat id, where it is not this round's own.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this turn answers on.
+  /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The words the voice says.
@@ -286,10 +286,10 @@ pub struct BriefInput {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReactInput {
-  /// The room, by chat id, where it is not this turn's own.
+  /// The room, by chat id, where it is not this round's own.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this turn answers on.
+  /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The message, by its number in the room, as a string of digits.
@@ -303,10 +303,10 @@ pub struct ReactInput {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PinInput {
-  /// The room, by chat id, where it is not this turn's own.
+  /// The room, by chat id, where it is not this round's own.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this turn answers on.
+  /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The message, by its number in the room, as a string of digits.
@@ -321,10 +321,10 @@ pub struct PinInput {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StickerInput {
-  /// The room, by chat id, where it is not this turn's own.
+  /// The room, by chat id, where it is not this round's own.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this turn answers on.
+  /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The sticker's emoji.
@@ -354,10 +354,10 @@ pub enum DrawShape {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RandomDrawInput {
-  /// The room, by chat id, where it is not this turn's own.
+  /// The room, by chat id, where it is not this round's own.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this turn answers on.
+  /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// dice: count dice of sides faces plus modifier. range: one integer in min..max. pick: take of items. shuffle: items in a fair order.
@@ -467,8 +467,8 @@ impl Act {
   }
 }
 
-/// Who asks a send: the room it goes into and the road the turn names for it, the agent whose turn asks — none
-/// for a send no agent's turn makes — the chat that set it off, whether a job asks, and the command or unit the
+/// Who asks a send: the room it goes into and the road the round names for it, the agent whose round asks — none
+/// for a send no agent's round makes — the chat that set it off, whether a job asks, and the command or unit the
 /// words come through, which words handed to the room's supervisor name.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -479,7 +479,7 @@ pub struct Asker {
   pub via: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub agent_name: Option<String>,
-  /// The moment the asking turn took its words, in epoch milliseconds, which an agent's reset point is
+  /// The moment the asking round took its words, in epoch milliseconds, which an agent's reset point is
   /// judged by.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub began: Option<i64>,
@@ -492,16 +492,16 @@ pub struct Asker {
 }
 
 impl Asker {
-  /// The asker of a call made in a turn, in the room it acts in: the turn's agent and the moment it began,
+  /// The asker of a call made in a line, in the room it acts in: the round's agent and the moment it began,
   /// the chat it answers as the one that set the send off, and whether a job runs it.
-  pub fn of_turn(turn: &Turn, room: Option<&Room>) -> Self {
+  pub fn of_line(line: &Line, room: Option<&Room>) -> Self {
     Self {
       room: room.map(|room| room.chat),
       via: room.and_then(|room| room.via.clone()),
-      agent_name: turn.agent.clone(),
-      began: turn.began,
-      by: turn.chat.or(room.map(|room| room.chat)).map(|chat| format!("chat:{chat}")),
-      job: turn.job,
+      agent_name: line.agent.clone(),
+      began: line.began,
+      by: line.chat.or(room.map(|room| room.chat)).map(|chat| format!("chat:{chat}")),
+      job: line.job,
       from: None,
     }
   }

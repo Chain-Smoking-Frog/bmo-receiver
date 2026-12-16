@@ -65,7 +65,7 @@ pub struct Room {
   pub private_of: Option<i64>,
   /// Whether the room is a private room whose account is not known yet, so no account writes in it.
   pub sealed: bool,
-  /// Whether the room keeps a program of its own, its supervisors' turns there going on a lane and a session of
+  /// Whether the room keeps a program of its own, its supervisors' rounds there going on a lane and a session of
   /// the room's own.
   #[serde(default)]
   pub own_program: bool,
@@ -1350,20 +1350,20 @@ pub struct InstructionRequest {
   /// A record the agent reads and no room hears: a round carrying only such rows sends no message.
   #[serde(default)]
   pub agent_only: bool,
-  /// Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a turn, which an
+  /// Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a round, which an
   /// agent-only row does not.
   #[serde(default)]
   pub whisper: bool,
   #[serde(default)]
   pub rides_until: Option<i64>,
-  /// Whether it rides its room's rounds for good, opening no turn of its own.
+  /// Whether it rides its room's rounds for good, opening no round of its own.
   #[serde(default)]
   pub rides_for_good: bool,
   #[serde(default)]
   pub via: Option<String>,
   #[serde(default)]
   pub run: Option<i64>,
-  /// The unit or source that published the row, kept with it and named in every turn it rides; a row naming none
+  /// The unit or source that published the row, kept with it and named in every round it rides; a row naming none
   /// is read by the first word of its kind.
   #[serde(default)]
   pub publisher: Option<String>,
@@ -1377,7 +1377,7 @@ pub struct InstructionRequest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum InstructionCause {
-  /// It answers something a room or the owner asked or set going, and opens the agent's turn by itself, on a
+  /// It answers something a room or the owner asked or set going, and opens the agent's round by itself, on a
   /// session past its cache lifetime too.
   Reply,
   /// A record for the agent alone that nobody waits on, which waits for a round something else opens where the
@@ -1448,7 +1448,7 @@ pub struct Asker {
   pub via: Option<String>,
   #[serde(default)]
   pub agent_name: Option<String>,
-  /// The moment the asking turn took its words, in epoch milliseconds: a turn begun at or before its
+  /// The moment the asking round took its words, in epoch milliseconds: a round begun at or before its
   /// agent's reset point is refused.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub began: Option<i64>,
@@ -1471,10 +1471,10 @@ pub struct SendAnswer {
   pub handed: Option<i64>,
 }
 
-/// A turn of a talk.
+/// A message of a talk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct TalkTurn {
+pub struct TalkMessage {
   pub owner: bool,
   pub text: String,
 }
@@ -1520,7 +1520,7 @@ pub struct HandoverAsked {
   pub by: Option<i64>,
 }
 
-/// A handover written for an agent's one session, which its next turn carries out: the agent, and the reason the
+/// A handover written for an agent's one session, which its next round carries out: the agent, and the reason the
 /// replacement goes by.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1598,11 +1598,11 @@ pub struct Talk {
   /// head carries; a caller's own kind needs no code in the receiver.
   pub topic: Value,
   #[serde(default)]
-  pub turns: Vec<TalkTurn>,
+  pub messages: Vec<TalkMessage>,
   pub said: String,
 }
 
-/// What a talk's turn answered.
+/// What a talk's message answered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TalkAnswer {
@@ -1700,8 +1700,8 @@ pub struct ActingAccount {
   pub account: i64,
   /// Whether the relation store names the account a platform administrator.
   pub administrator: bool,
-  /// Whether the turn the named supervisor carries now answers this account's own words and nobody else's, which a
-  /// tool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no turn; a
+  /// Whether the round the named supervisor carries now answers this account's own words and nobody else's, which a
+  /// tool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no round; a
   /// caller finding it absent reads it as false.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub personal_turn: Option<bool>,
@@ -1883,7 +1883,7 @@ pub struct OpeningText {
   pub text: String,
 }
 
-/// What a round's turns wrote in the round log, row by row (docs/instruction.md, 「The round log」).
+/// What a round's sends wrote in the round log, row by row (docs/instruction.md, 「The round log」).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoundPipeline {
@@ -1891,21 +1891,21 @@ pub struct RoundPipeline {
   pub rows: Vec<PipelineRound>,
 }
 
-/// One turn of a round, or its end.
+/// One send of a round, or its end.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PipelineRound {
   pub id: i64,
   pub agent_name: String,
-  /// From 1: the round's own turn, then the round's end.
+  /// From 1: the round's own send, then the round's end.
   pub number: i64,
-  /// The row's name: `message` for the round's own turn, empty for its end.
+  /// The row's name: `message` for the round's own send, empty for its end.
   pub question: String,
-  /// `turn` (the round's own turn) or `end`.
+  /// `round` (the round's own send) or `end`.
   pub kind: String,
   pub answer_chars: i64,
   pub changed: bool,
-  /// `answered` or `failed` for the turn, `message` for the end.
+  /// `answered` or `failed` for the send, `message` for the end.
   pub outcome: String,
   pub detail: Option<String>,
   pub answer: Option<String>,
@@ -1915,26 +1915,26 @@ pub struct PipelineRound {
   /// On the end, what the round read from the brain; empty on every other row.
   #[serde(default)]
   pub reads: Vec<RoundRead>,
-  /// On the end, the agency session the round's turn ran on, null where it ran on none; null on every other row.
+  /// On the end, the agency session the round's send ran on, null where it ran on none; null on every other row.
   #[serde(default)]
   pub session: Option<String>,
   /// On the end, how many pieces the room's earlier rounds of the same session read in full (`attached` or
   /// `read`), 0 for a session's first round in the room or a round on no session; null on every other row.
   #[serde(default)]
   pub loaded: Option<i64>,
-  /// On a turn's row whose turn spanned more than one turn of the agent's program, each of those turns' answers in
-  /// order, the row's answer built from them; empty on every other row.
+  /// On a send's row whose send spanned more than one round of the agent's program, each of those rounds' answers
+  /// in order, the row's answer built from them; empty on every other row.
   #[serde(default)]
   pub versions: Vec<RoundVersion>,
 }
 
-/// One answer of the program's turns a turn of the process spanned (docs/instruction.md, 「The round log」).
+/// One answer of the program's rounds a send of the process spanned (docs/instruction.md, 「The round log」).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoundVersion {
-  /// That turn's answer as it wrote it.
+  /// That round's answer as it wrote it.
   pub text: String,
-  /// What opened that turn: `handed`, words handed over (the turn's own prompt or words pushed into it), or
+  /// What opened that round: `handed`, words handed over (the send's own prompt or words pushed into it), or
   /// `program`, the program on its own (a background task's notice).
   pub opened: String,
 }
@@ -1949,19 +1949,19 @@ pub struct RoundRead {
   /// The brain memory it is, where it is one.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub memory_id: Option<i64>,
-  /// `attached` (a piece of the turn's core that went in full), `held` (one that went as a mark, the session
+  /// `attached` (a piece of the send's core that went in full), `held` (one that went as a mark, the session
   /// holding that version, or a piece the agent read again through the index at a version the session already
   /// held) or `read` (a piece the agent read itself through the index during the round at a version new to it).
   pub how: String,
 }
 
-/// The live board: the process's turns, folds and each room's queued message.
+/// The live board: the process's rounds, folds and each room's queued message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Live {
   /// Epoch milliseconds.
   pub at: i64,
-  pub turns: Vec<Value>,
+  pub rounds: Vec<Value>,
   pub compacting: Vec<Compacting>,
   pub queued: Vec<QueuedMessage>,
 }
@@ -1975,7 +1975,7 @@ pub struct Compacting {
   pub since: i64,
 }
 
-/// The message a room queued for a turn.
+/// The message a room queued for a round.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct QueuedMessage {

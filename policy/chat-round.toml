@@ -1,4 +1,4 @@
-# What a round of a chat session is handed (docs/bmo-window.md, 「What every turn carries」): the fixed words of its
+# What a round of a chat session is handed (docs/bmo-window.md, 「What every round carries」): the fixed words of its
 # lines — the head and the notes each message carries and the tags of the system's own lines — and the clocks of the
 # conversations and the instruction pass.
 # `{name}` marks what each line carries.
@@ -6,7 +6,7 @@
 # How many of the room's latest messages a round reads beside its own.
 recent_messages = 30
 
-# How many of the messages a turn has not read its catch-up lines carry at most: the newest, in their order.
+# How many of the messages a round has not read its catch-up lines carry at most: the newest, in their order.
 archived_messages = 100
 
 # The emotions a briefing may be said with, in English alone, which the listeners showing a face are told; a launch
@@ -23,7 +23,7 @@ made = "Made the {kind} briefing {id} for message #{message}."
 standing = "Message #{message} already has the full reading {id}."
 off = "The voice briefing is switched off, so no summary was made for message #{message}."
 
-# The lines a turn's log is told of what it went back to read.
+# The lines a round's log is told of what it went back to read.
 [reads]
 range = "chat {chat} · {span} · {count} messages"
 one = "#{first}"
@@ -65,8 +65,8 @@ quoted_passage = "quote: {quote}"
 
 # How the conversations keep time (docs/wake.md): how long the room queue gathers a room's words before a
 # round reads them, in milliseconds, and how long a room the chat agent woke keeps it listening where the
-# agent's row names no `windowSeconds`, in seconds. The room queue gathers nothing: a room's words go to a round the moment they land, and words that land once the round's turn works join
-# that turn.
+# agent's row names no `windowSeconds`, in seconds. The room queue gathers nothing: a room's words go to a round the moment they land, and words that land once the round's send works join
+# that send.
 [conversation]
 queue_ms = 0
 window_seconds = 180
@@ -80,9 +80,9 @@ answer = "chat {chat} answered: {answer}"
 # A send handed to the room's supervisor as an order instead of going out — anything asked outside its agent's own
 # round, and words asked in it for any other room (docs/messages.md, 「Words handed to the room's supervisor」): the
 # sort it is queued under; the tag its line stands under; who handed it, as a job's run, as an agent outside its
-# own round there ({agent}), as an agent's own round working in another chat ({agent}, {room}) or as nobody's turn,
-# followed by the command or unit it came through ({from}) where the asker names one; each act's words; and the
-# line around them, naming who handed it ({who}) and what was asked ({asked}). What the asker is answered with
+# own round there ({agent}), as an agent's own round working in another chat ({agent}, {room}) or as no agent's
+# round, followed by the command or unit it came through ({from}) where the asker names one; each act's words; and
+# the line around them, naming who handed it ({who}) and what was asked ({asked}). What the asker is answered with
 # names the agent it was handed to ({agent}), the room ({room}) and the order's number ({id}), and, where it wanted
 # an answer back that will not be brought, the line saying so.
 [handed]
@@ -92,7 +92,7 @@ line = "{who}: {asked}"
 job = "a job's run"
 agent = "{agent}, from outside a round of its own in that room"
 round = "{agent}, from its round in chat {room}"
-nobody = "a process outside any agent's turn"
+nobody = "a process outside any agent's round"
 through = "{who}, through {from}"
 said = "a line: {text}"
 said_aloud = "words to be said aloud in your own voice, said {emotion}: {text}"
@@ -102,7 +102,7 @@ act = "the send tool's {tool} entry, asked with: {input}"
 reply_to = "It answers message #{message}."
 answer_wanted = "An answer from the room is wanted back."
 via = "It was asked on the road {via}."
-answered = "Handed to {agent} in chat {room} (order {id}); that room's own session takes it up in its own turn, nothing went out on this call, so do not send it again."
+answered = "Handed to {agent} in chat {room} (order {id}); that room's own session takes it up in its own round, nothing went out on this call, so do not send it again."
 relay_dropped = "The answer you asked of that room will not be brought back: this room has asked other rooms for several answers in a short stretch, which is the shape of two rooms talking to each other in a circle, so the asking is off for a while. The words themselves were handed."
 
 # What a send of the agent's own round into a room it answers is answered with once its words went out (docs/messages.md,
@@ -110,23 +110,23 @@ relay_dropped = "The answer you asked of that room will not be brought back: thi
 [said]
 line = "Said to chat {room} as message {id}."
 
-# The continuation a round whose turn was cut is carried on with (docs/bmo-window.md, 「Quiet instruction」), on the
-# system's own line under the tag `tag`: its words with `{at}` the moment the turn was cut and `{cause}` what cut
+# The continuation a round whose send was cut is carried on with (docs/bmo-window.md, 「Quiet instruction」), on the
+# system's own line under the tag `tag`: its words with `{at}` the moment the send was cut and `{cause}` what cut
 # it, named by the words of `agency` or `rest`.
 [cut]
 tag = "session"
-line = "turn cut at {at} by {cause}"
+line = "round cut at {at} by {cause}"
 agency = "a restart of the agency your session runs through"
 rest = "the usage rest, which has now lifted"
 
-# How often a working turn is offered the words that came for its room while it works and its run's log is read
+# How often a working round is offered the words that came for its room while it works and its run's log is read
 # for its picture, in milliseconds, and how long it is offered none after the agency refused a push, since each
 # offer composes its words afresh.
 [pushing]
 look_ms = 1000
 refused_gap_ms = 10000
 
-# How a turn cut from the round that follows it is re-attached to (docs/bmo-window.md, 「Quiet instruction」): how
+# How a send cut from the round that follows it is re-attached to (docs/bmo-window.md, 「Quiet instruction」): how
 # long the round waits between two tries while the agency answers nothing, in milliseconds, and how long it keeps
 # trying before it fails, uncounted, in milliseconds.
 [attach]
@@ -134,18 +134,18 @@ pace_ms = 2000
 reattach_ms = 600000
 
 # How a round's message is put into its room (docs/wake.md, 「The room's queue and the round」): how many times the
-# send is tried on the road the turn answers on before the round fails, and how long it waits between two tries,
+# send is tried on the road the round answers on before the round fails, and how long it waits between two tries,
 # in milliseconds.
 [send]
 tries = 3
 gap_ms = 5000
 
-# How often a working turn's picture is published where only its counts changed, in milliseconds; a change in
+# How often a working round's picture is published where only its counts changed, in milliseconds; a change in
 # what the room's block draws goes out at once.
 [progress]
 gap_ms = 1000
 
-# The thinking block the picture of a turn working in the owner's private chat carries (docs/receiver.md, 「The
+# The thinking block the picture of a round working in the owner's private chat carries (docs/receiver.md, 「The
 # event stream」): the most characters of the block carried, an ellipsis marking the cut.
 [thinking]
 ceiling_chars = 2000
@@ -191,8 +191,8 @@ within_minutes = 360
 [typed]
 tag = "typed"
 
-# The room's situation note, written by a turn of its own at a handoff or a keepalive touch and never before a
-# round (docs/instruction.md, 「The situation note」), the owner's private chat included: the mark the note turn carries, and the
+# The room's situation note, written by a send of its own at a handoff or a keepalive touch and never before a
+# round (docs/instruction.md, 「The situation note」), the owner's private chat included: the mark the note send carries, and the
 # lines the note as it stands and the messages that came in since it last read the room's record stand under.
 [situation]
 ceiling_chars = 600
@@ -200,7 +200,7 @@ ceiling_chars = 600
 # many alone instead of the whole gap, so a room left long is caught up from its latest words; 0 reads every
 # message since the mark.
 gap_messages = 200
-# The system's own line the note turn opens on, under the tag `tag`: {room} is the room the note is of.
+# The system's own line the note send opens on, under the tag `tag`: {room} is the room the note is of.
 tag = "session"
 line = "situation note, room {room}"
 cut = "…"

@@ -20,7 +20,7 @@ use tokio::task::JoinHandle;
 /// One call the stand-in took.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Call {
-  /// Its method and path, such as `POST /session/turn`.
+  /// Its method and path, such as `POST /session/round`.
   pub route: String,
   /// Its query as it was sent; empty where it had none.
   pub query: String,

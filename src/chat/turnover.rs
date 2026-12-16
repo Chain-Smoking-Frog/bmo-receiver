@@ -1,7 +1,7 @@
-//! What a turn leaves of the session its room's turns go on, and what the round is written down as (docs/unified-
+//! What a round leaves of the session its room's rounds go on, and what the round is written down as (docs/unified-
 //! bmo.md, 「The one session」): the read position the conversation holds, the rooms the one shared session has
 //! answered, the launch the one shared session last stood on — which the touch of a quiet room reads — and the
-//! round's verdict, kept beside the room by the gate. The road a turn walked and what it spent are published by
+//! round's verdict, kept beside the room by the gate. The road a round walked and what it spent are published by
 //! the agency as `road-walked` and `usage-spent`, and the receiver writes neither.
 
 use receiver_policy::providers::Handover;
@@ -69,7 +69,7 @@ pub async fn judge(
   }
 }
 
-/// What a turn leaves of the session its room's turns go on: the launch the one shared session last stood on, and
+/// What a round leaves of the session its room's rounds go on: the launch the one shared session last stood on, and
 /// the room among the ones it has answered.
 pub async fn note_session(
   receiver: &Receiver,
@@ -149,7 +149,7 @@ impl Noting for Noter {
     held: &'a Held,
   ) -> BoxFuture<'a, ()> {
     Box::pin(async move {
-      // A full session its provider hands over by its own note is replaced at its next turn, not folded.
+      // A full session its provider hands over by its own note is replaced at its next round, not folded.
       if unified_session(receiver, agent).await {
         match handover_of(receiver, agent).await {
           Ok(Handover::Handoff) => {

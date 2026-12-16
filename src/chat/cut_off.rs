@@ -1,12 +1,12 @@
 //! The cut-off of an agent's reset (docs/wake.md, 「An agent's reset」): each move of an agent's reset point
-//! heard on the agency's event stream, kept as the agent's point, and everything waiting for its turns let
-//! go unread; and the refusal of a send asked in a turn the point overtook, judged by the agency's point
+//! heard on the agency's event stream, kept as the agent's point, and everything waiting for its rounds let
+//! go unread; and the refusal of a send asked in a round the point overtook, judged by the agency's point
 //! read afresh beside the kept one (docs/chat-mcp.md, 「How a call runs」).
 
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::Event;
+use room_calls::line::{overtaken_refusal, overtakes, reset_point_key};
 use room_calls::sends::Asker;
-use room_calls::turn::{overtaken_refusal, overtakes, reset_point_key};
 use sea_orm::ConnectionTrait;
 use serde_json::Value;
 
@@ -35,7 +35,7 @@ pub async fn keep_point(db: &impl ConnectionTrait, agent: &str, at: i64) -> Resu
   settings::set(db, &reset_point_key(agent), &at.to_string()).await
 }
 
-/// The agent's reset point as a turn is judged by it: the agency's, read afresh at its reset-point read and
+/// The agent's reset point as a round is judged by it: the agency's, read afresh at its reset-point read and
 /// kept, and the kept one where that is later or the agency does not answer; none where neither names
 /// one.
 pub async fn reset_point(receiver: &Receiver, agent: &str) -> Option<i64> {
@@ -63,7 +63,7 @@ pub async fn reset_point(receiver: &Receiver, agent: &str) -> Option<i64> {
   kept.max(read)
 }
 
-/// The refusal of a send whose asking turn its agent's reset overtook; none for an asker naming no agent or
+/// The refusal of a send whose asking round its agent's reset overtook; none for an asker naming no agent or
 /// no moment, or an agent no reset is known of.
 pub async fn overtaken(receiver: &Receiver, asker: &Asker) -> Option<String> {
   let agent = asker.agent_name.as_deref().map(str::trim).filter(|agent| !agent.is_empty())?;
@@ -77,7 +77,7 @@ pub async fn overtaken(receiver: &Receiver, asker: &Asker) -> Option<String> {
 pub const CUT_OFF: &str = "supervisor-reset.created";
 
 /// The cut-off as the service hears it on the agency's stream: each one lets go what waited for the agent's
-/// turns in the conversations the runner holds.
+/// rounds in the conversations the runner holds.
 pub struct CutOffs {
   receiver: Receiver,
   runner: Runner,

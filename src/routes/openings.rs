@@ -1,4 +1,4 @@
-//! What opened a room's turns, as the console stands it with their verdicts (docs/bmo-window.md, 「Quiet
+//! What opened a room's rounds, as the console stands it with their verdicts (docs/bmo-window.md, 「Quiet
 //! instruction」): the quiet instructions each round settled, without their text, and one of them whole, asked
 //! by the room it was queued for or the room whose round settled it. The gate keeps what each stage offered of a
 //! round, and reads that record there.

@@ -75,7 +75,7 @@ impl Road {
     if key == ROADS.record.key { Self::Record } else { Self::Service(key.to_owned()) }
   }
 
-  /// The road's key, as a message and a turn name it.
+  /// The road's key, as a message and a round name it.
   pub fn key(&self) -> &str {
     match self {
       Self::Record => &ROADS.record.key,
@@ -574,7 +574,7 @@ impl Roads {
   }
 
   /// What a chat service declares of itself now, asked afresh and kept in place of what was kept; none where it is
-  /// not listed or does not answer. A mode's standing moves while the service runs, so a choice that turns on it
+  /// not listed or does not answer. A mode's standing moves while the service runs, so a choice that rounds on it
   /// asks here, waited for no longer than any other answer about a room and read as what stands kept where none
   /// comes. The roads reading what is kept alone read the kept declaration.
   pub async fn declaration_now(&self, key: &str) -> Option<ChatDeclaration> {
@@ -859,7 +859,7 @@ impl Roads {
     Ok(false)
   }
 
-  /// Where a line nobody asked for goes in a room — a turn opened by the system's own lines alone, a line the service says
+  /// Where a line nobody asked for goes in a room — a round opened by the system's own lines alone, a line the service says
   /// itself, a send that names no road: the room's record where a road reaching the room shows it, the room's own
   /// road everywhere else, and none where no road holds the room.
   pub async fn unasked(&self, chat_id: i64) -> Result<Option<Road>, String> {
@@ -875,7 +875,7 @@ impl Roads {
     self.own(chat_id).await
   }
 
-  /// The road a turn in a room answers on, given the road it was asked on: that road where it is the room's own or
+  /// The road a round in a room answers on, given the road it was asked on: that road where it is the room's own or
   /// reaches the room, and the room's own road everywhere else.
   pub async fn answering(&self, chat_id: i64, via: Option<&str>) -> Result<Option<Road>, String> {
     let own = self.own(chat_id).await?;
@@ -906,11 +906,11 @@ impl Roads {
     }
   }
 
-  /// The road a turn answers on, given the roads its messages came in on and those its instructions were asked on:
-  /// the one every word came in on, the room's own where they came in on more than one; for a turn of instructions
-  /// alone, the road they were asked on where they agree, and otherwise — a turn opened by the system's own lines alone —
-  /// the unasked road, whichever road the owner last spoke on.
-  pub async fn turn_road(
+  /// The road a round answers on, given the roads its messages came in on and those its instructions were asked on:
+  /// the one every word came in on, the room's own where they came in on more than one; for a round of instructions
+  /// alone, the road they were asked on where they agree, and otherwise — a round opened by the system's own lines
+  /// alone — the unasked road, whichever road the owner last spoke on.
+  pub async fn round_road(
     &self,
     chat_id: i64,
     came: &[&str],

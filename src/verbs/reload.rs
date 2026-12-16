@@ -163,9 +163,9 @@ fn stem(file: &str) -> &str {
   file.strip_suffix(".md").unwrap_or(file)
 }
 
-/// Whether a document is part of a chat session's turn rather than its system prompt or something read with a
-/// tool: the session carries its new text on its next turn without being told.
-pub fn is_chat_turn_document(path: &str) -> bool {
+/// Whether a document is part of a chat session's round rather than its system prompt or something read with a
+/// tool: the session carries its new text on its next round without being told.
+pub fn is_chat_round_document(path: &str) -> bool {
   let joined = document_parts(path).join("/");
 
   joined.starts_with("persona/")
@@ -173,7 +173,7 @@ pub fn is_chat_turn_document(path: &str) -> bool {
 
 /// Whether a document is part of a chat session's own system prompt.
 pub fn is_chat_prompt_document(path: &str) -> bool {
-  if is_chat_turn_document(path) {
+  if is_chat_round_document(path) {
     return false;
   }
 
@@ -379,13 +379,13 @@ pub async fn reload(
   let mut by_room: Vec<(i64, Vec<String>)> = vec![];
 
   for path in &paths {
-    if is_chat_turn_document(path) {
+    if is_chat_round_document(path) {
       continue;
     }
 
     if is_chat_prompt_document(path) {
       said.push(format!(
-        "reload: {path} is part of a session's own system prompt; each reads it on its own next turn"
+        "reload: {path} is part of a session's own system prompt; each reads it on its own next round"
       ));
       continue;
     }

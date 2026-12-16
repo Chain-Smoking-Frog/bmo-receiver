@@ -34,11 +34,11 @@ pub const SOURCE_VARIABLE: &str = "BMO_SOURCE_DIR";
 /// opened by then is not coming.
 const CONNECT_WITHIN: Duration = Duration::from_secs(5);
 
-/// The agency's key under the data root, which the tools of its agents' turns call the receiver under.
+/// The agency's key under the data root, which the tools of its agents' rounds call the receiver under.
 const AGENCY_KEY_FILE: &str = "env/identity/agency.token";
 
 /// The key of the `bmo` command line under the data root, which this binary's commands in a shell standing in no
-/// agent's turn call the receiver under.
+/// agent's rounds call the receiver under.
 const CLI_KEY_FILE: &str = "env/identity/cli.token";
 
 /// The agency's key of `data_root`; none where the file does not stand, cannot be read or is empty.

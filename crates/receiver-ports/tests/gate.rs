@@ -2,7 +2,7 @@
 //! and 「Gates」).
 
 use receiver_ports::gate::{
-  Audience, Entry, Envelope, Gate, HttpGate, Judgement, Situation, Source, TurnEvent,
+  Audience, Entry, Envelope, Gate, HttpGate, Judgement, Situation, SituationEvent, Source,
 };
 use serde_json::json;
 
@@ -31,7 +31,7 @@ async fn every_call_on_the_gate_goes_out_in_the_shape_the_gate_publishes() {
     situation: Some(Situation {
       agent_name: "agent-a".to_owned(),
       private_to: None,
-      events: vec![TurnEvent {
+      events: vec![SituationEvent {
         kind: "job-ended".to_owned(),
         item_id: Some(3),
       }],

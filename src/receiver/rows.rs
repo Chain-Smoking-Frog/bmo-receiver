@@ -367,7 +367,7 @@ pub async fn message(
 }
 
 // The rows of a room's record that are its conversation: every message but one of kind `thinking`, which the room
-// is shown and no turn is handed (docs/messages.md, 「A working turn's thinking」).
+// is shown and no round is handed (docs/messages.md, 「A working round's thinking」).
 const SPOKEN: &str = r#""kind" IS DISTINCT FROM 'thinking'"#;
 
 /// The room's latest messages, oldest first in the room's line: by when each was sent, and then by when it was

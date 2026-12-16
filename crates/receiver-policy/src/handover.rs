@@ -1,6 +1,6 @@
 //! What passes from a closed session to the one that replaces it (docs/unified-bmo.md, 「Replacing the
 //! session」): the instruction the closing session writes its handoff file by, how much of the old conversation a
-//! transcript keeps, and the lines the new session's first turn opens with.
+//! transcript keeps, and the lines the new session's first round opens with.
 
 use serde::Deserialize;
 
@@ -13,7 +13,7 @@ pub struct Transcript {
 
 /// The lines of a replacement: the tag they stand under, the one asking the closing session for its handoff file
 /// (`{path}`), the one asking a session about to be folded to consolidate its brain, the one asking a session
-/// about to be closed clean, and the three a new session's first turn opens on: where a handoff file stands
+/// about to be closed clean, and the three a new session's first round opens on: where a handoff file stands
 /// (`{path}`), where only the transcript does, and where nothing was recovered.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

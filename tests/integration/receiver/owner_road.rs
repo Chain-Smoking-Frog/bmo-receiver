@@ -32,7 +32,7 @@ async fn a_turn_of_the_owners_chat_answers_on_a_road_only_for_words_that_came_in
   let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![platform, screen]);
   let roads = standing.receiver.roads();
   let road = async |chat_id: i64, came: &[&str], asked: &[&str]| {
-    roads.turn_road(chat_id, came, asked).await.unwrap().map(|road| road.key().to_owned())
+    roads.round_road(chat_id, came, asked).await.unwrap().map(|road| road.key().to_owned())
   };
   let named = |key: &str| Some(key.to_owned());
 

@@ -200,7 +200,7 @@ pub async fn stop_line(receiver: &Receiver, room: i64, at: i64) -> Option<FixedL
   })
 }
 
-/// The stopping service's line to the owner, the service's own notice since a turn woken only to say it is going
+/// The stopping service's line to the owner, the service's own notice since a round woken only to say it is going
 /// down costs more than the line is worth and no session outlives the stop to say it afterwards. It is said as a
 /// fixed line, so the room's record keeps it under that kind and a screen stands it as a system line.
 pub async fn say_stop(receiver: &Receiver) {
@@ -267,9 +267,11 @@ pub fn back_notice(reason: Option<&Value>) -> Voiced {
   }
 
   let cut = match reason["cut"].as_str() {
-    Some("turn") => &said.cut_turn,
+    Some("turn" | "round") => &said.cut_round,
     Some("job") => &said.cut_job,
-    _ if reason["turnCut"].as_bool() == Some(true) => &said.cut_turn,
+    _ if reason["turnCut"].as_bool() == Some(true) || reason["roundCut"].as_bool() == Some(true) => {
+      &said.cut_round
+    }
     _ if reason["jobCut"].as_bool() == Some(true) => &said.cut_job,
     _ => &said.cut_none,
   };
@@ -304,7 +306,7 @@ pub async fn queue_back_notice(receiver: &Receiver) {
     .unwrap_or(0);
 
     if cut > 0 && reason["cut"].is_null() {
-      reason["cut"] = json!("turn");
+      reason["cut"] = json!("round");
     }
   }
 
@@ -322,7 +324,7 @@ pub async fn queue_back_notice(receiver: &Receiver) {
   }
 }
 
-/// The lines an agent's backlog turn takes (docs/messages.md, 「Backlog」): from the first unread line sent since
+/// The lines an agent's backlog round takes (docs/messages.md, 「Backlog」): from the first unread line sent since
 /// `since` that wakes it by the one rule, that line and every unread line after it, as a live round takes the words
 /// that came after the call that woke it; none where no such line wakes it.
 async fn from_first_waking(
@@ -343,7 +345,7 @@ async fn from_first_waking(
 
 /// The words a restart left unread in every room the receiver listens to, one room at a time in room order, each
 /// agent of the room handed the lines from the first that wakes it (docs/messages.md, 「Backlog」). The read mark
-/// the conversation writes after the turn keeps a line from being served twice; a room with nothing waiting is not
+/// the conversation writes after the round keeps a line from being served twice; a room with nothing waiting is not
 /// served and says nothing.
 pub async fn resume_backlog(receiver: &Receiver, runner: &Runner) -> Result<(), Fault> {
   resume_backlog_since(receiver, runner, now_ms() - CHAT_ROUND.backlog.within_minutes * 60_000).await
@@ -467,10 +469,10 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
       unanswered(chat_id, &held, &format!("the road of {} is closed by the rest", resting.join(", ")));
     }
 
-    // One room at a time: the next room waits until this room's turns have gone out and its read mark stands at
+    // One room at a time: the next room waits until this room's rounds have gone out and its read mark stands at
     // the last line handed, which is what keeps a served line from being served again, or until the room holds
-    // nothing more to answer for any agent served, as a turn that failed or was stopped leaves it. However long
-    // the turns take, the next room waits for them.
+    // nothing more to answer for any agent served, as a round that failed or was stopped leaves it. However long
+    // the rounds take, the next room waits for them.
     while !served.is_empty()
       && !rows::is_read(db, chat_id, last).await.unwrap_or(false)
       && !served.iter().all(|conversations| conversations.settled(chat_id))

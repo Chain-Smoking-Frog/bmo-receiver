@@ -254,7 +254,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A standing session, named as the agency names it, asked for its handoff file ahead of a fresh session, kept for that session's first turn. */
+        /** A standing session, named as the agency names it, asked for its handoff file ahead of a fresh session, kept for that session's first round. */
         post: operations["handOff"];
         delete?: never;
         options?: never;
@@ -271,7 +271,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** An agent's one session asked to hand over at its next turn: it writes its handoff note and a fresh session opens on it. */
+        /** An agent's one session asked to hand over at its next round: it writes its handoff note and a fresh session opens on it. */
         post: operations["handOver"];
         delete?: never;
         options?: never;
@@ -929,7 +929,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Sets a room's brief, which rides that room's turns alone, or takes it away with null. */
+        /** Sets a room's brief, which rides that room's rounds alone, or takes it away with null. */
         put: operations["setRoomBrief"];
         post?: never;
         delete?: never;
@@ -1343,7 +1343,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Sets whether a room keeps a program of its own: every supervisor's turns there go on a lane and a session of the room's own from its next turn. */
+        /** Sets whether a room keeps a program of its own: every supervisor's rounds there go on a lane and a session of the room's own from its next round. */
         put: operations["setOwnProgram"];
         post?: never;
         delete?: never;
@@ -1843,7 +1843,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** A supervisor taken out, the rooms naming it handed to the agency as shared; a seeded supervisor, the default answerer and one a turn holds are refused. */
+        /** A supervisor taken out, the rooms naming it handed to the agency as shared; a seeded supervisor, the default answerer and one a round holds are refused. */
         delete: operations["removeSupervisor"];
         options?: never;
         head?: never;
@@ -2065,8 +2065,8 @@ export interface components {
              */
             folders?: string[] | null;
             /**
-             * @description Whether the turn the named supervisor carries now answers this account's own words and nobody else's, which a
-             *     tool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no turn; a
+             * @description Whether the round the named supervisor carries now answers this account's own words and nobody else's, which a
+             *     tool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no round; a
              *     caller finding it absent reads it as false.
              */
             personalTurn?: boolean | null;
@@ -2204,7 +2204,7 @@ export interface components {
             agentName: string | null;
             /**
              * Format: int64
-             * @description The moment the asking turn took its words, in epoch milliseconds: a turn begun at or before its
+             * @description The moment the asking round took its words, in epoch milliseconds: a round begun at or before its
              *     agent's reset point is refused.
              */
             began?: number | null;
@@ -2461,7 +2461,7 @@ export interface components {
             room?: number | null;
         };
         /**
-         * @description A handover written for an agent's one session, which its next turn carries out: the agent, and the reason the
+         * @description A handover written for an agent's one session, which its next round carries out: the agent, and the reason the
          *     replacement goes by.
          */
         HandoverPending: {
@@ -2516,13 +2516,13 @@ export interface components {
              */
             line?: unknown;
             /**
-             * @description The unit or source that published the row, kept with it and named in every turn it rides; a row naming none
+             * @description The unit or source that published the row, kept with it and named in every round it rides; a row naming none
              *     is read by the first word of its kind.
              * @default null
              */
             publisher: string | null;
             /**
-             * @description Whether it rides its room's rounds for good, opening no turn of its own.
+             * @description Whether it rides its room's rounds for good, opening no round of its own.
              * @default false
              */
             ridesForGood: boolean;
@@ -2548,7 +2548,7 @@ export interface components {
             /** @default null */
             via: string | null;
             /**
-             * @description Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a turn, which an
+             * @description Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a round, which an
              *     agent-only row does not.
              * @default false
              */
@@ -2738,7 +2738,7 @@ export interface components {
             listedAt: number;
             more: boolean;
         };
-        /** @description The live board: the process's turns, folds and each room's queued message. */
+        /** @description The live board: the process's rounds, folds and each room's queued message. */
         Live: {
             /**
              * Format: int64
@@ -2747,7 +2747,7 @@ export interface components {
             at: number;
             compacting: components["schemas"]["Compacting"][];
             queued: components["schemas"]["QueuedMessage"][];
-            turns: unknown[];
+            rounds: unknown[];
         };
         /** @description A member's rights as they now stand, answered after a grant. */
         MemberGrants: {
@@ -3200,7 +3200,7 @@ export interface components {
         Pins: {
             items: components["schemas"]["Message"][];
         };
-        /** @description One turn of a round, or its end. */
+        /** @description One send of a round, or its end. */
         PipelineRound: {
             agentName: string;
             answer: string | null;
@@ -3215,7 +3215,7 @@ export interface components {
             detail: string | null;
             /** Format: int64 */
             id: number;
-            /** @description `turn` (the round's own turn) or `end`. */
+            /** @description `round` (the round's own send) or `end`. */
             kind: string;
             /**
              * Format: int64
@@ -3228,12 +3228,12 @@ export interface components {
             ms: number;
             /**
              * Format: int64
-             * @description From 1: the round's own turn, then the round's end.
+             * @description From 1: the round's own send, then the round's end.
              */
             number: number;
-            /** @description `answered` or `failed` for the turn, `message` for the end. */
+            /** @description `answered` or `failed` for the send, `message` for the end. */
             outcome: string;
-            /** @description The row's name: `message` for the round's own turn, empty for its end. */
+            /** @description The row's name: `message` for the round's own send, empty for its end. */
             question: string;
             /**
              * @description On the end, what the round read from the brain; empty on every other row.
@@ -3241,13 +3241,13 @@ export interface components {
              */
             reads: components["schemas"]["RoundRead"][];
             /**
-             * @description On the end, the agency session the round's turn ran on, null where it ran on none; null on every other row.
+             * @description On the end, the agency session the round's send ran on, null where it ran on none; null on every other row.
              * @default null
              */
             session: string | null;
             /**
-             * @description On a turn's row whose turn spanned more than one turn of the agent's program, each of those turns' answers in
-             *     order, the row's answer built from them; empty on every other row.
+             * @description On a send's row whose send spanned more than one round of the agent's program, each of those rounds' answers
+             *     in order, the row's answer built from them; empty on every other row.
              * @default []
              */
             versions: components["schemas"]["RoundVersion"][];
@@ -3319,7 +3319,7 @@ export interface components {
             /** @description `message.created`, `briefing.created` or `avatars.changed`. */
             kind: string;
         };
-        /** @description The message a room queued for a turn. */
+        /** @description The message a room queued for a round. */
         QueuedMessage: {
             /** Format: int64 */
             messageId: number;
@@ -3462,7 +3462,7 @@ export interface components {
             /** Format: int64 */
             messageCount: number;
             /**
-             * @description Whether the room keeps a program of its own, its supervisors' turns there going on a lane and a session of
+             * @description Whether the room keeps a program of its own, its supervisors' rounds there going on a lane and a session of
              *     the room's own.
              * @default false
              */
@@ -3747,7 +3747,7 @@ export interface components {
             instructions: components["schemas"]["Opening"][];
             round: string;
         };
-        /** @description What a round's turns wrote in the round log, row by row (docs/instruction.md, 「The round log」). */
+        /** @description What a round's sends wrote in the round log, row by row (docs/instruction.md, 「The round log」). */
         RoundPipeline: {
             round: string;
             rows: components["schemas"]["PipelineRound"][];
@@ -3757,7 +3757,7 @@ export interface components {
             /** @description What it holds: the index's words for it where the gate's index lists it, else the name it went in with. */
             holds: string | null;
             /**
-             * @description `attached` (a piece of the turn's core that went in full), `held` (one that went as a mark, the session
+             * @description `attached` (a piece of the send's core that went in full), `held` (one that went as a mark, the session
              *     holding that version, or a piece the agent read again through the index at a version the session already
              *     held) or `read` (a piece the agent read itself through the index during the round at a version new to it).
              */
@@ -3769,14 +3769,14 @@ export interface components {
             memoryId?: number | null;
             path: string;
         };
-        /** @description One answer of the program's turns a turn of the process spanned (docs/instruction.md, 「The round log」). */
+        /** @description One answer of the program's rounds a send of the process spanned (docs/instruction.md, 「The round log」). */
         RoundVersion: {
             /**
-             * @description What opened that turn: `handed`, words handed over (the turn's own prompt or words pushed into it), or
+             * @description What opened that round: `handed`, words handed over (the send's own prompt or words pushed into it), or
              *     `program`, the program on its own (a background task's notice).
              */
             opened: string;
-            /** @description That turn's answer as it wrote it. */
+            /** @description That round's answer as it wrote it. */
             text: string;
         };
         /**
@@ -3925,21 +3925,21 @@ export interface components {
         };
         /** @description A talk's topic and what the owner says. */
         Talk: {
+            /** @default [] */
+            messages: components["schemas"]["TalkMessage"][];
             said: string;
             /**
              * @description What the talk is about: `kind` names it, `heading` is its head paragraph and `fields` are the values its
              *     head carries; a caller's own kind needs no code in the receiver.
              */
             topic: unknown;
-            /** @default [] */
-            turns: components["schemas"]["TalkTurn"][];
         };
-        /** @description What a talk's turn answered. */
+        /** @description What a talk's message answered. */
         TalkAnswer: {
             answer: string | null;
         };
-        /** @description A turn of a talk. */
-        TalkTurn: {
+        /** @description A message of a talk. */
+        TalkMessage: {
             owner: boolean;
             text: string;
         };

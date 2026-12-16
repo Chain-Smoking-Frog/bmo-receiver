@@ -1,9 +1,9 @@
 //! A talk the owner has with the default answerer from the console about one thing he has open there — an item in the
 //! item talk panel, a document in the document viewer (docs/api.md, 「Talks」, `POST /talks`). The
-//! default answerer itself answers: the one session every room shares takes the turn as a round of the owner's private
-//! chat, in the same line as every room's rounds, and its answer is handed back to the console alone. What a turn
-//! is about is its subject's: the head it opens on. The session keeps its own memory of the talk, but it is folded and replaced over time, so a turn restates the last
-//! few turns.
+//! default answerer itself answers: the one session every room shares takes the message as a round of the owner's
+//! private chat, in the same line as every room's rounds, and its answer is handed back to the console alone. What a
+//! message is about is its subject's: the head it opens on. The session keeps its own memory of the talk, but it is
+//! folded and replaced over time, so a message restates the last few messages.
 
 use receiver_policy::fill_marks;
 use receiver_policy::talk::TALK;
@@ -15,23 +15,23 @@ use super::shape;
 use crate::now_ms;
 use crate::receiver::Receiver;
 
-/// One earlier turn as a turn restates it: whether the owner said it, and its words.
+/// One earlier message as a message restates it: whether the owner said it, and its words.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SaidTurn {
+pub struct TalkMessage {
   pub owner: bool,
   pub text: String,
 }
 
-/// One turn asked: the head the subject opens on, whose first entry is the tags its line stands under and the rest
-/// the notes beside it, the turns before this one and what he says now.
+/// One message asked: the head the subject opens on, whose first entry is the tags its line stands under and the rest
+/// the notes beside it, the messages before this one and what he says now.
 #[derive(Clone, Debug)]
 pub struct TalkRequest {
   pub head: Vec<String>,
-  pub turns: Vec<SaidTurn>,
+  pub messages: Vec<TalkMessage>,
   pub said: String,
 }
 
-/// Why a turn came back with nothing.
+/// Why a message came back with nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TalkFailure {
   /// The rest closes the default answerer's road.
@@ -41,15 +41,15 @@ pub enum TalkFailure {
   Other(String),
 }
 
-/// Where one talk stands in the process: whether a turn is being answered, and why the last went unanswered.
-/// Neither is kept anywhere else, since a turn is a round of the session rather than a row: a restart ends it.
+/// Where one talk stands in the process: whether a message is being answered, and why the last went unanswered.
+/// Neither is kept anywhere else, since a message is a round of the session rather than a row: a restart ends it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TalkState {
   pub answering: bool,
   pub failure: Option<String>,
 }
 
-/// Where every talk stands, and what takes their turns.
+/// Where every talk stands, and what takes their messages.
 #[derive(Default)]
 pub struct Standing {
   states: std::sync::Mutex<std::collections::HashMap<String, TalkState>>,
@@ -61,7 +61,7 @@ impl Standing {
     self.states.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
   }
 
-  /// What takes the turns from now on; the first given stands.
+  /// What takes the messages from now on; the first given stands.
   pub fn hold(&self, taker: std::sync::Arc<dyn Talking>) {
     let _ = self.taker.set(taker);
   }
@@ -75,7 +75,7 @@ impl Standing {
     self.states().get(key).cloned().unwrap_or_default()
   }
 
-  /// The talk taken into a turn, where it is not on one already: whether it was.
+  /// The talk taken into a message send, where it is not on one already: whether it was.
   pub fn begin(&self, key: &str) -> bool {
     let mut states = self.states();
     let state = states.entry(key.to_owned()).or_default();
@@ -92,7 +92,7 @@ impl Standing {
     true
   }
 
-  /// The talk's turn over, with why it went unanswered where it did.
+  /// The talk's send over, with why it went unanswered where it did.
   pub fn end(&self, key: &str, failure: Option<String>) {
     self.states().insert(
       key.to_owned(),
@@ -113,13 +113,13 @@ pub fn clip(text: &str, limit: usize) -> String {
   }
 }
 
-/// The turn as the session reads it: one line of the system's own, under the tags the head's first entry names, at
-/// the moment `at`, holding what he says now, then the head's other entries and the last few turns restated, each
-/// as a note on a line of its own. The owner's name and the default answerer's label stand in the notes in place of
-/// the policy's marks.
+/// The message as the session reads it: one line of the system's own, under the tags the head's first entry names,
+/// at the moment `at`, holding what he says now, then the head's other entries and the last few messages restated,
+/// each as a note on a line of its own. The owner's name and the default answerer's label stand in the notes in
+/// place of the policy's marks.
 pub fn prompt(
   head: &[String],
-  turns: &[SaidTurn],
+  messages: &[TalkMessage],
   said: &str,
   owner: &str,
   agent: &str,
@@ -127,12 +127,12 @@ pub fn prompt(
 ) -> String {
   let (tags, rest) = head.split_first().map_or(("", &[][..]), |(tags, rest)| (tags.as_str(), rest));
   let mut notes: Vec<String> = rest.to_vec();
-  let earlier = &turns[turns.len().saturating_sub(TALK.turns_given)..];
+  let earlier = &messages[messages.len().saturating_sub(TALK.messages_given)..];
   let names = [("owner", owner), ("agent", agent)];
 
-  for turn in earlier {
-    let speaker = fill_marks(if turn.owner { &TALK.owner } else { &TALK.agent }, &names);
-    let words = shape::indented(&clip(&turn.text, TALK.turn_clip));
+  for message in earlier {
+    let speaker = fill_marks(if message.owner { &TALK.owner } else { &TALK.agent }, &names);
+    let words = shape::indented(&clip(&message.text, TALK.message_clip));
 
     notes.push(fill_marks(&TALK.before, &[("speaker", &speaker), ("text", &words)]));
   }
@@ -184,7 +184,7 @@ pub fn item_state(item: &ItemTopic) -> String {
 
 /// The talk about one item: its record is not copied in, since the session reads it with the queue tool's
 /// `todo_show` as it stands now.
-pub fn item_request(item: &ItemTopic, turns: Vec<SaidTurn>, said: String) -> TalkRequest {
+pub fn item_request(item: &ItemTopic, messages: Vec<TalkMessage>, said: String) -> TalkRequest {
   let id = item.id.to_string();
   let state = item_state(item);
 
@@ -193,7 +193,7 @@ pub fn item_request(item: &ItemTopic, turns: Vec<SaidTurn>, said: String) -> Tal
       fill_marks(&TALK.item.tag, &[("id", id.as_str())]),
       fill_marks(&TALK.item.note, &[("title", item.title.as_str()), ("state", state.as_str())]),
     ],
-    turns,
+    messages,
     said,
   }
 }
@@ -213,7 +213,7 @@ pub struct DocumentTopic {
 
 /// The talk about one document: its tags and a note naming it, then the passage he selected, where he selected one,
 /// as a note of its own.
-pub fn document_request(topic: &DocumentTopic, turns: Vec<SaidTurn>, said: String) -> TalkRequest {
+pub fn document_request(topic: &DocumentTopic, messages: Vec<TalkMessage>, said: String) -> TalkRequest {
   let lines = &TALK.document;
   let version: String = topic.version.chars().take(12).collect();
   let mut head = vec![
@@ -244,7 +244,11 @@ pub fn document_request(topic: &DocumentTopic, turns: Vec<SaidTurn>, said: Strin
     ));
   }
 
-  TalkRequest { head, turns, said }
+  TalkRequest {
+    head,
+    messages,
+    said,
+  }
 }
 
 /// The talk about anything a caller names: the kind of thing it is, the words the caller writes about it and the
@@ -254,7 +258,7 @@ pub fn general_request(
   kind: &str,
   heading: Option<&str>,
   fields: &serde_json::Map<String, serde_json::Value>,
-  turns: Vec<SaidTurn>,
+  messages: Vec<TalkMessage>,
   said: String,
 ) -> TalkRequest {
   let mut head = vec![fill_marks(&TALK.about.tag, &[("kind", kind)])];
@@ -269,10 +273,14 @@ pub fn general_request(
     head.push(format!("{name}: {}", shape::indented(&written)));
   }
 
-  TalkRequest { head, turns, said }
+  TalkRequest {
+    head,
+    messages,
+    said,
+  }
 }
 
-/// A turn's failure as the talk reads it: a limit, an outage, or the reason beside it, a stop among them.
+/// A round's failure as the talk reads it: a limit, an outage, or the reason beside it, a stop among them.
 fn failure_of(failure: Failure) -> TalkFailure {
   match failure {
     Failure::Limit => TalkFailure::Limit,
@@ -285,8 +293,8 @@ fn failure_of(failure: Failure) -> TalkFailure {
   }
 }
 
-/// A talk's turn as the default answerer's conversations take it: the turn restated and asked of the session
-/// the owner's chat resumes, whose answer is handed back rather than sent. The conversations hold their turn
+/// A talk's round as the default answerer's conversations take it: the round restated and asked of the session
+/// the owner's chat resumes, whose answer is handed back rather than sent. The conversations hold their round
 /// around it.
 pub async fn answer(
   conversations: &Conversations,
@@ -299,7 +307,7 @@ pub async fn answer(
     .ok_or_else(|| TalkFailure::Other("the account the agent belongs to has no private room".into()))?;
   let receiver = conversations.receiver();
 
-  // The talk is a round of the owner's chat, so the rest is read off the default answerer's own road: a turn on
+  // The talk is a round of the owner's chat, so the rest is read off the default answerer's own road: a round on
   // a road the rest closes could only fail, and the talk keeps no words to answer once it lifts.
   if conversations.road_rests().await {
     return Err(TalkFailure::Resting);
@@ -307,7 +315,7 @@ pub async fn answer(
 
   let said = request.said.clone();
   let names = (receiver.owner_name(owners).await, agent_label(&receiver, conversations.agent()).await);
-  let written = prompt(&request.head, &request.turns, &said, &names.0, &names.1, now_ms());
+  let written = prompt(&request.head, &request.messages, &said, &names.0, &names.1, now_ms());
   let held = conversations.held_session(owners).await;
   let asking = Asking {
     chat_id: owners,
@@ -324,13 +332,13 @@ pub async fn answer(
 
   Ok(match carried {
     Ok(reply) => Some(crate::form::strip_prompt_scaffolding(&reply.text)),
-    // A turn that failed while the rest closes the road failed for the rest.
+    // A round that failed while the rest closes the road failed for the rest.
     Err(_) if conversations.road_rests().await => return Err(TalkFailure::Resting),
     Err(failure) => return Err(failure_of(failure)),
   })
 }
 
-// The default answerer's conversations take a talk's turns, behind whatever round is running.
+// The default answerer's conversations take a talk's rounds, behind whatever round is running.
 impl Talking for Conversations {
   fn talk<'a>(&'a self, request: &'a TalkRequest) -> BoxFuture<'a, Result<Option<String>, TalkFailure>> {
     Box::pin(Conversations::talk(self, request))

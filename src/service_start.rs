@@ -1,6 +1,6 @@
 //! What the receiver does as it starts, before it answers (docs/receiver.md, 「Where it stands」): the standing
 //! of one receiver on its configuration — its news heard by the event stream, its messages judged by the one
-//! rule, its turns handed to the one runner whose default answerer is the awake agent its registration marks as
+//! rule, its rounds handed to the one runner whose default answerer is the awake agent its registration marks as
 //! the default, and its rows handed over by the one instruction pass — and the start's work: the data root's
 //! folders made, the cache warmer told of the consumer and its one target, and the agency told of the three
 //! hooks the receiver answers. Every start reaches these, so what the units are told of this service is what is
@@ -144,7 +144,7 @@ pub async fn settle(receiver: &Receiver, consumer: &str, listen: &str, token: &s
 }
 
 /// The receiver as a running service stands it: on its configuration's database, hearing its news on the
-/// event stream, judging every message by the one rule, handing every woken turn to the one runner whose
+/// event stream, judging every message by the one rule, handing every woken round to the one runner whose
 /// default answerer is the awake agent its registration marks as the default, and handing every agent's rows
 /// to its conversations through the one instruction pass, with where a document reload reads what it names.
 /// Nothing is started here: the clocks are the service's, and a check runs one pass over the same standing.

@@ -263,7 +263,7 @@ pub enum DrawWord {
   Verify(VerifyArgs),
 }
 
-/// The words of `handoff`: the agent whose one session hands over at its next turn, and why.
+/// The words of `handoff`: the agent whose one session hands over at its next round, and why.
 #[derive(Args, Debug)]
 pub struct HandoffArgs {
   /// The agent whose session hands over.
@@ -308,10 +308,10 @@ pub async fn room_say(
   asked_sends::ask(&config.data_root, asker, Act::Say(input)).await
 }
 
-// The key a verb's call goes under first: the agency's in an agent's turn, the command line's in a shell standing
-// in no turn.
-fn turn_key(config: &Config) -> Option<String> {
-  match crate::verbs::turn::agent() {
+// The key a verb's call goes under first: the agency's in an agent's round, the command line's in a shell standing
+// in no round.
+fn line_key(config: &Config) -> Option<String> {
+  match crate::verbs::line::agent() {
     Some(_) => room_calls::bot::agency_key(&config.data_root),
     None => room_calls::bot::cli_key(&config.data_root),
   }
@@ -326,7 +326,7 @@ fn client(config: &Config) -> Result<ReceiverClient, VerbError> {
   let client =
     ReceiverClient::new(&base_address(&config.listen), config.token.clone()).map_err(VerbError::Refused)?;
 
-  Ok(client.with_http(http).keyed(turn_key(config)))
+  Ok(client.with_http(http).keyed(line_key(config)))
 }
 
 // A room's registration as the verb prints it: whether it was added, its providers, whether it is read-only and why, and its
@@ -549,10 +549,10 @@ pub async fn room_add(config: &Config, args: AddArgs) -> Result<Vec<String>, Ver
   let client = client(config)?;
   let chosen = additions::chosen(args.room_id, args.contact_id, args.contact_ids, args.title.as_deref())
     .map_err(VerbError::Refused)?;
-  // The rooms and contacts are the acting account's own, the turn's agent's owner account, and the room is added
+  // The rooms and contacts are the acting account's own, the round's agent's owner account, and the room is added
   // through and by it (docs/receiver.md, 「Adding a room」).
   let account = client
-    .acting_account(crate::verbs::turn::agent().as_deref())
+    .acting_account(crate::verbs::line::agent().as_deref())
     .await
     .map_err(|why| VerbError::Refused(why.to_string()))?
     .account;
@@ -680,7 +680,7 @@ pub async fn draw(config: &Config, via: Option<String>, word: DrawWord) -> Resul
 }
 
 /// `handoff`: the agent's one session asked to hand over through `POST /handovers/{agentName}`, answered at once
-/// with no turn run, so an agent may run it on itself inside its own turn. At its next turn the session writes its
+/// with no round run, so an agent may run it on itself inside its own round. At its next round the session writes its
 /// handoff note and a fresh session opens on it; nothing of a room's conversation, its logs or its runs is changed.
 pub async fn handoff(config: &Config, args: HandoffArgs) -> Result<Vec<String>, VerbError> {
   let agent = args.agent.trim();
@@ -809,7 +809,7 @@ pub fn request(noun: Noun, step: Step, args: VerbArgs) -> Result<Request, VerbEr
 }
 
 /// A room or message noun's step, worked through the running receiver's own routes as the account the shell's
-/// agent acts as, the administrator's where the shell stands in no agent's turn; the answer printed as JSON.
+/// agent acts as, the administrator's where the shell stands in no agent's round; the answer printed as JSON.
 pub async fn noun_step(
   config: &Config,
   noun: Noun,
@@ -824,8 +824,8 @@ pub async fn noun_step(
   let receiver = noun_verbs::Receiver::new(&base_address(&config.listen), config.token.clone())
     .map_err(VerbError::Refused)?
     .with_http(http);
-  let agent = crate::verbs::turn::agent();
-  let receiver = receiver.keyed(turn_key(config));
+  let agent = crate::verbs::line::agent();
+  let receiver = receiver.keyed(line_key(config));
   let actor = receiver
     .actor(agent.as_deref())
     .await

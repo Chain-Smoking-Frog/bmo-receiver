@@ -1,6 +1,6 @@
 //! The wait tool's entries (docs/reminders.md, 「The wait tool」): a wait for some seconds or until a moment,
 //! answered with the note it was given, and a watch that runs a shell check until it exits 0, answered with the
-//! note and what the check wrote. Neither reads the turn or calls a unit: `bmo use` runs either on its own and
+//! note and what the check wrote. Neither reads a round or calls a unit: `bmo use` runs either on its own and
 //! wakes the agent with the answer once the call ends.
 
 use std::process::Stdio;

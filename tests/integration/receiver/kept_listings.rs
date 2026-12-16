@@ -251,7 +251,7 @@ fn each_reading_holds_its_own_answer_where_the_listing_does_not_stand_ready() {
   assert_eq!(
     (
       Asked::By("the route /rooms/{roomId}/leaders").holds(),
-      Asked::Turn.holds(),
+      Asked::Round.holds(),
       Asked::Matching.holds(),
     ),
     (Holds::Kept, Holds::Kept, Holds::Kept),

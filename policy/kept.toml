@@ -14,7 +14,7 @@ road_answer_seconds = 3
 # seconds, so a request that walks every room waits for it once.
 road_silent_seconds = 30
 
-# The agency's list of agents, awake or not, in seconds. A wake turns on whether an agent is awake, so a change
+# The agency's list of agents, awake or not, in seconds. A wake rounds on whether an agent is awake, so a change
 # made at the agency is read within this span.
 agents_seconds = 10
 

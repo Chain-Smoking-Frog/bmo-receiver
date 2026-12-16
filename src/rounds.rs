@@ -1,7 +1,7 @@
 //! A round of a room's session: everything run to produce one answer (the web unit's usage chips). The round
 //! carries a name of its own, and whatever is recorded while it goes — a gate's road, a judgement, the
 //! message the answer goes out as — carries that name, so what one answer cost is read by the name. The name
-//! travels with the round's own work rather than as an argument, since a gate is asked far below the turn
+//! travels with the round's own work rather than as an argument, since a gate is asked far below the round
 //! that set it going; work the round starts and does not wait on is started outside it.
 
 use std::future::Future;
@@ -33,8 +33,8 @@ pub fn current() -> Option<String> {
   ROUND.try_with(Clone::clone).ok()
 }
 
-/// The round a turn sent for the room names: the work's own, or one of the turn's own outside any round, so every
-/// run of a turn the receiver follows names a round (docs/boundary-api.md, `quiet`).
-pub fn of_turn(chat_id: i64) -> String {
+/// The round a send sent for the room names: the work's own, or one of the send's own outside any round, so every
+/// run of a send the receiver follows names a round (docs/boundary-api.md, `quiet`).
+pub fn of_round(chat_id: i64) -> String {
   current().unwrap_or_else(|| new_name(chat_id))
 }

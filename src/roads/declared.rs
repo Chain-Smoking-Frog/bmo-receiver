@@ -1,4 +1,4 @@
-//! What a road declares of itself, as a turn is told of it and an answer goes out on it (docs/receiver.md, 「The one
+//! What a road declares of itself, as a round is told of it and an answer goes out on it (docs/receiver.md, 「The one
 //! hard rule」): a chat service's own declaration (`GET /declaration`), read alike for every service, and the room's
 //! record, declared by the receiver's own policy, which takes a file of any size.
 

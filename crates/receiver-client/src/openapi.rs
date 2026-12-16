@@ -16,7 +16,7 @@ use crate::wire::{ListedPage, Page, WireError};
 const SCHEMAS: &str = "/components/schemas";
 
 const DESCRIPTION: &str = "The chat receiver: the rooms and their messages, the rules, rights and windows of each \
-  room, the envelope a turn goes out in, and the waking of the agents a room's words, a quiet instruction or a \
+  room, the envelope a round goes out in, and the waking of the agents a room's words, a quiet instruction or a \
   job's end calls for. Every route answers in the common wire format: camelCase keys, times as integers of epoch \
   milliseconds, rooms, messages and people as signed 64-bit integers, lists as pages of items and more, and every \
   failure as a non-2xx answer carrying code and error. The routes a chat provider hands messages over on stand \
@@ -736,7 +736,7 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/own-program",
     "setOwnProgram",
     "Rooms",
-    "Sets whether a room keeps a program of its own: every supervisor's turns there go on a lane and a session of the room's own from its next turn.",
+    "Sets whether a room keeps a program of its own: every supervisor's rounds there go on a lane and a session of the room's own from its next round.",
     vec![path_parameter("roomId"), parameter("account", "integer", false)],
     Some(generator.subschema_for::<OwnProgram>()),
     vec![(200, json_answer::<OwnProgram>(&mut generator))],
@@ -773,7 +773,7 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/brief",
     "setRoomBrief",
     "Rooms",
-    "Sets a room's brief, which rides that room's turns alone, or takes it away with null.",
+    "Sets a room's brief, which rides that room's rounds alone, or takes it away with null.",
     vec![path_parameter("roomId"), parameter("account", "integer", false)],
     Some(generator.subschema_for::<RoomBrief>()),
     vec![(200, json_answer::<RoomBrief>(&mut generator))],
@@ -1719,7 +1719,7 @@ pub fn openapi() -> Value {
     "/handoffs/{sessionId}",
     "handOff",
     "Handoffs",
-    "A standing session, named as the agency names it, asked for its handoff file ahead of a fresh session, kept for that session's first turn.",
+    "A standing session, named as the agency names it, asked for its handoff file ahead of a fresh session, kept for that session's first round.",
     vec![name_parameter("sessionId")],
     Some(generator.subschema_for::<HandoffAsked>()),
     vec![(200, json_answer::<HandoffWritten>(&mut generator)), (204, empty_answer())],
@@ -1730,7 +1730,7 @@ pub fn openapi() -> Value {
     "/handovers/{agentName}",
     "handOver",
     "Handovers",
-    "An agent's one session asked to hand over at its next turn: it writes its handoff note and a fresh session opens on it.",
+    "An agent's one session asked to hand over at its next round: it writes its handoff note and a fresh session opens on it.",
     vec![name_parameter("agentName")],
     Some(generator.subschema_for::<HandoverAsked>()),
     vec![(202, json_answer::<HandoverPending>(&mut generator))],
@@ -2091,7 +2091,7 @@ pub fn openapi() -> Value {
     "removeSupervisor",
     "Supervisors",
     "A supervisor taken out, the rooms naming it handed to the agency as shared; a seeded supervisor, the \
-     default answerer and one a turn holds are refused.",
+     default answerer and one a round holds are refused.",
     vec![
       name_parameter("supervisorName"),
       parameter("by", "string", false),

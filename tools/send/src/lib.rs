@@ -3,7 +3,7 @@
 //! note, words said aloud, a reaction, a pin, a sticker and a fair draw. Words go into a room only as a `say` of
 //! the agent's own round: the receiver sends them straight into a room that round's agent answers and hands them
 //! to the supervisor of any other. Every entry asks the
-//! running receiver for the send, as the `bmo` commands doing the same sends ask it. A call reads its turn
+//! running receiver for the send, as the `bmo` commands doing the same sends ask it. A call reads its line
 //! afresh from the session's record and refuses one its agent's reset overtook before it asks anything, and
 //! reaches each unit where the record's data root names it (docs/chat-mcp.md, 「Where each unit is found」).
 
@@ -11,11 +11,11 @@ use serde_json::{Value, json};
 
 use room_calls::{
   bot::Service,
+  line::{Line, NO_ROOM},
   sends::{
     Act, Asker, BriefInput, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput,
     SpeakInput, StickerInput, Unsent, VoiceInput, ask,
   },
-  turn::{NO_ROOM, Turn},
 };
 use tool_call::{Answer, Asked, Entry, Handed, MadeSchema, Session, input_schema};
 
@@ -50,7 +50,7 @@ const fn entry(
 pub const ENTRIES: &[Entry] = &[
   entry(
     "say",
-    "Say words into a room: straight only into the room this turn answers. Any other room, even one you answer yourself, gets them through its own session, which acts on them in its own turn; that is how work is handed to another room's session.",
+    "Say words into a room: straight only into the room this round answers. Any other room, even one you answer yourself, gets them through its own session, which acts on them in its own round; that is how work is handed to another room's session.",
     "say.json",
     input_schema::<SayInput>,
     None,
@@ -71,7 +71,7 @@ pub const ENTRIES: &[Entry] = &[
   ),
   entry(
     "voice",
-    "Send an OGG/Opus voice note from this machine: straight only into the room this turn answers. Any other room, even one you answer yourself, gets it through its own session, which acts on it in its own turn; that is how work is handed to another room's session.",
+    "Send an OGG/Opus voice note from this machine: straight only into the room this round answers. Any other room, even one you answer yourself, gets it through its own session, which acts on it in its own round; that is how work is handed to another room's session.",
     "voice.json",
     input_schema::<VoiceInput>,
     None,
@@ -123,11 +123,11 @@ fn said(answered: Result<Vec<String>, Unsent>) -> Answer {
   }
 }
 
-/// One send asked of the running receiver as the call's turn, in the room the call names or the turn's own, on
-/// the road the turn names for that room alone.
-async fn send(receiver: &Service, turn: &Turn, chat: Option<i64>, via: Option<String>, act: Act) -> Answer {
-  let Some(room) = turn.room(chat) else { return Answer::refusal(NO_ROOM) };
-  let mut asker = Asker::of_turn(turn, Some(&room));
+/// One send asked of the running receiver as the call's line, in the room the call names or the round's own, on
+/// the road the round names for that room alone.
+async fn send(receiver: &Service, line: &Line, chat: Option<i64>, via: Option<String>, act: Act) -> Answer {
+  let Some(room) = line.room(chat) else { return Answer::refusal(NO_ROOM) };
+  let mut asker = Asker::of_line(line, Some(&room));
 
   if via.is_some() {
     asker.via = via;
@@ -145,34 +145,34 @@ fn read<T: serde::de::DeserializeOwned>(name: &str, arguments: Value) -> Result<
 /// reaches.
 pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
   let receiver = Service::of(&session.data_root);
-  let turn = Turn::of(&session.turn_variables());
+  let line = Line::of(&session.line_variables());
 
   let asked = async {
     Ok::<Answer, Answer>(match name {
       "say" => {
         let input: SayInput = read(name, arguments)?;
 
-        send(&receiver, &turn, input.chat, input.via.clone(), Act::Say(input)).await
+        send(&receiver, &line, input.chat, input.via.clone(), Act::Say(input)).await
       }
       "photo" => {
         let input: PhotoInput = read(name, arguments)?;
 
-        send(&receiver, &turn, input.chat, input.via.clone(), Act::Photo(input)).await
+        send(&receiver, &line, input.chat, input.via.clone(), Act::Photo(input)).await
       }
       "file" => {
         let input: FileInput = read(name, arguments)?;
 
-        send(&receiver, &turn, input.chat, input.via.clone(), Act::File(input)).await
+        send(&receiver, &line, input.chat, input.via.clone(), Act::File(input)).await
       }
       "voice" => {
         let input: VoiceInput = read(name, arguments)?;
 
-        send(&receiver, &turn, input.chat, input.via.clone(), Act::Voice(input)).await
+        send(&receiver, &line, input.chat, input.via.clone(), Act::Voice(input)).await
       }
       "speak" => {
         let input: SpeakInput = read(name, arguments)?;
 
-        send(&receiver, &turn, input.chat, input.via.clone(), Act::Speak(input)).await
+        send(&receiver, &line, input.chat, input.via.clone(), Act::Speak(input)).await
       }
       "brief" => {
         let input: BriefInput = read(name, arguments)?;
@@ -182,22 +182,22 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
       "react" => {
         let input: ReactInput = read(name, arguments)?;
 
-        send(&receiver, &turn, input.chat, input.via.clone(), Act::React(input)).await
+        send(&receiver, &line, input.chat, input.via.clone(), Act::React(input)).await
       }
       "pin" => {
         let input: PinInput = read(name, arguments)?;
 
-        send(&receiver, &turn, input.chat, input.via.clone(), Act::Pin(input)).await
+        send(&receiver, &line, input.chat, input.via.clone(), Act::Pin(input)).await
       }
       "sticker" => {
         let input: StickerInput = read(name, arguments)?;
 
-        send(&receiver, &turn, input.chat, input.via.clone(), Act::Sticker(input)).await
+        send(&receiver, &line, input.chat, input.via.clone(), Act::Sticker(input)).await
       }
       "random_draw" => {
         let input: RandomDrawInput = read(name, arguments)?;
 
-        send(&receiver, &turn, input.chat, input.via.clone(), Act::RandomDraw(input)).await
+        send(&receiver, &line, input.chat, input.via.clone(), Act::RandomDraw(input)).await
       }
       other => Answer::failure(format!("this executable holds no entry {other}")),
     })
