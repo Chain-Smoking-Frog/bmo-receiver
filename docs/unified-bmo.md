@@ -188,8 +188,8 @@
   reply (`docs/wake.md`, 「Quiet instructions」: a research result, a delegate's or a worker's answer, a job's
   report, a reminder come due) open a round on it at once, and that round resumes it: the provider reads the
   session's prefix again, and nothing is replaced for the lifetime alone. Nothing else opens a turn on
-  it: no keepalive touch, no fold, no housekeeping instruction, no push and no spoken script
-  (`docs/bmo-window.md`, 「The touch」; `docs/voiced-notices.md`), since waking it for those would have the
+  it: no keepalive touch, no fold, no housekeeping instruction and no push (`docs/bmo-window.md`, 「The touch」),
+  since waking it for those would have the
   provider read its whole prefix again for nothing. The lifetime is the one the agency's warm and cold
   criterion reads (its `docs/sessions.md`, 「The warm/cold criterion」), the same minutes in
   `providers.toml` here.

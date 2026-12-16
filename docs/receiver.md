@@ -754,8 +754,8 @@ flowchart TD
   `Owner-Key`, one account wherever it is named and refused 400 `bad-request` where two differ. In a private room a
   write for any account but its own, a platform administrator's among them, is refused 403 `private-room`: words and
   files, every act on a message, a sticker, a forward out of the room or into it (a forward shares what was said in
-  the one and writes in the other), a line's reading aloud (a turn of the line's agent in the room and a briefing
-  the voice engine keeps for it), the room pinned or unpinned in the console's pinned order, the room's picture,
+  the one and writes in the other), a line's reading aloud (a briefing the voice engine keeps for the room), the
+  room pinned or unpinned in the console's pinned order, the room's picture,
   its providers, its archive, the supervisors it names, a unit's notice into it, an agent's read marks in
   it, its files filled, and its removal. No write reaches a private room past the guard, a platform administrator's
   among them. A member let in or taken out of a private room is refused for every account, its
@@ -1120,8 +1120,8 @@ number, the same way whoever's room it is.
 
 - **What is told is kept first** (`room_moves`) and carried out beside the answer, by one move at a time, and taken up
   again every minute until nothing of it is owed. Nothing is kept of a number the receiver holds no room under, or of a room moved or put back before.
-- **A room at work waits.** The rows move only while no round, no words on their way to one and no briefing stand in
-  either room for any agent.
+- **A room at work waits.** The rows move only while no round and no words on their way to one stand in either
+  room for any agent.
 - **A room another unit's store names and no move carries is not moved.** The stores of the units told of no move are
   named by `policy/room-moves.toml` and each read once before the rows move, the databases on the receiver's own
   server and the files under the data root; a store that does not stand holds nothing, and one that holds a row of
@@ -1175,8 +1175,8 @@ governor's (`by` names the account, 「Who governs a room」), in a room the cal
   rounds wrote down, the room's situation note, and the marks that keep a message number from being given out again
   (`message_number_marks`). An agent's session is not touched, and neither is a chat service's own chat: a message
   the service hands over again is recorded again.
-- **A room at work is refused:** while a round, words on their way to one or a briefing stand in the room, the
-  answer is 409 `round-running`, since the round's answer would look for a message that is gone.
+- **A room at work is refused:** while a round or words on their way to one stand in the room, the answer is 409
+  `round-running`, since the round's answer would look for a message that is gone.
 - **The event stream carries one `room-cleared` event** naming the room.
 
 ## An account's removal

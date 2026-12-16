@@ -1863,10 +1863,10 @@
         "type": "object"
       },
       "LineReading": {
-        "description": "A line's full reading: `making` while its script is written and the voice engine speaks it, `ready` once it\ncan be heard, and the engine's briefing, whose sound the engine serves.",
+        "description": "A line's full reading: `making` while the voice engine speaks it, `ready` once it can be heard, and the\nengine's briefing, whose sound the engine serves.",
         "properties": {
           "briefingId": {
-            "description": "Null while the line's agent is still writing its script.",
+            "description": "The engine's briefing of the line's full reading.",
             "format": "int64",
             "type": [
               "integer",
@@ -10450,7 +10450,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, voiceless, unreachable, private-room, upstream-failed"
           }
         },
-        "summary": "A line's full reading, launched in the voice engine where none stands, answered as it stands there otherwise.",
+        "summary": "A line's full reading, made from the line's own words in the voice engine where none stands, answered as it stands there otherwise.",
         "tags": [
           "Voice briefing"
         ],

@@ -732,13 +732,14 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   (`docs/receiver.md`, 「A room's chat providers」). So every `via` the room does not answer on, a provider it is
   not on among them, answers the room's own road's verbs. A room no road answers is refused 409 `conflict`. One
   provider's own verbs are its `can` on `GET /providers`.
-- **`tool` and `input`:** `say`, `photo`, `file`, `voice`, `speak`, `react`, `pin`, `sticker` and `random_draw`,
-  each the arguments its tool takes (`docs/chat-mcp.md`), and `talk`, a spoken talk asked by its `voice`, its
-  written `text` and its `spoken?` words. Any other tool is refused 400 `bad-request`. An act that holds no words (a
-  picture or a file with no caption, a reaction, a pin, a sticker, a draw) goes out as the asker's agent, on the
-  road the turn names, only where that agent's round is working in the room `by` names and no job asks. An act
-  that holds words (`say`, `voice`, `speak`, a `photo` or `file` with a `caption`) asked in that round for a room the
-  agent answers goes out at once as the agent's own line, and anywhere else it is handed; a spoken `talk` is always
+- **`tool` and `input`:** `say`, `photo`, `file`, `voice`, `speak`, `brief`, `react`, `pin`, `sticker` and
+  `random_draw`, each the arguments its tool takes (`docs/chat-mcp.md`), and `talk`, a spoken talk asked by its
+  `voice`, its written `text` and its `spoken?` words. Any other tool is refused 400 `bad-request`. An act that
+  holds no words (a picture or a file with no caption, a reaction, a pin, a sticker, a draw, a `brief`) goes out as
+  the asker's agent, on the road the turn names, only where that agent's round is working in the room `by` names and
+  no job asks; `brief` is handled there alone, for the agent's own line, and is never handed. An act that holds
+  words (`say`, `voice`, `speak`, a `photo` or `file` with a `caption`) asked in that round for a room the agent
+  answers goes out at once as the agent's own line, and anywhere else it is handed; a spoken `talk` is always
   handed (`docs/voiced-notices.md`, 「An answer said aloud」). Every send not carried or refused is handed to the room's supervisor as a quiet instruction and
   nothing goes out (`docs/messages.md`, 「Words handed to the room's supervisor」). `from` names the command or
   unit the words came through, which the handed words carry.
@@ -752,10 +753,6 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   `began` is at or before its agent's reset point, the agency's as the receiver reads it then, is refused before
   anything else, its `refusal` (code `overtaken`, 409) telling the turn to end (`docs/wake.md`,
   「An agent's reset」).
-- **A voice briefing turn sends nothing.** While the receiver carries a notice turn's summary or a line's full
-  reading for an agent in a room, a send that agent asks into that room, of any act and from no job, is refused
-  `briefing-turn`, its `refusal` saying that the turn's answer is the script itself and nothing is sent into the
-  room from it (`docs/voiced-notices.md`, 「The summary of a notice turn」).
 - **A quiet turn sends nothing.** While a turn of an agent works in a room that no room's words opened and that
   holds only agent-only rows, a send that agent asks into that room, of any act and from no job, is refused
   `quiet-turn` (`docs/bmo-window.md`, 「Quiet instruction」). Words a push puts into the turn make it a room's turn.
@@ -950,20 +947,20 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 |---|---|---|
 | `GET /voice-briefing` | | `on` and `autoplay`, the two switches as they stand |
 | `PUT /voice-briefing` | `on` or `autoplay`, exactly one, a boolean | `on` and `autoplay`, as they now stand |
-| `POST /rooms/{roomId}/messages/{messageId}/reading` | `account?` | `state` (`making` or `ready`) and `briefingId`, the engine's briefing of the line's full reading, null while the line's agent is still writing its script |
+| `POST /rooms/{roomId}/messages/{messageId}/reading` | `account?` | `state` (`making` or `ready`) and `briefingId`, the engine's briefing of the line's full reading, made from the line's own words |
 
 - **The switches** are the whole briefing's and whether a summary plays by itself (`docs/voiced-notices.md`, 「The
   voice briefing」); each is on unless it was set off. A body naming neither switch, or both, or a value that is not
   a boolean, is refused 400 `one-switch`. `on` governs only the summaries the receiver speaks unasked: setting
   it to false asks the voice engine to stop every summary it holds, and no full reading; the answer waits on none
   of it, and a stop that failed is asked again until it is made.
-- **A line's full reading** is launched in the voice engine where none stands, or answered as it stands there,
-  whichever way `on` stands. It is refused 409 `voiceless` where the line's agent has no voice, 404 `not-found`
-  where the message is no agent's line with words, and 502 `unreachable` where no voice engine is configured or
-  the engine did not answer. The sound is the engine's: the console reads it there by the
-  briefing's id. Launching one writes in the line's room, a turn of the line's agent there writing the script and
-  a briefing the engine keeps for the room, so another account's ask in a private room is refused 403
-  `private-room` before either.
+- **A line's full reading** is made in the voice engine from the line's own words where none stands, or answered
+  as it stands there, whichever way `on` stands. It answers at once with the engine's `briefingId` and `making`
+  while the engine speaks it, or `ready` once it can be heard; no session turn writes a script. It is refused 409
+  `voiceless` where the line's agent has no voice, 404 `not-found` where the message is no agent's line with
+  words, and 502 `unreachable` where no voice engine is configured or the engine did not answer. The sound is
+  the engine's: the console reads it there by the briefing's id. Making one writes a briefing the engine keeps
+  for the room in the line's room, so another account's ask in a private room is refused 403 `private-room`.
 
 ## Handoffs
 

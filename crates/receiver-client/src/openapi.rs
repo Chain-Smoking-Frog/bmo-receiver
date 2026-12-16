@@ -1796,7 +1796,7 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/messages/{messageId}/reading",
     "readLine",
     "Voice briefing",
-    "A line's full reading, launched in the voice engine where none stands, answered as it stands there otherwise.",
+    "A line's full reading, made from the line's own words in the voice engine where none stands, answered as it stands there otherwise.",
     vec![
       path_parameter("roomId"),
       path_parameter("messageId"),

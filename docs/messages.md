@@ -327,9 +327,6 @@ them up in its own turn, or lets them go.
 - **Words for any other room are handed to that room's session.** The same acts asked for any other room — even
   one the same agent answers — are handed to that room's supervisor as below, so a round that wants words in
   another room asks that room's own session to take them up.
-- **A voice briefing turn is no round to send from.** The turn that writes a line's summary or full reading
-  answers with the script alone, and a send its agent asks into that room meanwhile is refused `briefing-turn`
-  (`docs/voiced-notices.md`, 「The summary of a notice turn」).
 - **Nor is a quiet turn.** A turn no room's words opened that holds only agent-only rows refuses a send its agent
   asks into that room, `quiet-turn` (`docs/bmo-window.md`, 「Quiet instruction」).
 - **Every other send is handed over, and nothing reaches the room on that call.** A command at a shell, a job's

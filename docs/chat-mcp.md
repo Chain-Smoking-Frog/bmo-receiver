@@ -29,6 +29,12 @@ makes it a number.
   once as a voice note in the agent's own voice (`docs/voiced-notices.md`, 「An answer said aloud」); asked for any
   other room it is handed. Its verb is `voice`, so a room whose road sends no voice note
   is not shown it.
+- **`brief`**: a voice briefing for one of the agent's own lines, with `kind` (`summary` or `full`), the line's
+  `message` number, `text` as the spoken script and optional `title`, `emotion` and `chat`. It is made only in the
+  agent's own round and is never handed: a notice turn's last line is summarised after `say` with `summary`, and a
+  line whose whole reading the agent writes as its own script is given ahead of its chip with `full`
+  (`docs/voiced-notices.md`, 「The voice briefing」). How to write it is injected through the entry's description,
+  its `brief.md` manual and its schema; the tool holds no words and puts no message into a room.
 - **`voice`**: an OGG/Opus voice note at `path`, with its `caption`, what it `said`, the `transcript` read out and
   an optional `replyTo` naming the message it replies to. A voice note is words, sent as `say` sends them.
 - **`react`**: an emoji reaction on a message, or none to clear it.
@@ -75,8 +81,8 @@ and an entry that road cannot carry is refused at the call and sends nothing.
   answer, the connection failing or the bound passing, never waiting on past it. A connection is given five
   seconds to open. A line, a spoken talk and a question of what a road performs are handed on or refused and
   answered at once, so the receiver is given a minute for them; a reaction, a pin,
-  a sticker, a fair draw and the mark `speak` leaves go to the road or the round within the call, three minutes; a picture, a file and a
-  voice note carry their bytes there, ten minutes. A call whose bound passed says so, and that what it asked may
+  a sticker, a fair draw, the mark `speak` leaves and a `brief` go to the road, the round or the voice engine within
+  the call, three minutes; a picture, a file and a voice note carry their bytes there, ten minutes. A call whose bound passed says so, and that what it asked may
   still be done, so the asker looks before asking it again. Every send returns once it is on its way, a draw once
   it is drawn and its line is out.
 

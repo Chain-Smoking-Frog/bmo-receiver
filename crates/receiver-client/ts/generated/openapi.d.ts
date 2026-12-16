@@ -1258,7 +1258,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A line's full reading, launched in the voice engine where none stands, answered as it stands there otherwise. */
+        /** A line's full reading, made from the line's own words in the voice engine where none stands, answered as it stands there otherwise. */
         post: operations["readLine"];
         delete?: never;
         options?: never;
@@ -2697,13 +2697,13 @@ export interface components {
             unreached: string | null;
         };
         /**
-         * @description A line's full reading: `making` while its script is written and the voice engine speaks it, `ready` once it
-         *     can be heard, and the engine's briefing, whose sound the engine serves.
+         * @description A line's full reading: `making` while the voice engine speaks it, `ready` once it can be heard, and the
+         *     engine's briefing, whose sound the engine serves.
          */
         LineReading: {
             /**
              * Format: int64
-             * @description Null while the line's agent is still writing its script.
+             * @description The engine's briefing of the line's full reading.
              */
             briefingId: number | null;
             state: string;
