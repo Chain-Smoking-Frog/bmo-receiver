@@ -76,18 +76,20 @@ tag = "relay"
 answer = "chat {chat} answered: {answer}"
 
 # A send handed to the room's supervisor as an order instead of going out — anything asked outside its agent's own
-# round, and words asked in it for another room (docs/messages.md, 「Words handed to the room's supervisor」): the
+# round, and words asked in it for any other room (docs/messages.md, 「Words handed to the room's supervisor」): the
 # sort it is queued under; the tag its line stands under; who handed it, as a job's run, as an agent outside its
-# own round there ({agent}) or as nobody's turn, followed by the command or unit it came through ({from}) where the
-# asker names one; each act's words; and the line around them, naming who handed it ({who}) and what was asked
-# ({asked}). What the asker is answered with names the agent it was handed to ({agent}), the room ({room}) and the
-# order's number ({id}), and, where it wanted an answer back that will not be brought, the line saying so.
+# own round there ({agent}), as an agent's own round working in another chat ({agent}, {room}) or as nobody's turn,
+# followed by the command or unit it came through ({from}) where the asker names one; each act's words; and the
+# line around them, naming who handed it ({who}) and what was asked ({asked}). What the asker is answered with
+# names the agent it was handed to ({agent}), the room ({room}) and the order's number ({id}), and, where it wanted
+# an answer back that will not be brought, the line saying so.
 [handed]
 sort = "handed"
 tag = "handed"
 line = "{who}: {asked}"
 job = "a job's run"
 agent = "{agent}, from outside a round of its own in that room"
+round = "{agent}, from its round in chat {room}"
 nobody = "a process outside any agent's turn"
 through = "{who}, through {from}"
 said = "a line: {text}"
@@ -98,7 +100,7 @@ act = "the send tool's {tool} entry, asked with: {input}"
 reply_to = "It answers message #{message}."
 answer_wanted = "An answer from the room is wanted back."
 via = "It was asked on the road {via}."
-answered = "Handed to {agent} to say in chat {room} in its own turn (order {id}); nothing went out on this call, so do not send it again."
+answered = "Handed to {agent} in chat {room} (order {id}); that room's own session takes it up in its own turn, nothing went out on this call, so do not send it again."
 relay_dropped = "The answer you asked of that room will not be brought back: this room has asked other rooms for several answers in a short stretch, which is the shape of two rooms talking to each other in a circle, so the asking is off for a while. The words themselves were handed."
 
 # What a send of the agent's own round into a room it answers is answered with once its words went out (docs/messages.md,

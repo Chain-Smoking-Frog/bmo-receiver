@@ -1,8 +1,9 @@
 //! Words handed to the room's supervisor (docs/messages.md, 「Words handed to the room's supervisor」): a send
-//! holding words asked in its agent's own round for a room the agent answers goes straight there, one asked for
-//! another supervisor's room is handed to that room's supervisor, and a send holding no words goes out in the
-//! round; every other — a command at a shell outside any turn, an agent outside its round, a job, a spoken talk —
-//! is queued as an order for the room's supervisor, and nothing reaches the room on that call.
+//! holding words asked in its agent's own round goes straight into the room its turn works in only; words for any
+//! other room — even one the same agent answers — are handed to that room's supervisor, and a send holding no
+//! words goes out in the round; every other — a command at a shell outside any turn, an agent outside its round,
+//! a job, a spoken talk — is queued as an order for the room's supervisor, and nothing reaches the room on that
+//! call.
 
 use std::sync::Arc;
 
@@ -33,11 +34,23 @@ const ROOM: i64 = -100;
 const OTHER: i64 = -200;
 
 // A receiver over a scratch database, its rounds standing as working everywhere, reaching one road that holds
-// the room, with the default answerer registered.
+// the room, with the default answerer registered. The default answerer answers `ROOM`, the owner's one-to-one;
+// the road's other rooms are group rooms nobody answers.
 async fn stood() -> (Scratch, Router, Arc<StandInChat>, Standing, TempDir) {
+  stood_answering(&[]).await
+}
+
+// The same, with each room in `also_answered` the owner's one-to-one too, so the default answerer answers it.
+async fn stood_answering(also_answered: &[i64]) -> (Scratch, Router, Arc<StandInChat>, Standing, TempDir) {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
-  let road = Arc::new(StandInChat::new("road-a").holding(&[ROOM, OTHER]).owners(OWNER));
+  let mut road = StandInChat::new("road-a").holding(&[ROOM, OTHER]).owners(OWNER);
+
+  for &room in also_answered {
+    road = road.privating(room, OWNER);
+  }
+
+  let road = Arc::new(road);
   let standing = standing(scratch.db(), DataRoot::new(data.path()), [road.clone()].to_vec());
   let mut agent = registration(AGENT, SENDER, [ADDRESS].to_vec(), None);
 
@@ -185,6 +198,36 @@ async fn words_asked_in_a_round_into_another_room_are_handed_to_that_rooms_super
   assert_eq!(orders.len(), 1, "{orders:?}");
   assert_eq!((orders[0].1, orders[0].2.as_str()), (OTHER, "handed"), "{orders:?}");
   assert!(orders[0].3.contains("a line: The plan for Saturday stands."), "{orders:?}");
+}
+
+#[tokio::test]
+async fn words_asked_in_a_round_for_another_room_the_same_agent_answers_are_handed_to_its_own_session() {
+  let (scratch, port, road, standing, _data) = stood_answering(&[OTHER]).await;
+  let turn = json!({ "room": OTHER, "agentName": AGENT, "by": format!("chat:{ROOM}") });
+
+  let (status, answer) = asked(&port, "/sends", say(turn, "Take the Saturday plan and tell him.")).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer:?}");
+  assert_eq!(answer["refusal"], Value::Null, "{answer:?}");
+  assert!(
+    answer["handed"].as_i64().is_some(),
+    "the same agent answering both rooms sends nothing straight: {answer:?}"
+  );
+  assert!(road.sent().is_empty(), "nothing went out on the road");
+  assert!(standing.taken.says().is_empty(), "the words did not go straight into the other room");
+
+  let orders = orders(&scratch).await;
+
+  assert_eq!(orders.len(), 1, "{orders:?}");
+
+  let (agent, room, sort, text) = &orders[0];
+
+  assert_eq!((agent.as_str(), *room, sort.as_str()), (AGENT, OTHER, "handed"), "{orders:?}");
+  assert!(
+    text.contains(&format!("{AGENT}, from its round in chat {ROOM}")),
+    "the order names the room the round worked in: {text}"
+  );
+  assert!(text.contains("a line: Take the Saturday plan and tell him."), "{text}");
 }
 
 #[tokio::test]

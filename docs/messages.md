@@ -229,7 +229,7 @@ and when a room sees it typing.
 
 - **Words go into a room only as a `say` of the agent's own round.** The round's turn text goes out as no
   message: it stands in the round log alone, and every round ends as a silent one does, its read mark kept and
-  its room answered. A `say` of the working round puts its words into a room the agent answers, through the
+  its room answered. A `say` of the working round puts its words into the room its turn works in, through the
   round's own gates, and everything that follows the room's answer going out follows that send: the room's
   window, its situation note, the sent event, the hand to the receiver and the relays waiting on the round's
   orders. The summary of a notice turn is no part of a `say`: the round keeps the last line it sent into its own
@@ -247,9 +247,10 @@ and when a room sees it typing.
   - a pinned message (`pin`; `bmo pin`, the owner's alone by the session's judgement);
   - a fair draw and its room line (`random_draw`; `bmo draw draw`, `docs/random-draw.md`).
 - **A line, a spoken talk, a voice note, words said aloud and a caption are words.** `say` (`bmo room say`),
-  `voice`, `speak`, and a `photo` or `file` naming a `caption` go straight into a room the agent's own round
-  answers; asked elsewhere they are handed to that room's supervisor (「Words handed to the room's
-  supervisor」). A spoken talk (`bmo talk --voice`, the act `talk`) is asked by its words alone and is handed.
+  `voice`, `speak`, and a `photo` or `file` naming a `caption` go straight into the room the agent's own round
+  works in; asked for any other room, even one the same agent answers, they are handed to that room's supervisor
+  (「Words handed to the room's supervisor」). A spoken talk (`bmo talk --voice`, the act `talk`) is asked by its
+  words alone and is handed.
 - **`speak` says the agent's own words aloud.** In the agent's own round its words go out as a voice note in the
   agent's own voice, the same send every other `say` makes (`docs/voiced-notices.md`, 「An answer said
   aloud」); asked outside its round it is handed like any other words.
@@ -309,8 +310,9 @@ and when a room sees it typing.
 ## Words handed to the room's supervisor
 
 Every message a room receives comes from that room's supervisor, the one that answers it. The agent's own round
-says its words straight into a room the agent answers; anything else that wants something said there hands the
-words to that room's supervisor, whose round there says them, or lets them go.
+says its words straight into the room its turn works in; anything else that wants something said there — words for
+any other room, even one the same agent answers — hands them to that room's supervisor, whose round there takes
+them up in its own turn, or lets them go.
 
 - **A send is carried only in its supervisor's own round, and only where it holds no words.** `POST /sends`
   carries an act as asked where its asker names an agent, no job asks it, that agent has a round working at that
@@ -318,13 +320,13 @@ words to that room's supervisor, whose round there says them, or lets them go.
   picture or a file with no caption, a reaction, a pin, a sticker or a fair draw. Those are carried in the round's
   own turn, where the send tool's entries and the shell verbs of that turn run, into that room or another room
   the agent answers.
-- **Words asked by the agent's own round for a room the agent answers go straight there.** A line, a voice note,
+- **Words asked by the agent's own round for the room its turn works in go straight there.** A line, a voice note,
   words said aloud, or a picture or a file with a caption, asked in the agent's own round for the room its turn
-  works in — or for another room the same agent answers — goes out through the round's own gates and carries the
-  round's name, its road and the message it answers.
-- **Words asked for another supervisor's room are handed there.** The same acts asked for a room the agent does
-  not answer are handed to that room's supervisor as below, so a supervisor that wants words in another room asks
-  for a round of that room saying them.
+  works in, goes out through the round's own gates and carries the round's name, its road and the message it
+  answers.
+- **Words for any other room are handed to that room's session.** The same acts asked for any other room — even
+  one the same agent answers — are handed to that room's supervisor as below, so a round that wants words in
+  another room asks that room's own session to take them up.
 - **A voice briefing turn is no round to send from.** The turn that writes a line's summary or full reading
   answers with the script alone, and a send its agent asks into that room meanwhile is refused `briefing-turn`
   (`docs/voiced-notices.md`, 「The summary of a notice turn」).
@@ -338,9 +340,10 @@ words to that room's supervisor, whose round there says them, or lets them go.
   talk, the reaction, the pin, the sticker or the draw) and the road it named. The rule the marker stands for
   stands in the room's block. The asker is answered with one line naming the agent it was handed to, and the
   instruction's number as `handed`.
-- **Who it is handed to:** the asker's own agent where that agent answers the room (a supervisor's round in
-  another room, its shell outside its round, a process of its own past its turn), and the room's voice otherwise
-  (`docs/voiced-notices.md`, 「The rule」).
+- **Who it is handed to:** the asker's own agent where that agent answers the room (a round of its own in another
+  room, its shell outside its round, a process of its own past its turn), and the room's voice otherwise — words
+  handed to a room the same agent answers therefore reach that agent's own session there, which takes them up in
+  its own turn (`docs/voiced-notices.md`, 「The rule」).
 - **The supervisor says it in its own round.** The instruction is an order of the sort `handed`, queued for
   the room the words are for and on the road the asker named; it opens a turn there and never rides. The
   supervisor says the handed words with its own `say`, in its own words and voice, as its rule for handed

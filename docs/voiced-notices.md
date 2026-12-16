@@ -327,8 +327,8 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   naming the emotion they are said with, one of `[voice]` `emotions` (`policy/chat-round.toml`), or none. It goes out
   at once, as every `say` of the round does (`docs/messages.md`, 「What an agent can send back」), and is answered
   with the line saying the note went out and under which message number.
-- **Only the agent's own round, in a room it answers, says it.** `speak` asked for another supervisor's room, or
-  from a shell, a job or outside a round, is handed as any words are; one naming an emotion outside the set is
+- **Only the agent's own round, in the room its turn works in, says it.** `speak` asked for any other room — even
+  one the same agent answers — or from a shell, a job or outside a round, is handed as any words are; one naming an emotion outside the set is
   refused `speak-emotion`; one of an agent whose registration names no voice is refused `speak-voiceless`; and one
   where no voice engine is named is refused `speak-no-engine` (`docs/codes.md`, 「SendRefusal」). A voice briefing
   turn's refusal, `briefing-turn`, comes before every other.

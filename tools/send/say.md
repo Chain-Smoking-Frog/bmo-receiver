@@ -1,7 +1,8 @@
 # bmo/say
 
-Say words in a room. In the room this turn answers they go out at once as your message. In another room, that room's
-own round takes them and writes them in its own words, and nothing goes out on this call. What you do not say is not
+Say words in a room. In the room this turn answers they go out at once as your message. In any other room, even one
+you answer yourself, they reach that room's own session as a handed order, which acts on them in its own turn, and
+nothing goes out on this call. That is how work is handed to another room's session. What you do not say is not
 sent: a turn's closing words reach no room.
 
 ## Arguments
@@ -21,8 +22,9 @@ sent: a turn's closing words reach no room.
 
 ## The answer
 
-In the room this turn answers: `Said to chat <room> as message <id>.` In another room: `Handed to <agent> to say in
-chat <room> in its own turn (order <id>); nothing went out on this call, so do not send it again.` With `reply: true` a second line may say the answer will not be brought back, because this room has
+In the room this turn answers: `Said to chat <room> as message <id>.` In another room: `Handed to <agent> in chat
+<room> (order <id>); that room's own session takes it up in its own turn, nothing went out on this call, so do not
+send it again.` With `reply: true` a second line may say the answer will not be brought back, because this room has
 asked other rooms for several answers in a short stretch; the words were still handed.
 
 ## Refusals

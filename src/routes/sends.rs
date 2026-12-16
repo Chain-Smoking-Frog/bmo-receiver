@@ -6,11 +6,12 @@
 //!
 //! Words go into a room as a `say` of the agent's own round (docs/messages.md, 「What an agent can send back」):
 //! an act holding words — a line, a voice note, words said aloud, a picture or a file with a caption — asked in
-//! its agent's own round for a room the agent answers goes straight there through the round's own gates, and every
-//! other send is handed to the room's supervisor as an order, whose round there says it, and nothing goes out on
-//! that call. A send an agent asks into a room its voice briefing turn is being carried in is refused before any
-//! of these, and so is one asked into a room its quiet turn works in, which no room's words opened and which
-//! holds only agent-only rows.
+//! its agent's own round for the room its turn works in goes straight there through the round's own gates, and
+//! every other send — words for any other room, even one the same agent answers — is handed to that room's
+//! supervisor as an order, whose round there takes it up in its own turn, and nothing goes out on that call. A
+//! send an agent asks into a room its voice briefing turn is being carried in is refused before any of these, and
+//! so is one asked into a room its quiet turn works in, which no room's words opened and which holds only
+//! agent-only rows.
 
 use axum::{
   body::Bytes,
@@ -88,9 +89,9 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
   }
 }
 
-// One act holding words, asked by the agent's own round for a room the agent answers: its send built as the tool
-// asked it, and put into the room through the round's own gates, which carry everything that follows the room's
-// answer going out (docs/messages.md, 「What an agent can send back」). The lines the room is answered with.
+// One act holding words, asked by the agent's own round for the room its turn works in: its send built as the
+// tool asked it, and put into the room through the round's own gates, which carry everything that follows the
+// room's answer going out (docs/messages.md, 「What an agent can send back」). The lines the room is answered with.
 async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String> {
   let Asked { asker, act } = asked;
   let chat = asker.room.ok_or_else(|| NO_ROOM.to_owned())?;
@@ -228,9 +229,9 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
   Ok(lines)
 }
 
-// Whether the words of the asker's own round go straight into the room the act names: the room its turn works in,
-// or one the asker's own agent answers. Only another supervisor's room is handed.
-async fn goes_direct(receiver: &Receiver, asked: &Asked) -> bool {
+// Whether the words of the asker's own round go straight into the room the act names: only the room its turn
+// works in. Every other room is handed to its supervisor, even one the asker's own agent answers.
+fn goes_direct(asked: &Asked) -> bool {
   let Asked { asker, act } = asked;
 
   if !matches!(act, Act::Say(_) | Act::Speak(_) | Act::Voice(_) | Act::Photo(_) | Act::File(_)) {
@@ -239,7 +240,7 @@ async fn goes_direct(receiver: &Receiver, asked: &Asked) -> bool {
 
   let Some(chat) = asker.room else { return false };
 
-  handed::goes_direct(receiver, asker, chat).await.unwrap_or(false)
+  handed::goes_direct(asker, chat)
 }
 
 // How far the asker of a send reaches on this machine: the reach of the account the supervisor it names acts as,
@@ -295,7 +296,7 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
 
   let own_round = handed::own_round(&receiver, &asked.asker);
 
-  if own_round && asked.act.holds_words() && goes_direct(&receiver, &asked).await {
+  if own_round && asked.act.holds_words() && goes_direct(&asked) {
     return answered(match said(&receiver, &asked).await {
       Ok(lines) => json!({ "lines": lines }),
       Err(why) => json!({ "lines": [], "refusal": why }),

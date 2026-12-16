@@ -2,7 +2,8 @@
 # `bmo` commands doing the same sends ask it (docs/chat-mcp.md, 「How a call runs」): a line said into a room,
 # a picture or an album, a file or an album of files, a voice note, words said aloud, a reaction,
 # a pin, a sticker and a fair draw. Words go into a room only as a `say` of the agent's own round: the receiver
-# sends them straight into a room that round's agent answers and hands them to the supervisor of any other.
+# sends them straight into the room that round's turn works in, and hands them for any other room — even one the
+# same agent answers — to that room's own session, which acts on them in its own turn.
 # Every entry is unbounded: a call ends with the receiver's answer, its connection
 # failing or the bound its act gives the receiver passing, so the tool's `timeout`, which the manifest format asks
 # of every tool, bounds no call. The crate's own test holds every entry here to the Rust tool answering it.
@@ -19,7 +20,7 @@ timeout = 180
 [[entry]]
 namespace = "bmo"
 name = "say"
-description = "Say words into a room: straight into one your own round answers, and to the supervisor of any other."
+description = "Say words into a room: straight only into the room this turn answers. Any other room, even one you answer yourself, gets them through its own session, which acts on them in its own turn; that is how work is handed to another room's session."
 manual = "say.md"
 input = "say.json"
 hints = { open_world = true }
@@ -55,7 +56,7 @@ shown = ["files", "caption"]
 [[entry]]
 namespace = "bmo"
 name = "voice"
-description = "Send an OGG/Opus voice note from this machine: straight into a room your own round answers, and to the supervisor of any other."
+description = "Send an OGG/Opus voice note from this machine: straight only into the room this turn answers. Any other room, even one you answer yourself, gets it through its own session, which acts on it in its own turn; that is how work is handed to another room's session."
 manual = "voice.md"
 input = "voice.json"
 hints = { open_world = true }

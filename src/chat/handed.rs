@@ -1,7 +1,8 @@
 //! Words handed to the room's supervisor (docs/messages.md, 「Words handed to the room's supervisor」): the agent's
-//! own round says its words straight into a room the agent answers, and every other send — words for another
-//! supervisor's room, a command at a shell, a job, a worker, a unit's process, a script — is queued as an order
-//! for the room's supervisor carrying what was asked, which that supervisor's round there says, or lets go.
+//! own round says its words straight into the room its turn works in, and every other send — words for any other
+//! room, even one the same agent answers, a command at a shell, a job, a worker, a unit's process, a script — is
+//! queued as an order for the room's supervisor carrying what was asked, which that supervisor's round there takes
+//! up in its own turn, or lets go.
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
@@ -48,25 +49,23 @@ pub fn own_round(receiver: &Receiver, asker: &Asker) -> bool {
   !asker.job && receiver.runner().is_some_and(|runner| runner.in_round(agent.trim(), room))
 }
 
-/// Whether the words of the asker's own round go straight into `chat`: the room its turn works in, or one the
-/// asker's own agent answers. Only another supervisor's room is handed to (docs/messages.md, 「What an agent can
-/// send back」).
-pub async fn goes_direct(receiver: &Receiver, asker: &Asker, chat: i64) -> Result<bool, NotReceived> {
-  if turn_room(asker) == Some(chat) {
-    return Ok(true);
-  }
-
-  let agent = asker.agent_name.as_deref().map(str::trim).unwrap_or_default();
-
-  agents::answers(receiver, agent, chat, crate::listings::Asked::By("a line said in its own turn")).await
+/// Whether the words of the asker's own round go straight into `chat`: only the room its turn works in. Every
+/// other room is handed to its supervisor as an order, even one the asker's own agent answers (docs/messages.md,
+/// 「Words handed to the room's supervisor」).
+pub fn goes_direct(asker: &Asker, chat: i64) -> bool {
+  turn_room(asker) == Some(chat)
 }
 
-/// Who handed the words, as the order names them.
-fn who(asker: &Asker) -> String {
+/// Who handed the words, as the order names them. `chat` the room the order is for: an agent's own round names the
+/// room its turn works in when that is not the room the order goes to.
+fn who(asker: &Asker, chat: i64) -> String {
   let handed = &CHAT_ROUND.handed;
   let who = match (asker.job, asker.agent_name.as_deref()) {
     (true, _) => handed.job.clone(),
-    (false, Some(agent)) => fill_marks(&handed.agent, &[("agent", agent)]),
+    (false, Some(agent)) => match turn_room(asker).filter(|room| *room != chat) {
+      Some(room) => fill_marks(&handed.round, &[("agent", agent), ("room", &room.to_string())]),
+      None => fill_marks(&handed.agent, &[("agent", agent)]),
+    },
     (false, None) => handed.nobody.clone(),
   };
 
@@ -160,7 +159,7 @@ pub async fn hand(
   chat_id: i64,
   asked: &str,
 ) -> Result<Handing, NotReceived> {
-  let text = fill_marks(&CHAT_ROUND.handed.line, &[("who", &who(asker)), ("asked", asked)]);
+  let text = fill_marks(&CHAT_ROUND.handed.line, &[("who", &who(asker, chat_id)), ("asked", asked)]);
   let summary = asked.lines().next().unwrap_or_default().to_owned();
   let queued = Queued {
     sort: Some(&CHAT_ROUND.handed.sort),

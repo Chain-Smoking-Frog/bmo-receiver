@@ -9,25 +9,25 @@ reminders and watches are `docs/reminders.md`'s. The other tools of the catalogu
 ## Its entries
 
 An agent's words reach a room only through these entries (`docs/messages.md`, 「What an agent can send back」): an entry
-that holds words, asked in the agent's own round for a room the agent answers, goes straight into that room, and one
-asked for another supervisor's room is handed to that room's supervisor (`docs/messages.md`, 「Words handed to the
-room's supervisor」). An entry takes a message's number (`replyTo`, `message`) as a string of digits, which keeps a
+that holds words, asked in the agent's own round for the room its turn works in, goes straight into that room, and one
+asked for any other room — even one the same agent answers — is handed to that room's supervisor (`docs/messages.md`,
+「Words handed to the room's supervisor」). An entry takes a message's number (`replyTo`, `message`) as a string of digits, which keeps a
 number past 2^53 whole, and declares it with no other type, since a caller reads a value of a union as JSON and
 makes it a number.
 
 - **`say`**: words in the room `chat` names, the room the turn answers where none is named, on the road `via` names
   where given, with an optional `replyTo` naming the message there the line is to reply to; `reply` asks for that
-  room's answer back. In a room the agent answers it goes out at once; for another supervisor's room it is handed to
-  that room's supervisor, whose round there says it.
+  room's answer back. In the room the turn answers it goes out at once; for any other room, even one the agent
+  answers itself, it is handed to that room's supervisor, whose session there takes it up in its own turn.
 - **`photo`**: one picture or an album, each `url` with an optional `label` (`docs/pictures.md`), and an optional
   `replyTo` naming the message it replies to. A `caption` is words, sent as `say` sends.
 - **`file`**: one file from this machine, or several as one album, each a `path` and an optional `name`, with an
   optional `replyTo` naming the message it replies to; a `caption` is words, as for `photo`. A file a room's folder holds goes only
   into that room, and a job sends none of them (`docs/room-files.md`). It is for a file a room saves or opens;
   a picture a room is to look at goes through `photo`, and the entry's manual says so.
-- **`speak`**: the `text` said aloud, with an optional `emotion`: in the agent's own round it goes out at once as a
-  voice note in the agent's own voice (`docs/voiced-notices.md`, 「An answer said aloud」); asked elsewhere it is
-  handed. Its verb is `voice`, so a room whose road sends no voice note
+- **`speak`**: the `text` said aloud, with an optional `emotion`: in the room its own round works in it goes out at
+  once as a voice note in the agent's own voice (`docs/voiced-notices.md`, 「An answer said aloud」); asked for any
+  other room it is handed. Its verb is `voice`, so a room whose road sends no voice note
   is not shown it.
 - **`voice`**: an OGG/Opus voice note at `path`, with its `caption`, what it `said`, the `transcript` read out and
   an optional `replyTo` naming the message it replies to. A voice note is words, sent as `say` sends them.
@@ -51,8 +51,9 @@ and an entry that road cannot carry is refused at the call and sends nothing.
   words as `began`, the chat that set it off as `by`, and whether a job asks). Where that agent's round is working
   in the room that set it off and the act holds no words, the receiver carries the act as that agent, on its own
   lines, and answers the lines it said, or those lines with the refusal it ended in; an act holding words asked
-  in that round for a room the agent answers goes out as the agent's own line, and anything else (words for another
-  supervisor's room, a job's call, a worker's, a call made outside any round) it hands to the room's supervisor and answers the line saying so
+  in that round for the room its turn works in goes out as the agent's own line, and anything else (words for any
+  other room, even one the same agent answers, a job's call, a worker's, a call made outside any round) it hands to
+  the room's supervisor and answers the line saying so
   (`docs/messages.md`, 「Words handed to the room's supervisor」).
 - **An overtaken turn sends nothing.** The receiver reads the agent's reset point from the agency's reset-point read as
   each send asks, beside the one it keeps from the agency's cut-off (`docs/wake.md`, 「An agent's

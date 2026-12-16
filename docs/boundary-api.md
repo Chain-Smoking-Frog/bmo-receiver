@@ -182,10 +182,11 @@ the operations machine's:
   it off (the turn's own room where `--by` names none), whether a job asks and the noun it came through are read
   from the environment and the words, and the running receiver carries it on its own lines.
 - **A noun's words go out only from the supervisor's own round.** Run in a shell of the supervisor's working round,
-  a noun carries what holds no words as that supervisor, and says words into a room that supervisor answers; words
-  for another supervisor's room, and anything run anywhere else (the operator's shell, a job, a worker, a script, a
-  turn whose tool call failed over to the shell), are handed to the room's supervisor, whose round there says them,
-  and nothing is sent (`docs/messages.md`, 「Words handed to the room's supervisor」). It
+  a noun carries what holds no words as that supervisor, and says words into the room that round works in; words
+  for any other room — even one the same supervisor answers —, and anything run anywhere else (the operator's
+  shell, a job, a worker, a script, a turn whose tool call failed over to the shell), are handed to the room's
+  supervisor, whose session there takes them up in its own turn, and nothing is sent (`docs/messages.md`,
+  「Words handed to the room's supervisor」). It
   prints the line the receiver answered with, naming the agent it was handed to, and ends 0. The address and token
   come from the process's environment, else from the data root's `env/receiver.env` (「Its tools」).
 - **`room add` is the owner's own, wherever it runs.** It answers only where the turn is the owner's, and refuses a

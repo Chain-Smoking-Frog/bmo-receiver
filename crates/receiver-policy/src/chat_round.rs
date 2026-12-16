@@ -105,6 +105,9 @@ pub struct Handed {
   pub line: String,
   pub job: String,
   pub agent: String,
+  /// How an agent's own round names itself when its words are handed to another room: `{agent}` the agent and
+  /// `{room}` the room its turn works in.
+  pub round: String,
   pub nobody: String,
   pub through: String,
   pub said: String,
