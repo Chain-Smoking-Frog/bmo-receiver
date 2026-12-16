@@ -1704,7 +1704,7 @@ pub struct ActingAccount {
   /// tool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no round; a
   /// caller finding it absent reads it as false.
   #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub personal_turn: Option<bool>,
+  pub personal_round: Option<bool>,
   /// The folders that are this account's own ground on this machine: its isolation home, the work folder of
   /// every agent it owns, and the kept files, the pictures and the outbox of every room it stands in.
   #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -73,9 +73,9 @@ pub trait Hooks: Send + Sync + 'static {
   fn typing(&self, agent: &str, chat_id: i64, on: bool) -> BoxFuture<'_, ()>;
 }
 
-/// Why a round's round did not answer: it was stopped, the road closed it for a limit or an outage, it failed
+/// Why a round's send did not answer: it was stopped, the road closed it for a limit or an outage, it failed
 /// outright, or the session's engine ended it with an error, of the kind the engine named where it named one.
-/// The agency carries the round and answers with its fault; the rest of the road's reason is the agency's to tell.
+/// The agency carries the send and answers with its fault; the rest of the road's reason is the agency's to tell.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
   Stopped,
@@ -95,7 +95,7 @@ pub enum Failure {
   },
 }
 
-/// What cut a round's round before it ended.
+/// What cut a round's send before it ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CutBy {
   /// The agency went away under the round: a restart or a deployment of it, or an agency answering nothing.
@@ -414,7 +414,7 @@ struct GivenBack {
   times: i64,
 }
 
-/// The round of a round that is working, as what is pushed into it grows it: whether this round takes quiet
+/// The send of a round that is working, as what is pushed into it grows it: whether this round takes quiet
 /// instructions as well as the room's words, the room's messages pushed into it and waiting for the round's marks,
 /// the instructions it took with their roads and rows, the paragraphs pushed and the instructions among them as the
 /// session read them, and whether it still takes more.
@@ -441,7 +441,7 @@ pub struct Carried {
 }
 
 impl Carried {
-  /// A working round of a round opened to pushes (docs/bmo-window.md, 「The openings」, `push`): the room's words, and
+  /// A working send of a round opened to pushes (docs/bmo-window.md, 「The openings」, `push`): the room's words, and
   /// the quiet instructions too where `takes_instructions`; `roads` are the roads it was opened with.
   pub fn open(takes_instructions: bool, roads: Vec<String>) -> Self {
     Carried {
@@ -3376,7 +3376,7 @@ struct Offered {
   rooms: Vec<i64>,
 }
 
-// What follows a round's round on its conversation's behalf: the round's picture published to the room's screens
+// What follows a round's send on its conversation's behalf: the round's picture published to the room's screens
 // only where it changed, standing for a screen that connects later until the round ends, and what the rooms of the
 // lane say meanwhile put into the round at its next look.
 pub struct Follower {
@@ -3623,7 +3623,7 @@ impl Follower {
     );
   }
 
-  // The paragraphs pushed into the round's round so far, in the order they went in.
+  // The paragraphs pushed into the round's send so far, in the order they went in.
   pub fn pushed(&self) -> Vec<String> {
     self
       .conversations

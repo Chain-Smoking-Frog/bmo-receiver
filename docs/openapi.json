@@ -258,7 +258,7 @@
               "null"
             ]
           },
-          "personalTurn": {
+          "personalRound": {
             "description": "Whether the round the named supervisor carries now answers this account's own words and nobody else's, which a\ntool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no round; a\ncaller finding it absent reads it as false.",
             "type": [
               "boolean",

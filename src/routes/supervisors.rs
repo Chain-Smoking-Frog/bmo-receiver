@@ -780,7 +780,7 @@ async fn round_personal(
 
 /// `GET /acting-account`: the account the agent verbs of an agent act as (docs/verbs.md, 「Who may act」): the
 /// account the agency registers as the named agent's owner and never another's, a call naming no agent refused;
-/// whether that account is a platform administrator, the relation store's answer; and `personalTurn`, whether the
+/// whether that account is a platform administrator, the relation store's answer; and `personalRound`, whether the
 /// round the agent carries now answers that account's own words and nobody else's.
 pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answered {
   let asked = query::<Acting>(raw)?;
@@ -798,7 +798,7 @@ pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answ
     "supervisor": supervisor,
     "account": account,
     "administrator": administrator,
-    "personalTurn": personal,
+    "personalRound": personal,
     "folders": folders,
   }))
 }

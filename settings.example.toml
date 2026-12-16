@@ -62,7 +62,7 @@ base = "http://127.0.0.1:3290"
 token = "voice-token"
 
 # The brain, where the deployment names it apart from the brain's own env/brain.env under the data root; with
-# neither, no turn is told of a due consolidation and no fold is reported to it.
+# neither, no round is told of a due consolidation and no fold is reported to it.
 [brain]
 base = "http://127.0.0.1:3230"
 token = "brain-token"

@@ -160,7 +160,7 @@ fn no_directory_is_named_after_its_parent() {
   assert!(twins.is_empty(), "these paths repeat a directory inside itself: {twins:?}");
 }
 
-/// What a round's answer once opened on is gone: a turn sends by what it says with `say`, so no manual, policy
+/// What a round's answer once opened on is gone: a send goes by what it says with `say`, so no manual, policy
 /// word or source line holds `<<` followed by a capital letter.
 #[test]
 fn no_answer_mark_stands_in_a_manual_a_policy_or_the_source() {

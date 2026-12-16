@@ -503,7 +503,7 @@ async fn a_round_its_agent_reset_after_it_began_comes_back_refused_by_the_receiv
 
   assert!(answered.is_error);
   assert!(answered.plain().contains("reset after this round began"));
-  assert_eq!(body["asker"]["began"], 1_000, "the turn's moment goes with the send");
+  assert_eq!(body["asker"]["began"], 1_000, "the moment goes with the send");
   assert_eq!(routes_of(&book), Vec::from(["/sends"]), "no other unit is asked");
 }
 

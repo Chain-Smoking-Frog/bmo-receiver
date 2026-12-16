@@ -71,8 +71,8 @@ pub struct CacheState {
 }
 
 /// The receiver's own measure of a session's head, where the agency names no reason for a changed prefix: the
-/// fingerprint of the fixed lines every round's round is written in. A deployment that rewrites them moves it;
-/// nothing a room or a round fills in does, so no round's own composition is read for it.
+/// fingerprint of the fixed lines every round's send is written in. A deployment that rewrites them moves it;
+/// nothing a room or a send fills in does, so no send's own composition is read for it.
 pub fn composed_head() -> &'static str {
   &HEAD
 }

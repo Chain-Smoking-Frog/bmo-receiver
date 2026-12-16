@@ -3,10 +3,10 @@
 //! answers on — the one its words came in on where that road reaches the room — in the one send that road divides
 //! into its parts, the first pinned to the message the say names, to none where it names none, folded only where the answer's own mark asks it
 //! (docs/wake.md, 「Folds」). Words go into a room only as a `say` of the agent's own round asks this send; the
-//! round's round text never goes out. An answer its round asked said aloud goes out as a voice note in the agent's
+//! round's send text never goes out. An answer its round asked said aloud goes out as a voice note in the agent's
 //! own voice, its words beside it, where the voice engine spoke it, and written where it did not
 //! (docs/voiced-notices.md, 「An answer said aloud」). What went out names the round that wrote it, is attached to
-//! the run the round's round opened at the agency, and the send's own verdict is written beside the round's.
+//! the run the round's send opened at the agency, and the send's own verdict is written beside the round's.
 
 use bmo_chat_client::{ChatSend, ChatSendRequest, ChatVoice, FileBody};
 
@@ -65,7 +65,7 @@ async fn mark_round(receiver: &Receiver, chat_id: i64, message_id: i64, round: O
   }
 }
 
-// The answer, as the room keeps it, attached to the newest run the round's rounds opened in the agency's ledger
+// The answer, as the room keeps it, attached to the newest run the round's sends opened in the agency's ledger
 // (docs/boundary-api.md, 「The agency」), so the message reads back the run that wrote it.
 async fn attach_run(receiver: &Receiver, chat_id: i64, message_id: i64, round: Option<&str>) {
   let Some(round) = round else {

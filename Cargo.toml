@@ -79,7 +79,7 @@ url = "2.5.8"
 
 [package]
 name = "bmo-receiver"
-description = "The chat receiver: rooms, their rules and rights, room windows, the turn's envelope and waking the agents."
+description = "The chat receiver: rooms, their rules and rights, room windows, the round's envelope and waking the agents."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -114,7 +114,7 @@ receiver-client.workspace = true
 receiver-codes.workspace = true
 receiver-policy.workspace = true
 receiver-ports.workspace = true
-# What the send tool and the receiver's own verbs share: the turn a call runs in, the sends asked of the
+# What the send tool and the receiver's own verbs share: the round a call runs in, the sends asked of the
 # running receiver, and the readings an answer is held to.
 room-calls.workspace = true
 # The receiver's database: its statements, its migrations, and the pool beneath them taken by itself for its

@@ -2069,7 +2069,7 @@ export interface components {
              *     tool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no round; a
              *     caller finding it absent reads it as false.
              */
-            personalTurn?: boolean | null;
+            personalRound?: boolean | null;
             /** @description The agent asked for; a call naming none is refused `no-agent`, so an answer always names one. */
             supervisor: string | null;
         };

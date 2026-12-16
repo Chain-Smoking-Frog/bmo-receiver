@@ -93,7 +93,7 @@ why = "The agency queues quiet instructions and notices into rooms."
 subject = "service:agency"
 relation = "editor"
 object = "receiver/hook:*"
-why = "The agency calls the receiver's hooks as a turn runs."
+why = "The agency calls the receiver's hooks as a round runs."
 
 [[relation]]
 subject = "service:agency"
@@ -117,7 +117,7 @@ why = "The agency reads the account a holder acts for."
 subject = "service:agency"
 relation = "act_for"
 object = "receiver/user:*"
-why = "An agent's tools act for the account its turn's agent acts as, named by Owner-Key, account or by."
+why = "An agent's tools act for the account its send's agent acts as, named by Owner-Key, account or by."
 
 [[relation]]
 subject = "service:agency"
@@ -426,8 +426,8 @@ why = "The tool host tells a room that a call it ran in the background ended."
 #
 # no relation: the receiver's CLI commands (owner-room, private-rooms, quiet, import, deliver-waiting, tool-env, draw
 #   verify) work on the database directly, guarded by whoever holds the configuration file on the host.
-# no relation: the placed tools (rooms, send) and this binary's commands in an agent's turn call the routes under the
-#   agency's key, judged by the `service:agency` lines above; this binary's commands in a shell standing in no turn call
+# no relation: the placed tools (rooms, send) and this binary's commands in an agent's round call the routes under the
+#   agency's key, judged by the `service:agency` lines above; this binary's commands in a shell standing in no round call
 #   them under the command line's key, judged by the `service:cli` lines above. Each goes once more under the receiver's
 #   token, which the deploy writes to env/receiver.env, where the key is refused.
 # no relation: `bmo-receiver health` asks the service's own health route under the token of its own configuration file.

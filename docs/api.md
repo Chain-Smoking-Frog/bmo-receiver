@@ -1092,7 +1092,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `DELETE /supervisors/{supervisorName}` | `by`, `forgetBrain`, `force` | 204; `unknown-supervisor` (404), `seeded` (409), `default-answerer` (409), `running` (409), `action` (400) |
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
-| `GET /acting-account` | `supervisor`, the agent | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalTurn`, whether the round that agent carries now answers that account's own words and nobody else's, and `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
+| `GET /acting-account` | `supervisor`, the agent | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalRound`, whether the round that agent carries now answers that account's own words and nobody else's, and `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
 | `GET /acting-ground` | `supervisor`, the agent | `supervisor`, `subject`, the relation store's subject the agent's ground is judged as (`user:<account>` or `unit:<unit>`), `account` and `unit`, the one of them it acts as and null for the other, and `folders`, that ground's folders on this machine; `unknown-supervisor` (404), `no-agent` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
@@ -1140,7 +1140,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   workbench folders), then the rest of that account's ground here; a worker no job runs on is refused 404
   `unknown-supervisor`. `subject` is what a unit asks the relation store with, so which nodes and records the
   agent reaches is the store's answer for that account or unit.
-- **`personalTurn` says whether the round a supervisor carries now answers one person's own words,** the ground a
+- **`personalRound` says whether the round a supervisor carries now answers one person's own words,** the ground a
   tool of that person's own data acts on. It is read off the round the receiver is carrying for the named supervisor
   at the moment it answers.
   - Where the round holds people's words, it is that account's own only where every one of them is of that person, by
@@ -1171,7 +1171,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   briefing, a situation note written on its own and a line read aloud. A supervisor carrying no round now, typed or
   carried, answers false, and so does the same supervisor to another receiver process than the one carrying the
   round, which holds no record of it.
-- **Every answer carries `personalTurn`,** and every supervisor is judged the same way for the account it acts
+- **Every answer carries `personalRound`,** and every supervisor is judged the same way for the account it acts
   as; nothing here is a platform administrator's alone.
 - **The default answerer is the platform's own BMO,** the agent the receiver's configuration names, which no route
   moves: the one that answers every room
