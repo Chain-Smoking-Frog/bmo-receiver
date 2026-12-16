@@ -168,7 +168,7 @@ and when a room sees it typing.
 
 - **A message reaches a session as one line.** `[chat:<room>][user:<sender>][message:<id>]`, then `[reply:<id>]` where
   it replies to a message and `[audio:<n>s]` where it is a voice message, then `[time:MM-DD HH:MM]`, then `: ` and
-  its words. Nothing else opens a line: no turn head, block head, end line or marker. The head's brackets are data
+  its words. Nothing else opens a line: no send head, block head, end line or marker. The head's brackets are data
   and are read only at the very front of a line.
 - **The sender is the message's sender number.** Where the message names none and keeps an agent's words, the number
   the room's road gave that agent, else the one its newest own words there are archived under, else its registration
@@ -189,8 +189,8 @@ and when a room sees it typing.
 ## Words as written
 
 - **A message's words stand as they were written** wherever they are kept or go: the row the record keeps, the
-  copy carried to the room's other providers, what a turn is handed, the console's pages and live events, the
-  progress lines and the thinking block of a working turn's picture. No word of a message is read for a
+  copy carried to the room's other providers, what a send is handed, the console's pages and live events, the
+  progress lines and the thinking block of a working round's picture. No word of a message is read for a
   secret-shaped value, and none is replaced.
 
 ## Every kind of message
@@ -203,9 +203,9 @@ and when a room sees it typing.
   note beside its empty words (`docs/room-files.md`, 「Who a file wakes」; `docs/pictures.md`, 「Pictures
   received」), never as a line with nothing in it.
 - **Anything forwarded is prefixed with who it came from,** as the chat service hands it over.
-- **A voice note is heard before it reaches the turn.** Once its recording stands, the receiver hands the saved
+- **A voice note is heard before it reaches the round.** Once its recording stands, the receiver hands the saved
   file to the listening tool (`ear/listen`, through the tool host) and keeps what was heard, how long it ran and whether
-  it could be heard on the message's row. The turn reads it as a voice message with its length and its transcript;
+  it could be heard on the message's row. The round reads it as a voice message with its length and its transcript;
   a recording that could not be heard is one line saying so, never silence. The console shows the transcript under
   the player. A voice note still being gathered is heard when its file comes. A row left saying its hearing failed
   is heard again when the room's lines are mended, the recording the store keeps asked of the same tool (「The
@@ -227,12 +227,12 @@ and when a room sees it typing.
 
 ## What an agent can send back
 
-- **Words go into a room only as a `say` of the agent's own round.** The round's turn text goes out as no
+- **Words go into a room only as a `say` of the agent's own round.** The round's send text goes out as no
   message: it stands in the round log alone, and every round ends as a silent one does, its read mark kept and
-  its room answered. A `say` of the working round puts its words into the room its turn works in, through the
+  its room answered. A `say` of the working round puts its words into the room its round works in, through the
   round's own gates, and everything that follows the room's answer going out follows that send: the room's
   window, its situation note, the sent event, the hand to the receiver and the relays waiting on the round's
-  orders. The summary of a notice turn is no part of a `say`: the round keeps the last line it sent into its own
+  orders. The summary of a notice round is no part of a `say`: the round keeps the last line it sent into its own
   room and asks the session for the summary at its end, before it lets the room go. A line is pinned to the message the call names and, where it names none, to
   no message; an answer folded where its road's dialect folds (`docs/wake.md`, 「Folds」).
 - **Each send is an entry of the send tool** (`docs/chat-mcp.md`), and some are a noun of the receiver's command
@@ -254,14 +254,14 @@ and when a room sees it typing.
 - **`speak` says the agent's own words aloud.** In the agent's own round its words go out as a voice note in the
   agent's own voice, the same send every other `say` makes (`docs/voiced-notices.md`, 「An answer said
   aloud」); asked outside its round it is handed like any other words.
-- **A send asks the room's road first:** the road its caller's turn is read on (`via`) where that road answers in
-  the room, the room's own otherwise; the agent whose turn it is, which sends only into a room it answers and only
+- **A send asks the room's road first:** the road its caller's round is read on (`via`) where that road answers in
+  the room, the room's own otherwise; the agent whose round it is, which sends only into a room it answers and only
   where its role gives sending; and whether the road performs the verb at all, as its chat service's capabilities
   declare. A refusal is the road's one sentence, and nothing is sent.
 - **Every send goes through bmo-chat-client** to the chat service the room's road names (`POST /send`,
   `POST /media`), in the words' form the dialect of that chat service reads (`POST /dialect/read`).
 - **A send that puts a message in the room is kept in the room's record as the words of the agent it went out
-  as,** whichever road carried it, the road's own voice where no agent's turn asked it. It is kept once the road
+  as,** whichever road carried it, the road's own voice where no agent's round asked it. It is kept once the road
   has answered, under the number the road gave the message (`docs/unified-bmo.md`, 「The cases」), the record's
   own number where the road is the record or gave none, filed under the number the room's road gave the agent
   where it numbered it and under who the agent is in the room otherwise, with the agent named. Its words are what
@@ -294,43 +294,43 @@ and when a room sees it typing.
   nod) when one of the set fits, sending it and saying no words after it; words are for questions, errands and
   reports.
 
-## A working turn's thinking
+## A working round's thinking
 
-- **A working turn's thinking is shown in the turn's picture and never sent as a message.** The picture of a
-  supervisor's turn working in the owner's private chat carries the last thinking block its run wrote, as
+- **A working round's thinking is shown in the round's picture and never sent as a message.** The picture of a
+  supervisor's round working in the owner's private chat carries the last thinking block its run wrote, as
   `thinking` (`docs/receiver.md`, 「The event stream」): the block as it stands, in its own language and
-  untranslated, cut at the policy's ceiling with an ellipsis marking the cut (`chat-round.toml`, `[thinking]`). A newer block takes its place, and it goes with the picture when the turn ends: no room's record keeps it.
-- **Only a turn in the owner's private chat carries it.** Thinking can quote private or other-room material and a
-  group room holds other people, so the picture of a turn in any other room carries none.
+  untranslated, cut at the policy's ceiling with an ellipsis marking the cut (`chat-round.toml`, `[thinking]`). A newer block takes its place, and it goes with the picture when the round ends: no room's record keeps it.
+- **Only a round in the owner's private chat carries it.** Thinking can quote private or other-room material and a
+  group room holds other people, so the picture of a round in any other room carries none.
 - **A message of kind `thinking` is no part of a room's conversation.** Where a room's record holds one, the room
-  is shown it and no turn is handed it: the room's recent messages as a turn, a situation note or a keepalive's
+  is shown it and no round is handed it: the room's recent messages as a round, a situation note or a keepalive's
   touch reads them leave it out, it is none of the unread messages an agent's book is handed, and it never counts
   as the agent having answered what the room said. Nothing the receiver sends is of that kind.
 
 ## Words handed to the room's supervisor
 
 Every message a room receives comes from that room's supervisor, the one that answers it. The agent's own round
-says its words straight into the room its turn works in; anything else that wants something said there — words for
+says its words straight into the room its round works in; anything else that wants something said there — words for
 any other room, even one the same agent answers — hands them to that room's supervisor, whose round there takes
-them up in its own turn, or lets them go.
+them up in its own round, or lets them go.
 
 - **A send is carried only in its supervisor's own round, and only where it holds no words.** `POST /sends`
   carries an act as asked where its asker names an agent, no job asks it, that agent has a round working at that
   moment in the room that set the send off (the asker's `by`, `chat:<room>`), and the act holds no words: a
   picture or a file with no caption, a reaction, a pin, a sticker or a fair draw. Those are carried in the round's
-  own turn, where the send tool's entries and the shell verbs of that turn run, into that room or another room
+  own send, where the send tool's entries and the shell verbs of that round run, into that room or another room
   the agent answers.
-- **Words asked by the agent's own round for the room its turn works in go straight there.** A line, a voice note,
-  words said aloud, or a picture or a file with a caption, asked in the agent's own round for the room its turn
+- **Words asked by the agent's own round for the room its round works in go straight there.** A line, a voice note,
+  words said aloud, or a picture or a file with a caption, asked in the agent's own round for the room its round
   works in, goes out through the round's own gates and carries the round's name, its road and the message it
   answers.
 - **Words for any other room are handed to that room's session.** The same acts asked for any other room — even
   one the same agent answers — are handed to that room's supervisor as below, so a round that wants words in
   another room asks that room's own session to take them up.
-- **Nor is a quiet turn.** A turn no room's words opened that holds only agent-only rows refuses a send its agent
-  asks into that room, `quiet-turn` (`docs/bmo-window.md`, 「Quiet instruction」).
+- **Nor is a quiet round.** A round no room's words opened that holds only agent-only rows refuses a send its agent
+  asks into that room, `quiet` (`docs/bmo-window.md`, 「Quiet instruction」).
 - **Every other send is handed over, and nothing reaches the room on that call.** A command at a shell, a job's
-  run, a worker, a runner, a unit's own process, a script or a turn's tool call that failed over to the shell asks
+  run, a worker, a runner, a unit's own process, a script or a round's tool call that failed over to the shell asks
   the same route, and the receiver queues a quiet instruction marked as words handed to the supervisor and
   carrying what was asked as data: who handed it, the command or unit it came through where the asker names one
   (`from`), the room, the act and its arguments (the words, the pictures, the files, the voice note, the spoken
@@ -338,11 +338,11 @@ them up in its own turn, or lets them go.
   stands in the room's block. The asker is answered with one line naming the agent it was handed to, and the
   instruction's number as `handed`.
 - **Who it is handed to:** the asker's own agent where that agent answers the room (a round of its own in another
-  room, its shell outside its round, a process of its own past its turn), and the room's voice otherwise — words
+  room, its shell outside its round, a process of its own past its round), and the room's voice otherwise — words
   handed to a room the same agent answers therefore reach that agent's own session there, which takes them up in
-  its own turn (`docs/voiced-notices.md`, 「The rule」).
+  its own round (`docs/voiced-notices.md`, 「The rule」).
 - **The supervisor says it in its own round.** The instruction is an order of the sort `handed`, queued for
-  the room the words are for and on the road the asker named; it opens a turn there and never rides. The
+  the room the words are for and on the road the asker named; it opens a round there and never rides. The
   supervisor says the handed words with its own `say`, in its own words and voice, as its rule for handed
   lines says (the agency's chat manual): it relays them as they stand, rephrases them, pins them as a
   reply, or judges them not worth saying and says nothing. A spoken talk and a voice note handed are said
@@ -362,12 +362,12 @@ them up in its own turn, or lets them go.
 - **The typing state is shown only while a line is actually on its way to the room.**
 - **A round shows typing from the moment a `say` of it starts its send,** through the send, whether the round read
   new messages or carries only a quiet instruction, and a round that sends nothing never shows it at all.
-- **Nothing shows it** in a room whose turn the rest's gate holds back, before the provider has answered again
-  after an outage, or while that room's compaction is in progress, and a turn of a console talk never moves a
+- **Nothing shows it** in a room whose round the rest's gate holds back, before the provider has answered again
+  after an outage, or while that room's compaction is in progress, and a round of a console talk never moves a
   room's typing state.
 - **A chat service's typing state fades after a few seconds,** so it is renewed every four while on, one renewal
   per room however often it is asked for, and it is off whenever a round has ended, answered or failed; a failure
-  to send the state never touches the turn.
+  to send the state never touches the round.
 - **The console's stream tells the same moments** as the answerer's `typing` mark in the room, on when the room is
   first shown typing and off when it stops (`docs/receiver.md`, 「Typing and presence」).
 
@@ -385,7 +385,7 @@ them up in its own turn, or lets them go.
   though the record keeps the last one it told.
 - **A message's count is every telling service's counted together,** and none where no service of the room tells
   one: a room whose services tell no reads leaves its messages with none, never nought. It is no message and no
-  act: it wakes nobody, moves no read marker and stands in no turn, and a change of it is told on the stream as the
+  act: it wakes nobody, moves no read marker and stands in no round, and a change of it is told on the stream as the
   message's `message.changed`.
 - **The console colours its sent mark by it:** a message of this side that one person or more has read shows its
   mark read.
@@ -398,18 +398,18 @@ them up in its own turn, or lets them go.
   round (`docs/wake.md`, 「The room's queue and the round」). A round that failed for anything but a stop asked
   of it puts the marker back where it stood before the round, and the words it took, with those that came in while it
   worked, wait for the room's next round, and the service says once which words have started waiting. They are that
-  round's new messages, so its turn stands under them as the failed one did: its speakers, its reference, its
+  round's new messages, so its round stands under them as the failed one did: its speakers, its reference, its
   reply and what the owner is owed. Only a failure the agency answered is counted on them, and words counted the
   round policy's `failure_limit` times are left read with the round that failed last; the words that came in while
   that round worked never stood in a round of their own, so they wait for the next at a count below the limit.
   Where a counted failure leaves words waiting and no row of the agent waits in the room to open their next round —
   the failure order among them — the lane opens that round itself once the repeat window has passed, and says so;
-  a turn refused because the session is in another turn is no failure, since the round waits for that
-  turn and sends its own again (`docs/bmo-window.md`, 「Rounds」). They are kept by the running service alone:
+  a send refused because the session is in another send is no failure, since the round waits for that
+  send and sends its own again (`docs/bmo-window.md`, 「Rounds」). They are kept by the running service alone:
   after a restart the backlog finds them unread.
 - **Words a replaced session left unanswered are the fresh session's.** Where the agent's one session is replaced
   or handed off, the words it never answered — given back by a failed round, buffered for a round still to come,
-  or arrived while the handover held the agent's turn — go to the fresh session's first turn in their room as
+  or arrived while the handover held the agent's round — go to the fresh session's first send in their room as
   its new messages, right behind the handoff note, and the failures the old session counted on them are cleared
   (`docs/unified-bmo.md`, 「Replacing the session」).
 - **It only ever moves forward in the room's line:** a conversation handed older words after newer ones still marks
@@ -426,28 +426,28 @@ them up in its own turn, or lets them go.
 - **An agent is served from the first unread line that wakes it.** For each agent the room designates, the first
   of those lines that wakes it by the one rule a message is judged by (`docs/wake.md`), judged as the scan runs,
   and sent within the policy's while (`chat-round.toml`, `[backlog]`, `within_minutes`, six hours), opens its
-  turn. The turn takes that line and every unread line after it, as a live round takes the words that came after
+  round. The round takes that line and every unread line after it, as a live round takes the words that came after
   the call that woke it, so the words a round cut by the restart held are handed again whole. A line older than
   the while wakes nothing, so a restart never answers a call gone cold, and the lines before the first waking one
-  open no turn: they are read once a turn's read mark passes them.
+  open no round: they are read once a round's read mark passes them.
 - **The same scan runs as a rest lifts** (`docs/receiver.md`, 「What it carries」): no room is read past the words
   the rest held, and each agent is served from the first unread line that wakes it, sent since the rest first held
   a word however long ago that was, or within the policy's while where that reaches further back. A room whose
   agent kept answering on a road the rest did not close holds nothing unread, so it is not served again.
-- **Rooms are served one at a time, in room order:** the next room waits until this room's turns have gone out
+- **Rooms are served one at a time, in room order:** the next room waits until this room's rounds have gone out
   and its read mark stands at the last line handed, or until the room holds nothing more to answer for any agent
   served.
 - **The scan runs a few seconds after the chat services report ready,** so the messages a chat service held while
   the receiver was down are archived first and answered in the same pass. A message still waiting in its room's
   queue when the receiver stopped is one of them, since it was archived before it queued.
-- **A chat already talking when the scan runs is not passed over** (most often the turn that says the agent is
+- **A chat already talking when the scan runs is not passed over** (most often the round that says the agent is
   back, which reads no message as its own to answer): its unread messages are handed into that talk as new
   messages, and one the talk already holds is not taken twice.
 - **A line the service itself put in the room is handed as the record holds it, and is nobody speaking.** The
   going-down notice a stop left (`docs/voiced-notices.md`, 「System notices」) stands after the read mark like any
   line, so it reaches the round after the restart as a new message; it gives the agent the room as it stands,
   and does not make that round one somebody spoke in (`docs/voiced-notices.md`, 「The summary of a notice
-  turn」).
+  round」).
 - **A chat with no marker yet is marked as read up to its newest message instead,** so old history is never
   replayed.
 - **Messages already answered are ignored when a chat service hands them over again.**

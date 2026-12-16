@@ -13,8 +13,8 @@ flowchart TD
   Pass[The instruction pass] --> Conv
   Job[bmo-job] -->|POST /instructions, /rooms/{roomId}/notices, /talks| Pass
   Conv -->|the envelope| Gate[the gate]
-  Conv -->|POST /sessions/{sessionId}/turns| Agency[the agency]
-  Agency -->|turn.ended and its other events| Conv
+  Conv -->|POST /sessions/{sessionId}/messages| Agency[the agency]
+  Agency -->|session.changed and its other events| Conv
   Conv -->|answers, through bmo-chat-client| CS
   Rx -->|GET /events, GET /live| Screens[Console screens]
 ```
@@ -30,13 +30,13 @@ flowchart TD
     everything that stops a message before it:
     - the owner's answer to a job's open question in the owner's private chat, handed to bmo-job;
     - the rest's gate, read off the agency's rest (`GET /rest`, and `GET /supervisors/{supervisorName}/road`
-      for a turn the rest closes);
+      for a round the rest closes);
     - the read mark and a mute;
     - the window each agent keeps in the room, and the one a call opens for it;
     - the files a person posted just before the words of theirs that woke the default answerer;
   - the conversations (`docs/wake.md`, `docs/bmo-window.md`): each room's queue, rounds and window, the
-    round's turn on the agent's session with the room's words and the quiet instructions that arrive while it
-    works pushed into it (`docs/instruction.md`), the lines the agent says in it sent on the road the turn
+    round's send on the agent's session with the room's words and the quiet instructions that arrive while it
+    works pushed into it (`docs/instruction.md`), the lines the agent says in it sent on the road the round
     answers on with the room shown typing meanwhile, the fold, the failure orders and the cache warmer's touch;
     each line sent is handed back to the receiver like any word filed in the room;
   - the instruction pass over every agent's rows (`docs/bmo-window.md`, 「The agent's queue」): each row handed to
@@ -48,15 +48,15 @@ flowchart TD
     「Backlog」), and the owner told where it was a limit's rest; and, as the receiver
     starts, the owner's back notice with the deployment's unit, commit, subject, item and what it cut, then the
     words a restart left unread handed, by the backlog's rule (`docs/messages.md`, 「Backlog」), to the agents
-    they wake, one room at a time and in room order, the room's read mark advancing as its turn goes out; a room
+    they wake, one room at a time and in room order, the room's read mark advancing as its round goes out; a room
     with nothing waiting is not served, and a line already served is not served again;
   - the slots of the agency's double role a store still keeps (`double_slots`), read as the receiver starts,
     before the migration that drops their table, and each given back once by its key with the agency's owner
     release (`docs/boundary-api.md`), so nothing stays held at the agency for a round no process follows; a key
     the agency does not take is named in the log and not kept;
-  - the console's talks about an item and a document (`POST /talks`), each turn a round of the owner's chat on the default
+  - the console's talks about an item and a document (`POST /talks`), each one a round of the owner's chat on the default
     answerer's session;
-  - the one runner: each woken agent's turns in its conversations, every supervisor's alike, a room keeping a
+  - the one runner: each woken agent's rounds in its conversations, every supervisor's alike, a room keeping a
     program of its own on a lane of its own (`docs/unified-bmo.md`, 「A room with a program of its own」),
     every agent's rows of the instruction pass, and the words the room sessions left untaken taken up as the
     receiver starts, each answer handed back to the receiver like any word filed in the room;
@@ -73,13 +73,13 @@ flowchart TD
   (the agency's), the gate stage (the gate's), the memories and digests (the brain's), reminders, waits and watches (the wait tool's,
   run through bmo-cli's `bmo use`, `docs/reminders.md`), the job queue (bmo-job's), the accounts (the web unit's), the voice (the voice
   unit's), and the keepalive pass (the cache warmer's).
-- **A woken agent's turn is its conversations' own:** the message goes into its room's queue with the files
-  leading up to it ahead of it, opening the window where its ground does. A turn the rest's gate closed is taken
+- **A woken agent's round is its conversations' own:** the message goes into its room's queue with the files
+  leading up to it ahead of it, opening the window where its ground does. A round the rest's gate closed is taken
   only where the agent is pinned to a provider the rest does not close, or the agency answers that the
-  supervisor's one road takes a turn now. A room's silence under the rest is judged by that same road, the
+  supervisor's one road takes a send now. A room's silence under the rest is judged by that same road, the
   answering agent's own: a room a supervisor on an open road answers stays open while the default answerer's
   road rests. The owner's private chat is held the same way: while the rest closes its answerer's road his
-  words, from a chat service or the screen, go into no turn, so no turn fails and no failure order is raised,
+  words, from a chat service or the screen, go into no round, so no round fails and no failure order is raised,
   and they wait unread until the rest lifts. A
   message read through somebody else's account, or by a read mode its chat service declares answers cannot be
   pinned to, goes in as read through a reader, so no answer is aimed at it. The owner's words from the screen go
@@ -90,7 +90,7 @@ flowchart TD
   asker was taken off the room or rests is queued for the agent that speaks for the room (`docs/api.md`,
   「Instructions」), so the result is told in the room's own voice. A job's status notice is the exception: it
   follows the supervisor that ordered its item to a room that supervisor answers, else to its owner account's
-  private room (`docs/api.md`, 「Instructions」). A row whose agent stops answering after it was queued is let go by the pass, as every row no turn
+  private room (`docs/api.md`, 「Instructions」). A row whose agent stops answering after it was queued is let go by the pass, as every row no send
   could take.
 
 ## The one hard rule
@@ -112,8 +112,8 @@ flowchart TD
 
 ## A room's chat providers
 
-- **A chat service that refuses the connection is skipped at once for the turn.** Its client offers the request
-  once, the receiver logs the failure once, and the turn goes on to the room's other roads; a service that is
+- **A chat service that refuses the connection is skipped at once for the round.** Its client offers the request
+  once, the receiver logs the failure once, and the round goes on to the room's other roads; a service that is
   live but slow is still waited on. A road that is down is not waited on until it listens, as other units' calls
   are.
 
@@ -216,7 +216,7 @@ flowchart TD
   not name that service is not taken: it is not kept, wakes nobody and is not answered, and the journal says so
   once for the room and the service. Nothing of the room goes out on a chat service the list does not name: no
   answer, no send, no line the receiver says itself, no notice and no picture.
-- **A chosen list names the room's own road: its first provider.** A turn whose words came in on a road the list
+- **A chosen list names the room's own road: its first provider.** A round whose words came in on a road the list
   names answers on that road; every other answer, every send that names no road or one the list does not name,
   and every line nobody asked for goes on the room's own road. Where a room has chosen its list, neither whether a
   road shows the room's whole line nor whether a chat service reaches the room beyond its own rooms is read for
@@ -294,7 +294,7 @@ flowchart TD
   reads the room in the owner's account alone.** The room's record on the list changes nothing either way: a room
   on the record alone is answered in the console as any room is.
 - **A read-only room is listed, read and kept like any other,** and its messages stand in the archive, where the
-  agents read them as archived messages from their turns elsewhere.
+  agents read them as archived messages from their rounds elsewhere.
 - **The people's words in a room read through a person's account are read only where the room was added.** A
   chat service reading a person's account is told the rooms of it with each one's `read` (「A person's messenger
   account」), true for a room added on that service (「Adding a room」) that is still on its list of providers; for
@@ -399,7 +399,7 @@ flowchart TD
   a run downgraded, a road's change, the briefing's switch) goes to every platform administrator's private room,
   each as that room's own notice switches allow. What stands in one room belongs to one
   account: a directive, a session's room, a briefing and a failure order go to the private room of the account
-  owning the agent the turn or run belongs to, and an instruction naming no room to the private room of the
+  owning the agent the round or run belongs to, and an instruction naming no room to the private room of the
   account owning the agent that queues it. A notice standing in one room that concerns no account goes nowhere
   and is logged. The notice switches are each account's own, kept on its private room.
 - **An agent that answers in a room is a member of it:** `agency/agent:<name> member receiver/room:<chat>` for each
@@ -422,9 +422,9 @@ flowchart TD
   every five seconds until the service answers; a refusal is logged once and not asked again. In standalone mode
   nothing is declared.
 - **The agents' tools call under the agency's key.** The rooms and send tools, and this binary's commands that
-  call the service when run in an agent's turn, present `env/identity/agency.token` first and the receiver's token
-  once where the key is refused; `service:agency` acts for the turn's agent's account by its `act_for` line. The
-  same commands run in a shell standing in no turn present the `bmo` command line's key,
+  call the service when run in an agent's round, present `env/identity/agency.token` first and the receiver's token
+  once where the key is refused; `service:agency` acts for the round's agent's account by its `act_for` line. The
+  same commands run in a shell standing in no round present the `bmo` command line's key,
   `env/identity/cli.token`, the same way (`service:cli`); `bmo-receiver health` alone asks under the token.
 - **A bearer that is neither the receiver's token nor the console relay's is a unit's key.** The web unit is
   asked whether the unit it belongs to holds `viewer` (a read) or `editor` (any other call) on the kind of object the
@@ -457,7 +457,7 @@ flowchart TD
   session」): the ones it names and the ones standing in it through their chat account, less the ones it turned
   off. `GET /rooms/{roomId}/leaders` answers the accounts and the units of that same set (`docs/api.md`, 「Rooms」),
   so a screen that asks it judges the rooms the receiver's own checks judge. Whether an account governs the room is
-  judged off a listing of its members within its span alone, as whose audience a turn is said before is: a listing
+  judged off a listing of its members within its span alone, as whose audience a round is said before is: a listing
   past its span is waited out within the road's own bound rather than taken for an answer, and the people a room's
   record names there, who need never stand in it, govern nothing (「A listing is read beside the call」 below).
 - **A platform administrator governs a room as far as the store's rules give it `admin`,** and the receiver
@@ -560,7 +560,7 @@ flowchart TD
   answering it (`docs/api.md`, 「Messages」).
 - **A supervisor adds a chat-service room only on the owner's word,** through the `rooms` tool's `room_add` entry
   or `bmo room add` (`docs/chat-mcp.md`, 「The rooms tool」): adding a room is the owner's alone by the agent's
-  judgment, and the call checks no turn. A call naming no room, a contact or the contacts of a group answers the
+  judgment, and the call checks no round. A call naming no room, a contact or the contacts of a group answers the
   rooms and contacts of the acting account's own messenger account on the provider by name, each with whether the
   receiver holds it, so the owner picks; the addition, made through that account, is the receiver's own
   `POST /rooms` (`docs/api.md`, 「Rooms」) and its refusals are the receiver's own.
@@ -666,7 +666,7 @@ flowchart TD
 
 - **Coming through the console grants nothing.** What is granted to the owner hangs on his sender, which the web
   unit links to his account, and never on words having come through the console: his commands, his wake in his
-  private chat, the owner's directive a round owes an answer to, the turn marked his
+  private chat, the owner's directive a round owes an answer to, the round marked his
   that files work as asked by the owner, his answer to a job's open question, `sender-is-owner` and `owner-spoke`.
   The console has one road for every account's words, his among them: `POST /rooms/{roomId}/words` and
   `POST /rooms/{roomId}/word-files`, naming the account that speaks; on a messenger his words go out as anyone's.
@@ -818,9 +818,9 @@ and `external` otherwise.
   memory into a room.
 - **It is read afresh each time it is asked** and kept nowhere, over the members as each road last listed them, and
   a listing past its span is never taken for an answer: the new one is waited for within the road's own bound, so a
-  person let in counts from the next turn on and one spoken before was stood there to hear it (「A listing is read
+  person let in counts from the next round on and one spoken before was stood there to hear it (「A listing is read
   beside the call」 below).
-- **It is said** on every turn's envelope and on the index the receiver reads (`docs/boundary-api.md`, 「The
+- **It is said** on every round's envelope and on the index the receiver reads (`docs/boundary-api.md`, 「The
   gate」), and answered to any caller by `GET /rooms/{roomId}/audience` (`docs/api.md`, 「Rooms」).
 
 ## The event stream
@@ -832,12 +832,12 @@ and `external` otherwise.
     the run it was taken in: one from another run is handed the whole ring, and a reader naming no run has
     nothing to pick up and starts at the present, with no replay;
   - `event: live` with the picture as it stands, after the replay and with no id;
-  - the present picture of each turn that works (`run-progress`), which stands until the turn ends or a newer
+  - the present picture of each round that works (`run-progress`), which stands until the round ends or a newer
     one takes its place: a reader starting at the present is handed every one after the picture, which names
-    their turns; a reader with a cursor is handed, ahead of the replay, those after its cursor that the ring no
+    their rounds; a reader with a cursor is handed, ahead of the replay, those after its cursor that the ring no
     longer holds, so the ids it is handed still rise;
   - the typing marks that stand and the presence known in the rooms (「Typing and presence」 below), after the
-    replay, the picture and the turns that work, each as `event: bot` with no id, so a screen opened late shows
+    replay, the picture and the rounds that work, each as `event: bot` with no id, so a screen opened late shows
     who is writing now and who is reachable;
   - `: ping` every fifteen seconds;
   - `event: stopping` with no id when the receiver stops on purpose, after which the stream ends. The signal
@@ -846,8 +846,8 @@ and `external` otherwise.
 - **What goes into it** is the news the receiver makes itself: a message it kept or wrote again, a window opened
   or restarted, a window closed as `window-closed` with its room, its agent and `closedAt`, the moment it closed
   (`docs/wake.md`, 「The names and the window」), a verdict it wrote of a round as `judgement` with its
-  `messageId` (null where it stands under no message yet), `stage`, `verdict` and `detail`, a turn of a conversation as
-  it begins, moves, sends and ends, each of these under the turn's `speaker` (`docs/api.md`, 「Events and the live
+  `messageId` (null where it stands under no message yet), `stage`, `verdict` and `detail`, a round of a conversation as
+  it begins, moves, sends and ends, each of these under the round's `speaker` (`docs/api.md`, 「Events and the live
   board」), a room whose
   registration was removed as `room-removed` with its
   number, a room cleared of its messages as `room-cleared` with its number, a room that is another one now as `room-moved` with the number it was under and the one it is, the picture whenever it
@@ -857,86 +857,86 @@ and `external` otherwise.
 - **A typing mark and a presence are told and never replayed.** They go to every listener as they come, with no
   id and outside the ring, so a burst of them never pushes a room's messages out of what a screen picks up again,
   and a mark that ended is never handed again as news; what stands of them is handed on opening instead.
-- **The picture (`GET /live`) is drawn of what the receiver runs itself:** the chat turns of every agent's conversations,
-  the rooms whose session it is folding and the message each room queued for a turn, the picture going
-  out again as each of them begins, moves or ends. A turn names the messages of its own room it read and, as
+- **The picture (`GET /live`) is drawn of what the receiver runs itself:** the chat rounds of every agent's conversations,
+  the rooms whose session it is folding and the message each room queued for a round, the picture going
+  out again as each of them begins, moves or ends. A round names the messages of its own room it read and, as
   `messageId`, the one it reads last; words it takes while it works — pushed into it, or shown under a question of
   its round — move it on for its own room's messages, so from then it names the newest of them as the one it reads
-  last, among the rest it read. Another room's words pushed into its working turn clear their own room's queued
-  mark and enter neither its `messageIds` nor its `messageId`. A queued message is let go once a turn of its room
-  has read it — every message the turn read, those it took while it worked among them, not only the last — or once
-  the working turn of its lane read it in a cross-room push, or when another is put in after it. With none of them
+  last, among the rest it read. Another room's words pushed into its working round clear their own room's queued
+  mark and enter neither its `messageIds` nor its `messageId`. A queued message is let go once a round of its room
+  has read it — every message the round read, those it took while it worked among them, not only the last — or once
+  the working round of its lane read it in a cross-room push, or when another is put in after it. With none of them
   standing, it is empty.
-- **A turn's progress is read off the lines its run leaves in the agency's log as they come** (the agency's
+- **A round's progress is read off the lines its run leaves in the agency's log as they come** (the agency's
   `docs/run-records.md`, 「Agent log」): the stream lines of an agent's own road, and the `progress` and `answer`
   lines a pane program's record writes. A record naming no phase, no tool or no usage leaves what the picture
   already holds: the phase, the tool being called, the thinking and the tokens each request spent, the written
-  estimate, and how full the session stands. A pane program's `progress` line carries the turn's spend so far,
-  and its `answer` line carries the turn's whole spend: what the requests spent and how full the session
+  estimate, and how full the session stands. A pane program's `progress` line carries the round's spend so far,
+  and its `answer` line carries the round's whole spend: what the requests spent and how full the session
   stands are set where they stand, never added to.
-  - **The thinking and the written figures are the turn's running totals, and move only forward while it
+  - **The thinking and the written figures are the round's running totals, and move only forward while it
     runs.** Thinking and written follow one rule. What one block or one request states for itself is added
     to what stands: a block's estimate, a stretch of thinking the program counted, a request's thinking
     tokens. A request's measured output is counted once by the request's id, at the largest figure its
     lines or events report, so a request that states a partial count first and its whole later counts the
-    whole once. A figure the program states for the whole turn so far, the running count of its thinking or
+    whole once. A figure the program states for the whole round so far, the running count of its thinking or
     a pane program's output, is not added: the figure stands at the greater of it and what was already
-    counted. Measured output, a request's or the turn's, covers the thinking, the words and the calls
+    counted. Measured output, a request's or the round's, covers the thinking, the words and the calls
     together, so the thinking and the written figures together reach at least what was measured, the
     written figure making up what the thinking counted does not; an estimate counted beside a measured
     figure, as the call lines a pane program's run files beside its `progress` lines, stays where it stands
-    above it. The `answer` line's measured output replaces the written figure once the turn ends, so the
-    turn ends on the program's own count.
+    above it. The `answer` line's measured output replaces the written figure once the round ends, so the
+    round ends on the program's own count.
   - **A line the agency filed already told apart is read as what it names.** A road whose program keeps its own
     record is filed as lines of a kind — a thinking block, words, a call, a call's result — each holding its words,
     and beside them, in its metadata, the request its message answers: that request's id and the usage the
-    provider stated for it (the agency's `docs/api.md`, 「log-lines」). A thinking line puts the turn at thinking and words at writing; a call puts it at the tool the
+    provider stated for it (the agency's `docs/api.md`, 「log-lines」). A thinking line puts the round at thinking and words at writing; a call puts it at the tool the
     line names and stands in the picture's actions, the words held before it becoming progress lines; a result
-    settles the call it answers. What the turn thought and wrote is counted by estimate, from those lines'
+    settles the call it answers. What the round thought and wrote is counted by estimate, from those lines'
     length, and reaches at least what the requests the lines name measured as their output. How full the
     session stands is the latest request's input, read and written cache together, and what
-    the turn spent adds each request once, by its id, as a record's own line would; a line that names no request
+    the round spent adds each request once, by its id, as a record's own line would; a line that names no request
     leaves both as they stand.
 
-  - **The block a turn is still writing is read from the agency beside the lines** (the agency's `docs/api.md`,
+  - **The block a round is still writing is read from the agency beside the lines** (the agency's `docs/api.md`,
     「sessions」): a line says a block only once it has ended, so on every look the session's open block, as the
     model gateway counts it, is read after the log, and the bytes it has written so far stand in the picture by
     estimate on top of what the lines have said — under thinking for a thinking block, under the written figure
     for words and calls. A block that ends is let go of, and its line says it from then on; a look that finds none
     open, or a read that fails, leaves no open block in the picture. The figures a look draws are the least any
-    later look of the turn draws: the gateway lets go of a block before its line is filed, and a call's line
+    later look of the round draws: the gateway lets go of a block before its line is filed, and a call's line
     holds a summary of its arguments rather than the bytes it streamed, so the figures hold where they reached
-    until the lines pass them. The `answer` line of a pane program's turn lets go of them with the rest.
+    until the lines pass them. The `answer` line of a pane program's round lets go of them with the rest.
 
-  The log is read as each of the turn's events comes and once every look the pushing policy sets
+  The log is read as each of the round's events comes and once every look the pushing policy sets
   (`chat-round.toml`, `[pushing]`), so what the run writes reaches the picture within that look.
-- **A turn's picture goes out only where it changed.** One whose drawn part changed (its phase, its tool, its
+- **A round's picture goes out only where it changed.** One whose drawn part changed (its phase, its tool, its
   actions and how many were dropped, its progress lines and its thinking) goes out at once; one whose counts
   alone moved (the tokens, the request and its spend) goes out at most once the progress gap
   (`chat-round.toml`, `[progress]`) after the last that went out; one the screens were told already is never told
-  again, however long the turn works or waits. A screen that connects later is handed the turn's present picture
+  again, however long the round works or waits. A screen that connects later is handed the round's present picture
   on connect, as the stream's frames above say. A look whose read fails leaves the picture as it stands until the next; a read an
-  event called for that fails ends the turn as a fault.
-- **A turn's progress lines are the words it writes and then goes on working,** shown in the room while the turn
-  works and no part of its message. A text block the turn writes is held until a call of the same turn follows it,
+  event called for that fails ends the round as a fault.
+- **A round's progress lines are the words it writes and then goes on working,** shown in the room while the round
+  works and no part of its message. A text block the round writes is held until a call of the same round follows it,
   which makes it a progress line: in an agent's own road a `tool_use` block after the text block, in the same line
   or a later one, and in a rollout a `function_call` or `custom_tool_call` item after an assistant `message` item.
-  What the turn writes last, with no call after it, is its answer and never a progress line, and so is what a turn
+  What the round writes last, with no call after it, is its answer and never a progress line, and so is what a round
   of the program wrote before words handed over opened the next — the round's next instruction, words pushed
-  in — since those words close the turn before them. A failed request's text is none, and thinking never is one; a
-  pane program's record carries no text, so its turns have none. The
+  in — since those words close the round before them. A failed request's text is none, and thinking never is one; a
+  pane program's record carries no text, so its rounds have none. The
   picture carries the last three as `said`, oldest first, each `{text, before}`: `text` is the line as it was
   written, its whitespace run together into one line and cut at 240 characters with an ellipsis; `before` is how
-  many actions the turn had made when the call
+  many actions the round had made when the call
   it led to was made, those dropped off the front of `actions` counted, so the line stands just before the action
   of that number, the kept action at place `i` being number `droppedActions + i`. The picture keeps nothing after
-  the turn; the run's lines stay in the agency's log under the runs a message names, where they are read again.
-- **The picture of a turn working in the owner's private chat carries the run's last thinking block,** as
+  the round; the run's lines stay in the agency's log under the runs a message names, where they are read again.
+- **The picture of a round working in the owner's private chat carries the run's last thinking block,** as
   `thinking`: the block as it stands and in its own language, cut at the
   policy's ceiling with an ellipsis marking the cut (`chat-round.toml`, `[thinking]`). A newer block takes its
-  place; a turn that has written none carries null, and so does a turn in any other room: thinking can quote
+  place; a round that has written none carries null, and so does a round in any other room: thinking can quote
   private or other-room material and a group room holds other people. It is never sent as a message and never the
-  turn's answer (`docs/messages.md`, 「A working turn's thinking」).
+  round's answer (`docs/messages.md`, 「A working round's thinking」).
 - **`GET /health` answers for the receiver itself:** `ok`, the owner, `bot` with this process's number and the
   moment it started, and its version. A deployment's wait matches `bot`'s number against the unit's main process.
 
@@ -944,7 +944,7 @@ and `external` otherwise.
 
 Who is writing in a room now, and who is reachable now, as bmo-chat's `docs/presence.md` designs them across every
 side. Neither is a message: nothing of either is filed, raises an unread count, moves a read mark, wakes anybody or
-stands in a turn, and whatever composes an answer reads neither.
+stands in a round, and whatever composes an answer reads neither.
 
 ```mermaid
 flowchart TD
@@ -963,7 +963,7 @@ flowchart TD
   - an account, `{kind: "account", account}`: a console account, and a chat service's person the web unit links to
     an account (a sender's user), since a person linked to an account is that account;
   - a chat service's person linked to no account, `{kind: "person", via, personId}`;
-  - the room's answerer, `{kind: "answerer"}`, under the speaker the stream names the room's turns under.
+  - the room's answerer, `{kind: "answerer"}`, under the speaker the stream names the room's rounds under.
 - **The link is asked of the web unit** and kept for the span `kept.toml` gives it (`link_seconds`), so a mark
   renewed every few seconds asks once a span; a link that cannot be read leaves the person as the provider's own.
 
@@ -1018,9 +1018,9 @@ flowchart TD
 - **The room's answerer is shown writing when the chat services are.** Its `typing` event goes on when the
   receiver starts showing the answerer typing on the room's own road, the moment a line of the round starts its send
   (`docs/messages.md`, 「Typing」), and off when the round ends, answered or failed, or the room is forgotten, so
-  every surface agrees. It carries the turn's `speaker` as the round's other events do (`docs/api.md`, 「Events and
+  every surface agrees. It carries the round's `speaker` as the round's other events do (`docs/api.md`, 「Events and
   the live board」).
-- **A turn that works before its answer is let through** is on the stream as a turn at work already, and shows no
+- **A round that works before its answer is let through** is on the stream as a round at work already, and shows no
   mark.
 
 ### A chat service that stops being ready
@@ -1079,7 +1079,7 @@ flowchart TD
 - **The brain is not asked.** A room is one of its subjects, and what an agent remembers of the room stays as that
   agent's own memory after the room's registration is gone.
 - **What stays is work filed from the room, and accounting:** its items, jobs, job questions and searches, each
-  keeping the room's number as where it came from, the log lines of a job's turns, and the usage of every run
+  keeping the room's number as where it came from, the log lines of a job's runs, and the usage of every run
   there. Each table or row of the receiver's that outlives its room says so in a declaration beside the code that
   writes it, and the tests fail on any column holding a room's number that the removal neither sweeps nor finds
   declared.
@@ -1098,7 +1098,7 @@ flowchart TD
   stays with this room no longer to answer in; of open items and job questions filed from the room; of another
   user's private chat, naming the user; of a road that can still reach the room, where a later message would make
   it anew.
-- **Once begun it runs to its end,** whatever becomes of the request that asked for it: open turns in the room are
+- **Once begun it runs to its end,** whatever becomes of the request that asked for it: open runs in the room are
   cut and its sessions ended through the agency; every holder of live per-room state forgets the room (every
   agent's conversation there with its timer, its queue and its window, and the receiver's caches kept by room);
   the rows go in one write; once that write stands, the picture and the folders go; and the event stream carries
@@ -1225,7 +1225,7 @@ account may do it is the relation store's answer alone (「Who may do what」).
   tell goes to the private room of the default answerer's owner account.
 - **What a chat service says of a room is asked through its room route** (bmo-chat's `GET /rooms/{roomId}`): whether
   the service holds the room, the agent's number there and whose one-to-one it is. These are the room's facts.
-  Every screen and turn reads a room's title off the receiver's own record, which follows what the room's chat
+  Every screen and round reads a room's title off the receiver's own record, which follows what the room's chat
   service calls it (「A room's title」 below).
 - **Who the agent is differs per room,** so it is asked per room, the room route's `identity`: the number the
   agent's words are filed under there. A chat service where
@@ -1272,7 +1272,7 @@ is said in the journal and made again then. With no brain configured nothing is 
 ## A room's title
 
 - **A room's title is what its chat service calls the room now,** kept on the receiver's record so every screen,
-  turn and hook reads it there without asking a service. The service says it in two places, and either replaces
+  round and hook reads it there without asking a service. The service says it in two places, and either replaces
   the kept title: a message it hands over carrying the room's title, and its answer for the room (bmo-chat's
   `GET /rooms/{roomId}`) each time the receiver asks it afresh rather than reading a kept answer (「What is kept
   for a moment」). So a room whose service renames it, or comes to read another chat under the same number, takes
@@ -1294,7 +1294,7 @@ is said in the journal and made again then. With no brain configured nothing is 
 - **A room's situation note is the receiver's own row** (`room_situations`, `docs/store.md`), one a room, replaced
   when it changes. It is the room's live state, not the agent's long-term memory: the brain's `situation` rows are
   rules for a situation, and what the agent remembers beyond the room is the brain's. The note is written when
-  the session leaves the room, before a handoff and on a keepalive touch; the update turn carries it whole where the
+  the session leaves the room, before a handoff and on a keepalive touch; the update send carries it whole where the
   session has not read that version (`docs/instruction.md`, 「The situation note」).
 
 ## What is kept for a moment
@@ -1343,7 +1343,7 @@ is said in the journal and made again then. With no brain configured nothing is 
   reading answers from the row, with the moment the service listed it; the ask goes in a task of its own, and what
   it brings back stands for every reading after. So a room whose service takes ten seconds to answer is read in
   the time a row takes, and one chat service that is slow, or reads through a person's node, holds up no screen,
-  no wake and no turn. The spans are the policy's (`kept.toml`): a minute for a room's members, thirty seconds for
+  no wake and no round. The spans are the policy's (`kept.toml`): a minute for a room's members, thirty seconds for
   a page of an account's rooms or contacts, each listing measured on its own. A page of an account stands keyed
   beside the messenger account it was read through, as the sender that account attaches as stands keyed beside its
   own setting: a person setting another account to read through is given a page of its own, and never the rooms
@@ -1400,12 +1400,12 @@ is said in the journal and made again then. With no brain configured nothing is 
   only old, and an old one answers at once beside the ask of a new one. Once the bound is reached the list is taken
   back and stays taken back until a listing comes in, whether or not anybody reads meanwhile, so a road out of reach
   keeps its room narrow rather than opening it again between two readings.
-- **A reading that decides who hears a turn, or who governs a room, takes nothing from a listing past its span.**
-  Whose audience a turn is said before, and whether an account governs the room, are judged off a listing within
+- **A reading that decides who hears a round, or who governs a room, takes nothing from a listing past its span.**
+  Whose audience a round is said before, and whether an account governs the room, are judged off a listing within
   its own span alone: the new one is waited for within `road_answer_seconds`, and where none comes the narrow
   answer holds, since a person let in since must not be spoken before, nor a person who left read as standing
   there. The conversation list, a room's leaders, the wake and the send answering there go on answering at once off
-  what stands kept, each within the bound above. A turn reading another room for the words it hands in is a reading
+  what stands kept, each within the bound above. A round reading another room for the words it hands in is a reading
   of that room and not a carrying of words into it, so it takes what stands kept and no more.
 - **The journal says one line for each listing it asks,** naming the list, the room or the account it was read of,
   the road it was read from and what asked for it: a route, a wake, an audience, a send or a start. Nothing is

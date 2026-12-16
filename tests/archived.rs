@@ -1,4 +1,4 @@
-//! The catch-up cap (docs/bmo-window.md, 「What every turn carries」): a turn carries the newest unread messages in
+//! The catch-up cap (docs/bmo-window.md, 「What every round carries」): a round carries the newest unread messages in
 //! their order, as many as the policy sets; the older ones stay in the archive, where the agent's tools read them.
 
 use bmo_receiver::chat::prompt::carried_unread;

@@ -5,7 +5,7 @@
 - `random_draw` is an agent's one way to decide anything by chance: dice, a number in a range, winners picked out
   of a list, an order, a split into groups, a tie-break. Games are one use among many.
 - A result an agent speaks of is always one this tool drew. An agent never states a roll or a pick it did not call
-  the tool for, and never ends a turn having said it draws without a draw behind it; the chat manual holds it to
+  the tool for, and never ends a round having said it draws without a draw behind it; the chat manual holds it to
   that, and its procedure for fair draws says how to call the tool.
 - Every draw is fair in a way anyone can check: its seed and its method are published with the result, and the
   seed was committed to before the request was known.
@@ -30,9 +30,9 @@
 
 ## The answer
 
-- **The call answers with the result,** the seed, the method and the draw's number, and the same turn goes on with
-  the result in hand. Whether a turn waits for the answer is the caller's to choose, as for every tool.
-- **A turn that announces the draw and ends** runs it through `bmo use bmo/random_draw --async` (bmo-cli's
+- **The call answers with the result,** the seed, the method and the draw's number, and the same round goes on with
+  the result in hand. Whether a round waits for the answer is the caller's to choose, as for every tool.
+- **A round that announces the draw and ends** runs it through `bmo use bmo/random_draw --async` (bmo-cli's
   `docs/api.md`, 「The tool verb」): the call runs in a unit of its own, and its end wakes the agent in the room
   with the same answer, and the agent goes on with whatever the draw was deciding in its own voice, without
   repeating the room line.
@@ -48,7 +48,7 @@ flowchart TD
 
 ## The room line
 
-- **The tool posts it itself**, at the moment of the call, on the turn's road. The agent does not
+- **The tool posts it itself**, at the moment of the call, on the round's road. The agent does not
   post it again or read the seed out.
 - **It is a fixed line**, plain text with no markup and no game flavour, so it reads the same under every chat
   service's dialect: its code and fields are rendered in the room's language by the web unit's language packs,

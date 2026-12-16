@@ -172,10 +172,10 @@ The refusals of the supervisor routes and of a room's list of supervisors (`docs
 | `room` | 400 | | no room title |
 | `seeded` | 409 | `label` | a supervisor the deployment seeds asked to be removed |
 | `default-answerer` | 409 | `label` | the supervisor the default answerer setting names asked to be removed |
-| `running` | 409 | `label` | a supervisor a turn holds now asked to be removed without `force` |
+| `running` | 409 | `label` | a supervisor a round holds now asked to be removed without `force` |
 | `not-owners-account` | 403 | `account` | an addition naming `ownerAccount` for another account than the one `Owner-Key` names, by a caller who holds no `admin` on `receiver/person:<ownerAccount>` |
 | `action` | 400 | | an action the route does not take |
-| `no-agent` | 409 | | the account a call naming no agent acts as asked: such a call acts as no account, and is called from an agent's own turn |
+| `no-agent` | 409 | | the account a call naming no agent acts as asked: such a call acts as no account, and is called from an agent's own round |
 | `units-supervisor` | 409 | `supervisor`, `unit` | the account a named supervisor acts as asked, and the agency files it under an organisation unit and no account, so it stands for no account |
 | `no-owner-account` | 409 | `supervisor` | the account a named supervisor acts as asked, and the agency registers it with neither an `ownerAccount` nor an `ownerUnit`, so it stands for no account |
 
@@ -249,7 +249,7 @@ session once the setting has changed, one waiting per setting.
 | `unit-let-in` | `unit` (the unit's number), `unitName` (its name as the web unit answered it then), `accounts` (a list of account keys), `by` | the members of an organisation unit, as they stood at that moment, let into a room in the console by another, the list naming those it let in |
 | `session-handed-over` | `agent` (the agent's registered name), `cause` (a `HandoverCause`), `reason` (the asker's words, present only where an asker gave them), `by` (the account key of the person who asked, present only where the receiver knows one) | an agent's session was handed over to a fresh one or started afresh; kept in one room's record alone and sent to no chat service (`docs/unified-bmo.md`, 「The room's line」) |
 | `slept` | `agent` (the agent's registered name), `date` (the day it slept for, `YYYY-MM-DD`), `learned`, `merged`, `closed` (how many memories its sleep wrote, folded together and closed) | an agent's brain slept the night through; the agency asks for it to be kept in the agent's owner's private room, in its record alone, and it is sent to no chat service (`docs/api.md`, 「Kept lines」) |
-| `supply-closed` | `why` (the reason as the agency names it, a kebab-case word), `until` (epoch seconds, or null) | a person's run found no supply source left; the agency asks for it beside the supply fact it queues in the run's room, so the person hears why while no turn can go out there (the agency's `docs/supply.md`, 「The facts told」) |
+| `supply-closed` | `why` (the reason as the agency names it, a kebab-case word), `until` (epoch seconds, or null) | a person's run found no supply source left; the agency asks for it beside the supply fact it queues in the run's room, so the person hears why while no send can go out there (the agency's `docs/supply.md`, 「The facts told」) |
 
 ## Kinds
 
@@ -310,6 +310,6 @@ session once the setting has changed, one waiting per setting.
 | `per-room` | the agent keeps a session in each room, so it has no one session to keep warm |
 | `no-session` | the session never stood in a room |
 | `used-recently` | the session was used not long enough ago for a touch |
-| `expired` | the session's last turn is older than its provider's cache lifetime, so a touch would pay its whole prefix again |
+| `expired` | the session's last send is older than its provider's cache lifetime, so a touch would pay its whole prefix again |
 | `no-conversation` | no conversations stand to be touched |
 | `not-chat-touch` | the ping names a target other than the chat touch |

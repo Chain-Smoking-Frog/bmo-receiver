@@ -1,4 +1,4 @@
-//! The table of the room blocks a session read, which a turn no longer carries (`docs/bmo-window.md`, 「What every turn carries」).
+//! The table of the room blocks a session read, which a round no longer carries (`docs/bmo-window.md`, 「What every round carries」).
 
 use sea_orm_migration::prelude::*;
 

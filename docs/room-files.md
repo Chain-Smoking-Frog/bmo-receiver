@@ -81,9 +81,9 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   sticker. The files route lists it, and the agent's note for it is `emoticon: <path>` in place of `file: <path>`.
 - **A video or an animation with no file name of its own** is filed as `video` with the extension its type
   implies, and a sound with none as `voice` with its own (`policy/roads.toml`, `gathering`).
-- **A turn names the room's files its words hand over.** A turn sent to a room's or a supervisor's session names
+- **A send names the room's files its words hand over.** A send put into a room's or a supervisor's session names
   as `files` every stored file of the room its words name by its path: a message file's stored path and a
-  picture's, read from that room's rows alone; words pushed into a working turn name the stored files of every room
+  picture's, read from that room's rows alone; words pushed into a working round name the stored files of every room
   they came from, read from each of those rooms' rows. The agency lays each where the
   session's program opens it, on a node of another account among them, and the words then name it there
   (`docs/boundary-api.md`, 「Calls the receiver makes」); a person is never asked to send a file again because the
@@ -136,7 +136,7 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
 ### Who a file wakes
 
 - **Most files wake nobody:** a voice note is not something a session can hear, and waking one for every note in a
-  busy room would be paid for and answer nothing, so the next turn reads the line among its catch-up lines like
+  busy room would be paid for and answer nothing, so the next round reads the line among its catch-up lines like
   any other.
 - **A file is held to the same grounds as words** (`docs/wake.md`, 「Who reaches the session」), its caption
   read as its words: a caption that calls the agent by name, a reply to a message of the agent's own, the room's
@@ -148,8 +148,8 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   and then, within two minutes of it (the wake policy's `file_lead_seconds`, looked for among the room's latest
   `file_lead_messages`), says something of their own that wakes the agent (a call, a reply to the agent, or
   words inside its open window), the receiver hands the agent that person's files from those two minutes first,
-  in their order, so the turn that reads the request reads the files beside it, each with its note. A file still
-  being fetched when the request arrives goes in without a note, and a file a turn already read is not read
+  in their order, so the round that reads the request reads the files beside it, each with its note. A file still
+  being fetched when the request arrives goes in without a note, and a file a round already read is not read
   again by the same conversation.
 - **The note beside the message.** Whenever a session is shown such a message it carries a note beside it for
   every thing it carried: a file (`file: <path>`, or `file: <name> not stored` when keeping it

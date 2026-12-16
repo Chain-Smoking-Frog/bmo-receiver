@@ -32,11 +32,11 @@ item #1737 that carried it. The sets are the ones the work order numbered S1 to 
 | `control/say.rs` | `src/routes/say.rs` | build-11 |
 | `control/as_owner.rs` | `src/routes/as_owner.rs` | build-11 |
 | `control/owner_words.rs` | `src/routes/owner_words.rs` | build-11 |
-| `verbs/sends.rs`, `messages.rs`, `asked_sends.rs`, `turn.rs`, `room_switches.rs`, `room_files.rs`, `draws.rs`, `photo_repair.rs` | `src/verbs/` of the same names | build-11 |
-| `chat/room-acts`: `lib`, `accounts`, `acted_on`, `bot`, `messages`, `mode`, `procedures`, `promises`, `reading`, `sends`, `turn` | `crates/room-calls/` of the same names but `acted_on`, which no entry takes, with its own manifest | build-11 |
+| `verbs/sends.rs`, `messages.rs`, `asked_sends.rs`, `turn.rs`, `room_switches.rs`, `room_files.rs`, `draws.rs`, `photo_repair.rs` | `src/verbs/` of the same names but `line.rs` | build-11 |
+| `chat/room-acts`: `lib`, `accounts`, `acted_on`, `bot`, `messages`, `mode`, `procedures`, `promises`, `reading`, `sends`, `turn` | `crates/room-calls/` of the same names but `acted_on`, which no entry takes, and `line` for `turn`, with its own manifest | build-11 |
 | `chat/room-acts/launches.rs` | not here: it starts runs, which the services whose runs they are own | S4 |
 | `verbs_messages.rs`, `verbs_draws.rs`, `receiver/owner_sends.rs`, `receiver/owner_words.rs` under the old `tests/integration/` | of the same names under `tests/integration/` | build-11 |
-| the colocated test modules of `verbs/turn`, `verbs/draws`, `verbs/room_files` | `tests/turn.rs`, `tests/draws.rs`, `tests/room_files.rs` | build-11 |
+| the colocated test modules of `verbs/turn`, `verbs/draws`, `verbs/room_files` | `tests/line.rs`, `tests/draws.rs`, `tests/room_files.rs` | build-11 |
 | the colocated test modules of `chat/room-acts` | `crates/room-calls/tests/` for `bot`, `promises`, `reading`, `procedures`, `sends`; the `accounts` and `turn` modules are not carried, as they lean on the archive and the sidecar machinery the split cuts | build-11 |
 
 ## S3 — the send tool
@@ -95,7 +95,7 @@ item #1737 that carried it. The sets are the ones the work order numbered S1 to 
 | `messages`, `instructions`, `bmo_rooms`, `bmo_session_rooms`, `chat_notices`, `chat_reads`, `chat_titles`, `collected_items`, `delegate_chats`, `room_answerers`, `tool_chats`, `reload_sent`, `photo_chats`, `say_relays`, `muted_members`, `random_draws`, `random_draw_rooms`, `provider_rooms`, `provider_users`, `provider_private_rooms`, `provider_owner_users`, `avatars`, `allowed_chats`, `reload_pending` | one migration, `src/store/migration/m20261017_000001_receiver.rs`, with the settings table beside them | build-4 (Stand up the store) |
 | `message_number_marks` | `src/store/migration/m20261017_000002_record_numbers.rs`: the room's own record numbers with it, so it is this repository's rather than a provider's | build-6 |
 | `room_windows` | `src/store/migration/m20261017_000003_room_windows.rs`; the wake reads and writes it, and the receiver alone keeps it | build-7 (Wake decisions) |
-| `run_records` | `src/store/migration/m20261017_000001_receiver.rs`: the conversations write what a turn recorded, and the shape is the pinned archive's unchanged | build-8 (Queue, window and prompt) |
+| `run_records` | `src/store/migration/m20261017_000001_receiver.rs`: the conversations write what a round recorded, and the shape is the pinned archive's unchanged | build-8 (Queue, window and prompt) |
 | `people_reads` | `src/store/migration/m20261017_000004_people_reads.rs`: the console's reads of a room's people | build-12 (Serve the owed contracts) |
 | the settings keys the receiver writes | `src/store/settings.rs`, which holds no key name; `docs/store.md` lists them all | build-4 |
 | the room folders under the data root | `src/data_root.rs`: `collected/`, `images/`, `outbox/` | build-4 |
@@ -106,7 +106,7 @@ item #1737 that carried it. The sets are the ones the work order numbered S1 to 
 | Member | Stands here as | Carried by |
 |---|---|---|
 | own: `chat-round`, `roads`, `wake`, `talk`, `restart`, `answer-reading`, `handover`, `files`, `code-review`, `queue` | `policy/` of the same names | build-3 (Copy the receiver's policy) |
-| shared, the keys the receiver acts on: `chat-health`, `rest`, `resident-turn`, `run-lines`, `roles`, `keepalive`, `providers` | `policy/` of the same names, the old `providers/` folder become one `providers.toml` | build-3 |
+| shared, the keys the receiver acts on: `chat-health`, `rest`, `resident-run`, `run-lines`, `roles`, `keepalive`, `providers` | `policy/` of the same names, the old `providers/` folder become one `providers.toml` | build-3 |
 | `commands.toml` | `policy/commands.toml`: the phrases the owner's commands are matched by, the polite endings and the option suffixes | build-2 (Turn room words into codes) |
 | the loader | `crates/receiver-policy`, one module per file, held to the folder by its load test | build-3 |
 
@@ -116,7 +116,7 @@ Each became a code with fields in `crates/receiver-codes`, or a line an agent re
 
 | Old module | Became |
 |---|---|
-| `chat_health` | `FixedLine::ProviderDown`, the turn openings of kind `fold` and `fold-deferred` |
+| `chat_health` | `FixedLine::ProviderDown`, the round openings of kind `fold` and `fold-deferred` |
 | `chat_turn` | `RunTitle::Chat`, `RunTitle::Fold` |
 | the added supervisors' words | `SupervisorRefusal`, `SupervisorFact::RoomTakenBack` |
 | `draws` | `FixedLine::Draw` with its line, asked and result fields |
@@ -154,7 +154,7 @@ Each became a code with fields in `crates/receiver-codes`, or a line an agent re
 | `tests/integration/stop_notice.rs` | of the same name | build-9 |
 | `receiver/talk.rs` and `chat/talk`'s colocated module | `tests/integration/talks.rs`, `tests/talk.rs` | build-10 |
 | `tests/integration/verbs_messages.rs`, `verbs_draws.rs`, `receiver/owner_sends.rs`, `receiver/owner_words.rs` | of the same names | build-11 |
-| the colocated modules of `verbs/turn`, `verbs/draws`, `verbs/room_files`, `chat/room-acts` | `tests/turn.rs`, `tests/draws.rs`, `tests/room_files.rs`, `crates/room-calls/tests/` | build-11 |
+| the colocated modules of `verbs/turn`, `verbs/draws`, `verbs/room_files`, `chat/room-acts` | `tests/line.rs`, `tests/draws.rs`, `tests/room_files.rs`, `crates/room-calls/tests/` | build-11 |
 | `tests/integration/receiver/job_queue.rs`, `receiver/worker_settings.rs`, the `common/queue` helper, and a contract test per sibling document | `tests/integration/contracts.rs` and `tests/integration/common/queue.rs` | build-12 |
 | `tests/integration/room_removal.rs`, `receiver/voice.rs`, `tests/fixtures/event-parity.json`, the colocated modules of `events/mod`, `events/relay`, `control/events`, `control/turn_openings` | `tests/integration/room_removal.rs`, `tests/integration/voice.rs`, `tests/fixtures/event-parity.json`, `tests/events.rs`, `tests/relay.rs`, `tests/parity.rs`, `tests/openings.rs` | build-13 |
 | `tests/integration/control.rs` (the receiver's routes only), `src/bin/bmo/tests.rs` | `tests/integration/routes.rs`, `tests/cli.rs` | build-14 |

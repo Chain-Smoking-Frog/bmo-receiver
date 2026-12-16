@@ -45,14 +45,14 @@ either.
   registers with no owner account is refused rather than handed another account to act as: one filed under an
   organisation unit is its unit's, which no account stands for, so its calls are refused `units-supervisor`, and
   one with neither a unit nor an owner account is refused `no-owner-account`. A call naming no agent acts as no
-  account and is refused `no-agent`. The tool and the command act only inside an agent's turn.
+  account and is refused `no-agent`. The tool and the command act only inside an agent's round.
   Whether the account is a platform administrator is the relation store's answer, never a header the call sets.
 - **The same answer says how far the caller reaches on this machine:** `folders`, the folders that are that
   account's own ground, which is what every step of a noun taking a path opens its path against
   (`docs/room-files.md`, 「Tools that take a path」). A platform administrator's account is answered none and
   reaches every path. A step is judged by the account the route answers and never by
   a folder the call names.
-- **A verb of a person's own data acts only where the turn is his own.** The same answer carries `personalTurn`: whether the turn it is on now, one the receiver is carrying for it or a line typed
+- **A verb of a person's own data acts only where the round is his own.** The same answer carries `personalTurn`: whether the round it is on now, one the receiver is carrying for it or a line typed
   straight into its program, answers that account's own words and nobody else's (`docs/api.md`, 「Supervisors」).
 - **Every step names that account to the route that reads who acts:** `by`, `account` and `Owner-Key` as the
   console names the signed-in person, so the receiver's own judgements stand: the private room guard, who governs a
@@ -94,7 +94,7 @@ Each is refused with where it is done:
   namespace `bmo`, each taking one object: `step`, `room?`, `key?` (one value, or a list of accounts for a member
   added), `set?`, `add?`, `remove?`, `filter?` and `dryRun?`. Its schema is `tools/rooms/verb.json` and its manual
   `tools/rooms/verbs.md`. It answers the step's answer as JSON text, and a refusal as an error carrying the
-  sentence above. The account is the turn's agent's, and a call standing in no agent's turn is refused.
+  sentence above. The account is the round's agent's, and a call standing in no agent's round is refused.
 - **The command** is `bmo-receiver`, whose nouns `room list`, `room show`, `room set`, `room remove`,
   `room member`, `room answerer`, `avatar`, `notice-switch`, `default-answerer` and `message` stand beside its
   sends (`docs/boundary-api.md`, 「The unit command」). The step is the noun's last word or the first word after

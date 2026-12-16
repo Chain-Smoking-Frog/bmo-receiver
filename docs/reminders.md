@@ -26,8 +26,8 @@ send tool's (`docs/chat-mcp.md`). A session reaches it through the toolbook and 
   bmo-cli's document states. It carries a manual, which `bmo use <tool> --describe` answers whole.
 - **A check runs as a call of the tool does:** in the tool's placed folder, with the tool host's clean
   environment, so it names what it reads by absolute paths.
-- **The tool reads nothing of the turn.** The room and the agent the end wakes are the ones `bmo use` was given or
-  read from the turn's variables, and the memory is the `--memory` it was given.
+- **The tool reads nothing of the round.** The room and the agent the end wakes are the ones `bmo use` was given or
+  read from the line's variables, and the memory is the `--memory` it was given.
 
 ## Setting one
 
@@ -37,10 +37,10 @@ send tool's (`docs/chat-mcp.md`). A session reaches it through the toolbook and 
   caller's own unit does (bmo-cli's `docs/api.md`, 「The caller's own unit」).
 - **A watch** is `bmo use bmo/wait --async` with the `check`, the `note`, and `every` as it needs.
 - **Either names its room and its agent,** `--room` and `--agent`. A session that spans several rooms carries no
-  turn room in its shell, so a call naming none is kept with no room: the receiver queues its wake in the owner's
+  room of its round in its shell, so a call naming none is kept with no room: the receiver queues its wake in the owner's
   private chat, and the console's list of what waits for a room stands it there rather than under the room it was
   for.
-- **A repeating reminder** is one reminder at a time: the turn its end opens sets the next.
+- **A repeating reminder** is one reminder at a time: the round its end opens sets the next.
 - **Cancelling one** is stopping its unit, `bmo-use-<id>` as `bmo use --async` answered it; the stop is that
   unit's end, and its last word wakes the agent with the failure, so the agent learns the wait is gone.
 
@@ -56,8 +56,8 @@ send tool's (`docs/chat-mcp.md`). A session reaches it through the toolbook and 
 ## Its end wakes the agent in its room
 
 - **The end is an instruction,** `POST /instructions` with the sort `use-ended` and the call's answer as a fact,
-  for the agent in the room `bmo use` names. Queued with no kind and as a room reply, it opens the agent's turn there
-  at once, on a session past its cache lifetime too, which that turn replaces (`docs/wake.md`, 「Quiet
+  for the agent in the room `bmo use` names. Queued with no kind and as a room reply, it opens the agent's round there
+  at once, on a session past its cache lifetime too, which that round replaces (`docs/wake.md`, 「Quiet
   instructions」), and at the instruction pass's next tick at the latest (`docs/bmo-window.md`, 「Quiet instruction」). The agent looks at how things stand
   and writes what the room hears then, in that room's manner, or says nothing where nothing needs saying.
 - **The wake is kept until it is taken:** once the instruction stands in the receiver's instruction table it

@@ -1,5 +1,5 @@
 //! A working supervisor's thinking carried in its turn's picture (docs/receiver.md, 「The event stream」;
-//! docs/messages.md, 「A working turn's thinking」): the run's last block, cut past the policy's ceiling, on a
+//! docs/messages.md, 「A working round's thinking」): the run's last block, cut past the policy's ceiling, on a
 //! turn working in the owner's private chat alone; never sent as a message; and a message of kind thinking a
 //! record holds left out of what a turn is handed.
 
