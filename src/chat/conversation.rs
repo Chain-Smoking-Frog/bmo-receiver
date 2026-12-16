@@ -366,21 +366,21 @@ struct Conv {
   // Whether the round working here put words in the room with its own `say` calls: such a round ends answered,
   // with no skip written and its window restarted by the send itself.
   said: bool,
-  // The last line the working round sent into this room with its own `say`, and the road it went on: the line its
-  // notice turn's summary names once the round ends.
+  // The last line the working round sent into this room with its own `say`, and the road it went on: the line the
+  // `brief` tool summarises during the round, or whose opening the round's end speaks when none did.
   last_line: Option<(Sent, String)>,
   // The round working here, as its own sends read it; none before its turn is carried and none once it ends.
   working: Option<Working>,
 }
 
 /// The round working in a room, as the round's own `say` sends need it: its name, the moment it began, the road
-/// it answers on, how many quiet instructions it carries.
+/// it answers on, and whether it is a notice turn whose line the voice briefing speaks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Working {
   pub round: String,
   pub began: i64,
   pub via: String,
-  pub instructions: usize,
+  pub notice: bool,
 }
 
 /// What one `say` of the agent's own round puts into a room it answers: the words as they go out, the send as its
@@ -950,8 +950,6 @@ struct Inner {
   // Read by every room's queue as its delay is up, before it hands over what it gathered: whoever holds it
   // written keeps every queue gathering until it lets go.
   queue_hold: Arc<tokio::sync::RwLock<()>>,
-  // The rooms a voice briefing turn of the agent's is being carried in.
-  briefings: Arc<super::briefing_turn::BriefingTurns>,
   carrying: Arc<dyn Carrying>,
   sending: Arc<dyn Sending>,
   noting: Arc<dyn Noting>,
@@ -990,7 +988,6 @@ impl Conversations {
       state: Mutex::new(State::default()),
       turn: tokio::sync::Mutex::new(()),
       queue_hold: Arc::default(),
-      briefings: Arc::default(),
     }))
   }
 
@@ -1808,9 +1805,9 @@ impl Conversations {
       .is_none_or(|conv| !conv.in_flight && conv.buffer.is_empty())
   }
 
-  /// Whether the room is settled with no words on their way to a conversation and no briefing being carried there.
+  /// Whether the room is settled with no words on their way to a conversation.
   pub fn at_rest(&self, chat_id: i64) -> bool {
-    self.settled(chat_id) && !self.state().queue.contains_key(&chat_id) && !self.in_briefing(chat_id)
+    self.settled(chat_id) && !self.state().queue.contains_key(&chat_id)
   }
 
   /// Whether a round of the agent's stands in any room now.
@@ -1850,12 +1847,6 @@ impl Conversations {
   /// The turn the agent carries now, where one stands: whose words it answers, and in which room.
   pub fn answering(&self) -> Option<Answering> {
     self.state().answering.clone()
-  }
-
-  /// Whether a voice briefing turn of the agent's, a notice turn's summary or a line's full reading, is being
-  /// carried in the room now.
-  pub fn in_briefing(&self, chat_id: i64) -> bool {
-    self.0.briefings.in_flight(chat_id)
   }
 
   /// Whether a room has fallen silent for this agent: the rest closes its road and nothing else would answer it.
@@ -1961,8 +1952,8 @@ impl Conversations {
       conv.asked_at = None;
     }
 
-    // The line stays for the summary of a notice turn, which the round ends with: asking the session for it here
-    // would put a turn into the session the round is still working in.
+    // The line stays for the round: the `brief` tool reads it during the round, and a notice turn that ends
+    // without a summary has its opening spoken.
     if let Some(conv) = self.state().active.get_mut(&turn_chat) {
       conv.said = true;
 
@@ -2576,14 +2567,19 @@ impl Conversations {
 
     self.carry_turn(chat_id, Carried::open(true, roads.clone()).holding(ids.clone()).quiet(quiet));
 
-    // The round stands for its own sends to read: its name, the moment it began, the road it answers on, the
-    // instructions it carries.
+    let agents = rows::agent_message_ids(receiver.db(), chat_id, &batch).await.unwrap_or_default();
+    let notice = !instructions.is_empty()
+      && !super::briefing::somebody_spoke(&batch, &agents)
+      && self.own_account_room().await == Some(chat_id);
+
+    // The round stands for its own sends to read: its name, the moment it began, the road it answers on, and
+    // whether it is a notice turn.
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
       conv.working = Some(Working {
         round: round.to_owned(),
         began,
         via: via.clone(),
-        instructions: instructions.len(),
+        notice,
       });
     }
 
@@ -2626,13 +2622,6 @@ impl Conversations {
       }
 
       instructions.extend(carried.pushed_instructions.iter().cloned());
-
-      if let Some(conv) = self.state().active.get_mut(&chat_id)
-        && let Some(working) = conv.working.as_mut()
-      {
-        working.instructions = instructions.len();
-      }
-
       pushed = carried.into_shown();
     }
 
@@ -2809,12 +2798,20 @@ impl Conversations {
       (conv.held.last_consumed_id, conv.said, conv.last_line.take())
     };
 
-    // The round still holds the session, so the summary of a notice turn is asked of it here, once the round's
-    // own turn is over (docs/voiced-notices.md, 「The summary of a notice turn」).
-    if let Some((sent, via)) = line
-      && self.summary_owed(chat_id, batch).await
+    // A notice turn that ended without a `brief` summary has the line's opening spoken here (docs/voiced-notices.md,
+    // 「The summary of a notice turn」).
+    if let Some((sent, _)) = line
+      && self.summary_owed(chat_id).await
     {
-      self.summarise(chat_id, held, &via, &sent).await;
+      super::briefing::speak_summary(
+        &self.receiver(),
+        self.agent(),
+        chat_id,
+        sent.message_id,
+        &sent.text,
+        None,
+      )
+      .await;
     }
 
     self.persist(held).await;
@@ -2890,139 +2887,37 @@ impl Conversations {
     }
   }
 
-  // Whether the round that ends heard nobody speak and carried quiet instructions in the room the agent's owner
-  // account is reached in, and the agent speaks: a notice turn that is heard as well as read.
-  async fn summary_owed(&self, chat_id: i64, batch: &[Inbound]) -> bool {
+  // Whether the round that ends is a notice turn of a private room where the agent's owner account is reached and
+  // the agent speaks: a notice turn that is heard as well as read.
+  async fn summary_owed(&self, chat_id: i64) -> bool {
     let receiver = self.receiver();
-    let agents = rows::agent_message_ids(receiver.db(), chat_id, batch).await.unwrap_or_default();
-    let instructions = self
+    let notice = self
       .state()
       .active
       .get(&chat_id)
-      .and_then(|conv| conv.working.as_ref().map(|working| working.instructions))
-      .unwrap_or(0);
+      .and_then(|conv| conv.working.as_ref())
+      .is_some_and(|working| working.notice);
 
-    !super::briefing::somebody_spoke(batch, &agents)
-      && instructions > 0
-      && self.own_account_room().await == Some(chat_id)
-      && super::briefing::speaks(&receiver, self.agent()).await
+    notice && super::briefing::speaks(&receiver, self.agent()).await
   }
 
-  // A notice turn's summary, written by the same session in one turn of the summary's quiet instruction once
-  // the line has gone out, and handed to the voice engine with the line it speaks; a session that gives none has
-  // the line's opening spoken. The line is the message the session itself just wrote, and the round holds the
-  // session to its end so no other room's turn comes between, so the turn names it and carries it no more
-  // (docs/voiced-notices.md, 「The summary of a notice turn」).
-  async fn summarise(&self, chat_id: i64, held: &mut Held, via: &str, sent: &Sent) {
-    let receiver = self.receiver();
-    let asking = Asking {
-      chat_id,
-      session: held.session.clone().unwrap_or_default(),
-      prompt: super::instructions::plain(
-        &CHAT_ROUND.voice.tag,
-        false,
-        &fill_marks(&CHAT_ROUND.voice.brief, &[("id", &sent.message_id.to_string())]),
-        now_ms(),
-      ),
-      via: (!via.is_empty()).then(|| via.to_owned()),
-      answers: vec![],
-      began: now_ms(),
-      context: vec![],
-      standing: false,
-    };
-    let follower = Follower::new(self, chat_id);
-    let briefing = self.0.briefings.carrying(chat_id);
-    let carried = self.0.carrying.carry(&asking, held, &follower).await;
-
-    drop(briefing);
-
-    let answer = match carried {
-      Ok(reply) => {
-        held.context_tokens = reply.context_tokens.or(held.context_tokens);
-        held.session = reply.session.clone().or(held.session.clone());
-        held.replaced = reply.replaced.clone();
-        self.keep_session(chat_id, held);
-
-        Some(crate::form::strip_prompt_scaffolding(&reply.text))
-      }
-      Err(why) => {
-        eprintln!("notice turn in {chat_id}: its summary was not written ({why:?}); its opening is spoken");
-
-        None
-      }
-    };
-
-    follower.finish();
-    super::briefing::speak_summary(
-      &receiver,
-      self.agent(),
-      chat_id,
-      sent.message_id,
-      &sent.text,
-      answer.as_deref(),
-    )
-    .await;
+  /// Whether the round working in the room is a notice turn whose last line is `message_id`: the line the `brief`
+  /// tool may summarise while the round works (docs/voiced-notices.md, 「The summary of a notice turn」).
+  pub fn notice_line(&self, chat_id: i64, message_id: i64) -> bool {
+    self.state().active.get(&chat_id).is_some_and(|conv| {
+      conv.in_flight
+        && conv.working.as_ref().is_some_and(|working| working.notice)
+        && conv.last_line.as_ref().is_some_and(|(sent, _)| sent.message_id == message_id)
+    })
   }
 
-  /// A line written as a spoken script by the agent's own session in the line's room (docs/voiced-notices.md,
-  /// 「The full reading on a line's chip」): one turn of the reading's quiet instruction, held behind any
-  /// round of the agent's; none where the session wrote nothing or the turn failed.
-  pub async fn spoken(&self, chat_id: i64, message_id: i64) -> Option<String> {
-    // A session past its cache lifetime is never woken (docs/unified-bmo.md, 「Replacing the session」).
-    match super::cache::expired(self.receiver().db(), self.lane()).await {
-      Ok(false) => {}
-      Ok(true) => return None,
-      Err(why) => {
-        eprintln!(
-          "chat {chat_id}: no spoken reading, the session's cache lifetime did not read: {}",
-          why.detail
-        );
-
-        return None;
-      }
-    }
-
-    let _turn = self.0.turn.lock().await;
-    let mut held = self.held_session(chat_id).await;
-    let asking = Asking {
-      chat_id,
-      session: String::new(),
-      prompt: super::instructions::plain(
-        &CHAT_ROUND.voice.tag,
-        false,
-        &fill_marks(&CHAT_ROUND.voice.read, &[("id", &message_id.to_string())]),
-        now_ms(),
-      ),
-      via: None,
-      answers: vec![],
-      began: now_ms(),
-      context: vec![],
-      standing: false,
-    };
-    let follower = Follower::new(self, chat_id);
-    let briefing = self.0.briefings.carrying(chat_id);
-    let carried = self.0.carrying.carry(&asking, &held, &follower).await;
-
-    drop(briefing);
-    follower.finish();
-
-    match carried {
-      Ok(reply) => {
-        held.session = reply.session.clone();
-        held.replaced = reply.replaced.clone();
-        self.keep_session(chat_id, &held);
-
-        let text = crate::form::strip_prompt_scaffolding(&reply.text);
-
-        (!text.trim().is_empty()).then_some(text)
-      }
-      Err(why) => {
-        eprintln!(
-          "chat {chat_id}: a line's spoken script was not written ({why:?}); it is spoken as it stands"
-        );
-
-        None
-      }
+  /// The line `message_id` of the room has been summarised by `brief`: its round's end speaks no opening in its
+  /// place.
+  pub fn briefed(&self, chat_id: i64, message_id: i64) {
+    if let Some(conv) = self.state().active.get_mut(&chat_id)
+      && conv.last_line.as_ref().is_some_and(|(sent, _)| sent.message_id == message_id)
+    {
+      conv.last_line = None;
     }
   }
 

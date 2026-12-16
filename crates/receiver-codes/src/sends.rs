@@ -55,12 +55,6 @@ pub enum SendRefusal {
   /// A job asked to send a room's file, which a check never takes.
   #[error("a job never sends a file a room keeps; make the material for the check yourself")]
   JobSendsRoomFile,
-  /// The agent's session asked a send into a room while the receiver carries its voice briefing turn there.
-  #[error(
-    "this is a voice briefing turn of {agent} in the room {room}: its answer is the script itself, and nothing is \
-     sent into the room from it; answer with the script alone, with no talk, send or voice note"
-  )]
-  BriefingTurn { agent: String, room: i64 },
   /// The agent's session asked a send into a room while its quiet turn works there: a turn no room's words opened
   /// that holds only agent-only rows, of which nothing goes into the room.
   #[error(
@@ -97,7 +91,6 @@ impl SendRefusal {
       | Self::SpeakerRefused { .. }
       | Self::Unnumbered { .. }
       | Self::ArchivedRoom { .. }
-      | Self::BriefingTurn { .. }
       | Self::QuietTurn { .. }
       | Self::SpeakVoiceless { .. }
       | Self::SpeakNoEngine => StatusCode::CONFLICT,

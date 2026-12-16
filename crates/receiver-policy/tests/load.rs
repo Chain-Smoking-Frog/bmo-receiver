@@ -89,6 +89,10 @@ fn the_rounds_lines_carry_their_marks() {
   assert_eq!(CHAT_ROUND.line.utc_offset_minutes, 540);
   assert_eq!(CHAT_ROUND.situation.gap_messages, 200);
   assert_eq!(CHAT_ROUND.voice.emotions.len(), 10);
+  assert!(CHAT_ROUND.brief.made.contains("{message}") && CHAT_ROUND.brief.made.contains("{id}"));
+  assert!(CHAT_ROUND.brief.made.contains("{kind}"));
+  assert!(CHAT_ROUND.brief.standing.contains("{message}") && CHAT_ROUND.brief.standing.contains("{id}"));
+  assert!(CHAT_ROUND.brief.off.contains("{message}"));
 }
 
 #[test]

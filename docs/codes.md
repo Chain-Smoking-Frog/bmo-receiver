@@ -106,7 +106,6 @@ family. No code carries a sentence in a room's language.
 | `file-not-kept` | 502 | `name` | a file the send went with could not be kept beside its message |
 | `other-rooms-file` | 403 | `room` | a file of another room's folder |
 | `job-sends-room-file` | 403 | | a job asked to send a room's file |
-| `briefing-turn` | 409 | `agent`, `room` | the agent's session asked a send into the room while the receiver carries its voice briefing turn there, whose answer is the script itself |
 | `quiet-turn` | 409 | `agent`, `room` | the agent's session asked a send into the room while its quiet turn works there: a turn no room's words opened that holds only agent-only rows, of which nothing goes into the room |
 | `speak-emotion` | 400 | `emotion`, `emotions` | `speak` named an emotion outside the set an answer is said with |
 | `speak-voiceless` | 409 | `agent` | `speak` was asked by an agent whose registration names no voice |

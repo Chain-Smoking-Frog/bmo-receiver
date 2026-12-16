@@ -1,7 +1,7 @@
 //! A session past its cache lifetime is woken only by what someone waits on (docs/unified-bmo.md, 「Replacing the
-//! session」; docs/wake.md, 「Quiet instructions」): the touch answers it expired, no housekeeping instruction and no
-//! spoken script opens a turn on it, and a room's own words or a room reply open a round that resumes it as it
-//! stands; the lifetime alone replaces nothing.
+//! session」; docs/wake.md, 「Quiet instructions」): the touch answers it expired, no housekeeping instruction opens a
+//! turn on it, and a room's own words or a room reply open a round that resumes it as it stands; the lifetime alone
+//! replaces nothing.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -121,8 +121,6 @@ async fn an_expired_session_is_not_touched_and_no_housekeeping_wakes_it() {
 
   assert_eq!((touched.outcome, touched.code), (TouchOutcome::Skipped, Some(SkipReason::Expired)));
   assert!(session.prompts().is_empty(), "nothing went into the session");
-  assert_eq!(runner.of(AGENT).spoken(OWNER, 1).await, None, "no spoken script wakes it");
-  assert!(session.prompts().is_empty(), "nothing went into the session for a script either");
 
   let housekeeping = Queued {
     cause: Cause::Housekeeping,

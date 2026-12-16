@@ -348,21 +348,10 @@ pub trait Runner: Send + Sync {
 
   fn forget(&self, chat_id: i64) -> BoxFuture<'_, ()>;
 
-  /// Whether nothing of the room's is being answered or waits to be, by any agent: no round, no words on their way
-  /// to one and no briefing. A room nothing converses in is at rest.
+  /// Whether nothing of the room's is being answered or waits to be, by any agent: no round and no words on their
+  /// way to one. A room nothing converses in is at rest.
   fn at_rest(&self, _chat_id: i64) -> bool {
     true
-  }
-
-  /// A line of the agent's in a room written as a spoken script by the agent's own session, in one light turn
-  /// held behind any round of its; none where no conversations stand or the session wrote none.
-  fn spoken<'a>(
-    &'a self,
-    _agent: &'a str,
-    _chat_id: i64,
-    _message_id: i64,
-  ) -> BoxFuture<'a, Option<String>> {
-    Box::pin(async { None })
   }
 
   /// The situation notes the agent owes written by its session, each in one light turn that judges no
@@ -389,13 +378,6 @@ pub trait Runner: Send + Sync {
   /// Whether a lane of a room's own program carries a turn of the agent now: a program apart from the one in its
   /// head pane, which a tool may be called from at the same time.
   fn room_lane_answering(&self, _agent: &str) -> bool {
-    false
-  }
-
-  /// Whether a voice briefing turn of the agent's is being carried in the room now, in which no send of the
-  /// agent's into the room is carried (docs/voiced-notices.md, 「The summary of a notice turn」); none is where no
-  /// conversations stand.
-  fn in_briefing(&self, _agent: &str, _chat_id: i64) -> bool {
     false
   }
 
@@ -553,8 +535,6 @@ pub struct Receiver {
   // Who is writing in a room now and who is reachable now, held in memory alone (docs/receiver.md, 「Typing and
   // presence」).
   present: crate::presence::Present,
-  // The lines whose full reading's script is being written now (docs/voiced-notices.md, 「The voice briefing」).
-  scripting: crate::chat::briefing::Scripting,
   moves: Arc<crate::room_moves::Moves>,
 }
 
@@ -668,7 +648,6 @@ impl Receiver {
         Duration::from_secs(KEPT.link_seconds),
         Duration::from_secs(receiver_policy::presence::PRESENCE.provider_look_seconds),
       ),
-      scripting: crate::chat::briefing::Scripting::default(),
       moves: Arc::default(),
     }
   }
@@ -862,11 +841,6 @@ impl Receiver {
   /// Who is writing in a room now and who is reachable now.
   pub fn present(&self) -> &crate::presence::Present {
     &self.present
-  }
-
-  /// The lines whose full reading's script is being written now.
-  pub fn scripting(&self) -> &crate::chat::briefing::Scripting {
-    &self.scripting
   }
 
   /// The conversations that answer a line typed into the default answerer's program, and that take the warmer's touch

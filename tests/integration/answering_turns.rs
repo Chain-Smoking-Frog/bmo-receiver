@@ -3,8 +3,7 @@
 //! all, what its working turn took in since it began, and that nothing of the record stands once the turn has
 //! ended, however it ended. The route naming the account an agent's verbs act as reads this record; what it makes
 //! of it is `tests/integration/acting_accounts.rs`. A turn the receiver carries outside a round and outside a
-//! console talk writes no record at all, which is why a handoff, a consolidation, a touch, a briefing and a note
-//! answer false.
+//! console talk writes no record at all, which is why a handoff, a consolidation, a touch and a note answer false.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -571,21 +570,6 @@ async fn a_turn_that_failed_leaves_no_record() {
   until("the round's end", || turns.runner.idle()).await;
 
   assert_eq!(turns.answering(), None, "a turn that ended failed recorded nothing after itself");
-}
-
-#[tokio::test]
-async fn a_line_read_aloud_records_no_turn() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
-  let conversations = turns.added.clone();
-
-  let reading = tokio::spawn(async move { conversations.spoken(OWNER, 1).await });
-
-  turns.working().await;
-
-  assert_eq!(turns.answering(), None, "a turn carried outside a round records nothing");
-
-  turns.session.let_go();
-  reading.await.unwrap();
 }
 
 #[tokio::test]

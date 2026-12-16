@@ -29,7 +29,6 @@ use room_calls::sends::{Act, Asked, Asker};
 use room_calls::turn::NO_ROOM;
 
 use super::{Answered, Served, answered, query, read, refused};
-use crate::chat::briefing_turn;
 use crate::chat::conversation::Saying;
 use crate::chat::cut_off;
 use crate::chat::handed;
@@ -283,10 +282,6 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
 
   if let Some(refusal) = cut_off::overtaken(&receiver, &asked.asker).await {
-    return answered(json!({ "lines": [], "refusal": refusal }));
-  }
-
-  if let Some(refusal) = briefing_turn::refused(&receiver, &asked.asker) {
     return answered(json!({ "lines": [], "refusal": refusal }));
   }
 

@@ -8,12 +8,6 @@ use serde::Deserialize;
 pub struct Voice {
   /// The emotions a briefing may be said with.
   pub emotions: Vec<String>,
-  /// The label a summary's or a reading's answer opens its emotion line on.
-  pub emotion_label: String,
-  /// The tag a summary's or a reading's line stands under, and the words naming the message by its `{id}`.
-  pub tag: String,
-  pub brief: String,
-  pub read: String,
 }
 
 impl Voice {
@@ -21,6 +15,20 @@ impl Voice {
   pub fn knows(&self, emotion: &str) -> bool {
     self.emotions.iter().any(|one| one == emotion)
   }
+}
+
+/// What the `brief` tool answers with: the briefing the engine took for a message, a full reading the line
+/// already has, and a summary not made while the voice briefing is switched off.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Brief {
+  /// The line answered once the engine took the briefing: `{kind}`, `{id}` the engine's number and `{message}`
+  /// the line's number in the room.
+  pub made: String,
+  /// The line answered where a line already has a full reading: `{message}` the line and `{id}` its briefing.
+  pub standing: String,
+  /// The line answered where a summary was asked while the whole switch stands off: `{message}` the line.
+  pub off: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -240,6 +248,7 @@ pub struct ChatRound {
   pub recent_messages: u64,
   pub archived_messages: u64,
   pub voice: Voice,
+  pub brief: Brief,
   pub reads: Reads,
   pub line: Line,
   pub shape: Shape,

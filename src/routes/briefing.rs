@@ -43,8 +43,8 @@ pub async fn switch(State(served): State<Served>, body: Bytes) -> Answered {
   standing(&served).await
 }
 
-/// `POST /rooms/{roomId}/messages/{messageId}/reading`: a line's full reading, launched where none stands: a turn of
-/// the line's agent in the room writing its script, and a briefing the voice engine keeps for the room.
+/// `POST /rooms/{roomId}/messages/{messageId}/reading`: a line's full reading, made from the line's own words
+/// where none stands, and a briefing the voice engine keeps for the room.
 pub async fn reading(
   State(served): State<Served>,
   Path((_, message_id)): Path<(i64, i64)>,

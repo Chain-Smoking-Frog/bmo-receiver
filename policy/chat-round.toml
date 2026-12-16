@@ -10,16 +10,18 @@ recent_messages = 30
 archived_messages = 100
 
 # The emotions a briefing may be said with, in English alone, which the listeners showing a face are told; a launch
-# naming any other, a word in another language among them, is refused. A summary or a full reading is asked of the
-# session on the system's own line (docs/voiced-notices.md, 「The summary of a notice turn」): its tag, and the
-# words naming the message by its {id}. The label a summary's or a reading's answer opens its emotion line on, the
-# emotion after it, is the page's rule.
+# naming any other, a word in another language among them, is refused. The `brief` tool's `emotion` argument names
+# one of these (docs/voiced-notices.md, 「The voice briefing」).
 [voice]
 emotions = ["neutral", "happy", "sad", "surprised", "angry", "sleepy", "laughing", "worried", "hurt", "straining"]
-emotion_label = "EMOTION:"
-tag = "voice"
-brief = "brief message #{id}"
-read = "read message #{id}"
+
+# What the `brief` tool answers with (docs/voiced-notices.md, 「The voice briefing」): the briefing the engine took
+# and its number ({id}) for the message ({message}); a full reading the line already has ({id}); and a summary not
+# made because the voice briefing is switched off.
+[brief]
+made = "Made the {kind} briefing {id} for message #{message}."
+standing = "Message #{message} already has the full reading {id}."
+off = "The voice briefing is switched off, so no summary was made for message #{message}."
 
 # The lines a turn's log is told of what it went back to read.
 [reads]
