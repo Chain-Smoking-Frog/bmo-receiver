@@ -50,9 +50,10 @@ flowchart TB
 - **A room's words** reach the conversation from the chat services through the room queue, from the start-up
   backlog, and from the web console's own chat service.
 - **A room's words do not wait for the round that is working.** Words the room queue hands over while a turn of
-  that room's round works go into that turn at its next look, in one paragraph with any quiet instruction pushed
-  with them (「The openings」, `push`), and the agent judges each itself; what no push puts in waits for this room's
-  next round (`docs/instruction.md`, 「What came in meanwhile」).
+  the lane's round works go into that turn at its next look, from the working room or any other room of the same
+  lane, each line keeping its own room tag, in one paragraph with any quiet instruction pushed with them from the
+  working room alone (「The openings」, `push`), and the agent judges each itself; what no push puts in waits for
+  its own room's next round (`docs/instruction.md`, 「What came in meanwhile」).
 
 ## Every road into the agent
 
@@ -65,9 +66,9 @@ is written.
 | A room's words, any chat service | the chat service's hand-over | room queue | `round` | opens | — |
 | The owner's words from the web console | the console's chat service | room queue | `round` | opens | — |
 | Unread words at start-up, every room's | backlog | room queue | `round` | opens | — |
-| A quiet instruction arriving while a turn works | instruction pass | instruction table | `push` | joins the working one | the pushed rows' |
-| A room's words arriving while a round's turn works | room queue | room queue | `push` | joins the working one, the agent judging each message | — |
-| A room's words no push put in: refused by the turn, or for a turn that takes no words while it works | room queue | room queue | `round` | opens the room's next round (`docs/instruction.md`, 「What came in meanwhile」) | — |
+| A quiet instruction arriving while a turn of its room works | instruction pass | instruction table | `push` | joins the working one | the pushed rows' |
+| A room's words arriving while a round's turn works, its own room's or another room's of the same lane | room queue | room queue | `push` | joins the working one, each line keeping its room tag and the agent judging each message | — |
+| A room's words no push put in: refused by the turn, or for a turn that takes no words while it works | room queue | room queue | `round` | opens its own room's next round (`docs/instruction.md`, 「What came in meanwhile」) | — |
 | A job's end and its report, a dead pane's among them | the agency's `POST /instructions` | instruction table | `round` | opens | `job-ended` |
 | A change of an item or a job told to the supervisor that ordered it: an item awaiting a launch or an approval, an item its paused queue holds or one no checkout takes, an item moved under its running job or closed by another, a job waiting for a road or a slot, an ended job's item left unclosed, an idle agent, a job's question past its due time or settled on its recommendation because the owner did not answer in time, a job that failed in another room, told in the orderer's owner account's private room as well | the agency's `POST /instructions` | instruction table | `round` | opens | the item's own, named by its kind (the agency's `docs/agent-control.md`, 「An item's change is told to its orderer」) |
 | A job's question for the supervisor to judge — settle it itself, talk it over with the job or put it to the owner — withdrawn once it is settled or put to the owner | `POST /instructions`, from `bmo job ask` in the job's own process | instruction table | `round` | opens | `question-for-supervisor` |
@@ -366,33 +367,41 @@ read from the brain itself.
 ## The openings
 
 - **`round`**: a room's words, its quiet instructions, or both, as lines in the order they arrived.
-- **`push`**: what came for the room while a turn of its round works, put into that turn at its next look, where
-  the agent's program takes it between tool calls.
-  - **What it carries.** The room's words the room queue handed over since the turn went out, and the quiet
-    instructions delivered meanwhile, in one paragraph: the lines a round's own turn is made of, chat lines and
-    system lines in the order they arrived, with no marker, count or scope line of their own.
-  - **Only this room's words.** The push takes its messages from the room's own conversation, keyed by its chat
-    id, and its quiet instructions from that same room's rows: another room's message or instruction never joins
-    it, and its lines name only this room's own message numbers. A test pins this isolation.
-  - **Which turns take it.** The round's own turn takes the room's words and the quiet instructions; the turns of
-    the session's own work take no push, and words that come while they work wait (`docs/instruction.md`, 「What came
-    in meanwhile」).
+- **`push`**: what came for the lane's rooms while a turn of its round works, put into that turn at its next look,
+  where the agent's program takes it between tool calls.
+  - **What it carries.** The waiting words of every room on the lane the room queue handed over since the turn
+    went out, the working room's first, and the quiet instructions delivered meanwhile for the working room, in one
+    paragraph: the lines a round's own turn is made of, chat lines and system lines in the order they arrived, with
+    no marker, count or scope line of their own. Each chat line keeps its own room's tag, and a stored file the words
+    name is looked up in every room they came from.
+  - **Every room of the lane's words, and the working room's instructions alone.** The push takes its messages from
+    every conversation of the lane, the working room's own and the other rooms' buffers alike, and its quiet
+    instructions from the working room's rows alone. A room that keeps a program of its own is a lane of its own, so
+    its words wait for its own round. A word the turn is shown leaves its own conversation's buffer; its read mark,
+    window and batch stay its own room's.
+  - **Which turns take it.** The round's own turn takes the lane's waiting words and the working room's quiet
+    instructions; the turns of the session's own work take no push, and words that come while they work wait
+    (`docs/instruction.md`, 「What came in meanwhile」).
   - **Only while the turn works.** The round looks at its working turn every `look_ms` (`chat-round.toml`,
     `[pushing]`), and offers nothing for `refused_gap_ms` after the agency refused a push. The agency decides
     twice whether the turn still works and puts the words in only where the turn's provider declares that it
     takes words mid-turn; a provider that does not answers every push refused, and its words wait for the next
     round. A push that went in is waited on, bounded, until the session's record holds it.
-  - **All waiting words join.** Every word that came into the room goes into its working round (`docs/instruction.md`,
-    「What came in meanwhile」), whatever its sender.
+  - **All waiting words join.** Every waiting word of the lane goes into its working turn (`docs/instruction.md`,
+    「What came in meanwhile」), whatever its sender and room; each line names the room and sender it came under,
+    and the agent judges who spoke.
   - **How the round settles each pushed message.** A message pushed into the turn is the round's own once the agency
-    says it was delivered: the read mark moves past it when the turn ends, and the agent answers it or leaves it
-    unanswered as it judges, with its own sends. A turn whose run failed, or a round that is stopped, gives its pushed
-    messages back to wait.
+    says it was delivered. When the working turn ends successfully, the working room's own messages join its batch
+    and move its read mark past them; each other room's messages are consumed in that room's own conversation,
+    advancing its read mark, marking it answered and clearing its queued mark, and that room opens no round for
+    them. The agent answers each or leaves it unanswered as it judges, with its own sends. A turn whose run failed,
+    a round that is stopped, or a push the agency refused gives each pushed message back to its own room's buffer,
+    and that room's round opens next.
   - **How the round settles each pushed instruction.** An instruction pushed into the round's own turn joins the
     rows the round took and is settled with the round, under its name.
   - **What the agency answers.** Words it answers `delivered` are the round's from then on; words it answers
-    `waiting` or `refused` go back to the front of what waits, and a `waiting` turn is offered nothing more
-    (`docs/boundary-api.md`, 「The agency」). Until the agency answers, the words a push took stand with the
+    `waiting` or `refused` go back to the front of what waits in their own rooms, and a `waiting` turn is offered
+    nothing more (`docs/boundary-api.md`, 「The agency」). Until the agency answers, the words a push took stand with the
     working turn rather than with the push alone, so an agent's reset reaches them: a cut-off heard meanwhile
     lets them go unread with everything else waiting for the agent (`docs/wake.md`, 「An agent's reset」), a push
     it overtook before it went out does not go out, and whatever the agency answers one already sent, nothing

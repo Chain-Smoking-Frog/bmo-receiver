@@ -116,20 +116,27 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
 
 ## What came in meanwhile
 
-- **Words that come while the turn works go into it.** Words the room queue hands over while the turn works are
-  pushed into it at its next look (`docs/bmo-window.md`, 「The openings」, `push`): the paragraph is the lines a
-  round's own turn carries, chat lines and system lines in the order they arrived, and the agent's program takes them
-  between tool calls. The turn takes the quiet instructions delivered meanwhile in the same paragraph.
+- **Words that come while the turn works go into it.** Words the room queue hands over while a turn of the lane's
+  round works, the working room's own and any other room's on the same lane, are pushed into it at its next look
+  (`docs/bmo-window.md`, 「The openings」, `push`): the paragraph is the lines a round's own turn carries, chat lines
+  and system lines in the order they arrived, each chat line keeping its room tag, and the agent's program takes them
+  between tool calls. The turn takes the quiet instructions delivered meanwhile for the working room in the same
+  paragraph. A room keeping a program of its own is a lane of its own, and its words wait for its own round.
 - **The agent judges each message it was shown.** Every message pushed into the turn is the round's own once the
-  agency says it was delivered: it is read when the turn ends, the read mark moving past it, and the agent answers it
-  or leaves it unanswered as it judges, with its own sends.
-- **All waiting words join.** Every word that came into the room goes into its working round at the next look,
-  whatever its sender; each line names the sender it came under, and the agent judges who spoke.
-- **What no push put in waits for the next round.** Words the turn refused, words whose provider takes none while it
-  works, and words that came while the push was held back wait in the room's buffer and open the room's next round.
-  Where another room waits for the lane, the next round takes the lane after the rooms already waiting for it.
-- **A turn whose run failed showed nothing:** the words pushed into it go back to wait, and a round that is stopped
-  gives back every word pushed into it.
+  agency says it was delivered. When the working turn ends successfully, the working room's own messages are read
+  there, its read mark moving past them, and the agent answers them or leaves them unanswered as it judges, with its
+  own sends. Another room's messages are read in that room's own conversation: its read mark advances, its
+  conversation is marked answered and its queued mark clears, and it opens no round for them; its message batch,
+  read position and window stay that room's.
+- **All waiting words join.** Every waiting word of the lane goes into its working turn at the next look, whatever
+  its sender and room; each line names the room and sender it came under, and the agent judges who spoke.
+- **What no push put in waits for its own room's next round.** Words the turn refused, words whose provider takes
+  none while it works, and words that came while the push was held back wait in their own room's buffer and open
+  that room's next round. Where another room waits for the lane, the next round takes the lane after the rooms
+  already waiting for it.
+- **A turn whose run failed showed nothing:** the words pushed into it go back to each room's own buffer, and that
+  room's round opens after the working one; a round that is stopped gives back every word pushed into it, and an
+  agent's reset lets them go unread in their own rooms.
 
 ## The round log
 

@@ -81,9 +81,10 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   sticker. The files route lists it, and the agent's note for it is `emoticon: <path>` in place of `file: <path>`.
 - **A video or an animation with no file name of its own** is filed as `video` with the extension its type
   implies, and a sound with none as `voice` with its own (`policy/roads.toml`, `gathering`).
-- **A turn names the room's files its words hand over.** A turn sent to a room's or a supervisor's session, and
-  words pushed into its working turn, name as `files` every stored file of the room their words name by its path:
-  a message file's stored path and a picture's, read from this room's rows alone. The agency lays each where the
+- **A turn names the room's files its words hand over.** A turn sent to a room's or a supervisor's session names
+  as `files` every stored file of the room its words name by its path: a message file's stored path and a
+  picture's, read from that room's rows alone; words pushed into a working turn name the stored files of every room
+  they came from, read from each of those rooms' rows. The agency lays each where the
   session's program opens it, on a node of another account among them, and the words then name it there
   (`docs/boundary-api.md`, 「Calls the receiver makes」); a person is never asked to send a file again because the
   program stands elsewhere.

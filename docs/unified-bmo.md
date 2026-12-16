@@ -22,11 +22,15 @@
 - **One window:** every turn put into the session, whatever brought it, is composed by one module and handed the
   same memories and reference (`docs/bmo-window.md`).
 - **Words that arrive while a round works** go into the working turn at its next look where the program takes
-  words mid-turn, but only the running round's own room's words, and only where they keep the standing and the
-  tools the round's prompt declared. Another room's words wait for that room's own round, because a round's
-  answer goes to its room alone.
+  words mid-turn: the words of any room of the same lane, each line keeping its own room tag, and the working
+  room's quiet instructions, where they keep the standing and the tools the round's prompt declared. A room
+  keeping a program of its own is a lane of its own, and its words wait for its own round. The round's answer
+  still goes to its room alone, and another room's words settle into their own room's read mark and
+  conversation.
 - **What stays per room:** a room's message batch, read position and conversation window remain that
-  room's own. Just before handling, the latest state of the common session is read.
+  room's own, and a room's word pushed into another room's turn leaves its own buffer and returns there when the
+  push is refused, the turn fails or the turn is reset. Just before handling, the latest state of the common
+  session is read.
 - **During a rest and a session fold,** waiting rooms are shown no typing.
 
 ## The system prompt and the room switch
@@ -59,8 +63,9 @@
   answer's destination.
 - **No leaking between rooms:** even if one session remembers several rooms' conversations, a group room is never
   shown information from another room or the private chat.
-- **A turn's lines cover only its own room.** The previous room's rights and instructions do not carry over to
-  the next room.
+- **A room's rights and instructions stay its own.** A turn's lines may carry another room's waiting words under
+  that room's own tags, and none of that room's rights or instructions; the previous room's rights and
+  instructions do not carry over to the next room.
 
 ## Console conversation in the private chat
 

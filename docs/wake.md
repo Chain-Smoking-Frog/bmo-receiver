@@ -248,9 +248,10 @@ its rounds.
 
 - **A message that is to reach the session goes through its room's queue, which holds it no time:** the round
   policy's `queue_ms` is zero, so the message is handed over the moment it lands, woken or forwarded to the
-  conversation already talking, together with whatever else landed in the same instant. Words that land once the
-  round's turn works join that turn (`docs/bmo-window.md`, 「The openings」, `push`), so nothing is held back to be
-  gathered.
+  conversation already talking, together with whatever else landed in the same instant. Words that land once a
+  turn of the lane's round works join that turn, its own room's or another lane room's (`docs/bmo-window.md`,
+  「The openings」, `push`), so nothing is held back to be gathered. A room keeping a program of its own is a lane
+  of its own, and its words wait for its own round.
 - **Each turn says in the journal how long its selection took:** the gate's reference, split into the supervisor's
   switches, the room's audience and the gate's own answer, and the whole, so a turn slow to reach
   the agent's program names which read held it.
@@ -274,7 +275,8 @@ its rounds.
   so the room never reads the line twice; a road that carried the line and gave it no number has sent it, and the
   record keeps it under its own number (`docs/unified-bmo.md`, 「The cases」). A line that went out restarts the room's
   window; a send that failed fails no round, and what the round read stays read (`docs/messages.md`, 「Read marker」).
-- **What arrives while a round is running waits in the buffer** and is read when that round hands over.
+- **What arrives while a round is running waits in its room's buffer** and is read when that round hands over or is
+  pushed into the working turn of its lane.
 - **A round goes through the receiver's own parts, every agent's conversations alike:** the turn composed by the
   window is carried into the agent's session through the agency (`POST /sessions`, `GET /sessions/{sessionId}`,
   `POST /sessions/{sessionId}/turns`, and the turn's `turn.created` and `turn.ended` on the event stream); every
@@ -282,12 +284,15 @@ its rounds.
   sends (`docs/instruction.md`, 「What it is」), each handed back to the receiver as filed. The round's session is
   noted, a failed round of the agent's own raises its failure order, and the failure orders are looked over on the
   conversations' own clock.
-- **A room's words go into the working turn.** Words the room queue hands over while a turn of a round works are
-  pushed into that turn (`POST /sessions/{sessionId}/turns/{turnId}/inputs`) at the round's next look at it, with the
-  quiet instructions delivered meanwhile where the turn is the round's own (`docs/bmo-window.md`, `push`). The agent
-  judges each message and answers it with its own sends (`docs/instruction.md`, 「What came in meanwhile」). What the
-  agency says was `delivered` is the round's; what is `waiting` or `refused` goes back to wait, and a `waiting` turn is
-  offered nothing more.
+- **A room's words go into the working turn.** Words the room queue hands over while a turn of a lane's round works,
+  its own room's or another lane room's, are pushed into that turn
+  (`POST /sessions/{sessionId}/turns/{turnId}/inputs`) at the round's next look at it, each line keeping its room
+  tag, with the quiet instructions delivered meanwhile where the turn is the round's own and for its room
+  (`docs/bmo-window.md`, `push`). The agent judges each message and answers it with its own sends
+  (`docs/instruction.md`, 「What came in meanwhile」). What the agency says was `delivered` is the round's; another
+  room's delivered words settle into that room's own read mark and conversation, and what is `waiting` or `refused`
+  goes back to wait in its own room, and a `waiting` turn is offered nothing more. A room keeping a program of its
+  own is a lane of its own, and waits for its own round.
 - **What no push put in opens the next round.** A message pushed into a round opens no round afterwards; only words
   the round did not take open the next.
 - **A round folds its session only past the fold share:** once its turn has ended, the session is folded as
