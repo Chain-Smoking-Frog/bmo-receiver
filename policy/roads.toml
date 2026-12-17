@@ -94,6 +94,12 @@ heads = [
   # A file named after the head, as "[File plan.pdf]".
   "[File",
   "[File:",
+  # A placeholder carrying a length or a name before its closing bracket, as "[Video 0:07]", "[Voice 0:05]" or
+  # "[Audio notes.m4a 0:05]".
+  "[Video",
+  "[Voice",
+  "[Audio",
+  "[GIF",
   "[Emoticon]",
   "Emoticon",
   "[Sticker]",

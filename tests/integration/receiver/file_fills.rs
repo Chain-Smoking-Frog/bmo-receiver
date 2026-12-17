@@ -180,6 +180,41 @@ async fn a_placeholder_naming_its_file_after_the_head_is_asked() {
 }
 
 #[tokio::test]
+async fn a_placeholder_carrying_a_length_or_name_before_its_bracket_is_asked() {
+  const ROOM: i64 = -137;
+
+  let chat = StandInChat::new("road-a")
+    .filing(71, FilesAnswer::Files(vec![file("0", "clip.mov", "video/quicktime", b"clip".to_vec())]))
+    .filing(72, FilesAnswer::Files(vec![file("0", "clip.mov", "video/quicktime", b"clip".to_vec())]))
+    .filing(73, FilesAnswer::Files(vec![file("0", "clip.mov", "video/quicktime", b"clip".to_vec())]))
+    .filing(74, FilesAnswer::Files(vec![file("0", "clip.mov", "video/quicktime", b"clip".to_vec())]))
+    .filing(75, FilesAnswer::Files(vec![file("0", "clip.mov", "video/quicktime", b"clip".to_vec())]));
+  let (_scratch, _data, standing, chat) = stood(ROOM, chat).await;
+
+  kept(&standing, ROOM, 71, "[Video 0:07]").await;
+  kept(&standing, ROOM, 72, "[Video note 0:04]").await;
+  kept(&standing, ROOM, 73, "[Voice 0:05]").await;
+  kept(&standing, ROOM, 74, "[Audio notes.m4a 0:05]").await;
+  kept(&standing, ROOM, 75, "[GIF 0:03]").await;
+  kept(&standing, ROOM, 76, "[Video]graphy is a word").await;
+
+  let filled = file_fills::fill(&standing.receiver, ROOM, &pass(None, false)).await.unwrap();
+
+  assert_eq!(
+    filled.rows.iter().map(|row| (row.message, row.outcome)).collect::<Vec<_>>(),
+    vec![
+      (75, Some(FillOutcome::Filled)),
+      (74, Some(FillOutcome::Filled)),
+      (73, Some(FillOutcome::Filled)),
+      (72, Some(FillOutcome::Filled)),
+      (71, Some(FillOutcome::Filled)),
+    ],
+    "a placeholder carrying a length or a name before its closing bracket is asked, newest first; a word that only begins like the head is not"
+  );
+  assert_eq!(chat.asked_files(), vec![75, 74, 73, 72, 71]);
+}
+
+#[tokio::test]
 async fn a_row_that_answered_empty_is_asked_again_with_its_second() {
   const ROOM: i64 = -135;
 
