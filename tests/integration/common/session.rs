@@ -74,7 +74,7 @@ pub struct StandInSession {
   // receiver, the agent and the road its sends are asked on. Where none is set, no answer is said.
   says: Mutex<Option<(bmo_receiver::receiver::Receiver, String, String)>>,
   // The sends, counted from 1, that say their answer though no chat line stands in their prompt, as a send of a
-  // quiet instruction that is no whisper does.
+  // quiet instruction the room hears does.
   says_sends: Mutex<Vec<usize>>,
   // Each send it carried, by its number: whether it stands working yet and its end once it came, as the agency's
   // store is what its output read answers from.
@@ -537,14 +537,11 @@ pub fn handoff_path(prompt: &str) -> Option<String> {
     .find_map(|line| line.find('/').map(|at| line[at..].trim_end().to_owned()))
 }
 
-/// The words of the system's own whispered session line a prompt opens on, where it opens on one.
+/// The words of the system's own session line a prompt opens on, where it opens on one.
 pub fn session_words(prompt: &str) -> Option<&str> {
   let first = prompt.lines().next()?;
 
-  first
-    .strip_prefix("[session][whisper][time:")?
-    .split_once("]: ")
-    .map(|(_, words)| words)
+  first.strip_prefix("[session][time:")?.split_once("]: ").map(|(_, words)| words)
 }
 
 /// What a session does in a send that answers a room: it says `text` into `room` with its `say` tool, as the

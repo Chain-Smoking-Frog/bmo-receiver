@@ -1,7 +1,7 @@
 # The cache warmer's touch of the default answerer's session, as the receiver puts it in (docs/bmo-window.md, 「The
 # touch」). The pass and its clocks are the cache warmer's.
 
-# What a touch says, on the system's own line under the tag `tag` as a whisper. It asks for nothing back, so a
+# What a touch says, on the system's own line under the tag `tag`. It asks for nothing back, so a
 # session reads it as nobody having spoken.
 tag = "session"
 prompt = "keepalive"

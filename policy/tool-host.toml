@@ -13,7 +13,7 @@ kind = "tools-changed"
 sort = "tools-changed"
 summary = "The tool host's {tool} changed"
 # What became of the {tool}, and its {entries}, each written as its full {name}, joined by `joint`: one line, told
-# under the tag the kind names and as a whisper, since nothing needs saying in any room.
+# under the tag the kind names, since nothing needs saying in any room.
 placed = "{tool} placed: {entries}"
 updated = "{tool} updated: {entries}"
 removed = "{tool} removed: {entries}"

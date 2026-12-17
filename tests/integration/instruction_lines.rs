@@ -82,12 +82,11 @@ async fn the_room_is_named_only_where_it_is_not_the_agents_own_private_one() {
 }
 
 #[tokio::test]
-async fn a_whisper_row_and_an_agent_only_row_are_both_whispers() {
+async fn a_plain_row_and_an_agent_only_row_are_read_as_the_same_kind_of_line() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
-  let whisper = Queued {
+  let told = Queued {
     publisher: Some("queue"),
-    whisper: true,
     ..Queued::default()
   };
   let only = Queued {
@@ -95,17 +94,14 @@ async fn a_whisper_row_and_an_agent_only_row_are_both_whispers() {
     agent_only: true,
     ..Queued::default()
   };
-  let told = queue(db, AGENT, OWNER, "asks for #9", &whisper).await.unwrap();
+  let asked = queue(db, AGENT, OWNER, "asks for #9", &told).await.unwrap();
   let quiet = queue(db, AGENT, OWNER, "launch updated", &only).await.unwrap();
-  let lines = read(&scratch, &[told, quiet], &["asks for #9", "launch updated"]).await;
+  let lines = read(&scratch, &[asked, quiet], &["asks for #9", "launch updated"]).await;
 
-  assert_eq!(
-    lines[0],
-    format!("[queue][whisper]{}: asks for #9", time_field(created(&scratch, told).await))
-  );
+  assert_eq!(lines[0], format!("[queue]{}: asks for #9", time_field(created(&scratch, asked).await)));
   assert_eq!(
     lines[1],
-    format!("[tools][whisper]{}: launch updated", time_field(created(&scratch, quiet).await))
+    format!("[tools]{}: launch updated", time_field(created(&scratch, quiet).await))
   );
 }
 

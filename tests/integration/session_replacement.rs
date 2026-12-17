@@ -241,7 +241,7 @@ async fn a_replacement_asks_the_old_session_for_its_handoff_file_and_the_new_ses
   assert_eq!(prompts.len(), 3, "{prompts:?}");
 
   // The old session was asked, once the round ended and before it was ended, to write its handoff at a file
-  // under the data root, as one whispered line of the system's own.
+  // under the data root, as one line of the system's own.
   assert!(
     session_words(&prompts[2]).is_some_and(|words| words.starts_with("handoff to ")),
     "{}",

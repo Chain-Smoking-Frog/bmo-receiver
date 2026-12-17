@@ -667,8 +667,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   no account; where no room stands for it, it is refused `private-room-missing`. Every
   other instruction keeps the room it names, and its voice is the room's answerer or the default answerer. One marked
   `agentOnly` is a record the agent reads and no room hears: a round carrying only such rows sends no room
-  message (`docs/bmo-window.md`, 「Quiet instruction」). One marked `whisper` is one the room hears nothing of
-  either, but it opens a round as any room reply does. A `said.fact` is handed as its string, or as its compact JSON
+  message (`docs/bmo-window.md`, 「Quiet instruction」). A `said.fact` is handed as its string, or as its compact JSON
   where it is no string; a `said.order` as it was given. An instruction for a room whose registration is gone
   goes instead to the private room of the account owning the agent its `agentName` names, naming the room, and never
   into the platform room. One that names no room goes to that same private room. Where it names no agent or that

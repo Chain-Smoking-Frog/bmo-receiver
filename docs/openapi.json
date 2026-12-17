@@ -1510,11 +1510,6 @@
               "string",
               "null"
             ]
-          },
-          "whisper": {
-            "default": false,
-            "description": "Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a round, which an\nagent-only row does not.",
-            "type": "boolean"
           }
         },
         "required": [
@@ -1527,7 +1522,6 @@
           "cause",
           "events",
           "agentOnly",
-          "whisper",
           "ridesUntil",
           "ridesForGood",
           "via",

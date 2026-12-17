@@ -34,6 +34,7 @@ pub mod m20261214_000083_message_caption;
 pub mod m20261214_000084_message_file_state;
 pub mod m20261215_000085_message_place;
 pub mod m20261217_000086_instruction_attempts;
+pub mod m20261217_000087_instruction_whisper_dropped;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -92,6 +93,8 @@ pub const MESSAGE_FILE_STATE: &str = m20261214_000084_message_file_state::NAME;
 pub const MESSAGE_PLACE: &str = m20261215_000085_message_place::NAME;
 /// The migration that renames the instruction row's carrying column to its attempt count.
 pub const INSTRUCTION_ATTEMPTS: &str = m20261217_000086_instruction_attempts::NAME;
+/// The migration that drops the flag whether a quiet instruction was one the room heard nothing of.
+pub const INSTRUCTION_WHISPER_DROPPED: &str = m20261217_000087_instruction_whisper_dropped::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema
 /// is the baseline's.
@@ -190,6 +193,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261214_000084_message_file_state::Migration),
       Box::new(m20261215_000085_message_place::Migration),
       Box::new(m20261217_000086_instruction_attempts::Migration),
+      Box::new(m20261217_000087_instruction_whisper_dropped::Migration),
     ]
   }
 }

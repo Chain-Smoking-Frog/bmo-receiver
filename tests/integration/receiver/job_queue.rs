@@ -93,6 +93,43 @@ async fn an_order_queued_for_a_room_writes_its_row_and_is_read_back_as_pending()
   assert_eq!(front.kicked.times(), 1, "a room reply brings the pass forward as it lands");
 }
 
+// An old producer still sends the `whisper` field it once used for a row the room heard nothing of. The body
+// reads without it and the row stands as an ordinary instruction.
+#[tokio::test]
+async fn an_old_body_carrying_the_dropped_whisper_field_queues_an_ordinary_instruction() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  registered(&scratch, 7).await;
+
+  let (made, queued) = post(
+    &front,
+    "/instructions",
+    json!({
+      "agentName": AGENT, "room": 7, "said": { "order": "check the queue and say nothing." },
+      "sort": "job", "whisper": true,
+    }),
+  )
+  .await;
+
+  assert_eq!(made, StatusCode::CREATED);
+  let id = queued["id"].as_i64().unwrap();
+
+  assert_eq!(
+    get(&front, &format!("/instructions/{id}")).await,
+    (StatusCode::OK, json!({ "id": id, "state": "pending" })),
+  );
+  assert_eq!(
+    rows(
+      &scratch,
+      r#"SELECT COUNT(*) FROM "instructions" WHERE "id" = $1 AND "agent_only" = false AND "cause" = 'reply'"#,
+      vec![id.into()]
+    )
+    .await,
+    1,
+  );
+}
+
 #[tokio::test]
 async fn a_job_status_naming_no_supervisor_goes_to_the_rooms_voice_then_the_default_answerers_owners_private_room()
  {

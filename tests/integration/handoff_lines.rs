@@ -176,7 +176,7 @@ async fn a_clean_asking_consolidates_with_no_handoff_keeps_nothing_and_the_fresh
 
   assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 
-  // The one send asked is the clean close, one whispered line of the system's own, and names no handoff file.
+  // The one send asked is the clean close, one line of the system's own, and names no handoff file.
   let sends = session.sends.lock().unwrap().clone();
 
   assert_eq!(sends.len(), 1, "one send is asked: {:?}", session.prompts());

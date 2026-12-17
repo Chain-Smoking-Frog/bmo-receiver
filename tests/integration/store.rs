@@ -4,10 +4,11 @@
 
 use bmo_receiver::store::migration::{
   ADDED_BY, ADDED_ROOMS, AVATAR_ROOMS, BASELINE, BEFORE, INSTRUCTION_ATTEMPTS, INSTRUCTION_TABLES_DROPPED,
-  INSTRUCTION_WHISPER, LISTINGS, MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE, MESSAGE_READER,
-  Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE,
-  ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAMS,
-  ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED, UNDELIVERED, UNDELIVERED_FILES, UNLISTED_ROOMS, migrate,
+  INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED, LISTINGS, MESSAGE_CAPTION, MESSAGE_FILE_STATE,
+  MESSAGE_PLACE, MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS,
+  RECORD_TABLE, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE,
+  ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED, UNDELIVERED, UNDELIVERED_FILES,
+  UNLISTED_ROOMS, migrate,
 };
 use bmo_receiver::store::{all, one, pool, settings};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
@@ -125,7 +126,8 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
       MESSAGE_CAPTION,
       MESSAGE_FILE_STATE,
       MESSAGE_PLACE,
-      INSTRUCTION_ATTEMPTS
+      INSTRUCTION_ATTEMPTS,
+      INSTRUCTION_WHISPER_DROPPED
     ]
   );
 
@@ -200,6 +202,43 @@ async fn a_room_starts_with_its_avatar_switch_on_only_where_agents_spoke_in_a_pe
   );
 }
 
+// The flag whether a quiet instruction was one the room heard nothing of goes; the rows stand, a row written under
+// the flag included, and is read as an ordinary instruction (docs/bmo-window.md, 「Quiet instruction」).
+#[tokio::test]
+async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_loses_only_the_flag() {
+  let database = Scratch::blank().await;
+  let db = database.db();
+  let before = Migrator::migrations()
+    .iter()
+    .position(|step| step.name() == INSTRUCTION_WHISPER_DROPPED)
+    .unwrap() as u32
+    - 1;
+
+  Migrator::up(db, Some(before)).await.unwrap();
+  database
+    .run(
+      r#"INSERT INTO "instructions" ("agent", "chat_id", "text", "created_at", "whisper")
+         VALUES ('agent-a', -5, 'a standing order', 1, true)"#,
+      vec![],
+    )
+    .await;
+  migrate(db).await.unwrap();
+
+  assert_eq!(
+    database.texts(r#"SELECT "id"::text || '|' || "text" FROM "instructions""#).await,
+    ["1|a standing order"]
+  );
+  assert_eq!(
+    database
+      .texts(
+        r#"SELECT COUNT(*)::text FROM information_schema.columns
+           WHERE "table_name" = 'instructions' AND "column_name" = 'whisper'"#
+      )
+      .await,
+    ["0"]
+  );
+}
+
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
 
 // Every column and index of the schema but the record's, in one line.
@@ -246,7 +285,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 26);
+  assert_eq!(migrate(db).await.unwrap(), 27);
   assert_eq!(
     database.texts(RECORDED).await,
     [
@@ -276,7 +315,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       MESSAGE_CAPTION,
       MESSAGE_FILE_STATE,
       MESSAGE_PLACE,
-      INSTRUCTION_ATTEMPTS
+      INSTRUCTION_ATTEMPTS,
+      INSTRUCTION_WHISPER_DROPPED
     ]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
@@ -313,7 +353,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       MESSAGE_CAPTION,
       MESSAGE_FILE_STATE,
       MESSAGE_PLACE,
-      INSTRUCTION_ATTEMPTS
+      INSTRUCTION_ATTEMPTS,
+      INSTRUCTION_WHISPER_DROPPED
     ]
   );
 }
@@ -360,6 +401,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/message_file_state.sql"),
     include_str!("../../src/store/migration/message_place.sql"),
     include_str!("../../src/store/migration/instruction_attempts.sql"),
+    include_str!("../../src/store/migration/instruction_whisper_dropped.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

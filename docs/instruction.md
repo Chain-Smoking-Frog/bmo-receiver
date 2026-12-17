@@ -102,7 +102,7 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   room on the agent's one session across rooms: a handoff and a keepalive touch. A round in another room never waits
   on one. A room is owed a note from the agent's answer in it until its note is updated, kept in
   `<agent>_notes_owed` (`docs/store.md`), the last of them the room last answered in.
-- **The update send is one line.** It is the system's own whispered line naming the room (`chat-round.toml`,
+- **The update send is one line.** It is the system's own line naming the room (`chat-round.toml`,
   `[situation]`, `tag`, `line`) and carries neither the note nor the room's messages; the session reads the room for
   itself. Its answer is the note, and the row of the last message the note has read to is kept with it, where the room
   has no note yet at the newest of the latest messages the policy names (`recent_messages`). A send that answers
