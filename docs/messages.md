@@ -365,9 +365,10 @@ them up in its own round, or lets them go.
 - **Nothing shows it** in a room whose round the rest's gate holds back, before the provider has answered again
   after an outage, or while that room's compaction is in progress, and a round of a console talk never moves a
   room's typing state.
-- **A chat service's typing state fades after a few seconds,** so it is renewed every four while on, one renewal
-  per room however often it is asked for, and it is off whenever a round has ended, answered or failed; a failure
-  to send the state never touches the round.
+- **The typing state is put out when the `say`'s send ends, whether it went out or failed,** and stays off when a
+  round has ended, answered or failed, or the room is forgotten, so a round that stalls or crashes leaves no mark
+  standing. A chat service's typing state fades after a few seconds, so it is renewed every four while on, one
+  renewal per room however often it is asked for; a failure to send the state never touches the round.
 - **The console's stream tells the same moments** as the answerer's `typing` mark in the room, on when the room is
   first shown typing and off when it stops (`docs/receiver.md`, 「Typing and presence」).
 

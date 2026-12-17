@@ -1052,7 +1052,7 @@ async fn a_rounds_judgements_are_attached_from_its_start_under_the_line_it_said(
 }
 
 #[tokio::test]
-async fn the_answerer_is_told_writing_from_its_answer_let_through_to_the_rounds_end() {
+async fn the_answerer_is_told_writing_while_its_answer_is_on_its_way() {
   let round = Round::said_meanwhile().await;
   let typing = round.standing.heard.events("typing");
   let ons: Vec<bool> = typing.iter().map(|event| event["on"] == true).collect();
@@ -1060,7 +1060,7 @@ async fn the_answerer_is_told_writing_from_its_answer_let_through_to_the_rounds_
   assert!(!ons.is_empty() && ons.len().is_multiple_of(2), "{typing:?}");
   assert!(
     ons.chunks(2).all(|pair| pair == [true, false]),
-    "each answer on, then off at its round's end: {ons:?}"
+    "each answer on while its send runs, then off as the send ends: {ons:?}"
   );
   assert!(
     typing.iter().all(|event| event["who"] == json!({ "kind": "answerer" })
@@ -1068,6 +1068,30 @@ async fn the_answerer_is_told_writing_from_its_answer_let_through_to_the_rounds_
       && event["lastsMs"].is_null()),
     "the answerer's mark, under the speaker its sends are told under, standing until told off: {typing:?}"
   );
+}
+
+#[tokio::test]
+async fn an_answer_puts_its_typing_out_as_soon_as_the_send_ends_with_the_turn_still_working() {
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  round.hear(1, FIRST).await;
+  until("the first turn", || round.session.working()).await;
+  let answer = round.say(ANSWER).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+  assert!(round.session.working(), "the turn is still working after its answer went out");
+  let typing = round.standing.heard.events("typing");
+  let ons: Vec<bool> = typing.iter().map(|event| event["on"] == true).collect();
+
+  assert_eq!(ons, [true, false], "on while the send runs, off once it ends: {typing:?}");
+  assert!(
+    round.standing.receiver.present().writing_in(OWNER).is_empty(),
+    "no typing mark stands once the send ends, though the turn has not ended: {:?}",
+    round.standing.receiver.present().writing_in(OWNER)
+  );
+
+  round.session.let_go();
+  until("the round's end", || round.runner.idle() && !round.session.working()).await;
 }
 
 #[tokio::test]

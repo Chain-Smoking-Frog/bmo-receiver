@@ -1017,8 +1017,9 @@ flowchart TD
 
 - **The room's answerer is shown writing when the chat services are.** Its `typing` event goes on when the
   receiver starts showing the answerer typing on the room's own road, the moment a line of the round starts its send
-  (`docs/messages.md`, 「Typing」), and off when the round ends, answered or failed, or the room is forgotten, so
-  every surface agrees. It carries the round's `speaker` as the round's other events do (`docs/api.md`, 「Events and
+  (`docs/messages.md`, 「Typing」), and off when that send ends, whether it went out or failed, and again when the
+  round ends, answered or failed, or the room is forgotten, so every surface agrees and a stalled round leaves no
+  mark standing. It carries the round's `speaker` as the round's other events do (`docs/api.md`, 「Events and
   the live board」).
 - **A round that works before its answer is let through** is on the stream as a round at work already, and shows no
   mark.

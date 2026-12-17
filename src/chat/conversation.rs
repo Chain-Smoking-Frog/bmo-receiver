@@ -1943,7 +1943,12 @@ impl Conversations {
       spoken: said.spoken,
       send: said.send,
     };
-    let sent = target.send_tried(&outgoing).await?;
+    let sent = target.send_tried(&outgoing).await;
+
+    // The room is no longer shown typing once the send is over, whether the words went out or the send failed.
+    target.shown_typing(chat_id, false).await;
+
+    let sent = sent?;
 
     // Everything that follows the room's answer going out (docs/wake.md, 「The room's queue and the round」): the
     // room waits no longer, its window follows the agent's own words, and the round that said them is no silent
