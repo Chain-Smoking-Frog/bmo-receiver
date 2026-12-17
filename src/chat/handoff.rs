@@ -283,8 +283,8 @@ pub struct Asking {
 
 impl Asking {
   /// The agent's round to ask, once every asking for it ahead of this one has ended; none where an asking ahead
-  /// holds the line while its handoff round waits on the agency, since the asking then comes from inside the very
-  /// handoff round the one ahead waits on, and waiting in line behind it would never end.
+  /// holds the line while its handoff send waits on the agency, since the asking then comes from inside the very
+  /// handoff send the one ahead waits on, and waiting in line behind it would never end.
   pub async fn begin(receiver: &Receiver, agent: &str) -> Option<Self> {
     let line = UNDER_WAY
       .lock()

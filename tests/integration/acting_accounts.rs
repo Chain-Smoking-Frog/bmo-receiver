@@ -294,7 +294,7 @@ async fn a_web_unit_answering_nothing_links_no_speaker() {
   );
 }
 
-// The typed round the agency reads the supervisor's program on, typed by `typed_by`.
+// The typed line the agency reads the supervisor's program on, typed by `typed_by`.
 fn typed(typed_by: Option<i64>) -> Option<TypedLine> {
   Some(TypedLine {
     started_at: 10,
@@ -329,7 +329,7 @@ async fn a_line_its_owner_typed_into_the_program_is_his_own_round_and_no_one_els
     "a typist no account names opens nothing: {unknown}"
   );
 
-  // Once the agency reads no typed round, the round is judged by its round alone: none carried opens nothing.
+  // Once the agency reads no typed line, the round is judged by its own record alone: none carried opens nothing.
   front.standing.agency.typing(None);
   let ended = asked(&front, None).await;
   assert_eq!(ended["personalRound"], json!(false), "{ended}");

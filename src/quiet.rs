@@ -7,7 +7,7 @@ use sea_orm::DatabaseConnection;
 
 use crate::chat::double_slots;
 
-/// Whether a restart of the receiver would cut what follows the run: a round the receiver carries, every one of
+/// Whether a restart of the receiver would cut what follows the run: a send the receiver carries, every one of
 /// which names a round. What a run is decides, never a word of its name; a room it answers is no sign, since a
 /// job's run names its room too.
 pub fn counts(run: &OpenRun) -> bool {

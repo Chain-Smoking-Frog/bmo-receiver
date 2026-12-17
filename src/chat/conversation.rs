@@ -1212,11 +1212,11 @@ impl Conversations {
   }
 
   /// The agent's standing session asked for its handoff ahead of a fresh session the agency opens
-  /// (docs/unified-bmo.md, 「Replacing the session」), behind the agent's round as an owed replacement is: a round
-  /// doing its own work between two of its rounds is waited for, and words that arrive meanwhile wait for the
-  /// fresh session. A round that itself waits on the agency is not waited for, since the round it waits on cannot
-  /// end before the handoff is answered; it keeps the agent's round while the asking goes. Once it is asked, the
-  /// words failed rounds gave back go to the fresh session's first round in their rooms. The room's line for it
+  /// (docs/unified-bmo.md, 「Replacing the session」), behind the agent's send as an owed replacement is: a round
+  /// doing its own work between two of its sends is waited for, and words that arrive meanwhile wait for the
+  /// fresh session. A round that itself waits on the agency is not waited for, since the send it waits on cannot
+  /// end before the handoff is answered; it keeps the agent's send while the asking goes. Once it is asked, the
+  /// words failed rounds gave back go to the fresh session's first send in their rooms. The room's line for it
   /// goes to the room `asked` names, else the room of the round it was asked behind, else the owner's private room.
   pub async fn hand_off(
     &self,
@@ -3507,10 +3507,10 @@ impl Follower {
     }
   }
 
-  // What the round took joins the round: its messages shown to the round, waiting for the marks that settle them,
-  // its instructions among the rows the round settles, carried by the round that took them. What it refused goes
-  // back to the front of what waits, and a round that says it is waiting takes no more. What a cut-off let go while
-  // the push was out neither joins the round nor goes back.
+  // What the send took joins the send: its messages shown to the send, waiting for the marks that settle them,
+  // its instructions among the rows the send settles, carried by the send that took them. What it refused goes
+  // back to the front of what waits, and a send that says it is waiting takes no more. What a cut-off let go while
+  // the push was out neither joins the send nor goes back.
   pub async fn settle(&self, outcome: AsideOutcome) {
     let chat_id = self.chat_id;
     let Some(offered) = self.offered().take() else { return };

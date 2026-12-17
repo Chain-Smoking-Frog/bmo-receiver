@@ -46,10 +46,10 @@ fn asks() -> bool {
 }
 
 /// 200 with the file's path and size where the standing session wrote it, 204 where the agent has no session to
-/// ask, it wrote nothing, it closed clean or no session was asked. A round doing its own work between two rounds is
-/// waited for, one that itself waits on the agency is not, and a session already in a round is waited for until
-/// that round ends. An asking while a handoff of the same agent is under way waits for it in line, and is then
-/// answered by the handoff kept, as an asking again within the policy's span is; one made while that handoff's round
+/// ask, it wrote nothing, it closed clean or no session was asked. A round doing its own work between two of its sends is
+/// waited for, one that itself waits on the agency is not, and a session already in a send is waited for until
+/// that send ends. An asking while a handoff of the same agent is under way waits for it in line, and is then
+/// answered by the handoff kept, as an asking again within the policy's span is; one made while that handoff send
 /// waits on the agency comes from inside it and is answered 204 at once. An asking still waiting as the service is
 /// told to stop is answered 503 `stopping`. An asking that asks no session tells the room's line alone, at once.
 pub async fn hand_off(

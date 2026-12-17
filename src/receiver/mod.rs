@@ -523,7 +523,7 @@ pub struct Receiver {
   // out: a handoff the agency asks from such a send never waits for that round (docs/unified-bmo.md,
   // 「Replacing the session」).
   at_agency: Arc<tokio::sync::watch::Sender<std::collections::HashMap<String, usize>>>,
-  // The agents whose handoff round waits on the agency now, counted as `at_agency` is.
+  // The agents whose handoff send waits on the agency now, counted as `at_agency` is.
   handing_at_agency: Arc<tokio::sync::watch::Sender<std::collections::HashMap<String, usize>>>,
   // Whether the service was told to stop: a request that waits without a bound ends on it.
   stop: Arc<tokio::sync::watch::Sender<bool>>,
@@ -711,7 +711,7 @@ impl Receiver {
     }
   }
 
-  /// The agent's handoff round marked as waiting on the agency, until the mark is dropped.
+  /// The agent's handoff send marked as waiting on the agency, until the mark is dropped.
   pub fn handoff_waits_on_agency(&self, agent: &str) -> AtAgency {
     self
       .handing_at_agency
@@ -723,7 +723,7 @@ impl Receiver {
     }
   }
 
-  /// Ends once the agent's handoff round waits on the agency; never where none comes to.
+  /// Ends once the agent's handoff send waits on the agency; never where none comes to.
   pub async fn handoff_at_agency(&self, agent: &str) {
     Self::came(&self.handing_at_agency, agent).await;
   }

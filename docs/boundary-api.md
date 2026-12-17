@@ -295,7 +295,7 @@ after a number it no longer keeps answers `missed`, and the receiver then hands 
 Of the events whose shape the receiver reads:
 
 - **`session.changed`** names `session`, `run` and `at`, beside `waiting`, what the run waits for while the agency holds its program back, its `for` the reason code the round's
-  picture carries as `waitingOn` (`docs/api.md`, `run-progress`), or null as the wait clears, and `end` where the run ended: the send's `SendEnd`, with `run`, `outcome`, `ending`, `answer`, `answers`, `reason`, `engineError` and
+  picture carries as `waitingOn` (`docs/api.md`, `run-progress`), or left out as the wait clears, and `end` where the run ended: the send's `SendEnd`, with `run`, `outcome`, `ending`, `answer`, `answers`, `reason`, `engineError` and
   `delivery`, `taken` or `blocked`, which the receiver reads as the send's `delivered` and `blocked`. `answers` is
   each run's answer of the program the round spanned, `text` and `opened` (`handed` or `program`), which the
   round's answer is built from; an end that carries
