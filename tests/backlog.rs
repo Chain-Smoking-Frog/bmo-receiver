@@ -132,7 +132,7 @@ async fn a_restart_serves_each_room_from_the_line_that_wakes_its_agent_once_and_
   assert_eq!(prompts.len(), 2, "{prompts:#?}");
   assert!(prompts[0].contains("in the second room"), "the lower room id is served first");
   assert!(prompts[1].contains("in the first room"));
-  // The second room's turn answers the waking line and the one after it, never the chatter before it; the first
+  // The second room's round answers the waking line and the one after it, never the chatter before it; the first
   // room's answers its waking line alone, never the call gone cold before the while.
   assert_eq!(round.session.answered(), [vec![3, 4], vec![3]]);
 

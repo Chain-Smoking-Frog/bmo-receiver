@@ -661,7 +661,7 @@ impl Drop for UnderWay {
 /// for — and whether it holds a people's word the record gives no sender number to, which stands for nobody the
 /// receiver can ask about. The one thing it is read for is the route naming the account an agent's verbs act as,
 /// which settles from these whether the round is one person's own, so a tool of that person's own data acts for him
-/// and for nobody else (docs/api.md, 「Supervisors」). Nor are `in_round`, `busy`, `round_room` or what a round of
+/// and for nobody else (docs/api.md, 「Supervisors」). Nor are `in_round`, `busy`, `round_room` or what a send of
 /// the round holds open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answering {

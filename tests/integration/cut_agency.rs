@@ -158,7 +158,7 @@ impl Cut {
   }
 
   // Waits, bounded, until the receiver heard the agency name send 1 and wrote it down as carrying the row, so a stop
-  // after it cuts a send the receiver knows rather than a send whose send it never heard named.
+  // after it cuts a send the receiver knows rather than a send it never heard named.
   async fn carried(&self, id: i64) {
     self
       .row_until(
@@ -431,7 +431,7 @@ async fn a_send_that_ends_unheard_while_the_stream_listens_is_found_by_the_compa
   // own this time, whose end is told as ever.
   cut.runner.of(AGENT).instruct(OWNER, CHECK.to_owned(), Some(id), None, vec![]).await;
 
-  until("the send sent again", || cut.served.runs() == [1, 2]).await;
+  until("the send made again", || cut.served.runs() == [1, 2]).await;
   cut.says().await;
   cut.served.end(2, ANSWER);
   until("the answer in the room", || !cut.sent().is_empty()).await;

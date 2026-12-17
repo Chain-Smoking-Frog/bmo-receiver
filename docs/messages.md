@@ -398,7 +398,7 @@ them up in its own round, or lets them go.
   round (`docs/wake.md`, 「The room's queue and the round」). A round that failed for anything but a stop asked
   of it puts the marker back where it stood before the round, and the words it took, with those that came in while it
   worked, wait for the room's next round, and the service says once which words have started waiting. They are that
-  round's new messages, so its round stands under them as the failed one did: its speakers, its reference, its
+  round's new messages, so the round stands under them as the failed one did: its speakers, its reference, its
   reply and what the owner is owed. Only a failure the agency answered is counted on them, and words counted the
   round policy's `failure_limit` times are left read with the round that failed last; the words that came in while
   that round worked never stood in a round of their own, so they wait for the next at a count below the limit.

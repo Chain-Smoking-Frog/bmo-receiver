@@ -476,8 +476,8 @@ pub async fn carried_by(db: &DatabaseConnection, ids: &[i64], session: &str) -> 
   .map(drop)
 }
 
-/// The rows of a round that ended with its message or its skip: each a round carried settled under the round, and
-/// each no round carried back to pending (docs/bmo-window.md, 「Quiet instruction」). The rows given back.
+/// The rows of a round that ended with its message or its skip: each a send carried settled under the round, and
+/// each no send carried back to pending (docs/bmo-window.md, 「Quiet instruction」). The rows given back.
 pub async fn settle(db: &DatabaseConnection, round: &str, ids: &[i64]) -> Result<Vec<i64>, Fault> {
   if ids.is_empty() {
     return Ok(vec![]);

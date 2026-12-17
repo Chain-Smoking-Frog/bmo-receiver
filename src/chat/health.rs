@@ -33,7 +33,7 @@ pub async fn silenced(receiver: &Receiver, agent: &str, _chat_id: i64) -> bool {
 }
 
 /// Whether the rest closes the agent's own road: the rest stands and the agency does not answer that the agent's
-/// one road takes a round through it, so any round on that road could only fail until the rest lifts.
+/// one road takes a send through it, so any round on that road could only fail until the rest lifts.
 pub async fn road_rests(receiver: &Receiver, agent: &str) -> bool {
   resting(receiver).await.unwrap_or(false) && !road_answers(receiver, agent).await.unwrap_or(false)
 }

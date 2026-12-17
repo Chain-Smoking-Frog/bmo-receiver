@@ -519,8 +519,8 @@ pub struct Receiver {
   // How many replacements and handoffs of each agent's session have ended since the service stood, by which a
   // round tells that its session was replaced while it went.
   handovers: Arc<std::sync::Mutex<std::collections::HashMap<String, u64>>>,
-  // How many rounds of each agent wait on the agency now, their round sent and not ended or refused and waited
-  // out: a handoff the agency asks from such a round never waits for that round (docs/unified-bmo.md,
+  // How many rounds of each agent wait on the agency now, their send gone out and not ended or refused and waited
+  // out: a handoff the agency asks from such a send never waits for that round (docs/unified-bmo.md,
   // 「Replacing the session」).
   at_agency: Arc<tokio::sync::watch::Sender<std::collections::HashMap<String, usize>>>,
   // The agents whose handoff round waits on the agency now, counted as `at_agency` is.

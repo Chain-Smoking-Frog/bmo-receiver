@@ -252,7 +252,7 @@ fn key_of(asking: &Asking) -> String {
   )
 }
 
-/// The number of the last of the agency's events the receiver heard, from which a send sent now is followed.
+/// The number of the last of the agency's events the receiver heard, from which a send made now is followed.
 async fn heard_mark(receiver: &Receiver) -> Option<i64> {
   use crate::hearing::Marks;
 

@@ -59,7 +59,7 @@ async fn a_draw_posts_its_line_answers_its_result_and_its_successor_answers_the_
   assert!(second[0].starts_with("draw 2: "), "{second:?}");
   assert!(second[2].contains("its seed answers commitment"), "{second:?}");
   assert!(second[4].contains("bmo draw verify 2"), "{second:?}");
-  // The result is answered in the call alone: nothing is queued for a later turn.
+  // The result is answered in the call alone: nothing is queued for a later round.
   assert_eq!(
     scratch
       .count(r#"SELECT COUNT(*) FROM "instructions" WHERE "chat_id" = $1"#, [ROOM.into()].to_vec())

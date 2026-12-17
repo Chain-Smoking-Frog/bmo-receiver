@@ -96,7 +96,7 @@ no room carries a tone layer.
 - **`quiet`** says whether work stands under way that a restart of the receiver would cut, for the testbed's wait
   before a deployment's flip (`testbed.toml`, `quiet`): it names each piece of work that counts by what it is,
   never by a word of its name, however long it has run. It asks the agency for the runs still open and counts
-  every round the receiver carries, the run naming its `round`: each send the receiver makes names one, its
+  every send the receiver carries, the run naming its `round`: each send the receiver makes names one, its
   round's, or one of its own for a send outside any round (a console talk, the warmer's touch), and a restart cuts
   the following of each. A run naming no round is no send of the receiver's: a job's run names its room and no
   round, and the agency answers `jobId` on no run, so a room is no sign of a chat round. The agency
@@ -642,6 +642,6 @@ Statements the receiver makes that a sibling's document does not yet match, each
   chat session, while the receiver reports a fold under the agency's id of the session (「The brain」 above): the
   fold the agent reports at a hand-off clears the marks of no key that outlives its own send, until the brain's
   tool reports under a name the session keeps across its sends.
-- **The agency's usage by round** is read by round: every send of a round goes out naming its round, so the agency's
+- **The agency's usage by send** is read by round: every send of a round goes out naming its round, so the agency's
   ledger opens each under the round's name. No document of the agency
-  states a per-round usage record the console reads beside a round's pipeline rows yet.
+  states a per-send usage record the console reads beside a round's pipeline rows yet.

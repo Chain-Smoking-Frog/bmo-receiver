@@ -256,7 +256,7 @@
   asks the agent's standing session, usually still alive in its pane, for its handoff file exactly as a
   replacement does, waited on until its send ends. The asking stands behind the agent's send as an owed
   replacement does: a round doing its own work between two of its sends is waited for, so no round is cut
-  there. A round that itself waits on the agency — its send sent and not yet ended, or refused and waited
+  there. A round that itself waits on the agency — its send gone out and not yet ended, or refused and waited
   out — is never waited for: the fresh session the agency asks ahead of is the one that round's send goes on,
   so the send cannot end before the handoff is answered, and the asking goes at once while the round keeps the
   agent's send. Either way the agent's send is held while the handoff is asked, so words that arrive wait

@@ -633,7 +633,7 @@ async fn a_round_refused_because_the_session_is_in_another_send_waits_for_it_and
 
   let sent = &session.prompts()[1];
 
-  assert!(sent.contains(WORDS), "the round sent its send again once the other ended: {sent}");
+  assert!(sent.contains(WORDS), "the round sent again once the other send ended: {sent}");
   assert!(sent.contains("[message:1]"), "{sent}");
 }
 

@@ -68,7 +68,7 @@ pub async fn resting(receiver: &Receiver) -> Result<bool, NotReceived> {
   Ok(rest(receiver).await?.resting)
 }
 
-/// Whether an agent's one road takes a round now, while the rest closes Claude Code's.
+/// Whether an agent's one road takes a send now, while the rest closes Claude Code's.
 pub async fn road_answers(receiver: &Receiver, agent: &str) -> Result<bool, NotReceived> {
   receiver.units.agency.road_answers(agent).await.map_err(NotReceived::from)
 }

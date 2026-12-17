@@ -149,7 +149,7 @@ async fn a_re_attachment_to_a_running_run_gives_what_it_waits_for() {
   let mut followed = cut_after_its_start(&agency).await;
 
   let Ok(Step::Event(event)) = followed.next().await else {
-    panic!("a running run is told as what it waits for now")
+    panic!("a running send is told as what it waits for now")
   };
 
   assert_eq!(event.kind, "session.changed");

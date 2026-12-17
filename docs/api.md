@@ -1162,7 +1162,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 - **A line typed straight into the supervisor's program is the typist's own round while the program is on it.**
   The receiver asks the agency afresh on every call (its `GET /supervisors/{supervisorName}/typed-line`), which
   reads the line off the program's record and its pane: open from the typed line until the send ends, is cut off
-  or its program is gone, and never for words the system put into the program. The line answers true only where
+  or its program is gone, and never for words the system put into the program. `personalRound` answers true for it only where
   the agency names the account acting as the one that alone reaches the pane, and no room's own program of the
   supervisor carries a round at the same time; a round the receiver carries into the same program must be that
   account's own as well. A typist the agency names no account for opens nothing, and an agency that does not
