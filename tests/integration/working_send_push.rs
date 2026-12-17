@@ -1,7 +1,7 @@
 //! Words pushed into a working send (docs/boundary-api.md, 「The agency」; docs/bmo-window.md, `push`): what the
 //! round offers goes to the agency's session push under the send's session, the round settles on what the agency
-//! said, a refusal or a push that failed holds the next offer for the policy's gap, and a push answered that no
-//! such send is going tells the round its send ended unheard.
+//! said, a send waiting on a person, a refusal or a push that failed holds the next offer for the policy's gap,
+//! and a push answered that no such send is going tells the round its send ended unheard.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -67,32 +67,27 @@ async fn words_the_send_took_settle_as_delivered_and_hold_no_gap() {
 }
 
 #[tokio::test]
-async fn a_send_waiting_on_a_person_settles_as_waiting_and_holds_no_gap() {
-  let agency = saying(Some(Said::Waiting));
-  let round = Offering::of(Some("more words"));
-
-  assert_eq!(pushed(&agency, SESSION, &round).await, Offered::default());
-  assert_eq!(round.settled(), [AsideOutcome::Waiting]);
-}
-
-#[tokio::test]
-async fn a_refused_push_and_a_failed_one_settle_as_refused_and_hold_the_next_offer_for_the_gap() {
+async fn a_push_the_send_did_not_take_holds_the_next_offer_for_the_gap() {
   let gap = Duration::from_millis(CHAT_ROUND.pushing.refused_gap_ms);
 
-  for said in [Some(Said::Refused), None] {
+  for (said, settled) in [
+    (Some(Said::Waiting), AsideOutcome::Waiting),
+    (Some(Said::Refused), AsideOutcome::Refused),
+    (None, AsideOutcome::Refused),
+  ] {
     let agency = saying(said);
     let round = Offering::of(Some("more words"));
     let before = tokio::time::Instant::now();
     let offered = pushed(&agency, SESSION, &round).await;
-    let until = offered.quiet_until.expect("a refusal holds a gap");
+    let until = offered.quiet_until.expect("words not taken hold a gap");
 
     assert!(
       !offered.run_gone,
-      "a refusal and a call that did not arrive say nothing of the send's end"
+      "an answer and a call that did not arrive say nothing of the send's end"
     );
 
     assert!(until >= before + gap, "the next offer waits the policy's gap");
-    assert_eq!(round.settled(), [AsideOutcome::Refused]);
+    assert_eq!(round.settled(), [settled]);
   }
 }
 

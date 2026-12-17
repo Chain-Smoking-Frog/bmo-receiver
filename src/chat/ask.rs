@@ -971,9 +971,9 @@ impl Carry {
 }
 
 /// What became of an offer of the words that came for the lane's rooms while a round works: the moment before
-/// which nothing more is offered, where a refusal or a push that failed asks for that gap, whether the agency
-/// answered that no such run is going, and whether the look had no words at all and therefore asked the agency
-/// nothing.
+/// which nothing more is offered, where a send waiting on a person, a refusal or a push that failed asks for that
+/// gap, whether the agency answered that no such run is going, and whether the look had no words at all and
+/// therefore asked the agency nothing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Offered {
   pub quiet_until: Option<tokio::time::Instant>,
@@ -1010,7 +1010,7 @@ pub async fn pushed(agency: &dyn Agency, session: &str, aside: &dyn Aside) -> Of
   aside.settle(said.into()).await;
 
   Offered {
-    quiet_until: (said == Said::Refused)
+    quiet_until: matches!(said, Said::Waiting | Said::Refused)
       .then(|| tokio::time::Instant::now() + Duration::from_millis(CHAT_ROUND.pushing.refused_gap_ms)),
     run_gone,
     unasked: false,

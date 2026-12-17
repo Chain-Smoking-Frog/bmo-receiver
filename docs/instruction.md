@@ -130,9 +130,10 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   read position and window stay that room's.
 - **All waiting words join.** Every waiting word of the lane goes into its working send at the next look, whatever
   its sender and room; each line names the room and sender it came under, and the agent judges who spoke.
-- **What no push put in waits for its own room's next round.** Words the send refused, words whose provider takes
-  none while it works, and words that came while the push was held back wait in their own room's buffer and open
-  that room's next round. Where another room waits for the lane, the next round takes the lane after the rooms
+- **What no push put in waits in its own room.** Words the send refused or met with a wait on a person wait in
+  their own room's buffer and are offered again every `refused_gap_ms` (`chat-round.toml`, `[pushing]`) while the
+  send works. What it has not taken by its end, as where its provider takes no words while it works, opens that
+  room's next round. Where another room waits for the lane, the next round takes the lane after the rooms
   already waiting for it.
 - **A send whose run failed showed nothing:** the words pushed into it go back to each room's own buffer, and that
   room's round opens after the working one; a round that is stopped gives back every word pushed into it, and an

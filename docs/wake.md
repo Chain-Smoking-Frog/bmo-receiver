@@ -292,8 +292,8 @@ its rounds.
   (`docs/bmo-window.md`, `push`). The agent judges each message and answers it with its own sends
   (`docs/instruction.md`, 「What came in meanwhile」). What the agency says was `delivered` is the round's; another
   room's delivered words settle into that room's own read mark and conversation, and what is `waiting` or `refused`
-  goes back to wait in its own room, and a `waiting` send is offered nothing more. A room keeping a program of its
-  own is a lane of its own, and waits for its own round.
+  goes back to wait in its own room and is offered again after the gap while the send works. A room keeping a
+  program of its own is a lane of its own, and waits for its own round.
 - **What no push put in opens the next round.** A message pushed into a round opens no round afterwards; only words
   the round did not take open the next.
 - **A round folds its session only past the fold share:** once its send has ended, the session is folded as

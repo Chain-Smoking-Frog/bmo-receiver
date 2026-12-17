@@ -379,7 +379,7 @@ read from the brain itself.
     instructions; the sends of the session's own work take no push, and words that come while they work wait
     (`docs/instruction.md`, 「What came in meanwhile」).
   - **Only while the send works.** The round looks at its working send every `look_ms` (`chat-round.toml`,
-    `[pushing]`), and offers nothing for `refused_gap_ms` after the agency refused a push. The agency decides
+    `[pushing]`), and offers nothing for `refused_gap_ms` after a push the send did not take. The agency decides
     twice whether the send still works and puts the words in only where the send's provider declares that it
     takes words mid-send; a provider that does not answers every push refused, and its words wait for the next
     round. A push that went in is waited on, bounded, until the session's record holds it.
@@ -390,14 +390,15 @@ read from the brain itself.
     says it was delivered. When the working send ends successfully, the working room's own messages join its batch
     and move its read mark past them; each other room's messages are consumed in that room's own conversation,
     advancing its read mark, marking it answered and clearing its queued mark, and that room opens no round for
-    them. The agent answers each or leaves it unanswered as it judges, with its own sends. A send whose run failed,
-    a round that is stopped, or a push the agency refused gives each pushed message back to its own room's buffer,
-    and that room's round opens next.
+    them. The agent answers each or leaves it unanswered as it judges, with its own sends. A send whose run failed
+    or a round that is stopped gives each pushed message back to its own room's buffer, and that room's round
+    opens next.
   - **How the round settles each pushed instruction.** An instruction pushed into the round's own send joins the
     rows the round took and is settled with the round, under its name.
   - **What the agency answers.** Words it answers `delivered` are the round's from then on; words it answers
-    `waiting` or `refused` go back to the front of what waits in their own rooms, and a `waiting` send is offered
-    nothing more (`docs/boundary-api.md`, 「The agency」). Until the agency answers, the words a push took stand with the
+    `waiting` or `refused` go back to the front of what waits in their own rooms and are offered to the send again
+    after the gap, and what it has not taken by its end waits for the next round (`docs/boundary-api.md`,
+    「The agency」). Until the agency answers, the words a push took stand with the
     working send rather than with the push alone, so an agent's reset reaches them: a cut-off heard meanwhile
     lets them go unread with everything else waiting for the agent (`docs/wake.md`, 「An agent's reset」), a push
     it overtook before it went out does not go out, and whatever the agency answers one already sent, nothing

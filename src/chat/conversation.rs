@@ -426,7 +426,6 @@ pub struct Carried {
   pushed: Vec<String>,
   pushed_instructions: Vec<String>,
   open: bool,
-  shut: bool,
   pushing: bool,
   // What the push under way took out of the conversation, until the agency answers for it; a cut-off takes it
   // from here.
@@ -452,7 +451,6 @@ impl Carried {
       pushed: vec![],
       pushed_instructions: vec![],
       open: true,
-      shut: false,
       pushing: false,
       taken: None,
       own: vec![],
@@ -490,9 +488,8 @@ struct Taken {
   events: Vec<SituationEvent>,
 }
 
-/// What became of words pushed into a working round: the round took them, its program waits on a person so it
-/// takes no more, or they did not go in. The carrying reads the agency's answer to the push and names one of
-/// these.
+/// What became of words pushed into a working round: the round took them, its program waits on a person, or they
+/// did not go in. The carrying reads the agency's answer to the push and names one of these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AsideOutcome {
   Delivered,
@@ -3418,7 +3415,7 @@ impl Follower {
       let mut state = conversations.state();
       let carried = state.active.get_mut(&chat_id)?.carried.as_mut()?;
 
-      if !carried.open || carried.shut || carried.pushing {
+      if !carried.open || carried.pushing {
         return None;
       }
 
@@ -3513,9 +3510,9 @@ impl Follower {
   }
 
   // What the send took joins the send: its messages shown to the send, waiting for the marks that settle them,
-  // its instructions among the rows the send settles, carried by the send that took them. What it refused goes
-  // back to the front of what waits, and a send that says it is waiting takes no more. What a cut-off let go while
-  // the push was out neither joins the send nor goes back.
+  // its instructions among the rows the send settles, carried by the send that took them. What it did not take,
+  // refused or met by a wait on a person, goes back to the front of what waits. What a cut-off let go while the
+  // push was out neither joins the send nor goes back.
   pub async fn settle(&self, outcome: AsideOutcome) {
     let chat_id = self.chat_id;
     let Some(offered) = self.offered().take() else { return };
@@ -3528,10 +3525,6 @@ impl Follower {
         let Some(carried) = conv.carried.as_mut() else { return };
 
         carried.pushing = false;
-
-        if outcome == AsideOutcome::Waiting {
-          carried.shut = true;
-        }
 
         let Some(taken) = carried.taken.take() else { return };
 

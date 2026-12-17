@@ -330,6 +330,37 @@ async fn an_answer_the_chain_keeps_from_its_chat_service_is_not_sent_and_the_rou
   assert!(round.sent().is_empty(), "{:?}", round.sent());
 }
 
+#[tokio::test]
+async fn words_a_waiting_send_did_not_take_are_offered_again_and_go_into_it() {
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Waiting);
+  round.hear(1, FIRST).await;
+  until("the first send", || round.session.working()).await;
+  round.hear(2, LATER).await;
+  until("the words back in the room", || {
+    round.pushes().len() == 1 && round.runner.of(AGENT).buffered(OWNER) == [2]
+  })
+  .await;
+
+  // The wait on the person is over, and so is the policy's gap.
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  tokio::time::pause();
+  tokio::time::advance(Duration::from_millis(CHAT_ROUND.pushing.refused_gap_ms)).await;
+  tokio::time::resume();
+  until("the words offered again", || {
+    round.pushes().len() == 2 && round.runner.of(AGENT).buffered(OWNER).is_empty()
+  })
+  .await;
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
+
+  let prompts = round.session.prompts();
+
+  assert!(round.pushes()[1].1.contains(LATER), "{:?}", round.pushes());
+  assert_eq!(prompts.len(), 1, "the words open no next round: {prompts:#?}");
+}
+
 async fn pushed_into(answer: &str) -> (Round, Arc<Events>, Value) {
   let events = Arc::new(Events::new());
   let round = Round::stood(timings(), StandInSession::new(SESSION, answer), Some(events.clone())).await;

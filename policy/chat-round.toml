@@ -120,8 +120,8 @@ agency = "a restart of the agency your session runs through"
 rest = "the usage rest, which has now lifted"
 
 # How often a working round is offered the words that came for its room while it works and its run's log is read
-# for its picture, in milliseconds, and how long it is offered none after the agency refused a push, since each
-# offer composes its words afresh.
+# for its picture, in milliseconds, and how long it is offered none after the agency answered a push `waiting` or
+# `refused`, since each offer composes its words afresh.
 [pushing]
 look_ms = 1000
 refused_gap_ms = 10000
