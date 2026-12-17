@@ -1127,7 +1127,7 @@ async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_
     "{speech:?}"
   );
   assert_eq!(voice_notes(&owner), [(FileBody::Inline(stand_in_sound(1)), WORDS.to_owned())]);
-  assert!(texts(&owner).is_empty(), "the round's own round text goes out as no line");
+  assert!(texts(&owner).is_empty(), "the round's own text goes out as no line");
 
   let lines = owner.standing.voice.lines();
 
@@ -1136,7 +1136,7 @@ async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_
 }
 
 // "speak is refused off a voice road and for an emotion outside the set, and said outside its own round it is
-// handed to the room's supervisor; the round's own round text goes out as no line"
+// handed to the room's supervisor; the round's own text goes out as no line"
 #[tokio::test]
 async fn speak_is_refused_off_a_voice_road_for_an_unknown_emotion_and_handed_outside_its_round() {
   const WORDS: &str = "Written, since this road sends no voice note.";
@@ -1170,6 +1170,6 @@ async fn speak_is_refused_off_a_voice_road_for_an_unknown_emotion_and_handed_out
 
   assert!(after["handed"].is_i64(), "outside its round the words are handed: {after}");
   assert!(voice_notes(&owner).is_empty());
-  assert!(texts(&owner).is_empty(), "the round's own send text went out as no line");
+  assert!(texts(&owner).is_empty(), "the round's own text went out as no line");
   assert!(owner.standing.voice.briefed().iter().all(|one| one.kind != "speech"));
 }

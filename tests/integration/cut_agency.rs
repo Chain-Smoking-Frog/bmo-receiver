@@ -28,7 +28,7 @@ use crate::integration::common::units::{
 /// What the agency's send ends with.
 const ANSWER: &str = "Here is what was asked.";
 
-/// The session the agent's sends go on.
+/// The session the agent's rounds go on.
 const SESSION: &str = "agent-a@room";
 
 /// The instruction the round carries.

@@ -45,7 +45,7 @@ fn voices(road: &StandInChat) -> Vec<Option<ChatVoice>> {
 }
 
 #[tokio::test]
-async fn the_switch_is_off_until_someone_who_governs_the_room_rounds_it_on() {
+async fn the_switch_is_off_until_someone_who_governs_the_room_turns_it_on() {
   let scratch = Scratch::new().await;
   let front = stood_on(&scratch, OWNER, vec![road()]).await;
 

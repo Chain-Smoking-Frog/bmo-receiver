@@ -24,7 +24,7 @@ use crate::integration::common::units::{
   woken,
 };
 
-/// The room-scoped session the default answerer's sends go on.
+/// The room-scoped session the default answerer's rounds go on.
 const SESSION: &str = "agent-a@room";
 
 /// The one session across the agent's rooms.

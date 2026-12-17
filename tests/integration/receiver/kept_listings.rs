@@ -638,7 +638,7 @@ async fn a_room_past_its_span_is_asked_for_once_while_the_road_keeps_failing() {
 
 // A refusal the service means — its account no longer stands in the room — takes the list it kept with it.
 #[tokio::test]
-async fn a_road_that_rounds_away_from_listing_a_room_takes_its_own_kept_list_away() {
+async fn a_road_that_turns_away_from_listing_a_room_takes_its_own_kept_list_away() {
   let scratch = Scratch::new().await;
   let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
   let front = front(&scratch, chat.clone(), spans()).await;

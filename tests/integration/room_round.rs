@@ -39,7 +39,7 @@ use crate::integration::common::units::{
 /// What the session's every send ends with.
 const ANSWER: &str = "Here is what was asked.";
 
-/// The session the default answerer's sends go on.
+/// The session the default answerer's rounds go on.
 const SESSION: &str = "agent-a@room";
 
 const TOKEN: &str = "the-token";
@@ -855,7 +855,7 @@ async fn a_said_line_no_send_put_in_is_refused_and_the_round_ends_having_read_it
 #[tokio::test]
 async fn a_said_line_the_agents_own_account_is_refused_stays_unsent_and_its_refusal_says_why() {
   // The agent holds an account of its own on the service, not the service's own, and is owned by a person
-  // besides: the service sends the account down, and the line goes in no person's account instead.
+  // besides: the service turns the account down, and the line goes in no person's account instead.
   let mut agent = owned_by(registration(AGENT, "Agent A", vec![ADDRESS], None), OWNERS_ACCOUNT);
 
   agent.row.insert(

@@ -31,7 +31,7 @@ const ADDED: &str = "agent-c";
 /// What the session's every send ends with, where it answers.
 const ANSWER: &str = "Here is what was asked.";
 
-/// The session the agent's sends go on.
+/// The session the agent's rounds go on.
 const SESSION: &str = "agent-c@room";
 
 /// The second the room's words are said from: a message's moment is this and its number.

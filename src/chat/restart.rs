@@ -267,11 +267,9 @@ pub fn back_notice(reason: Option<&Value>) -> Voiced {
   }
 
   let cut = match reason["cut"].as_str() {
-    Some("turn" | "round") => &said.cut_round,
+    Some("round") => &said.cut_round,
     Some("job") => &said.cut_job,
-    _ if reason["turnCut"].as_bool() == Some(true) || reason["roundCut"].as_bool() == Some(true) => {
-      &said.cut_round
-    }
+    _ if reason["roundCut"].as_bool() == Some(true) => &said.cut_round,
     _ if reason["jobCut"].as_bool() == Some(true) => &said.cut_job,
     _ => &said.cut_none,
   };

@@ -195,10 +195,10 @@ async fn an_own_room_s_send_goes_on_beside_the_main_lane_s_held_send(scope: Opti
   session.let_go();
   until("the rounds' end", || runner.idle() && !session.working()).await;
 
-  // A room that sends its own program off goes on the main lane from its next send.
+  // A room that turns its own program off goes on the main lane from its next round.
   own_program::set(receiver.db(), OWN, false, 2).await.unwrap();
   hand(OWN, 3, "words after the room let its program go").await;
-  until("the send after", || {
+  until("the round after", || {
     session.rooms().iter().filter(|one| **one == Some(OWN)).count() == 2
   })
   .await;
@@ -208,7 +208,7 @@ async fn an_own_room_s_send_goes_on_beside_the_main_lane_s_held_send(scope: Opti
   assert_eq!(
     runner.holding(AGENT, OWN).map(|holding| holding.lane().to_owned()),
     Some(AGENT.to_owned()),
-    "the room's send after is held on the main lane"
+    "the room's round after is held on the main lane"
   );
   assert!(
     bmo_receiver::receiver::Runner::say(

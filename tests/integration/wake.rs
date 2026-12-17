@@ -1289,7 +1289,7 @@ async fn a_supervisor_whose_account_stands_in_a_group_room_answers_it_when_calle
 // "A supervisor standing in a room may be turned off there": it stays and answers nothing, and a room whose every
 // supervisor is off is answered by nobody rather than by the default answerer.
 #[tokio::test]
-async fn a_supervisor_rounded_off_in_a_room_answers_nothing_there_until_it_is_on_again() {
+async fn a_supervisor_turned_off_in_a_room_answers_nothing_there_until_it_is_on_again() {
   let (scratch, _data, standing) = stood(&[-170]).await;
 
   shared(&scratch, &[-170]).await;
