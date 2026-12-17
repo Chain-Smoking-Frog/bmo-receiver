@@ -1,6 +1,6 @@
 //! The line a quiet instruction's row is read as (docs/messages.md, 「The line grammar」): its publisher, else the
-//! first word of its kind, as the tag; the room only where it is not the agent's own private one; `[whisper]` for a
-//! whisper row and for an agent-only one; `[again]` once a restart cut a round that carried it; its own time.
+//! first word of its kind, as the tag; the room only where it is not the agent's own private one; `[again]` once a
+//! restart cut a round that carried it; its own time.
 
 use std::sync::Arc;
 

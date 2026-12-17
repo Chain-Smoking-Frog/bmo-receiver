@@ -204,8 +204,7 @@ async fn pending(db: &DatabaseConnection) -> Result<Vec<Row>, Fault> {
 }
 
 /// One quiet instruction as a round names it: the words the row handed over, the unit that published it, the room
-/// it is for, whether the room is named in its line, whether the room hears nothing of it, whether it was handed
-/// before, and the moment it was queued.
+/// it is for, whether the room is named in its line, whether it was handed before, and the moment it was queued.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notice {
   pub id: i64,
@@ -214,7 +213,6 @@ pub struct Notice {
   pub room: i64,
   /// Whether the line names its room: any room but the agent's own private one.
   pub names_room: bool,
-  pub whisper: bool,
   pub again: bool,
   pub at: i64,
 }
@@ -249,7 +247,7 @@ pub async fn notices(receiver: &Receiver, ids: &[i64], texts: &[String]) -> Vec<
     if let Ok(rows) = all(
       db,
       &format!(
-        r#"SELECT "id", "agent", "chat_id", "kind", "publisher", "whisper", "agent_only", "restarts", "created_at"
+        r#"SELECT "id", "agent", "chat_id", "kind", "publisher", "restarts", "created_at"
            FROM "instructions" WHERE "id" IN ({numbered})"#
       ),
       values,
@@ -263,8 +261,6 @@ pub async fn notices(receiver: &Receiver, ids: &[i64], texts: &[String]) -> Vec<
           room: row.try_get("", "chat_id").unwrap_or_default(),
           kind: row.try_get("", "kind").ok().flatten(),
           publisher: row.try_get("", "publisher").ok().flatten(),
-          whisper: row.try_get::<bool>("", "whisper").unwrap_or_default()
-            || row.try_get::<bool>("", "agent_only").unwrap_or_default(),
           again: row.try_get::<i64>("", "restarts").unwrap_or_default() > 0,
           at: row.try_get("", "created_at").unwrap_or_default(),
         });
@@ -302,7 +298,6 @@ pub async fn notices(receiver: &Receiver, ids: &[i64], texts: &[String]) -> Vec<
             .unwrap_or_else(|| publisher_of(row.kind.as_deref())),
           room: row.room,
           names_room: private != Some(row.room),
-          whisper: row.whisper,
           again: row.again,
           at: row.at,
         }
@@ -313,7 +308,6 @@ pub async fn notices(receiver: &Receiver, ids: &[i64], texts: &[String]) -> Vec<
         publisher: publisher_of(None),
         room: 0,
         names_room: false,
-        whisper: false,
         again: false,
         at: now_ms(),
       },
@@ -330,24 +324,19 @@ struct Held {
   room: i64,
   kind: Option<String>,
   publisher: Option<String>,
-  whisper: bool,
   again: bool,
   at: i64,
 }
 
 /// One quiet instruction as the session reads it, on a line of the system's own (docs/messages.md, 「The line
-/// grammar」): the publisher's tag, then the room where it is not the agent's own private one, `[whisper]` where
-/// the room hears nothing of it and `[again]` where it was handed before, the time, and the words.
+/// grammar」): the publisher's tag, then the room where it is not the agent's own private one and `[again]` where it
+/// was handed before, the time, and the words.
 pub fn line(notice: &Notice) -> String {
   let said = &CHAT_ROUND.instructions;
   let mut tags = fill_marks(&said.tag, &[("publisher", &notice.publisher)]);
 
   if notice.names_room {
     tags.push_str(&fill_marks(&said.room, &[("room", &notice.room.to_string())]));
-  }
-
-  if notice.whisper {
-    tags.push_str(&said.whisper);
   }
 
   if notice.again {
@@ -357,16 +346,15 @@ pub fn line(notice: &Notice) -> String {
   super::shape::line(&tags, notice.at, &notice.text, &[])
 }
 
-/// One line of the system's own that stands in a round with no row behind it, under the tag `publisher`, as a
-/// whisper where the room hears nothing of it, at the moment `at`.
-pub fn plain(publisher: &str, whisper: bool, text: &str, at: i64) -> String {
+/// One line of the system's own that stands in a round with no row behind it, under the tag `publisher`, at the
+/// moment `at`.
+pub fn plain(publisher: &str, text: &str, at: i64) -> String {
   line(&Notice {
     id: 0,
     text: text.to_owned(),
     publisher: publisher.to_owned(),
     room: 0,
     names_room: false,
-    whisper,
     again: false,
     at,
   })
@@ -944,9 +932,6 @@ pub struct Queued<'a> {
   /// Whether this is an agent-only notice: a record the agent reads and no room hears. A round carrying only such
   /// rows sends no message (docs/bmo-window.md, 「Quiet instruction」).
   pub agent_only: bool,
-  /// Whether the room hears nothing of it: the agent handles it and says nothing. Unlike an agent-only row it
-  /// still opens a round.
-  pub whisper: bool,
   /// Whether somebody waits on it; a row for the agent alone is housekeeping whatever this says.
   pub cause: Cause,
   pub sort: Option<&'a str>,
@@ -1058,8 +1043,8 @@ pub async fn queue_told(
 
   let written = one(
     &transaction,
-    r#"INSERT INTO "instructions" ("agent", "chat_id", "text", "created_at", "kind", "via", "events", "rides", "ride_until", "sort", "summary", "agent_only", "run_id", "cause", "publisher", "whisper")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+    r#"INSERT INTO "instructions" ("agent", "chat_id", "text", "created_at", "kind", "via", "events", "rides", "ride_until", "sort", "summary", "agent_only", "run_id", "cause", "publisher")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        RETURNING "id""#,
     vec![
       agent.into(),
@@ -1077,7 +1062,6 @@ pub async fn queue_told(
       queued.run_id.into(),
       cause_of(queued).word().into(),
       publisher.into(),
-      Value::Bool(Some(queued.whisper)),
     ],
   )
     .await?;

@@ -209,11 +209,9 @@ pub struct Instructions {
   pub repeat_minutes: i64,
   pub room_removed: String,
   /// The fields of a quiet instruction's line (docs/messages.md, 「The line grammar」): the publisher's tag, the room
-  /// it is for where that is not the agent's own private room, `[whisper]` where the room hears nothing of it and
-  /// `[again]` where it was handed before.
+  /// it is for where that is not the agent's own private room and `[again]` where it was handed before.
   pub tag: String,
   pub room: String,
-  pub whisper: String,
   pub again: String,
   /// The publisher a row is shown as where it carries none and its kind names none.
   pub unknown_publisher: String,

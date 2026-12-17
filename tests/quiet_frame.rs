@@ -1,6 +1,6 @@
 //! How a round's quiet instructions are written (docs/messages.md, 「The line grammar」): one line to a row, its
-//! tag the unit that published it, then the room where it is not the agent's own private one, `[whisper]` where the
-//! room hears nothing of it and `[again]` where it was handed before, then its time and its words.
+//! tag the unit that published it, then the room where it is not the agent's own private one and `[again]` where it
+//! was handed before, then its time and its words.
 
 use bmo_receiver::chat::instructions::{Notice, line, publisher_of, shown};
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -17,7 +17,6 @@ fn notice(publisher: &str) -> Notice {
     publisher: publisher.to_owned(),
     room: -500,
     names_room: false,
-    whisper: false,
     again: false,
     at: AT,
   }
@@ -39,15 +38,14 @@ fn a_row_in_another_room_than_the_agents_private_one_names_it() {
 }
 
 #[test]
-fn a_whisper_and_a_row_handed_before_carry_their_tags_in_order() {
+fn a_row_handed_before_carries_its_tag_after_the_room() {
   let both = Notice {
     names_room: true,
-    whisper: true,
     again: true,
     ..notice("queue")
   };
 
-  assert_eq!(line(&both), format!("[queue][room:-500][whisper][again]{TIME}: {NOTE}"));
+  assert_eq!(line(&both), format!("[queue][room:-500][again]{TIME}: {NOTE}"));
 }
 
 #[test]

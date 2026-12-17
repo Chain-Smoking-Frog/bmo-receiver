@@ -1,8 +1,8 @@
 //! The tool host's catalogue as the receiver hears it (docs/boundary-api.md, 「The tool host」; docs/wake.md,
 //! 「Quiet instructions」): the host's event stream heard for as long as the service runs, resumed after the last
 //! event read and opened afresh where the host holds that event no longer, and each tool placed, updated or
-//! removed told to every supervisor whose standing tool session holds one of its namespaces, as a whispered fact
-//! that rides the agent's next round in any room and wakes nobody.
+//! removed told to every supervisor whose standing tool session holds one of its namespaces, as a fact that rides
+//! the agent's next round in any room and wakes nobody.
 
 use std::sync::Arc;
 use std::time::Duration;

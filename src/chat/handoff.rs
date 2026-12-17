@@ -55,7 +55,7 @@ pub fn instruction(path: &Path) -> String {
   let path = path.display().to_string();
   let chat = &HANDOVER.chat;
 
-  super::instructions::plain(&chat.tag, true, &fill_marks(&chat.ask, &[("path", &path)]), now_ms())
+  super::instructions::plain(&chat.tag, &fill_marks(&chat.ask, &[("path", &path)]), now_ms())
 }
 
 /// The handoff written at `path`, where it stands and is not empty, copied to the newest beside it.
@@ -107,10 +107,9 @@ async fn waited(events: &mut Events, session: &str) -> bool {
   false
 }
 
-/// The instruction a session about to be closed clean consolidates and folds by: one whispered line of the
-/// system's own.
+/// The instruction a session about to be closed clean consolidates and folds by: one line of the system's own.
 pub fn clean_instruction() -> String {
-  super::instructions::plain(&HANDOVER.chat.tag, true, &HANDOVER.chat.clean, now_ms())
+  super::instructions::plain(&HANDOVER.chat.tag, &HANDOVER.chat.clean, now_ms())
 }
 
 /// The closing session asked one more send to write its handoff file, waited on until the send ends however long
@@ -206,8 +205,8 @@ async fn closing_send(receiver: &Receiver, agent: &str, session: &str, chat_id: 
   }
 }
 
-/// The note a new session's first round opens with: one whispered line of the system's own, naming the handoff file
-/// where one stands and neither pasting it nor the transcript.
+/// The note a new session's first round opens with: one line of the system's own, naming the handoff file where one
+/// stands and neither pasting it nor the transcript.
 pub fn carried_note(note: &Note) -> String {
   let chat = &HANDOVER.chat;
   let words = match note {
@@ -216,7 +215,7 @@ pub fn carried_note(note: &Note) -> String {
     Note::Lost => chat.lost.clone(),
   };
 
-  super::instructions::plain(&chat.tag, true, &words, now_ms())
+  super::instructions::plain(&chat.tag, &words, now_ms())
 }
 
 /// The note a fresh session opens on where the session it replaced left no handoff: the transcript the receiver

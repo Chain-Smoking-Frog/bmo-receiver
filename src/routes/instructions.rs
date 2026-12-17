@@ -76,9 +76,6 @@ struct Instruction {
   events: Vec<String>,
   #[serde(default)]
   agent_only: bool,
-  /// Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a round.
-  #[serde(default)]
-  whisper: bool,
   #[serde(default)]
   rides_until: Option<i64>,
   /// Whether it rides its room's rounds for good, opening no round of its own.
@@ -239,7 +236,6 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
     rides_session: false,
     rides_for_good: asked.rides_for_good,
     agent_only: asked.agent_only,
-    whisper: asked.whisper,
     cause: Cause::of_word(asked.cause.as_deref().unwrap_or_default()),
     sort: Some(&asked.sort),
     summary: asked.summary.as_deref(),

@@ -13,7 +13,7 @@ use crate::receiver::Receiver;
 /// What the program is handed beside the line: the line as one of the system's own, under the tag, at the moment
 /// it was typed.
 pub fn context(text: &str, at_ms: i64) -> String {
-  super::instructions::plain(&CHAT_ROUND.typed.tag, false, text, at_ms)
+  super::instructions::plain(&CHAT_ROUND.typed.tag, text, at_ms)
 }
 
 // The default answerer's conversations compose a line typed into its program.

@@ -230,7 +230,7 @@ pub async fn touch(
     }
   }
 
-  let line = super::instructions::plain(&KEEPALIVE.tag, true, &KEEPALIVE.prompt, now);
+  let line = super::instructions::plain(&KEEPALIVE.tag, &KEEPALIVE.prompt, now);
   let asking = Asking {
     chat_id,
     session: String::new(),

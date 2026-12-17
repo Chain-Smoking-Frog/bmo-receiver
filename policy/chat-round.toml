@@ -170,11 +170,9 @@ failure_limit = 3
 repeat_minutes = 10
 room_removed = "This came back from work started in room {room}, whose registration has been removed; nothing goes to that room, so it is told here."
 # The fields a quiet instruction's line opens on (docs/messages.md, 「The line grammar」): the unit that published its
-# row, the room where it is not the agent's own private one, whether the room hears nothing of it and whether it was
-# handed before.
+# row, the room where it is not the agent's own private one, and whether it was handed before.
 tag = "[{publisher}]"
 room = "[room:{room}]"
-whisper = "[whisper]"
 again = "[again]"
 # The publisher a row is shown as where it carries none and its kind names none.
 unknown_publisher = "system"

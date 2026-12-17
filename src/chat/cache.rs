@@ -92,7 +92,6 @@ static HEAD: LazyLock<String> = LazyLock::new(|| {
   sections.extend([
     CHAT_ROUND.instructions.tag.clone(),
     CHAT_ROUND.instructions.room.clone(),
-    CHAT_ROUND.instructions.whisper.clone(),
     CHAT_ROUND.instructions.again.clone(),
   ]);
 

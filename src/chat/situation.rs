@@ -125,14 +125,13 @@ pub fn catch_up(gap: usize, standing: i64) -> bool {
   gap > 0 && standing > i64::try_from(gap).unwrap_or(i64::MAX)
 }
 
-/// The one round that updates the note: the system's own whispered line naming the room. The session reads the note
-/// and the room's record for itself; what the round is asked is the page's rule.
+/// The one round that updates the note: the system's own line naming the room. The session reads the note and the
+/// room's record for itself; what the round is asked is the page's rule.
 pub fn update_prompt(chat_id: i64) -> String {
   let said = &CHAT_ROUND.situation;
 
   super::instructions::plain(
     &said.tag,
-    true,
     &fill_marks(&said.line, &[("room", &chat_id.to_string())]),
     now_ms(),
   )

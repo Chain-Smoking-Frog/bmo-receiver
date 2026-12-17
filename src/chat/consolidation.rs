@@ -28,9 +28,9 @@ pub async fn due(receiver: &Receiver, agent: &str) -> bool {
   }
 }
 
-/// The instruction a session about to be folded consolidates its brain by: one whispered line of the system's own.
+/// The instruction a session about to be folded consolidates its brain by: one line of the system's own.
 pub fn instruction() -> String {
-  super::instructions::plain(&HANDOVER.chat.tag, true, &HANDOVER.chat.consolidate, now_ms())
+  super::instructions::plain(&HANDOVER.chat.tag, &HANDOVER.chat.consolidate, now_ms())
 }
 
 /// The session about to be folded asked one quiet send to consolidate its brain, answering `chat_id`, waited on until it ends; whether it was carried. The fold never waits on more than this: where the
