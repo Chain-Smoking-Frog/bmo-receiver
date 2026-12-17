@@ -1,7 +1,7 @@
 # How the testbed tests, checks, builds and deploys this repository, in the testbed's declaration format.
 
 testbed = 0
-name = "receiver"
+name = "bmo-receiver"
 
 # The Cargo workspace is tested as the root project. The TypeScript client in `crates/receiver-client/ts` is a
 # project of its own, found by its manifest and its lockfile, and checked and tested by its manifest's `check`
