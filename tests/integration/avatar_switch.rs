@@ -45,7 +45,7 @@ fn voices(road: &StandInChat) -> Vec<Option<ChatVoice>> {
 }
 
 #[tokio::test]
-async fn the_switch_is_off_until_someone_who_governs_the_room_turns_it_on() {
+async fn the_switch_is_off_until_someone_who_governs_the_room_rounds_it_on() {
   let scratch = Scratch::new().await;
   let front = stood_on(&scratch, OWNER, vec![road()]).await;
 
@@ -189,7 +189,7 @@ async fn an_agent_named_in_a_room_is_woken_there_only_with_the_switch_on() {
     .message(&inbound(ROOM, 1, "dee, look"), &Context::default(), room)
     .await
     .unwrap();
-  assert!(standing.taken.handed().is_empty(), "off: no turn: {:?}", standing.taken.handed());
+  assert!(standing.taken.handed().is_empty(), "off: no round: {:?}", standing.taken.handed());
 
   bmo_receiver::roads::avatar::set(scratch.db(), ROOM, true, 1).await.unwrap();
   standing
@@ -198,8 +198,12 @@ async fn an_agent_named_in_a_room_is_woken_there_only_with_the_switch_on() {
     .await
     .unwrap();
 
-  let handed: Vec<(String, i64)> =
-    standing.taken.handed().into_iter().map(|turn| (turn.agent, turn.message_id)).collect();
+  let handed: Vec<(String, i64)> = standing
+    .taken
+    .handed()
+    .into_iter()
+    .map(|round| (round.agent, round.message_id))
+    .collect();
 
   assert_eq!(handed, [("agent-d".to_owned(), 2)], "on: the call is handed");
 }

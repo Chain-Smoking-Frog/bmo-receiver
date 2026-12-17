@@ -156,10 +156,10 @@ fn message(id: i64, sent_at: i64, text: &str) -> bmo_receiver::receiver::Inbound
   }
 }
 
-// What a push carries into a working turn is the lines a round's own turn carries, in the order they arrived: no
+// What a push carries into a working send is the lines a round's own send carries, in the order they arrived: no
 // marker, count or scope line stands about them.
 #[tokio::test]
-async fn words_pushed_into_a_working_turn_are_plain_lines_in_the_order_they_arrived() {
+async fn words_pushed_into_a_working_send_are_plain_lines_in_the_order_they_arrived() {
   use bmo_receiver::chat::mid_round::{Push, paragraph};
 
   let scratch = Scratch::new().await;

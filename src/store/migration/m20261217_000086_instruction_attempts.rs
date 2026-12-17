@@ -1,4 +1,4 @@
-//! The count of attempts an instruction row was carried by, an earlier turn's column renamed off turns.
+//! The count of attempts an instruction row was carried by, the earlier column renamed to it.
 
 use sea_orm_migration::prelude::*;
 

@@ -43,7 +43,7 @@ pub struct Composed {
 // Whether the round opens on a session that does not hold the room's conversation: a handover, to a session the
 // agency never opened or one this round will replace, or a return to a room the agent's one session has not
 // answered in (docs/instruction.md, 「The round」; docs/unified-bmo.md, 「Moving between rooms」).
-async fn opening_turn(
+async fn opening_round(
   receiver: &Receiver,
   round: &Round<'_>,
   standing: Option<&str>,
@@ -108,7 +108,7 @@ async fn archived(
   let db = receiver.db();
   let last_read = rows::last_read(db, round.chat_id).await?;
 
-  // A later call of the round carries only what no round handed it yet; a round no room's words opened carries
+  // A later call of the round carries only what no earlier round handed it yet; a round no room's words opened carries
   // none, since words that called nobody are no round's to answer and wait for the next window to open.
   if !opening {
     return if round.batch.is_empty() {
@@ -249,7 +249,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
   // opening after it was off, and the round that opens a session or returns to a room; never an ordinary round. A
   // session fresh to the room reads the room's recent messages there before it answers.
   let reopening = round.first_call && !round.batch.is_empty();
-  let fresh_session = reopening && opening_turn(receiver, round, standing.as_deref()).await?;
+  let fresh_session = reopening && opening_round(receiver, round, standing.as_deref()).await?;
   let unread: Vec<Inbound> = archived(receiver, round, standing.as_deref(), reopening, fresh_session)
     .await?
     .into_iter()

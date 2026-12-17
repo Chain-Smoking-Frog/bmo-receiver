@@ -148,7 +148,7 @@ pub async fn told(receiver: &Receiver, told: &RoomMove) -> Result<(), Fault> {
 
 /// Every move still owed something taken up once, one at a time.
 pub async fn pass(receiver: &Receiver) {
-  let _turn = receiver.moves().lock.lock().await;
+  let _lock = receiver.moves().lock.lock().await;
   let moves = match every(receiver).await {
     Ok(moves) => moves,
     Err(why) => return eprintln!("bmo-receiver: the moved rooms were not read: {}", why.detail),

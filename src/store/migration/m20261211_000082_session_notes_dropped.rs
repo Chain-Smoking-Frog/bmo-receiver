@@ -1,4 +1,4 @@
-//! The record of the situation note a session held, which no turn reads or writes any more.
+//! The record of the situation note a session held, which no round reads or writes any more.
 
 use sea_orm_migration::prelude::*;
 

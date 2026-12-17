@@ -1,5 +1,5 @@
 //! Which road the owner's private chat is answered on (docs/unified-bmo.md, 「The cases」): each road carries the
-//! answer to words that came in on it, and whatever nobody asked for there — a turn opened by the bot's lines alone,
+//! answer to words that came in on it, and whatever nobody asked for there — a round opened by the bot's lines alone,
 //! a line the service says itself, a send that names no road — is kept in the chat's own record, which a road whose
 //! screen shows it reaches, and goes on from there to the chat's other providers. Every other room keeps its own
 //! road for all of it.
@@ -25,7 +25,7 @@ fn roads() -> (Arc<StandInChat>, Arc<StandInChat>) {
 }
 
 #[tokio::test]
-async fn a_turn_of_the_owners_chat_answers_on_a_road_only_for_words_that_came_in_on_it() {
+async fn a_round_of_the_owners_chat_answers_on_a_road_only_for_words_that_came_in_on_it() {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
   let (platform, screen) = roads();

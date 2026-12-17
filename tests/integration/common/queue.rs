@@ -1,6 +1,6 @@
 //! What the receiver's own route tests stand on (`docs/boundary-api.md`, 「Routes served」): the receiver's
 //! routes standing as one router over a scratch schema and a data root of the test's own, asked one request at
-//! a time with no listener, and a recording instruction pass so a test can see that queuing a row woke a turn.
+//! a time with no listener, and a recording instruction pass so a test can see that queuing a row woke a round.
 
 use std::sync::{Arc, Mutex};
 

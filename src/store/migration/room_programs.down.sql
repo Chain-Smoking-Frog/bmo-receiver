@@ -1,4 +1,4 @@
--- Every room's turns back on its supervisors' main lanes, and no room with a brief.
+-- Every room's sends back on its supervisors' main lanes, and no room with a brief.
 
 DROP TABLE room_briefs;
 DROP TABLE room_own_programs;

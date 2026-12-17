@@ -1,5 +1,5 @@
 //! A room reply is an obligation the receiver keeps until a round has taken it (docs/wake.md, 「Quiet instructions」
-//! and 「What the agency's events wake」; docs/bmo-window.md, 「Quiet instruction」): a row is settled only once a turn
+//! and 「What the agency's events wake」; docs/bmo-window.md, 「Quiet instruction」): a row is settled only once a send
 //! carried it, a failed round gives back every row it took and counts only a failure the agency answered, no row is
 //! ever deleted, rows handed to no conversation that stands are made pending again as the agency's stream opens and
 //! handed by the next pass, and the stream resumes after the last event heard.
@@ -58,7 +58,7 @@ impl Rooms for Recorded {
   }
 }
 
-// The state a row stands in: whether it is handed, whether it is settled, how often its text reached a turn that
+// The state a row stands in: whether it is handed, whether it is settled, how often its text reached a send that
 // did not end answered, how often a round the agency answered failed with it, and why it was let go.
 async fn stood(scratch: &Scratch, id: i64) -> (bool, bool, i64, i64, Option<String>) {
   let read = |column: &'static str| {
@@ -104,7 +104,7 @@ async fn a_failed_round_gives_back_every_row_and_counts_only_a_failure_the_agenc
     handed(&scratch, id).await;
   }
 
-  // The round's turn carried the reply's text; the record never reached a turn.
+  // The round's send carried the reply's text; the record never reached a send.
   carried_by(scratch.db(), &[reply], "session-a").await.unwrap();
 
   // A failure where the agency was unreachable counts nothing, however often it comes.
@@ -212,7 +212,7 @@ async fn a_notice_repeated_is_queued_once_and_one_let_go_as_failed_is_not_queued
 }
 
 #[tokio::test]
-async fn a_row_that_rides_for_good_never_opens_a_turn_of_its_own() {
+async fn a_row_that_rides_for_good_never_opens_a_send_of_its_own() {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
@@ -233,12 +233,12 @@ async fn a_row_that_rides_for_good_never_opens_a_turn_of_its_own() {
     .await
     .unwrap();
 
-  assert!(rooms.handed.lock().unwrap().is_empty(), "a rider for good opened a turn");
+  assert!(rooms.handed.lock().unwrap().is_empty(), "a rider for good opened a send");
   assert_eq!(stood(&scratch, id).await, (false, false, 0, 0, None));
 }
 
 #[tokio::test]
-async fn a_round_settles_only_the_rows_a_turn_carried_and_a_restart_deletes_none() {
+async fn a_round_settles_only_the_rows_a_send_carried_and_a_restart_deletes_none() {
   let scratch = Scratch::new().await;
   let carried = queue(scratch.db(), AGENT, OWNER, "a job's ending", &Queued::default()).await.unwrap();
   let uncarried = queue(scratch.db(), AGENT, OWNER, "a review check", &Queued::default()).await.unwrap();
@@ -250,7 +250,7 @@ async fn a_round_settles_only_the_rows_a_turn_carried_and_a_restart_deletes_none
 
   carried_by(scratch.db(), &[carried], "session-a").await.unwrap();
 
-  // A later turn names no carrying of a row a turn carried before.
+  // A later send names no carrying of a row a send carried before.
   carried_by(scratch.db(), &[carried], "double-a").await.unwrap();
   assert_eq!(
     scratch
@@ -264,7 +264,7 @@ async fn a_round_settles_only_the_rows_a_turn_carried_and_a_restart_deletes_none
   assert_eq!(
     stood(&scratch, uncarried).await,
     (false, false, 0, 0, None),
-    "no turn carried it: it waits"
+    "no send carried it: it waits"
   );
 
   // A restart gives back a row it cut off however often it did, and deletes none.

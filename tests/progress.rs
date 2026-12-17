@@ -1,6 +1,6 @@
-//! A turn's run read as it goes: the rollouts drawn as they come and after the turn ends, a failed request and
+//! A send's run read as it goes: the rollouts drawn as they come and after the send ends, a failed request and
 //! the rollouts' bookkeeping changing nothing, the loops' steps read as the other program's record, and the
-//! lines a turn writes and then goes on working shown as its progress lines, its answer and its thinking never.
+//! lines a send writes and then goes on working shown as its progress lines, its answer and its thinking never.
 
 use serde_json::{Value, json};
 
@@ -32,14 +32,14 @@ fn tools(progress: &RunProgress) -> Vec<(Option<&str>, Option<&str>)> {
 }
 
 #[test]
-fn a_pane_program_s_record_draws_the_turn_and_the_usage_it_ended_on() {
+fn a_pane_program_s_record_draws_the_send_and_the_usage_it_ended_on() {
   let working = read_all(
     RunProgress::starting(&[]),
     &[
-      json!({ "kind": "progress", "id": "turn-1", "phase": "thinking", "tool": null }),
-      json!({ "kind": "progress", "id": "turn-1", "phase": "tool", "tool": "bash", "state": "running" }),
-      json!({ "kind": "progress", "id": "turn-1", "context": { "used": 1200, "size": 200000 } }),
-      json!({ "kind": "progress", "id": "turn-1", "usage": {
+      json!({ "kind": "progress", "id": "send-1", "phase": "thinking", "tool": null }),
+      json!({ "kind": "progress", "id": "send-1", "phase": "tool", "tool": "bash", "state": "running" }),
+      json!({ "kind": "progress", "id": "send-1", "context": { "used": 1200, "size": 200000 } }),
+      json!({ "kind": "progress", "id": "send-1", "usage": {
         "inputTokens": 300, "outputTokens": 12, "cacheReadTokens": 200,
       } }),
     ],
@@ -60,7 +60,7 @@ fn a_pane_program_s_record_draws_the_turn_and_the_usage_it_ended_on() {
   let answered = read_all(
     working,
     &[json!({
-      "kind": "answer", "id": "turn-1", "text": "done",
+      "kind": "answer", "id": "send-1", "text": "done",
       "usage": { "inputTokens": 1000, "outputTokens": 40, "cacheReadTokens": 800, "totalTokens": 1040 },
     })],
   );
@@ -76,17 +76,17 @@ fn a_pane_program_s_record_draws_the_turn_and_the_usage_it_ended_on() {
   assert_eq!(answered.written_tokens, Some(40));
 }
 
-// The live figures move only forward while a turn runs: the running totals hold a report of the whole
+// The live figures move only forward while a send runs: the running totals hold a report of the whole
 // spend at the greater of it and what was counted, and the answer's measured figures replace them.
 #[test]
-fn a_report_of_the_turn_s_whole_spend_never_takes_the_live_figure_back() {
+fn a_report_of_the_send_s_whole_spend_never_takes_the_live_figure_back() {
   let working = read_all(
     RunProgress::default(),
     &[
-      json!({ "kind": "progress", "id": "turn-1", "usage": {
+      json!({ "kind": "progress", "id": "send-1", "usage": {
         "inputTokens": 400, "outputTokens": 120, "cacheReadTokens": 900,
       } }),
-      json!({ "kind": "progress", "id": "turn-1", "usage": {
+      json!({ "kind": "progress", "id": "send-1", "usage": {
         "inputTokens": 500, "outputTokens": 30, "cacheReadTokens": 1_000,
       } }),
     ],
@@ -106,7 +106,7 @@ fn a_report_of_the_turn_s_whole_spend_never_takes_the_live_figure_back() {
   let answered = read_all(
     working,
     &[json!({
-      "kind": "answer", "id": "turn-1", "text": "done",
+      "kind": "answer", "id": "send-1", "text": "done",
       "usage": { "inputTokens": 900, "outputTokens": 210, "cacheReadTokens": 1_200 },
     })],
   );
@@ -114,7 +114,7 @@ fn a_report_of_the_turn_s_whole_spend_never_takes_the_live_figure_back() {
   assert_eq!(
     answered.written_tokens,
     Some(210),
-    "the turn's measured whole spend replaces the running total"
+    "the send's measured whole spend replaces the running total"
   );
 }
 
@@ -122,7 +122,7 @@ fn a_report_of_the_turn_s_whole_spend_never_takes_the_live_figure_back() {
 fn a_progress_report_and_the_estimates_its_run_files_keep_one_running_figure() {
   let counting = read_all(
     RunProgress::default(),
-    &[json!({ "kind": "progress", "id": "turn-1", "usage": {
+    &[json!({ "kind": "progress", "id": "send-1", "usage": {
         "inputTokens": 300, "outputTokens": 12, "cacheReadTokens": 200,
       } })],
   );
@@ -142,7 +142,7 @@ fn a_progress_report_and_the_estimates_its_run_files_keep_one_running_figure() {
 
   let restated = read_all(
     counted,
-    &[json!({ "kind": "progress", "id": "turn-1", "usage": {
+    &[json!({ "kind": "progress", "id": "send-1", "usage": {
       "inputTokens": 600, "outputTokens": 8, "cacheReadTokens": 300,
     } })],
   );
@@ -171,7 +171,7 @@ fn the_thinking_count_a_program_reports_moves_only_forward() {
 }
 
 #[test]
-fn a_codex_rollout_draws_the_turn_as_it_goes_and_after_it_ends() {
+fn a_codex_rollout_draws_the_send_as_it_goes_and_after_it_ends() {
   let handed = [("knowledge".to_owned(), "knowledge/sample.md".to_owned(), Some("held"))];
   let working = read_all(
     RunProgress::starting(&handed),
@@ -258,9 +258,9 @@ fn the_loops_steps_read_as_claude_codes_record() {
   let read = read_all(
     RunProgress::default(),
     &[
-      json!({ "kind": "start", "id": "turn-1", "name": "chat", "title": "sample" }),
+      json!({ "kind": "start", "id": "send-1", "name": "chat", "title": "sample" }),
       json!({
-        "kind": "step", "id": "turn-1", "type": "assistant",
+        "kind": "step", "id": "send-1", "type": "assistant",
         "message": {
           "id": "message-1",
           "content": [
@@ -283,7 +283,7 @@ fn the_loops_steps_read_as_claude_codes_record() {
   let answered = read_all(
     read,
     &[json!({
-      "kind": "step", "id": "turn-1", "type": "user",
+      "kind": "step", "id": "send-1", "type": "user",
       "message": { "content": [{ "type": "tool_result", "tool_use_id": "call-1", "content": "listed", "is_error": false }] },
     })],
   );
@@ -455,7 +455,7 @@ fn a_filed_line_counts_the_request_its_message_answers_once_by_its_id() {
   assert_eq!(read.cache_read_tokens, Some(940));
   assert_eq!(read.request_id.as_deref(), Some("m2"));
 
-  let spent = read.spent.expect("what the turn spent");
+  let spent = read.spent.expect("what the send spent");
 
   assert_eq!(
     (spent.input_tokens, spent.cache_read_tokens, spent.cache_write_tokens),
@@ -519,7 +519,7 @@ fn lines_filed_already_told_apart_move_the_phase_the_call_and_the_estimates() {
     filed_all(settled, &[json!({ "id": 5, "kind": "text", "text": "Here is what was asked." })]);
 
   assert_eq!((answering.phase, answering.tool.as_deref()), ("writing", None));
-  // The turn's last words are its answer and no progress line.
+  // The send's last words are its answer and no progress line.
   assert_eq!(answering.said.len(), 1);
   // Nothing of the session's fullness or a request's spend is stated on such a road.
   assert_eq!((answering.context_tokens, answering.spent.clone()), (None, None));
@@ -541,7 +541,7 @@ fn a_failed_line_and_a_line_of_no_such_kind_move_nothing() {
   }
 }
 
-// "the block a turn is still writing stands in the picture by estimate on top of what the lines said, under
+// "the block a send is still writing stands in the picture by estimate on top of what the lines said, under
 // thinking for a thinking block and under the written figure otherwise"
 #[test]
 fn the_block_still_being_written_counts_on_top_of_what_the_lines_said() {
@@ -686,7 +686,7 @@ fn a_here_document_s_opening_is_no_answer_mark() {
   assert_eq!(said(&working), vec![("Writing the notes with cat <<EOF into a file.", 0)]);
 }
 #[test]
-fn what_the_agency_says_a_turn_waits_for_stands_on_its_picture_until_it_clears() {
+fn what_the_agency_says_a_send_waits_for_stands_on_its_picture_until_it_clears() {
   let mut told = Told::default();
   let working = RunProgress::default();
 

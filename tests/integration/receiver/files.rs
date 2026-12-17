@@ -671,7 +671,7 @@ async fn a_file_that_could_not_be_written_keeps_its_row_without_the_file_until_a
 }
 
 #[tokio::test]
-async fn a_voice_note_is_heard_before_its_turn_and_kept_with_its_transcript() {
+async fn a_voice_note_is_heard_before_its_send_and_kept_with_its_transcript() {
   let (scratch, _data, standing) = stood().await;
 
   standing.hearing.saying("Good morning, the backup finished.", Some(2.5));

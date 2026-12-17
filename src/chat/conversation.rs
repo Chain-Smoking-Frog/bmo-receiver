@@ -311,7 +311,7 @@ pub trait Touching: Send + Sync {
   ) -> BoxFuture<'a, Result<TouchAnswer, Fault>>;
 
   /// The replacement the agent's one session owes made now where the agent is quiet: true where one was made,
-  /// false where none was owed or a round holds the agent's round, which makes it once it ends.
+  /// false where none was owed or a round holds the lock, which makes it once it ends.
   fn settle_owed<'a>(&'a self, receiver: &'a Receiver, agent: &'a str) -> BoxFuture<'a, bool>;
 
   /// The agent's standing session asked for its handoff, or to close clean, ahead of a fresh session the agency
@@ -369,7 +369,7 @@ struct Conv {
   // The last line the working round sent into this room with its own `say`, and the road it went on: the line the
   // `brief` tool summarises during the round, or whose opening the round's end speaks when none did.
   last_line: Option<(Sent, String)>,
-  // The round working here, as its own sends read it; none before its round is carried and none once it ends.
+  // The round working here, as its own sends read it; none before its send is carried and none once it ends.
   working: Option<Working>,
 }
 
@@ -753,7 +753,7 @@ impl Lines {
 #[derive(Default)]
 struct State {
   active: HashMap<i64, Conv>,
-  // The rounds under way, each from the moment it takes the agent's round to the moment it gives it back, the
+  // The rounds under way, each from the moment it takes the round lock to the moment it gives it back, the
   // replacement it may make after its last round included.
   rounds: usize,
   // The round the agent carries now: whose words it answers, in which room, for as long as its guard stands.
@@ -772,7 +772,7 @@ struct State {
   folds_itself: HashSet<String>,
   // The speaker each room's rounds are shown as: the agent's name and the number its words are filed under there.
   speakers: HashMap<i64, Value>,
-  // The round each room's round stands as in the live picture while it runs, which the words it takes move on.
+  // The round each room stands as in the live picture while it runs, which the words it takes move on.
   pictured: HashMap<i64, u64>,
   // The agent's own runs going now, by name with the room each runs for, which a reset or a room's removal
   // stands its cancellation over.
@@ -1183,7 +1183,7 @@ impl Conversations {
   }
 
   /// The replacement the agent's one session owes made now where the agent is quiet, behind its round: true where
-  /// one was made. A round holding the round makes it once it ends.
+  /// one was made. A round holding the lock makes it once it ends.
   pub async fn settle_owed(&self) -> bool {
     let Ok(held) = self.0.round.try_lock() else {
       return false;
@@ -1253,7 +1253,7 @@ impl Conversations {
   }
 
   // The words failed rounds gave back while the agent's old session stood, each room's put at the front of what
-  // waits for its next round and that round opened on them, so the fresh session's first round in the room holds
+  // waits for its next send and that send opened on them, so the fresh session's first send in the room holds
   // them as its new messages (docs/messages.md, 「Read marker」). The failures the old session counted on them are
   // cleared. `except` is a room whose words a round failed on the fresh session gave back, left as they stand.
   // Called by whoever holds the agent's round: the rounds it opens wait for it.
@@ -1815,7 +1815,7 @@ impl Conversations {
     self.state().active.values().any(|conv| conv.in_flight)
   }
 
-  /// Whether a round of the agent's is working in the room now, from its first round to the send of its answer.
+  /// Whether a round of the agent's is working in the room now, from its first send until its answer goes out.
   pub fn in_round(&self, chat_id: i64) -> bool {
     self.state().active.get(&chat_id).is_some_and(|conv| conv.in_flight)
   }
@@ -2252,7 +2252,7 @@ impl Conversations {
     self.0.receiver.news().end_round(pictured);
     self.shown_typing(chat_id, false).await;
 
-    // A session the round replaced ahead of its round leaves the words failed rounds gave back in other rooms to
+    // A session the round replaced ahead of its send leaves the words failed rounds gave back in other rooms to
     // the fresh session.
     if self.0.receiver.handovers(self.lane()) != handovers {
       self.hand_given_back(Some(chat_id)).await;
@@ -2515,7 +2515,7 @@ impl Conversations {
     // The round this supervisor carries now, written down for whoever asks whose account its verbs act as
     // (docs/api.md, 「Supervisors」). A word brought in from another room, a line kept under another agent's name
     // and a word the record gives no sender to are each said here once for the whole round, whether they came with
-    // the round or into its working round.
+    // the round or into its working send.
     let mut answering = Answering::of(chat_id).holding(lines.peoples.iter().copied());
 
     if lines.brought_in || super::instructions::relayed(receiver.db(), &ids).await {
@@ -3063,7 +3063,7 @@ impl Conversations {
     }
   }
 
-  /// A round of the room's round about to go out opened to what is pushed into it while it works; its follower's
+  /// A send of the room's round about to go out opened to what is pushed into it while it works; its follower's
   /// finish closes it again.
   pub fn carry_round(&self, chat_id: i64, carried: Carried) {
     if let Some(conv) = self.state().active.get_mut(&chat_id) {

@@ -246,7 +246,7 @@ fn each_reading_holds_its_own_answer_where_the_listing_does_not_stand_ready() {
   assert_eq!(
     (Asked::Audience.holds(), Asked::Governing.holds()),
     (Holds::Current, Holds::Current),
-    "who hears a turn, and who governs the room, are judged off a listing within its span alone"
+    "who hears a round, and who governs the room, are judged off a listing within its span alone"
   );
   assert_eq!(
     (
@@ -255,7 +255,7 @@ fn each_reading_holds_its_own_answer_where_the_listing_does_not_stand_ready() {
       Asked::Matching.holds(),
     ),
     (Holds::Kept, Holds::Kept, Holds::Kept),
-    "every other reading answers what stands kept and calls nobody in beyond it, the turn reading another room for
+    "every other reading answers what stands kept and calls nobody in beyond it, the round reading another room for
      the words it hands in among them"
   );
   assert_eq!(
@@ -638,7 +638,7 @@ async fn a_room_past_its_span_is_asked_for_once_while_the_road_keeps_failing() {
 
 // A refusal the service means — its account no longer stands in the room — takes the list it kept with it.
 #[tokio::test]
-async fn a_road_that_turns_away_from_listing_a_room_takes_its_own_kept_list_away() {
+async fn a_road_that_rounds_away_from_listing_a_room_takes_its_own_kept_list_away() {
   let scratch = Scratch::new().await;
   let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
   let front = front(&scratch, chat.clone(), spans()).await;
@@ -879,7 +879,7 @@ async fn a_passing_failure_after_a_refusal_the_road_means_keeps_a_never_listed_r
   );
 }
 
-// Whose audience a turn is said before, and who governs the room, are not judged off a listing past its span:
+// Whose audience a round is said before, and who governs the room, are not judged off a listing past its span:
 // those readings wait for the new one, while the wake and a screen go on answering off what stands kept.
 #[tokio::test]
 async fn an_audience_is_not_read_off_a_listing_past_its_span() {

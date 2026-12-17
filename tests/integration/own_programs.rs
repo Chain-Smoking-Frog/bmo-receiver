@@ -1,6 +1,6 @@
 //! A room that keeps a program of its own (docs/unified-bmo.md, 「A room with a program of its own」; docs/api.md,
-//! 「Rooms」 and 「Handoffs」): the property and the room's brief set and read through the routes; a supervisor's turn
-//! in such a room going on the room's own lane and session, never waiting on a turn the main lane holds, for both
+//! 「Rooms」 and 「Handoffs」): the property and the room's brief set and read through the routes; a supervisor's send
+//! in such a room going on the room's own lane and session, never waiting on a send the main lane holds, for both
 //! session scopes; the agency's handoff asking by the own room's session id answered in that lane and room.
 
 use std::sync::Arc;
@@ -124,9 +124,9 @@ async fn the_property_and_the_brief_are_set_and_read_through_the_room() {
   assert_eq!(put(&front, &path("brief"), json!({ "brief": 3 })).await.0, StatusCode::BAD_REQUEST);
 }
 
-// The main lane's first turn stands held in the owner's private chat while a word comes in the room keeping a
-// program of its own: that room's turn goes out on its own lane and session all the same.
-async fn an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(scope: Option<&str>) {
+// The main lane's first send stands held in the owner's private chat while a word comes in the room keeping a
+// program of its own: that room's send goes out on its own lane and session all the same.
+async fn an_own_room_s_send_goes_on_beside_the_main_lane_s_held_send(scope: Option<&str>) {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
@@ -136,7 +136,7 @@ async fn an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(scope: Opti
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
   let session =
-    Arc::new(StandInSession::new("agent-a@main", "Answered.").holding_the_first().holding_turn(3));
+    Arc::new(StandInSession::new("agent-a@main", "Answered.").holding_the_first().holding_send(3));
   let receiver = standing.receiver.clone();
   let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
   let mut agent = registration(AGENT, "Agent A", vec![ADDRESS], None);
@@ -164,9 +164,9 @@ async fn an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(scope: Opti
   };
 
   hand(OWNER, 1, "words in the private chat").await;
-  until("the main lane's turn", || session.working()).await;
+  until("the main lane's send", || session.working()).await;
   hand(OWN, 2, "words in the room of its own").await;
-  until("the own room's turn beside the held one", || session.rooms().contains(&Some(OWN))).await;
+  until("the own room's send beside the held one", || session.rooms().contains(&Some(OWN))).await;
 
   assert_eq!(
     session.read(1).map(|output| output.running),
@@ -195,10 +195,10 @@ async fn an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(scope: Opti
   session.let_go();
   until("the rounds' end", || runner.idle() && !session.working()).await;
 
-  // A room that turns its own program off goes on the main lane from its next turn.
+  // A room that sends its own program off goes on the main lane from its next send.
   own_program::set(receiver.db(), OWN, false, 2).await.unwrap();
   hand(OWN, 3, "words after the room let its program go").await;
-  until("the turn after", || {
+  until("the send after", || {
     session.rooms().iter().filter(|one| **one == Some(OWN)).count() == 2
   })
   .await;
@@ -208,7 +208,7 @@ async fn an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(scope: Opti
   assert_eq!(
     runner.holding(AGENT, OWN).map(|holding| holding.lane().to_owned()),
     Some(AGENT.to_owned()),
-    "the room's turn after is held on the main lane"
+    "the room's send after is held on the main lane"
   );
   assert!(
     bmo_receiver::receiver::Runner::say(
@@ -238,18 +238,18 @@ async fn an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(scope: Opti
       Some("agent") => Scope::Agent,
       _ => Scope::Room { room: OWN },
     }),
-    "the room's turn after goes on the supervisor's own scope again"
+    "the room's send after goes on the supervisor's own scope again"
   );
 }
 
 #[tokio::test]
-async fn an_own_room_s_turn_goes_on_beside_the_main_lane_of_a_supervisor_across_rooms() {
-  an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(Some("agent")).await;
+async fn an_own_room_s_send_goes_on_beside_the_main_lane_of_a_supervisor_across_rooms() {
+  an_own_room_s_send_goes_on_beside_the_main_lane_s_held_send(Some("agent")).await;
 }
 
 #[tokio::test]
-async fn an_own_room_s_turn_goes_on_beside_the_main_lane_of_a_supervisor_by_room() {
-  an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(None).await;
+async fn an_own_room_s_send_goes_on_beside_the_main_lane_of_a_supervisor_by_room() {
+  an_own_room_s_send_goes_on_beside_the_main_lane_s_held_send(None).await;
 }
 
 #[tokio::test]
@@ -276,7 +276,7 @@ async fn the_handoff_asked_by_an_own_room_s_session_id_is_that_lane_s_and_answer
   assert_eq!(
     session.rooms(),
     [Some(OWN)],
-    "the handoff turn answers the own room, never the private chat"
+    "the handoff send answers the own room, never the private chat"
   );
   assert_eq!(*session.starts.lock().unwrap(), [Scope::OwnRoom { room: OWN }]);
   assert_eq!(*session.started_for.lock().unwrap(), [AGENT]);

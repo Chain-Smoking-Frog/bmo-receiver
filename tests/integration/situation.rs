@@ -117,7 +117,7 @@ fn a_gap_past_the_policys_bound_is_read_as_its_newest_messages_alone() {
 }
 
 #[test]
-fn the_note_turn_opens_on_one_whispered_session_line_naming_the_room() {
+fn the_note_send_opens_on_one_whispered_session_line_naming_the_room() {
   let prompt = update_prompt(42);
 
   assert!(prompt.starts_with("[session][whisper][time:"), "{prompt}");

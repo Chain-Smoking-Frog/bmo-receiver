@@ -1,5 +1,5 @@
 //! A room's record read through the fixed API (`docs/api.md`): the messages, the read marks, the people, the
-//! answerers and the readings a turn is held to, every one a resource read in the common wire format.
+//! answerers and the readings a round is held to, every one a resource read in the common wire format.
 
 use axum::http::StatusCode;
 use serde_json::json;

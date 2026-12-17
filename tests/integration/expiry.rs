@@ -1,6 +1,6 @@
 //! A session past its cache lifetime is woken only by what someone waits on (docs/unified-bmo.md, 「Replacing the
 //! session」; docs/wake.md, 「Quiet instructions」): the touch answers it expired, no housekeeping instruction opens a
-//! turn on it, and a room's own words or a room reply open a round that resumes it as it stands; the lifetime alone
+//! round on it, and a room's own words or a room reply open a round that resumes it as it stands; the lifetime alone
 //! replaces nothing.
 
 use std::sync::{Arc, Mutex};
@@ -30,7 +30,7 @@ use crate::integration::common::units::{
 const SESSION: &str = "agent-a@agent";
 const NOTE: &str = "what the expired session was in the middle of";
 
-// The agent's one session on Claude Code, its last turn `idle_minutes` ago.
+// The agent's one session on Claude Code, its last send `idle_minutes` ago.
 async fn kept(scratch: &Scratch, idle_minutes: i64) {
   let route = Route {
     provider: "claude-code".to_owned(),
@@ -186,7 +186,7 @@ async fn a_room_reply_landing_on_an_expired_session_is_handed_at_once() {
 }
 
 #[tokio::test]
-async fn a_room_reply_on_an_expired_session_starts_a_turn_that_resumes_it() {
+async fn a_room_reply_on_an_expired_session_starts_a_send_that_resumes_it() {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
@@ -232,7 +232,7 @@ async fn a_room_reply_on_an_expired_session_starts_a_turn_that_resumes_it() {
 
   let prompts = session.prompts();
 
-  assert_eq!(prompts.len(), 1, "the expired session takes the turn as it stands: {prompts:#?}");
+  assert_eq!(prompts.len(), 1, "the expired session takes the send as it stands: {prompts:#?}");
   assert!(
     !prompts[0].contains("/handoffs/"),
     "no handoff is asked for the lifetime: {}",
@@ -313,7 +313,7 @@ async fn a_real_message_after_expiry_resumes_the_session_as_it_stands() {
 
   let prompts = session.prompts();
 
-  assert_eq!(prompts.len(), 1, "the expired session takes the turn as it stands: {prompts:#?}");
+  assert_eq!(prompts.len(), 1, "the expired session takes the send as it stands: {prompts:#?}");
   assert!(
     !prompts[0].contains("/handoffs/"),
     "no handoff is asked for the lifetime: {}",

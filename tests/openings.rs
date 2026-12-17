@@ -1,4 +1,4 @@
-//! What opened a room's turns: the line a person reads an instruction by, and the rounds a room is handed, which
+//! What opened a room's rounds: the line a person reads an instruction by, and the rounds a room is handed, which
 //! are only its own.
 
 use bmo_receiver::routes::{SUMMARY_CHARS, rounds_of, summary_of};

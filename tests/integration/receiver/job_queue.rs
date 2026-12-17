@@ -189,7 +189,7 @@ async fn an_instruction_withdrawn_before_a_took_it_leaves_nothing_and_a_handed_o
   let (_, queued) = post(
     &front,
     "/instructions",
-    json!({ "room": 7, "said": { "order": "an order a turn took." }, "sort": "job" }),
+    json!({ "room": 7, "said": { "order": "an order a round took." }, "sort": "job" }),
   )
   .await;
   let handed = queued["id"].as_i64().unwrap();
@@ -443,7 +443,7 @@ async fn a_notice_voiced_in_a_room_is_queued_for_the_rooms_voice_and_replaces_on
 }
 
 #[tokio::test]
-async fn a_quiet_instruction_is_queued_under_the_sort_its_kind_names_and_wakes_the_rooms_turn() {
+async fn a_quiet_instruction_is_queued_under_the_sort_its_kind_names_and_wakes_the_rooms_round() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -572,7 +572,7 @@ async fn a_supply_closed_line_is_said_once_into_the_room_as_its_instruction_is_w
     )],
     "the room hears the line once, kept as the fixed line it is",
   );
-  assert_eq!(front.kicked.times(), 0, "a row riding for good opens no turn");
+  assert_eq!(front.kicked.times(), 0, "a row riding for good opens no round");
 }
 
 #[tokio::test]

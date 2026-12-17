@@ -1,7 +1,7 @@
 //! A round no room's words opened (docs/bmo-window.md, 「Quiet instruction」): it answers its quiet instructions
-//! alone, so the room's words that called nobody stay out of an ordinary turn and wait unread for the next round
-//! somebody's words open, a turn that opens a session shows them as background only, its answer is pinned to none
-//! of them, and a quiet turn holding agent-only rows alone refuses a send into its room.
+//! alone, so the room's words that called nobody stay out of an ordinary round and wait unread for the next round
+//! somebody's words open, a round that opens a session shows them as background only, its answer is pinned to none
+//! of them, and a quiet round holding agent-only rows alone refuses a send into its room.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -128,7 +128,7 @@ impl OwnersChat {
       .unwrap();
   }
 
-  // A message the room's record keeps that no turn was handed: words that called nobody.
+  // A message the room's record keeps that no round was handed: words that called nobody.
   async fn uncalled(&self, message_id: i64) {
     self
       .scratch
@@ -167,7 +167,7 @@ async fn an_instruction_round_leaves_out_words_that_called_nobody_and_the_next_c
 
   room.hear(1, "the first words").await;
   room.over(1).await;
-  // The conversation closes, so the next round is its first asking, which carries what no turn was handed.
+  // The conversation closes, so the next round is its first asking, which carries what no round was handed.
   room.runner.of(AGENT).close(OWNER).await;
   room.uncalled(2).await;
 
@@ -179,9 +179,9 @@ async fn an_instruction_round_leaves_out_words_that_called_nobody_and_the_next_c
   assert!(quiet.contains("A job of the room ended."), "{quiet}");
   assert!(
     !quiet.contains(UNCALLED),
-    "no word that called nobody rides the instruction's turn: {quiet}"
+    "no word that called nobody rides the instruction's round: {quiet}"
   );
-  assert_eq!(room.read_mark().await, ["1"], "the read mark stands before the words no turn answered");
+  assert_eq!(room.read_mark().await, ["1"], "the read mark stands before the words no round answered");
 
   room.runner.of(AGENT).close(OWNER).await;
   room.hear(3, "the owner speaks again").await;
@@ -220,7 +220,7 @@ async fn an_instruction_round_opening_the_session_is_its_instruction_line_alone(
   assert!(!opening.contains(UNCALLED), "{opening}");
 }
 
-// A send the agent's session asks into the owner's chat from its turn there, and what the receiver answered.
+// A send the agent's session asks into the owner's chat from its round there, and what the receiver answered.
 async fn react(room: &OwnersChat) -> Value {
   let asker = Asker {
     room: Some(OWNER),
@@ -256,9 +256,9 @@ fn quiet_refusal() -> Value {
 }
 
 #[tokio::test]
-async fn a_send_into_the_room_from_a_quiet_turn_is_refused_and_one_after_it_is_not() {
+async fn a_send_into_the_room_from_a_quiet_round_is_refused_and_one_after_it_is_not() {
   let room =
-    OwnersChat::new(StandInSession::new(SESSION, "unused").answering(&["Here.", ""]).holding_turn(2)).await;
+    OwnersChat::new(StandInSession::new(SESSION, "unused").answering(&["Here.", ""]).holding_send(2)).await;
 
   room.hear(1, "the first words").await;
   room.over(1).await;
@@ -272,7 +272,10 @@ async fn a_send_into_the_room_from_a_quiet_turn_is_refused_and_one_after_it_is_n
       },
     )
     .await;
-  until("the quiet turn working", || room.session.prompts().len() == 2 && room.session.working()).await;
+  until("the quiet round working", || {
+    room.session.prompts().len() == 2 && room.session.working()
+  })
+  .await;
 
   let quiet = react(&room).await;
 
@@ -281,13 +284,13 @@ async fn a_send_into_the_room_from_a_quiet_turn_is_refused_and_one_after_it_is_n
 
   room.session.let_go();
   room.over(2).await;
-  assert!(room.chat.sent().is_empty(), "the quiet turn sent nothing into the room");
+  assert!(room.chat.sent().is_empty(), "the quiet round sent nothing into the room");
 
   let after = react(&room).await;
 
   assert_ne!(
     after["refusal"],
     quiet_refusal(),
-    "a send outside a quiet turn is judged as any send is: {after}"
+    "a send outside a quiet round is judged as any send is: {after}"
   );
 }

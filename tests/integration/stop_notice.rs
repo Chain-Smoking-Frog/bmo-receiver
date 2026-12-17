@@ -139,7 +139,7 @@ async fn the_restart_back_notice_goes_to_every_administrators_private_room() {
 }
 
 #[tokio::test]
-async fn the_back_notice_says_a_turn_was_cut_when_a_handed_row_was_left_behind() {
+async fn the_back_notice_says_a_send_was_cut_when_a_handed_row_was_left_behind() {
   let scratch = Scratch::new().await;
   let data = TempDir::new().unwrap();
   let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![]);
@@ -156,7 +156,7 @@ async fn the_back_notice_says_a_turn_was_cut_when_a_handed_row_was_left_behind()
   scratch
     .run(
       r#"INSERT INTO "instructions" ("chat_id", "agent", "text", "created_at", "handed_at")
-         VALUES ($1, $2, 'a turn was reading this', $3, $3)"#,
+         VALUES ($1, $2, 'a send was reading this', $3, $3)"#,
       vec![OWNER.into(), AGENT.into(), now.into()],
     )
     .await;
@@ -189,7 +189,7 @@ fn own(at: i64) -> bmo_receiver::chat::relaunch::Deployed {
 // The back notice a start leaves: the recorded reason where one stands, the receiver's own fresh deployment record
 // where none does, and the unannounced restart where neither speaks.
 #[test]
-fn the_back_notice_names_the_unit_commit_subject_item_and_whether_it_cut_a_turn_or_job() {
+fn the_back_notice_names_the_unit_commit_subject_item_and_whether_it_cut_a_send_or_job() {
   use bmo_receiver::chat::restart::back_notice;
 
   let reason = json!({

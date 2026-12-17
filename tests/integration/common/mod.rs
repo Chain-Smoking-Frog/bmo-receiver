@@ -187,7 +187,7 @@ impl Scratch {
     let db = connect(&schema).await;
 
     {
-      let _turn = MIGRATING.lock().await;
+      let _round = MIGRATING.lock().await;
 
       Migrator::up(&db, None).await.unwrap();
     }

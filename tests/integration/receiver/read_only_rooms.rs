@@ -116,7 +116,7 @@ async fn asked(port: &Router, path: &str, body: Value) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
-async fn a_call_by_name_in_a_read_only_room_starts_no_turn_and_is_kept_while_the_same_call_in_a_bot_room_does()
+async fn a_call_by_name_in_a_read_only_room_starts_no_round_and_is_kept_while_the_same_call_in_a_bot_room_does()
  {
   let (scratch, _data, standing, road) = stood().await;
 
@@ -152,7 +152,7 @@ async fn a_call_by_name_in_a_read_only_room_starts_no_turn_and_is_kept_while_the
     "the read-only room keeps the call in the archive",
   );
 
-  // Neither an open window nor a reply to the agent's own words opens a turn there either.
+  // Neither an open window nor a reply to the agent's own words opens a round there either.
   scratch
     .run(
       r#"INSERT INTO "room_windows" ("chat_id", "agent", "open_until") VALUES ($1, $2, $3)"#,
@@ -201,7 +201,7 @@ async fn the_owners_console_words_go_out_in_his_own_voice_in_a_read_only_room_an
     [(READER_ROOM, Some(ChatVoice::HumanReader))],
     "the owner's words go out in his own voice",
   );
-  assert!(standing.taken.handed().is_empty(), "his words open no turn there");
+  assert!(standing.taken.handed().is_empty(), "his words open no round there");
 
   let (status, answer) = asked(
     &port,

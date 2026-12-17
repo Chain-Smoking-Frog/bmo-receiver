@@ -1,10 +1,10 @@
 //! A handoff asked for ahead of a fresh session (docs/api.md, 「Handoffs」; docs/unified-bmo.md, 「Replacing the
 //! session」): the route has the agent's standing session write its handoff file and keeps it, a second asking while
-//! one runs waits in line for it unless it comes from inside that handoff's turn waiting on the agency, an agent with no opened session writes nothing, and the next fresh session's first turn
+//! one runs waits in line for it unless it comes from inside that handoff's send waiting on the agency, an agent with no opened session writes nothing, and the next fresh session's first send
 //! opens on the file, then the room's words, then the brain, and a supervisor no handoff was asked for keeps its
 //! session. The asking never waits for a round that itself waits on the agency and never outlasts the service's stop, words said meanwhile and words a
-//! failed round gave back are the fresh session's first turn's new messages, and a round refused because the session is in
-//! another turn waits for it and fails nothing.
+//! failed round gave back are the fresh session's first send's new messages, and a round refused because the session is in
+//! another send waits for it and fails nothing.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -57,7 +57,7 @@ async fn the_route_has_the_standing_session_write_its_handoff_keeps_it_and_queue
 
   assert_eq!(std::fs::read_to_string(&path).unwrap(), NOTE);
   assert_eq!(settings::get(scratch.db(), &pending_key(AGENT)).await.unwrap(), Some(path));
-  // The handoff turn answers the owner's private chat where the asking names no room, carrying its block.
+  // The handoff send answers the owner's private chat where the asking names no room, carrying its block.
   assert_eq!(session.rooms(), [Some(OWNER)]);
 
   // A handoff of the same agent under way holds the second asking in line until it ends, which is then answered
@@ -77,7 +77,7 @@ async fn the_route_has_the_standing_session_write_its_handoff_keeps_it_and_queue
   assert_eq!(status, StatusCode::OK, "{body}");
   assert_eq!(body["bytes"], NOTE.len());
 
-  // An asking made while the handoff under way waits on the agency comes from inside that handoff's own turn, so
+  // An asking made while the handoff under way waits on the agency comes from inside that handoff's own send, so
   // it is answered at once instead of waiting in line behind the very asking it answers.
   let under_way = Asking::begin(&front.standing.receiver, AGENT).await.expect("the line is free");
   let at_agency = front.standing.receiver.handoff_waits_on_agency(AGENT);
@@ -123,7 +123,7 @@ async fn a_standing_session_the_agency_names_no_generation_for_is_still_asked() 
 }
 
 #[tokio::test]
-async fn a_session_whose_turn_cannot_be_carried_hands_nothing_over() {
+async fn a_session_whose_send_cannot_be_carried_hands_nothing_over() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -162,12 +162,12 @@ async fn a_session_whose_turn_cannot_be_carried_hands_nothing_over() {
       .unwrap()
       .as_deref(),
     Some(transcript),
-    "the fresh session's first turn opens on the transcript instead"
+    "the fresh session's first send opens on the transcript instead"
   );
 }
 
 #[tokio::test]
-async fn a_handoff_turn_that_meets_the_session_in_a_turn_waits_for_it_to_end() {
+async fn a_handoff_send_that_meets_the_session_in_a_send_waits_for_it_to_end() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -184,7 +184,7 @@ async fn a_handoff_turn_that_meets_the_session_in_a_turn_waits_for_it_to_end() {
   front.standing.agency.registering(vec![agent]);
   front.standing.agency.carrying_on(session.clone());
 
-  // A turn already stands working on the session, as the agency's own does while it asks for the handoff.
+  // A send already stands working on the session, as the agency's own does while it asks for the handoff.
   let working = {
     let session = session.clone();
 
@@ -192,7 +192,7 @@ async fn a_handoff_turn_that_meets_the_session_in_a_turn_waits_for_it_to_end() {
       session
         .send(&SendAsk {
           session: "agent-a@agent".to_owned(),
-          prompt: "a turn already working".to_owned(),
+          prompt: "a send already working".to_owned(),
           room: None,
           via: None,
           answers: vec![],
@@ -218,7 +218,7 @@ async fn a_handoff_turn_that_meets_the_session_in_a_turn_waits_for_it_to_end() {
   tokio::pin!(asked);
   assert!(
     tokio::time::timeout(Duration::from_millis(200), &mut asked).await.is_err(),
-    "the asking waits for the turn to end"
+    "the asking waits for the send to end"
   );
 
   session.let_go();
@@ -273,7 +273,7 @@ fn owners_room() -> Room {
 }
 
 #[tokio::test]
-async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_rooms_words() {
+async fn the_next_fresh_sessions_first_send_opens_on_the_kept_handoff_then_the_rooms_words() {
   const MISSED: &str = "words said while the handoff was under way";
 
   let scratch = Scratch::new().await;
@@ -357,7 +357,7 @@ async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_r
   );
 }
 
-// The round's timings cut to what the tests can wait on: the queue handing over at once, the working turn looked
+// The round's timings cut to what the tests can wait on: the queue handing over at once, the working send looked
 // at often, and no window or wait running out while a test stands.
 fn timings() -> Timings {
   Timings {
@@ -367,8 +367,8 @@ fn timings() -> Timings {
   }
 }
 
-// Waits, bounded, until the session has carried `wanted` turns and the round that carried them has ended.
-async fn until_turns(runner: &Runner, session: &StandInSession, wanted: usize) {
+// Waits, bounded, until the session has carried `wanted` sends and the round that carried them has ended.
+async fn until_sends(runner: &Runner, session: &StandInSession, wanted: usize) {
   let waited = tokio::time::timeout(Duration::from_secs(20), async {
     while session.prompts().len() < wanted || !runner.idle() || session.working() {
       tokio::time::sleep(Duration::from_millis(5)).await;
@@ -406,7 +406,7 @@ fn worded(message_id: i64, text: &str) -> Inbound {
 // A receiver whose default answerer keeps one session across its rooms, stood with documents, a chat service
 // holding the owner's chat, the agent registered, the session given, and a runner ready for its rounds and
 // taking the handoffs asked of it, as the service holds it. No round updates the room's situation note first, so
-// a round's own turn is the first it sends, and no stage follows it.
+// a round's own send is the first it sends, and no stage follows it.
 async fn stood_handing(
   session: Arc<StandInSession>,
 ) -> (Scratch, tempfile::TempDir, crate::integration::common::units::Standing, Runner) {
@@ -476,26 +476,26 @@ async fn a_handoff_asked_while_the_round_waits_on_the_agency_is_asked_without_wa
     .message(&worded(1, "what is new"), &Context::default(), owners_room())
     .await
     .unwrap();
-  until_that("the round's turn", || session.prompts().len() == 1 && session.working()).await;
+  until_that("the round's send", || session.prompts().len() == 1 && session.working()).await;
 
-  // The agency asks from the round's own turn, which it holds until the asking is answered: the turn stands
+  // The agency asks from the round's own send, which it holds until the asking is answered: the send stands
   // working for as long as the test holds it, so an asking that waited for the round would never be answered.
   let asked = tokio::time::timeout(Duration::from_secs(20), asked_handoff(&standing)).await;
-  let (status, body) = asked.expect("the handoff waited for the round whose turn waits on it").unwrap();
+  let (status, body) = asked.expect("the handoff waited for the round whose send waits on it").unwrap();
 
   assert_eq!(status, StatusCode::OK, "{body}");
 
   let prompts = session.prompts();
 
-  assert_eq!(prompts.len(), 2, "the handoff was asked while the round's turn stood: {prompts:#?}");
+  assert_eq!(prompts.len(), 2, "the handoff was asked while the round's send stood: {prompts:#?}");
   assert!(
     handoff_path(&prompts[1]).is_some(),
-    "the second turn asked for the handoff: {prompts:#?}"
+    "the second send asked for the handoff: {prompts:#?}"
   );
   assert_eq!(body["bytes"], json!(NOTE.len()), "{body}");
 
   session.let_go();
-  until_turns(&runner, &session, 2).await;
+  until_sends(&runner, &session, 2).await;
 }
 
 #[tokio::test]
@@ -508,8 +508,8 @@ async fn an_asking_still_waiting_as_the_service_is_told_to_stop_is_answered_stop
   let (_scratch, _data, standing, _runner) = stood_handing(session.clone()).await;
   let asked = asked_handoff(&standing);
 
-  // The handoff turn stands working for as long as the test holds it, so the asking waits on it.
-  until_that("the handoff turn", || session.working()).await;
+  // The handoff send stands working for as long as the test holds it, so the asking waits on it.
+  until_that("the handoff send", || session.working()).await;
   standing.receiver.stop_told();
 
   let answered = tokio::time::timeout(Duration::from_secs(20), asked).await;
@@ -521,7 +521,7 @@ async fn an_asking_still_waiting_as_the_service_is_told_to_stop_is_answered_stop
 }
 
 #[tokio::test]
-async fn words_said_while_a_session_is_handed_off_are_the_fresh_sessions_first_turns_new_messages() {
+async fn words_said_while_a_session_is_handed_off_are_the_fresh_sessions_first_sends_new_messages() {
   const MEANWHILE: &str = "words said while the handoff was asked";
 
   let session = Arc::new(
@@ -533,13 +533,13 @@ async fn words_said_while_a_session_is_handed_off_are_the_fresh_sessions_first_t
   let (_scratch, _data, standing, runner) = stood_handing(session.clone()).await;
   let asked = asked_handoff(&standing);
 
-  until_that("the handoff's turn", || session.working()).await;
+  until_that("the handoff's send", || session.working()).await;
   standing
     .receiver
     .message(&worded(1, MEANWHILE), &Context::default(), owners_room())
     .await
     .unwrap();
-  until_that("the words waiting for the agent's turn", || {
+  until_that("the words waiting for the agent's send", || {
     runner.of(AGENT).is_active(OWNER) && !runner.idle()
   })
   .await;
@@ -548,19 +548,19 @@ async fn words_said_while_a_session_is_handed_off_are_the_fresh_sessions_first_t
   let (status, body) = asked.await.unwrap();
 
   assert_eq!(status, StatusCode::OK, "{body}");
-  until_turns(&runner, &session, 2).await;
+  until_sends(&runner, &session, 2).await;
 
   let first = &session.prompts()[1];
   let note = first.find(NEW).unwrap_or_else(|| panic!("the handoff is not carried: {first}"));
   let words = first.find(MEANWHILE).unwrap_or_else(|| panic!("the words are not carried: {first}"));
 
   assert!(note < words, "the handoff, then the words: {first}");
-  assert!(first.contains("[message:1]"), "the turn stands under the words: {first}");
+  assert!(first.contains("[message:1]"), "the send stands under the words: {first}");
   assert_eq!(session.refused(), 0, "the round waited behind the handoff");
 }
 
 #[tokio::test]
-async fn words_a_failed_round_gave_back_go_to_the_fresh_sessions_first_turn_once_the_handoff_ends() {
+async fn words_a_failed_round_gave_back_go_to_the_fresh_sessions_first_send_once_the_handoff_ends() {
   const WAITING: &str = "words the old session never answered";
 
   let session = Arc::new(StandInSession::new("agent-a@agent", "Here.").acting(writing_handoff(NOTE)));
@@ -582,24 +582,24 @@ async fn words_a_failed_round_gave_back_go_to_the_fresh_sessions_first_turn_once
   let (status, body) = asked_handoff(&standing).await.unwrap();
 
   assert_eq!(status, StatusCode::OK, "{body}");
-  until_turns(&runner, &session, 3).await;
+  until_sends(&runner, &session, 3).await;
 
   let first = &session.prompts()[2];
   let note = first.find(NEW).unwrap_or_else(|| panic!("the handoff is not carried: {first}"));
   let words = first.find(WAITING).unwrap_or_else(|| panic!("the words are not carried: {first}"));
 
   assert!(note < words, "the handoff, then the words: {first}");
-  assert!(first.contains("[message:1]"), "the turn stands under the words: {first}");
+  assert!(first.contains("[message:1]"), "the send stands under the words: {first}");
 }
 
 #[tokio::test]
-async fn a_round_refused_because_the_session_is_in_another_turn_waits_for_it_and_counts_no_failure() {
+async fn a_round_refused_because_the_session_is_in_another_send_waits_for_it_and_counts_no_failure() {
   const WORDS: &str = "words that meet the session working";
 
   let session = Arc::new(StandInSession::new("agent-a@agent", "Here.").holding_the_first().busy());
   let (_scratch, _data, standing, runner) = stood_handing(session.clone()).await;
 
-  // A turn the receiver did not send holds the session, as the agency's own does.
+  // A send the receiver did not send holds the session, as the agency's own does.
   let working = {
     let session = session.clone();
 
@@ -607,7 +607,7 @@ async fn a_round_refused_because_the_session_is_in_another_turn_waits_for_it_and
       session
         .send(&SendAsk {
           session: "agent-a@agent".to_owned(),
-          prompt: "a turn of the agency's own".to_owned(),
+          prompt: "a send of the agency's own".to_owned(),
           room: None,
           via: None,
           answers: vec![],
@@ -620,25 +620,25 @@ async fn a_round_refused_because_the_session_is_in_another_turn_waits_for_it_and
     })
   };
 
-  until_that("the other turn", || session.working()).await;
+  until_that("the other send", || session.working()).await;
   standing
     .receiver
     .message(&worded(1, WORDS), &Context::default(), owners_room())
     .await
     .unwrap();
-  until_that("the round's turn refused", || session.refused() > 0).await;
+  until_that("the round's send refused", || session.refused() > 0).await;
   session.let_go();
   working.await.unwrap().unwrap();
-  until_turns(&runner, &session, 2).await;
+  until_sends(&runner, &session, 2).await;
 
   let sent = &session.prompts()[1];
 
-  assert!(sent.contains(WORDS), "the round sent its turn again once the other ended: {sent}");
+  assert!(sent.contains(WORDS), "the round sent its send again once the other ended: {sent}");
   assert!(sent.contains("[message:1]"), "{sent}");
 }
 
 #[tokio::test]
-async fn a_supervisor_no_handoff_was_asked_for_keeps_the_session_its_next_turn_resumes() {
+async fn a_supervisor_no_handoff_was_asked_for_keeps_the_session_its_next_send_resumes() {
   let session = Arc::new(StandInSession::new("agent-a@standing", "Here."));
   let (scratch, _data, standing, runner) = stood_handing(session.clone()).await;
   let receiver = standing.receiver.clone();
@@ -647,17 +647,17 @@ async fn a_supervisor_no_handoff_was_asked_for_keeps_the_session_its_next_turn_r
     .message(&worded(1, "the first words"), &Context::default(), owners_room())
     .await
     .unwrap();
-  until_turns(&runner, &session, 1).await;
+  until_sends(&runner, &session, 1).await;
   receiver
     .message(&worded(2, "the next words"), &Context::default(), owners_room())
     .await
     .unwrap();
-  until_turns(&runner, &session, 2).await;
+  until_sends(&runner, &session, 2).await;
 
   assert_eq!(standing.agency.ended(), Vec::<String>::new(), "the session was not replaced");
   assert!(
     session.sends.lock().unwrap().iter().all(|send| send.session == "agent-a@standing"),
-    "every turn went on the standing session"
+    "every send went on the standing session"
   );
   assert_eq!(
     settings::get(scratch.db(), &pending_key(AGENT)).await.unwrap(),

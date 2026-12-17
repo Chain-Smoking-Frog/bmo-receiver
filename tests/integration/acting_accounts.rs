@@ -2,8 +2,8 @@
 //! the account the agency registers as its own owner and never another's, the platform administrator's alone for a
 //! call naming none; and the web unit's entry check relayed for a room, as the console asks it before letting a
 //! person in or taking one out. Beside the account, a call naming a supervisor is answered with `personalRound`,
-//! whether the turn it carries now answers that account's own words and nobody else's, read off the record
-//! `tests/integration/answering_turns.rs` follows.
+//! whether the round it carries now answers that account's own words and nobody else's, read off the record
+//! `tests/integration/answering_rounds.rs` follows.
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -19,7 +19,7 @@ use crate::integration::common::units::{AGENT, OWNER};
 
 const OWNED: &str = "agent-e";
 
-// The account `OWNED` acts as, and the people's words the turn it carries may hold: senders the web unit links to
+// The account `OWNED` acts as, and the people's words the round it carries may hold: senders the web unit links to
 // that account, one it links to another, and one it links to nothing.
 const ACCOUNT: i64 = 88;
 const HIS: i64 = 300;
@@ -39,7 +39,7 @@ fn supervisor(front: &Front) {
   front.standing.web.admin("1".to_owned());
 }
 
-// The account `OWNED` acts as, asked of the route with the turn it carries recorded as `carrying`.
+// The account `OWNED` acts as, asked of the route with the round it carries recorded as `carrying`.
 async fn asked(front: &Front, carrying: Option<Answering>) -> Value {
   front.standing.taken.carrying(carrying);
 
@@ -83,7 +83,7 @@ async fn a_named_supervisor_acts_as_its_own_owner_account_alone() {
   let (status, owned) = get(&front, &format!("/acting-account?supervisor={OWNED}")).await;
 
   assert_eq!(status, StatusCode::OK, "{owned}");
-  // Carrying no turn, the supervisor answers nobody's own.
+  // Carrying no round, the supervisor answers nobody's own.
   assert_eq!(
     owned,
     json!({
@@ -166,7 +166,7 @@ async fn the_administrator_s_own_supervisor_is_answered_its_own_ground() {
 }
 
 #[tokio::test]
-async fn a_turn_whose_every_speaker_is_of_the_account_is_that_account_s_own() {
+async fn a_round_whose_every_speaker_is_of_the_account_is_that_account_s_own() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -184,7 +184,7 @@ async fn a_turn_whose_every_speaker_is_of_the_account_is_that_account_s_own() {
 }
 
 #[tokio::test]
-async fn a_turn_holding_another_person_s_words_is_nobody_s_own() {
+async fn a_round_holding_another_person_s_words_is_nobody_s_own() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -193,7 +193,7 @@ async fn a_turn_holding_another_person_s_words_is_nobody_s_own() {
   front.standing.web.linking(HIS_OTHER, ACCOUNT.to_string());
   front.standing.web.linking(THEIRS, "99".to_owned());
 
-  // One speaker of another account among them, in the owner's own private room, leaves the turn nobody's own.
+  // One speaker of another account among them, in the owner's own private room, leaves the round nobody's own.
   let private = asked(&front, Some(Answering::of(PRIVATE).holding([HIS, THEIRS]))).await;
 
   assert_eq!(private["personalRound"], json!(false), "{private}");
@@ -217,7 +217,7 @@ async fn a_speaker_the_web_unit_links_to_no_account_is_somebody_else() {
 }
 
 #[tokio::test]
-async fn a_turn_of_no_peoples_words_is_a_person_s_own_only_in_his_own_private_room() {
+async fn a_round_of_no_peoples_words_is_a_person_s_own_only_in_his_own_private_room() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -240,7 +240,7 @@ async fn a_turn_of_no_peoples_words_is_a_person_s_own_only_in_his_own_private_ro
 }
 
 #[tokio::test]
-async fn a_turn_holding_a_word_brought_in_from_elsewhere_is_nobody_s_own_in_any_room() {
+async fn a_round_holding_a_word_brought_in_from_elsewhere_is_nobody_s_own_in_any_room() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -259,7 +259,7 @@ async fn a_turn_holding_a_word_brought_in_from_elsewhere_is_nobody_s_own_in_any_
 }
 
 #[tokio::test]
-async fn a_turn_holding_a_word_no_sender_names_is_nobody_s_own_in_any_room() {
+async fn a_round_holding_a_word_no_sender_names_is_nobody_s_own_in_any_room() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -268,7 +268,7 @@ async fn a_turn_holding_a_word_no_sender_names_is_nobody_s_own_in_any_room() {
   front.standing.web.linking(HIS, ACCOUNT.to_string());
 
   // The one speaker is his and the room is his own private one: a word the record gives no sender to answers for
-  // nobody, so the turn is nobody's own.
+  // nobody, so the round is nobody's own.
   let answer = asked(&front, Some(Answering::of(PRIVATE).holding([HIS]).unattributed())).await;
 
   assert_eq!(answer["personalRound"], json!(false), "{answer}");
@@ -290,11 +290,11 @@ async fn a_web_unit_answering_nothing_links_no_speaker() {
   assert_eq!(
     answer["personalRound"],
     json!(false),
-    "a link that cannot be read leaves the turn nobody's own: {answer}"
+    "a link that cannot be read leaves the round nobody's own: {answer}"
   );
 }
 
-// The typed turn the agency reads the supervisor's program on, typed by `typed_by`.
+// The typed round the agency reads the supervisor's program on, typed by `typed_by`.
 fn typed(typed_by: Option<i64>) -> Option<TypedLine> {
   Some(TypedLine {
     started_at: 10,
@@ -303,7 +303,7 @@ fn typed(typed_by: Option<i64>) -> Option<TypedLine> {
 }
 
 #[tokio::test]
-async fn a_line_its_owner_typed_into_the_program_is_his_own_turn_and_no_one_else_s() {
+async fn a_line_its_owner_typed_into_the_program_is_his_own_round_and_no_one_else_s() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -311,7 +311,7 @@ async fn a_line_its_owner_typed_into_the_program_is_his_own_turn_and_no_one_else
 
   front.standing.agency.typing(typed(Some(ACCOUNT)));
   let own = asked(&front, None).await;
-  assert_eq!(own["personalRound"], json!(true), "the owner's own typed line opens his turn: {own}");
+  assert_eq!(own["personalRound"], json!(true), "the owner's own typed line opens his round: {own}");
 
   front.standing.agency.typing(typed(Some(ACCOUNT + 1)));
   let other = asked(&front, None).await;
@@ -329,7 +329,7 @@ async fn a_line_its_owner_typed_into_the_program_is_his_own_turn_and_no_one_else
     "a typist no account names opens nothing: {unknown}"
   );
 
-  // Once the agency reads no typed turn, the turn is judged by its round alone: none carried opens nothing.
+  // Once the agency reads no typed round, the round is judged by its round alone: none carried opens nothing.
   front.standing.agency.typing(None);
   let ended = asked(&front, None).await;
   assert_eq!(ended["personalRound"], json!(false), "{ended}");
@@ -362,7 +362,7 @@ async fn a_typed_line_opens_nothing_while_a_room_s_own_program_or_another_s_roun
 }
 
 #[tokio::test]
-async fn the_refusals_of_the_route_stay_first_whatever_turn_is_carried() {
+async fn the_refusals_of_the_route_stay_first_whatever_round_is_carried() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 

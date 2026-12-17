@@ -394,7 +394,7 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   deployment announced says the service restarts. The back line stays the agent's own, voiced (「What each path
   says」).
 - **The console stands it as a system line** rather than a bubble, by its kind, as every fixed line.
-- **It is never heard in an agent's voice.** It carries no full-reading chip, and no send sends it, so no notice
+- **It is never heard in an agent's voice.** It carries no full-reading chip, and no send carries it, so no notice
   round's summary speaks it.
 - **It never makes a round a conversation.** Handed to a round as a new message, it counts as nobody speaking,
   so the notice round it rides in is still summarised (「The summary of a notice round」).

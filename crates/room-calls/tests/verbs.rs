@@ -155,7 +155,7 @@ async fn worked(noun: Noun, actor: Actor, asked: Request, book: &Book) -> Value 
 }
 
 #[tokio::test]
-async fn the_acting_account_is_asked_of_the_receiver_for_the_turns_supervisor() {
+async fn the_acting_account_is_asked_of_the_receiver_for_the_supervisor_of_the_round() {
   let book = Book::default();
 
   book.answer(

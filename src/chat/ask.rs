@@ -513,7 +513,7 @@ impl Carry {
       None
     };
     // A replacement never stands between a question and its answer: for a reason the session can still take the
-    // round under, the round goes on in the session as it stands and the replacement is owed, to be made once the
+    // send under, the send goes on in the session as it stands and the replacement is owed, to be made once the
     // agent is quiet (docs/unified-bmo.md, 「Replacing the session」).
     let reason = match reason {
       Some(reason) if waits_for_quiet(reason) => {

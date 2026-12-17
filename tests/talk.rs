@@ -1,4 +1,4 @@
-//! The talks' composition (docs/api.md, 「Talks」, `POST /talks`): a turn is one tagged line of the system's own, the
+//! The talks' composition (docs/api.md, 「Talks」, `POST /talks`): a message is one tagged line of the system's own, the
 //! last few messages restated as notes under it, each clipped, and a subject's head names what it is about.
 
 use bmo_receiver::chat::talk::{

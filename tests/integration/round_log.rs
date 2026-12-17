@@ -17,7 +17,7 @@ async fn written(scratch: &Scratch, rows: &[(i64, &str)]) {
       .run(
         r#"INSERT INTO "instruction_rounds" ("round", "chat_id", "agent", "number", "question", "kind", "answer_chars",
                                        "changed", "outcome", "ms", "at")
-           VALUES ($1, $2, $3, $4, 'message', 'turn', 10, false, 'send', 5, 1000)"#,
+           VALUES ($1, $2, $3, $4, 'message', 'round', 10, false, 'send', 5, 1000)"#,
         vec![(*round).into(), (*room).into(), AGENT.into(), (number as i64 + 1).into()],
       )
       .await;

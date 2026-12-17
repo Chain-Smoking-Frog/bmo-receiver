@@ -1,7 +1,7 @@
 //! Every supervisor is alike (docs/wake.md, 「The room's queue and the round」; 「An agent's reset」): another
 //! supervisor's round is the same round the default answerer's is, every event of it names the supervisor under its
-//! own number, and its reset's cut-off lets go unread what waited for its turns, a push under way into its working
-//! turn among it.
+//! own number, and its reset's cut-off lets go unread what waited for its sends, a push under way into its working
+//! send among it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -28,10 +28,10 @@ use crate::integration::common::units::{
 /// The agent added on the console whose rounds these are.
 const ADDED: &str = "agent-c";
 
-/// What the session's every turn ends with, where it answers.
+/// What the session's every send ends with, where it answers.
 const ANSWER: &str = "Here is what was asked.";
 
-/// The session the agent's turns go on.
+/// The session the agent's sends go on.
 const SESSION: &str = "agent-c@room";
 
 /// The second the room's words are said from: a message's moment is this and its number.
@@ -78,7 +78,7 @@ fn said(message_id: i64, text: &str) -> Inbound {
   }
 }
 
-// The round's timings cut to what the tests can wait on: the queue handing over at once, the working turn
+// The round's timings cut to what the tests can wait on: the queue handing over at once, the working send
 // looked at often, and no window or wait running out while a test stands.
 fn timings() -> Timings {
   Timings {
@@ -101,7 +101,7 @@ async fn until(what: &str, holds: impl Fn() -> bool) {
 }
 
 /// A supervisor's rounds in the owner's chat, other than the default answerer's, standing on the receiver's own conversations and the stand-in
-/// units, every turn going on `session`.
+/// units, every send going on `session`.
 struct Rounds {
   _scratch: Scratch,
   _data: tempfile::TempDir,
@@ -165,7 +165,7 @@ impl Rounds {
     id
   }
 
-  // A quiet instruction whose row names its kind, so the turn names the kind's first word as its publisher.
+  // A quiet instruction whose row names its kind, so the send names the kind's first word as its publisher.
   async fn instruct_under(&self, text: &str, kind: &str) -> i64 {
     let queued = Queued {
       kind: Some(kind),
@@ -224,7 +224,7 @@ async fn another_supervisors_round_is_the_default_answerers_round() {
   let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER)).await;
 
   rounds.hear(1, FIRST).await;
-  until("the turn", || !rounds.session.prompts().is_empty()).await;
+  until("the send", || !rounds.session.prompts().is_empty()).await;
   rounds.settled().await;
 
   let prompt = &rounds.session.prompts()[0];
@@ -251,7 +251,7 @@ async fn a_round_s_quiet_block_names_the_unit_that_published_the_row() {
   rounds.settled().await;
 
   let prompts = rounds.session.prompts();
-  let prompt = prompts.first().expect("the instruction opens a turn");
+  let prompt = prompts.first().expect("the instruction opens a send");
 
   let line = prompt
     .lines()
@@ -263,13 +263,13 @@ async fn a_round_s_quiet_block_names_the_unit_that_published_the_row() {
 }
 
 #[tokio::test]
-async fn a_cut_off_lets_go_unread_what_waited_for_the_agents_turns() {
+async fn a_cut_off_lets_go_unread_what_waited_for_the_agents_sends() {
   let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
 
   rounds.hearing_cut_offs().await;
   rounds.hear(1, FIRST).await;
-  until("the turn", || rounds.session.working()).await;
-  // What comes while the agent's turn works waits for the round after it.
+  until("the send", || rounds.session.working()).await;
+  // What comes while the agent's send works waits for the round after it.
   rounds.hear(2, LATER).await;
 
   let waiting = rounds.instruct(WAITED, None).await;
@@ -286,26 +286,26 @@ async fn a_cut_off_lets_go_unread_what_waited_for_the_agents_turns() {
   rounds.session.let_go();
   rounds.settled().await;
 
-  assert_eq!(rounds.session.prompts().len(), 1, "what waited calls no turn");
+  assert_eq!(rounds.session.prompts().len(), 1, "what waited calls no send");
   assert!(
     !rounds.session.prompts()[0].contains(LATER),
-    "the words the cut-off let go reach no turn"
+    "the words the cut-off let go reach no send"
   );
 }
 
 #[tokio::test]
-async fn a_cut_off_lets_go_unread_what_a_push_holds_for_the_working_turn() {
+async fn a_cut_off_lets_go_unread_what_a_push_holds_for_the_working_send() {
   let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
   let push = Arc::new(Notify::new());
 
   *rounds.standing.agency.held_pushes.lock().unwrap() = Some(push.clone());
   rounds.hearing_cut_offs().await;
   rounds.hear(1, FIRST).await;
-  until("the turn", || rounds.session.working()).await;
+  until("the send", || rounds.session.working()).await;
 
   let pushed = rounds.instruct(WAITED, None).await;
 
-  until("the push into the working turn", || {
+  until("the push into the working send", || {
     rounds
       .standing
       .agency
@@ -324,7 +324,7 @@ async fn a_cut_off_lets_go_unread_what_a_push_holds_for_the_working_turn() {
   rounds.session.let_go();
   rounds.settled().await;
 
-  assert_eq!(rounds.session.prompts().len(), 1, "what the push held calls no turn");
+  assert_eq!(rounds.session.prompts().len(), 1, "what the push held calls no send");
 }
 
 #[tokio::test]
@@ -348,7 +348,7 @@ async fn every_event_of_another_supervisors_round_names_it_under_its_own_number(
   .await
   .unwrap();
   rounds.hear(1, FIRST).await;
-  until("the turn", || !rounds.session.prompts().is_empty()).await;
+  until("the send", || !rounds.session.prompts().is_empty()).await;
   rounds.settled().await;
 
   let speaker = json!({ "id": 31, "name": ADDED });

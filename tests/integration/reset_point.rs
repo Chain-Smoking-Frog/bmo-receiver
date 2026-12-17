@@ -1,5 +1,5 @@
 //! An agent's reset point as a send or a consult line is judged by it (docs/wake.md, 「An agent's reset」): the
-//! agency's point, read afresh at its reset-point read and kept, overtakes a turn even where no cut-off was
+//! agency's point, read afresh at its reset-point read and kept, overtakes a send even where no cut-off was
 //! heard; the later of it and the kept point stands; and the kept point alone stands where the agency does not
 //! answer.
 
@@ -33,20 +33,20 @@ async fn naming(scratch: &Scratch, point: Option<i64>) -> Front {
 }
 
 #[tokio::test]
-async fn the_agencys_point_overtakes_a_turn_no_cut_off_was_heard_for_and_is_kept() {
+async fn the_agencys_point_overtakes_a_send_no_cut_off_was_heard_for_and_is_kept() {
   let scratch = Scratch::new().await;
   let front = naming(&scratch, Some(POINT)).await;
   let receiver = &front.standing.receiver;
 
   assert!(
     cut_off::overtaken(receiver, &asked_at(POINT)).await.is_some(),
-    "a turn begun at the point is overtaken though the receiver heard no cut-off"
+    "a send begun at the point is overtaken though the receiver heard no cut-off"
   );
   assert!(cut_off::overtaken(receiver, &asked_at(POINT - 1)).await.is_some());
   assert_eq!(
     cut_off::overtaken(receiver, &asked_at(POINT + 1)).await,
     None,
-    "a turn begun after it goes on"
+    "a send begun after it goes on"
   );
   assert_eq!(
     cut_off::point(receiver.db(), AGENT).await.unwrap(),
@@ -101,7 +101,7 @@ async fn the_kept_point_stands_alone_where_the_agency_does_not_answer_or_names_n
 
   assert!(
     cut_off::overtaken(receiver, &asked_at(POINT)).await.is_some(),
-    "the kept point judges the turn while the agency does not answer"
+    "the kept point judges the send while the agency does not answer"
   );
   assert_eq!(cut_off::overtaken(receiver, &asked_at(POINT + 1)).await, None);
 }

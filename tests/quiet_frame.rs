@@ -1,4 +1,4 @@
-//! How a turn's quiet instructions are written (docs/messages.md, 「The line grammar」): one line to a row, its
+//! How a round's quiet instructions are written (docs/messages.md, 「The line grammar」): one line to a row, its
 //! tag the unit that published it, then the room where it is not the agent's own private one, `[whisper]` where the
 //! room hears nothing of it and `[again]` where it was handed before, then its time and its words.
 

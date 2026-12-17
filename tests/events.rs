@@ -70,7 +70,7 @@ fn keeps_the_last_five_hundred() {
 }
 
 #[test]
-fn a_reader_starting_at_the_present_is_handed_each_working_turn_s_standing_picture_after_the_picture() {
+fn a_reader_starting_at_the_present_is_handed_each_working_round_s_standing_picture_after_the_picture() {
   let events = Events::new();
 
   events.publish(json!({ "type": "sent", "chatId": -105, "messageId": 1 }));
@@ -92,7 +92,7 @@ fn a_reader_starting_at_the_present_is_handed_each_working_turn_s_standing_pictu
   let live = opening.find("event: live").unwrap();
   let standing = opening.find("id: 4\nevent: bot\n").unwrap();
 
-  assert!(live < standing, "the picture names the turn first: {opening}");
+  assert!(live < standing, "the picture names the round first: {opening}");
   assert!(opening[standing..].contains("\"writing\""));
   for gone in ["id: 1\n", "id: 2\n", "id: 3\n"] {
     assert!(!opening.contains(gone), "{gone} is neither replayed nor standing: {opening}");
@@ -122,7 +122,7 @@ fn a_cursor_is_handed_a_standing_picture_the_ring_let_go_of_ahead_of_the_replay(
 }
 
 #[test]
-fn draws_its_folds_and_queued_messages_and_a_turn_reading_the_queued_one_takes_it() {
+fn draws_its_folds_and_queued_messages_and_a_round_reading_the_queued_one_takes_it() {
   let events = Events::new();
 
   events.begin_fold(-7);
@@ -136,7 +136,7 @@ fn draws_its_folds_and_queued_messages_and_a_turn_reading_the_queued_one_takes_i
   assert_eq!(picture["queued"].as_array().map(Vec::len), Some(2));
   assert_eq!(picture["queued"][0]["messageId"], 9);
 
-  // A turn reading another message leaves the queued one standing; one reading it takes it.
+  // A round reading another message leaves the queued one standing; one reading it takes it.
   events.begin_round(json!({ "chatId": -105, "messageId": 8 }));
 
   assert_eq!(events.picture()["queued"][0]["messageId"], 9);
@@ -151,8 +151,8 @@ fn draws_its_folds_and_queued_messages_and_a_turn_reading_the_queued_one_takes_i
   assert_eq!(picture["compacting"].as_array().map(Vec::len), Some(1));
   assert_eq!(picture["compacting"][0]["chatId"], -7);
 
-  // A turn shown as another speaker and reading the queued message takes it as any turn does: what says
-  // the message was taken is that the turn read it.
+  // A round shown as another speaker and reading the queued message takes it as any round does: what says
+  // the message was taken is that the round read it.
   events.queue_message(-105, 10);
   events.begin_round(json!({ "chatId": -105, "messageId": 10, "speaker": { "agent": "agent-d" } }));
 
@@ -161,7 +161,7 @@ fn draws_its_folds_and_queued_messages_and_a_turn_reading_the_queued_one_takes_i
 }
 
 #[test]
-fn a_turn_whose_batch_carries_the_queued_message_takes_it() {
+fn a_round_whose_batch_carries_the_queued_message_takes_it() {
   let events = Events::new();
 
   events.queue_message(-5, 10);
@@ -171,17 +171,17 @@ fn a_turn_whose_batch_carries_the_queued_message_takes_it() {
 }
 
 #[test]
-fn a_turn_moved_on_to_words_it_took_while_it_works_reads_them_and_takes_the_queued_one() {
+fn a_round_moved_on_to_words_it_took_while_it_works_reads_them_and_takes_the_queued_one() {
   let events = Events::new();
-  let turn =
+  let round =
     events.begin_round(json!({ "chatId": -5, "messageId": 10, "messageIds": [10], "messages": 1 }));
 
   events.queue_message(-5, 11);
-  events.move_round(turn, &[11]);
+  events.move_round(round, &[11]);
 
   let picture = events.picture();
 
-  assert_eq!(picture["queued"], json!([]), "the turn read the queued message");
+  assert_eq!(picture["queued"], json!([]), "the round read the queued message");
   assert_eq!(picture["rounds"][0]["messageId"], 11, "it reads the newest it took last");
   assert_eq!(picture["rounds"][0]["messageIds"], json!([10, 11]));
   assert_eq!(picture["rounds"][0]["messages"], 2);
@@ -191,16 +191,16 @@ fn a_turn_moved_on_to_words_it_took_while_it_works_reads_them_and_takes_the_queu
     "the picture went out again"
   );
 
-  // A message that came after the words it took stands queued until the turn takes it too; a turn no longer in
+  // A message that came after the words it took stands queued until the round takes it too; a round no longer in
   // the picture moves nothing.
   events.queue_message(-5, 13);
-  events.move_round(turn, &[12]);
+  events.move_round(round, &[12]);
 
   assert_eq!(events.picture()["queued"][0]["messageId"], 13);
   assert_eq!(events.picture()["rounds"][0]["messageIds"], json!([10, 11, 12]));
 
-  events.end_round(turn);
-  events.move_round(turn, &[13]);
+  events.end_round(round);
+  events.move_round(round, &[13]);
 
   assert_eq!(events.picture()["rounds"], json!([]));
   assert_eq!(events.picture()["queued"][0]["messageId"], 13);
@@ -218,7 +218,7 @@ fn a_room_whose_registration_is_removed_leaves_its_fold_and_its_queued_message()
   let picture = events.picture();
 
   assert_eq!((picture["compacting"].clone(), picture["queued"].clone()), (json!([]), json!([])));
-  // A round still running in the room ends on its own, and its turn with it.
+  // A round still running in the room ends on its own, and its entry with it.
   assert_eq!(picture["rounds"].as_array().map(Vec::len), Some(1));
 }
 

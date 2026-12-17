@@ -81,7 +81,7 @@ async fn attach_run(receiver: &Receiver, chat_id: i64, message_id: i64, round: O
       return;
     }
   };
-  // A round whose round never reached the agency opened no run.
+  // A round whose send never reached the agency opened no run.
   let Some(run) = run else {
     return;
   };

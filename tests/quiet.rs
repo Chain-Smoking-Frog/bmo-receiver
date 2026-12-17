@@ -1,4 +1,4 @@
-//! What `quiet` counts as work under way (docs/boundary-api.md, 「The service and its commands」): a turn the
+//! What `quiet` counts as work under way (docs/boundary-api.md, 「The service and its commands」): a run the
 //! receiver carries, which names its round, however long it has run, and no other run, whatever its name or its
 //! room says; and the code it ends with, 1 for work named, 2 where the agency or the store did not answer, and
 //! 0 where none stands.
@@ -32,9 +32,9 @@ fn open(id: i64, name: &str, minutes_ago: i64) -> OpenRun {
 }
 
 #[test]
-fn a_turn_the_receiver_carries_counts_by_its_round_and_no_room_or_name_counts() {
+fn a_run_the_receiver_carries_counts_by_its_round_and_no_room_or_name_counts() {
   let runs = [
-    // A round's turn, and a turn outside any round under a round of its own.
+    // A round's run, and a run outside any round under a round of its own.
     OpenRun {
       round: Some("round-7".to_owned()),
       room_id: Some(-3),
@@ -44,7 +44,7 @@ fn a_turn_the_receiver_carries_counts_by_its_round_and_no_room_or_name_counts() 
       round: Some("round-8".to_owned()),
       ..open(2, "agent-a:talk", 2)
     },
-    // A job's turn names its room and no round, and the agency answers no job on it.
+    // A job's run names its room and no round, and the agency answers no job on it.
     OpenRun {
       room_id: Some(-3),
       ..open(3, "unit-a:job-17", 2)
@@ -55,7 +55,7 @@ fn a_turn_the_receiver_carries_counts_by_its_round_and_no_room_or_name_counts() 
   ];
   let named = under_way(&runs);
 
-  assert_eq!(named.len(), 2, "only a turn naming its round counts: {named:?}");
+  assert_eq!(named.len(), 2, "only a run naming its round counts: {named:?}");
   assert!(named[0].starts_with("run 1 agent-a:chat:-3:100"));
   assert!(named[1].starts_with("run 2 agent-a:talk"));
   assert!(under_way(&[]).is_empty(), "nothing open is quiet");

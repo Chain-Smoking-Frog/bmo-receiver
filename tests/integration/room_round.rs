@@ -1,9 +1,9 @@
 //! A room's round carried whole (docs/wake.md, 「The room's queue and the round」; docs/bmo-window.md, 「Every
 //! road into the agent」): the owner's words filed in his chat wake the default answerer's conversations, the round
-//! composes its turn and carries it into the agency's session, its answer goes back to the room, and words that
-//! come into the room while the turn works and that the turn does not take wait, and the round's closing check
-//! shows them before its message goes out. Words a turn takes while it works move its turn in the live picture on
-//! and out of the queue, and each carries a verdict of what the round's marks made of it. A turn and the words pushed
+//! composes its send and carries it into the agency's session, its answer goes back to the room, and words that
+//! come into the room while the send works and that the send does not take wait, and the round's closing check
+//! shows them before its message goes out. Words a send takes while it works move its round in the live picture on
+//! and out of the queue, and each carries a verdict of what the round's marks made of it. A send and the words pushed
 //! into it name the room's files they hand over.
 
 use std::sync::Arc;
@@ -36,16 +36,16 @@ use crate::integration::common::units::{
   registration, unrun, woken,
 };
 
-/// What the session's every turn ends with.
+/// What the session's every send ends with.
 const ANSWER: &str = "Here is what was asked.";
 
-/// The session the default answerer's turns go on.
+/// The session the default answerer's sends go on.
 const SESSION: &str = "agent-a@room";
 
 const TOKEN: &str = "the-token";
 
 const FIRST: &str = "the first words";
-const LATER: &str = "words said while the turn works";
+const LATER: &str = "words said while the send works";
 
 // The owner's private chat, the room every round of these tests runs in.
 fn owners_room() -> Room {
@@ -80,7 +80,7 @@ fn said(message_id: i64, text: &str) -> Inbound {
   }
 }
 
-// The round's timings cut to what the tests can wait on: the queue handing over at once, the working turn
+// The round's timings cut to what the tests can wait on: the queue handing over at once, the working send
 // looked at often, and no window or wait running out while a test stands.
 fn timings() -> Timings {
   Timings {
@@ -103,7 +103,7 @@ async fn until(what: &str, holds: impl Fn() -> bool) {
 }
 
 /// A round of the owner's chat, standing on the receiver's own conversations and the stand-in units, whose
-/// session holds its first turn working until words said meanwhile are waiting in the room.
+/// session holds its first send working until words said meanwhile are waiting in the room.
 struct Round {
   _scratch: Scratch,
   _data: tempfile::TempDir,
@@ -122,15 +122,15 @@ impl Round {
     Round::meanwhile(timings, StandInSession::new(SESSION, ANSWER)).await
   }
 
-  // A round whose first turn is still working when the room says more, its session answering as `session` does.
+  // A round whose first send is still working when the room says more, its session answering as `session` does.
   async fn meanwhile(timings: Timings, session: StandInSession) -> Self {
     let round = Round::stood(timings, session, None).await;
 
     round.hear(1, FIRST).await;
-    until("the first turn", || round.session.working()).await;
+    until("the first send", || round.session.working()).await;
     round.hear(2, LATER).await;
     until("the words said meanwhile waiting", || round.runner.of(AGENT).buffered(OWNER) == [2]).await;
-    // A look at the working turn passes, and the stand-in agency takes nothing pushed into it.
+    // A look at the working send passes, and the stand-in agency takes nothing pushed into it.
     tokio::time::sleep(Duration::from_millis(50)).await;
     round.say(ANSWER).await;
     round.session.let_go();
@@ -139,7 +139,7 @@ impl Round {
     round
   }
 
-  // The round's standing before a word is heard, its session holding the first turn working: its news the
+  // The round's standing before a word is heard, its session holding the first send working: its news the
   // receiver's own stream where `news` stands, else the recording hearer.
   async fn stood(timings: Timings, session: StandInSession, news: Option<Arc<Events>>) -> Self {
     let agent = registration(AGENT, "Agent A", vec![ADDRESS], None);
@@ -159,7 +159,7 @@ impl Round {
   }
 
   // The same standing, its lane waiting `reopen` rather than the policy's repeat window before it opens itself
-  // the next round of a room whose waiting words no row would open, and holding its first turn working only
+  // the next round of a room whose waiting words no row would open, and holding its first send working only
   // where `hold_first` says so.
   async fn stood_reopening(
     timings: Timings,
@@ -240,7 +240,7 @@ impl Round {
     self.chat.sent().iter().map(|send| serde_json::to_string(send).unwrap()).collect()
   }
 
-  // A send the agent's own round asks into the room its turn works in, as its tools ask it, and what the
+  // A send the agent's own round asks into the room its send works in, as its tools ask it, and what the
   // receiver answered.
   async fn sends(&self, act: Act) -> Value {
     let asker = Asker {
@@ -281,15 +281,15 @@ async fn a_refused_push_of_another_rooms_words_opens_that_rooms_round_next() {
 
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
-  // The working turn refuses the other room's words pushed into it, so they go back and wait their own round.
+  // The working send refuses the other room's words pushed into it, so they go back and wait their own round.
   *round.standing.agency.saying.lock().unwrap() = Some(Said::Refused);
   round.hear(1, FIRST).await;
-  until("the first turn", || round.session.working()).await;
+  until("the first send", || round.session.working()).await;
   round.enqueue_in(OTHER, 3, &other_words).await;
   until("the other room waiting for the lane", || round.runner.of(AGENT).buffered(OTHER) == [3]).await;
   round.hear(2, LATER).await;
   until("the words said meanwhile waiting", || round.runner.of(AGENT).buffered(OWNER) == [2]).await;
-  // A look at the working turn passes, and the stand-in agency refuses what is pushed into it.
+  // A look at the working send passes, and the stand-in agency refuses what is pushed into it.
   tokio::time::sleep(Duration::from_millis(50)).await;
   round.session.let_go();
   until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
@@ -299,7 +299,7 @@ async fn a_refused_push_of_another_rooms_words_opens_that_rooms_round_next() {
   assert_eq!(
     prompts.len(),
     3,
-    "the room's turn, the other room's, then the room's next: {prompts:#?}"
+    "the room's send, the other room's, then the room's next: {prompts:#?}"
   );
   assert!(prompts[0].contains(FIRST) && !prompts[0].contains(LATER), "{}", prompts[0]);
   assert!(prompts[1].contains(&other_words), "the other room goes next: {}", prompts[1]);
@@ -311,7 +311,7 @@ async fn a_refused_push_of_another_rooms_words_opens_that_rooms_round_next() {
 }
 
 // An answer the delegation chain keeps from the chat service its room is answered on is not sent, whatever opened
-// its turn: the round ends as a silent one does (docs/wake.md, 「Who reaches the session」).
+// its send: the round ends as a silent one does (docs/wake.md, 「Who reaches the session」).
 #[tokio::test]
 async fn an_answer_the_chain_keeps_from_its_chat_service_is_not_sent_and_the_round_ends() {
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
@@ -320,9 +320,9 @@ async fn an_answer_the_chain_keeps_from_its_chat_service_is_not_sent_and_the_rou
   owned.row.insert("ownerAccount".to_owned(), json!(91));
   round.standing.agency.registering(vec![owned]);
   round.hear(1, FIRST).await;
-  until("the first turn", || round.session.working()).await;
+  until("the first send", || round.session.working()).await;
 
-  // The account's chain narrows its chat services while the turn works.
+  // The account's chain narrows its chat services while the send works.
   round.standing.web.narrowing(91, Some(&["road-b"]));
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
@@ -336,9 +336,9 @@ async fn pushed_into(answer: &str) -> (Round, Arc<Events>, Value) {
 
   *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
   round.hear(1, FIRST).await;
-  until("the first turn", || round.session.working()).await;
+  until("the first send", || round.session.working()).await;
   round.hear(2, LATER).await;
-  until("the words said meanwhile pushed into the turn", || {
+  until("the words said meanwhile pushed into the send", || {
     events.picture()["rounds"][0]["messageId"] == 2
   })
   .await;
@@ -347,18 +347,18 @@ async fn pushed_into(answer: &str) -> (Round, Arc<Events>, Value) {
 
   round.session.let_go();
   until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
-  // The conversation stands idle a moment before its round's turn leaves the picture.
-  until("the turn's end in the picture", || events.picture()["rounds"] == json!([])).await;
+  // The conversation stands idle a moment before its round's send leaves the picture.
+  until("the send's end in the picture", || events.picture()["rounds"] == json!([])).await;
 
   (round, events, during)
 }
 
 #[tokio::test]
-async fn words_pushed_into_the_working_turn_leave_the_queue_and_move_the_turn_on_to_them() {
+async fn words_pushed_into_the_working_send_leave_the_queue_and_move_the_send_on_to_them() {
   let (round, events, during) = pushed_into(ANSWER).await;
 
-  assert_eq!(round.pushes().len(), 1, "the words said meanwhile went into the working turn");
-  assert_eq!(during["queued"], json!([]), "the turn read the pushed message: {during}");
+  assert_eq!(round.pushes().len(), 1, "the words said meanwhile went into the working send");
+  assert_eq!(during["queued"], json!([]), "the send read the pushed message: {during}");
   assert_eq!(during["rounds"][0]["messageIds"], json!([1, 2]), "{during}");
 
   let after = events.picture();
@@ -371,10 +371,10 @@ async fn words_pushed_into_the_working_turn_leave_the_queue_and_move_the_turn_on
   );
 }
 
-// Words of another room on the same lane go into the working turn's push with their own room tag, open no round of
+// Words of another room on the same lane go into the working send's push with their own room tag, open no round of
 // their own, and leave the working room's own push working.
 #[tokio::test]
-async fn another_rooms_waiting_words_go_into_the_working_turns_push_beside_its_own() {
+async fn another_rooms_waiting_words_go_into_the_working_sends_push_beside_its_own() {
   const OTHER: i64 = OWNER + 1;
   const ELSEWHERE: &str = "words of the other room";
 
@@ -383,10 +383,10 @@ async fn another_rooms_waiting_words_go_into_the_working_turns_push_beside_its_o
 
   *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
   round.hear(1, FIRST).await;
-  until("the first turn", || round.session.working()).await;
+  until("the first send", || round.session.working()).await;
 
   round.enqueue_in(OTHER, 3, ELSEWHERE).await;
-  until("the other room's words pushed into the working turn", || {
+  until("the other room's words pushed into the working send", || {
     round.pushes().iter().any(|(_, words)| words.contains(ELSEWHERE))
       && events.picture()["queued"] == json!([])
   })
@@ -402,7 +402,7 @@ async fn another_rooms_waiting_words_go_into_the_working_turns_push_beside_its_o
   );
 
   round.hear(2, LATER).await;
-  until("the working room's own words pushed into the working turn", || {
+  until("the working room's own words pushed into the working send", || {
     round.pushes().iter().any(|(_, words)| words.contains(LATER)) && events.picture()["queued"] == json!([])
   })
   .await;
@@ -421,7 +421,7 @@ async fn another_rooms_waiting_words_go_into_the_working_turns_push_beside_its_o
 
   let prompts = round.session.prompts();
 
-  assert_eq!(prompts.len(), 1, "the other room's words opened no second turn: {prompts:#?}");
+  assert_eq!(prompts.len(), 1, "the other room's words opened no second send: {prompts:#?}");
 }
 
 #[tokio::test]
@@ -434,9 +434,9 @@ async fn delivered_words_of_another_room_advance_its_read_mark_and_open_no_round
 
   *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
   round.hear(1, FIRST).await;
-  until("the first turn", || round.session.working()).await;
+  until("the first send", || round.session.working()).await;
   round.enqueue_in(OTHER, 3, ELSEWHERE).await;
-  until("the other room's words pushed into the working turn", || {
+  until("the other room's words pushed into the working send", || {
     round.pushes().iter().any(|(_, words)| words.contains(ELSEWHERE))
       && events.picture()["queued"] == json!([])
   })
@@ -455,25 +455,25 @@ async fn delivered_words_of_another_room_advance_its_read_mark_and_open_no_round
 }
 
 #[tokio::test]
-async fn a_failed_working_turn_returns_another_rooms_words_unread_to_their_room() {
+async fn a_failed_working_send_returns_another_rooms_words_unread_to_their_room() {
   const OTHER: i64 = OWNER + 1;
   const ELSEWHERE: &str = "words of the other room";
 
-  let session = StandInSession::new(SESSION, ANSWER).failing(FIRST).holding_turns(&[1, 2]);
+  let session = StandInSession::new(SESSION, ANSWER).failing(FIRST).holding_sends(&[1, 2]);
   let events = Arc::new(Events::new());
   let round = Round::stood(timings(), session, Some(events.clone())).await;
 
   *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
   round.hear(1, FIRST).await;
-  until("the first turn", || round.session.working()).await;
+  until("the first send", || round.session.working()).await;
   round.enqueue_in(OTHER, 3, ELSEWHERE).await;
-  until("the other room's words pushed into the working turn", || {
+  until("the other room's words pushed into the working send", || {
     round.pushes().iter().any(|(_, words)| words.contains(ELSEWHERE))
       && events.picture()["queued"] == json!([])
   })
   .await;
 
-  // The working turn fails; the other room's words go back to it unread and open its own next round.
+  // The working send fails; the other room's words go back to it unread and open its own next round.
   round.session.let_go();
   until("the other room's round", || {
     round.session.prompts().len() >= 2 && round.session.working()
@@ -483,7 +483,7 @@ async fn a_failed_working_turn_returns_another_rooms_words_unread_to_their_room(
   assert_eq!(
     read_mark_in(&round, OTHER).await,
     Vec::<String>::new(),
-    "the failed turn read nothing of the other room"
+    "the failed send read nothing of the other room"
   );
   let prompts = round.session.prompts();
 
@@ -505,7 +505,7 @@ async fn a_failed_working_turn_returns_another_rooms_words_unread_to_their_room(
 }
 
 #[tokio::test]
-async fn a_cross_room_push_clears_the_other_rooms_queue_and_keeps_its_ids_off_the_working_turn() {
+async fn a_cross_room_push_clears_the_other_rooms_queue_and_keeps_its_ids_off_the_working_send() {
   const OTHER: i64 = OWNER + 1;
   const ELSEWHERE: &str = "words of the other room";
 
@@ -514,7 +514,7 @@ async fn a_cross_room_push_clears_the_other_rooms_queue_and_keeps_its_ids_off_th
 
   *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
   round.hear(1, FIRST).await;
-  until("the first turn", || round.session.working()).await;
+  until("the first send", || round.session.working()).await;
   round.enqueue_in(OTHER, 3, ELSEWHERE).await;
   until("the cross-room push taken", || {
     !round.pushes().is_empty()
@@ -530,12 +530,12 @@ async fn a_cross_room_push_clears_the_other_rooms_queue_and_keeps_its_ids_off_th
   assert_eq!(
     during["rounds"][0]["messageIds"],
     json!([1]),
-    "the other room's ids stay off the working turn: {during}"
+    "the other room's ids stay off the working send: {during}"
   );
 
   round.session.let_go();
   until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
-  until("the turn's end in the picture", || events.picture()["rounds"] == json!([])).await;
+  until("the send's end in the picture", || events.picture()["rounds"] == json!([])).await;
 }
 
 #[tokio::test]
@@ -549,18 +549,18 @@ async fn the_owners_words_go_into_a_working_round_a_quiet_instruction_opened() {
     .of(AGENT)
     .instruct(OWNER, "A job of the room ended.".to_owned(), None, None, vec![])
     .await;
-  until("the instruction's turn", || round.session.working()).await;
+  until("the instruction's send", || round.session.working()).await;
   round.hear(2, LATER).await;
-  until("the owner's words pushed into the working turn", || {
+  until("the owner's words pushed into the working send", || {
     events.picture()["rounds"][0]["messageId"] == 2
   })
   .await;
 
   let during = events.picture();
 
-  assert_eq!(round.pushes().len(), 1, "the owner's words went into the working turn");
+  assert_eq!(round.pushes().len(), 1, "the owner's words went into the working send");
   assert!(round.pushes()[0].1.contains(LATER), "{:?}", round.pushes());
-  assert_eq!(during["queued"], json!([]), "the turn read the pushed message: {during}");
+  assert_eq!(during["queued"], json!([]), "the send read the pushed message: {during}");
 
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
@@ -590,7 +590,7 @@ async fn the_words_of_a_round_that_failed_wait_unread_and_are_the_next_rounds_ne
   // The program dies under the round the words open, so the round fails.
   round.session.end_as(Some(json!({ "outcome": "failed", "reason": "the program died" })));
   round.hear(1, FIRST).await;
-  until("the round's turn", || round.session.working()).await;
+  until("the round's send", || round.session.working()).await;
   round.session.let_go();
   until("the failed round's end", || {
     !round.runner.of(AGENT).is_active(OWNER) && round.runner.idle()
@@ -609,11 +609,11 @@ async fn the_words_of_a_round_that_failed_wait_unread_and_are_the_next_rounds_ne
     .await;
   until("the next round's end", || round.runner.idle() && !round.session.working()).await;
 
-  let turns = round.session.sends.lock().unwrap().clone();
-  let next = &turns.last().unwrap().prompt;
+  let sends = round.session.sends.lock().unwrap().clone();
+  let next = &sends.last().unwrap().prompt;
 
-  assert!(turns.len() > 1, "the next round carried a turn of its own");
-  assert!(next.contains("[message:1]"), "the turn stands under the message: {next}");
+  assert!(sends.len() > 1, "the next round carried a send of its own");
+  assert!(next.contains("[message:1]"), "the send stands under the message: {next}");
   assert!(next.contains(FIRST), "{next}");
   assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round that answered them read them");
 }
@@ -623,7 +623,7 @@ async fn the_words_of_a_round_that_failed_wait_unread_and_are_the_next_rounds_ne
 // opens that round itself once its wait has passed, and the word is answered.
 #[tokio::test]
 async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting_words() {
-  let session = StandInSession::new(SESSION, ANSWER).holding_turns(&[4, 5]);
+  let session = StandInSession::new(SESSION, ANSWER).holding_sends(&[4, 5]);
   let round = Round::stood_reopening(
     timings(),
     session,
@@ -647,7 +647,7 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
   // The word's round fails, and the failure order the break raises opens two more, which fail the same way:
   // the first word goes read with the second of them, and the order is let go with the third.
   round.hear(1, FIRST).await;
-  until("the order's last turn", || {
+  until("the order's last send", || {
     round.session.sends.lock().unwrap().len() >= 4 && round.session.working()
   })
   .await;
@@ -664,7 +664,7 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
   // The order stands let go, so no row would open the waiting word's round: the lane opens it itself, and the
   // word is answered.
   round.session.end_as(None);
-  until("the lane's own turn", || {
+  until("the lane's own send", || {
     round.session.sends.lock().unwrap().len() >= 5 && round.session.working()
   })
   .await;
@@ -675,15 +675,15 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
   })
   .await;
 
-  let turns = round.session.sends.lock().unwrap().clone();
+  let sends = round.session.sends.lock().unwrap().clone();
 
-  assert_eq!(turns.len(), 5, "the lane opened the room's fifth round");
+  assert_eq!(sends.len(), 5, "the lane opened the room's fifth round");
   assert!(
-    turns[4].prompt.contains("[message:2]"),
+    sends[4].prompt.contains("[message:2]"),
     "the lane's round stands under the waiting word: {}",
-    turns[4].prompt
+    sends[4].prompt
   );
-  assert!(turns[4].prompt.contains(LATER), "{}", turns[4].prompt);
+  assert!(sends[4].prompt.contains(LATER), "{}", sends[4].prompt);
   assert_eq!(read_mark(&round).await, ["2".to_owned()], "the round that answered the word read it");
 }
 
@@ -691,7 +691,7 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
 // they wait for the room's next round at a count below the limit, and the order's next round answers them.
 #[tokio::test]
 async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_are_answered() {
-  let session = StandInSession::new(SESSION, ANSWER).holding_turns(&[3, 4]);
+  let session = StandInSession::new(SESSION, ANSWER).holding_sends(&[3, 4]);
   let round = Round::stood_reopening(
     timings(),
     session,
@@ -714,23 +714,23 @@ async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_a
   // The word's round and the order's first fail alike; the order's second reaches the word's limit while a
   // second word comes in.
   round.hear(1, FIRST).await;
-  until("the limiting round's turn", || {
+  until("the limiting round's send", || {
     round.session.sends.lock().unwrap().len() >= 3 && round.session.working()
   })
   .await;
   round.hear(2, LATER).await;
   until("the word said meanwhile waiting", || round.runner.of(AGENT).buffered(OWNER) == [2]).await;
   round.session.let_go();
-  // The order's next round is caught as its turn is carried, before it ends: the first word has gone read with
+  // The order's next round is caught as its send is carried, before it ends: the first word has gone read with
   // its limit, and the second waits below the limit for this round to take it.
-  until("the order's next turn", || round.session.sends.lock().unwrap().len() >= 4).await;
+  until("the order's next send", || round.session.sends.lock().unwrap().len() >= 4).await;
 
   assert_eq!(read_mark(&round).await, ["1".to_owned()], "the first word went read with its limit");
 
   // The second word never stood in a round: it waits below the limit, and the order's next round — still
   // standing, so the lane opens nothing of its own — carries it and answers it.
   round.session.end_as(None);
-  until("the order's next turn working", || round.session.working()).await;
+  until("the order's next send working", || round.session.working()).await;
   round.say(ANSWER).await;
   round.session.let_go();
   until("the order's next round", || {
@@ -738,15 +738,15 @@ async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_a
   })
   .await;
 
-  let turns = round.session.sends.lock().unwrap().clone();
+  let sends = round.session.sends.lock().unwrap().clone();
 
-  assert_eq!(turns.len(), 4, "the order's round answered, and the lane opened none of its own");
+  assert_eq!(sends.len(), 4, "the order's round answered, and the lane opened none of its own");
   assert!(
-    turns[3].prompt.contains("[message:2]"),
+    sends[3].prompt.contains("[message:2]"),
     "the order's round stands under the waiting word: {}",
-    turns[3].prompt
+    sends[3].prompt
   );
-  assert!(turns[3].prompt.contains(LATER), "{}", turns[3].prompt);
+  assert!(sends[3].prompt.contains(LATER), "{}", sends[3].prompt);
   assert_eq!(read_mark(&round).await, ["2".to_owned()], "the round that answered the word read it");
 }
 
@@ -754,7 +754,7 @@ async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_a
 // ride the row's round, and the lane finds nothing left to open.
 #[tokio::test]
 async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once() {
-  let session = StandInSession::new(SESSION, ANSWER).holding_turns(&[4, 5]);
+  let session = StandInSession::new(SESSION, ANSWER).holding_sends(&[4, 5]);
   let round = Round::stood_reopening(
     timings(),
     session,
@@ -775,7 +775,7 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
   pass.keep();
 
   round.hear(1, FIRST).await;
-  until("the order's last turn", || {
+  until("the order's last send", || {
     round.session.sends.lock().unwrap().len() >= 4 && round.session.working()
   })
   .await;
@@ -790,7 +790,7 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
     .await
     .unwrap();
   round.session.end_as(None);
-  until("the row's turn", || {
+  until("the row's send", || {
     round.session.sends.lock().unwrap().len() >= 5 && round.session.working()
   })
   .await;
@@ -803,11 +803,11 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
 
   tokio::time::sleep(Duration::from_millis(700)).await;
 
-  let turns = round.session.sends.lock().unwrap().clone();
+  let sends = round.session.sends.lock().unwrap().clone();
 
-  assert_eq!(turns.len(), 5, "the row's round answered, and the lane opened no second one");
+  assert_eq!(sends.len(), 5, "the row's round answered, and the lane opened no second one");
   assert_eq!(
-    turns.iter().filter(|turn| turn.prompt.contains(LATER)).count(),
+    sends.iter().filter(|send| send.prompt.contains(LATER)).count(),
     1,
     "the waiting words ride one round alone"
   );
@@ -820,7 +820,7 @@ async fn a_said_line_whose_send_was_cut_goes_out_on_a_later_try() {
 
   round.chat.failing_sends(usize::try_from(CHAT_ROUND.send.tries - 1).unwrap());
   round.hear(1, FIRST).await;
-  until("the round's turn", || round.session.working()).await;
+  until("the round's send", || round.session.working()).await;
   let answer = round.say(ANSWER).await;
 
   assert!(answer.get("refusal").is_none(), "{answer}");
@@ -837,7 +837,7 @@ async fn a_said_line_no_send_put_in_is_refused_and_the_round_ends_having_read_it
 
   round.chat.failing_sends(usize::try_from(CHAT_ROUND.send.tries).unwrap());
   round.hear(1, FIRST).await;
-  until("the round's turn", || round.session.working()).await;
+  until("the round's send", || round.session.working()).await;
   let answer = round.say(ANSWER).await;
 
   assert!(answer["refusal"].as_str().unwrap().contains("was not sent"), "{answer}");
@@ -855,7 +855,7 @@ async fn a_said_line_no_send_put_in_is_refused_and_the_round_ends_having_read_it
 #[tokio::test]
 async fn a_said_line_the_agents_own_account_is_refused_stays_unsent_and_its_refusal_says_why() {
   // The agent holds an account of its own on the service, not the service's own, and is owned by a person
-  // besides: the service turns the account down, and the line goes in no person's account instead.
+  // besides: the service sends the account down, and the line goes in no person's account instead.
   let mut agent = owned_by(registration(AGENT, "Agent A", vec![ADDRESS], None), OWNERS_ACCOUNT);
 
   agent.row.insert(
@@ -866,7 +866,7 @@ async fn a_said_line_the_agents_own_account_is_refused_stays_unsent_and_its_refu
   let round = Round::stood_on(timings(), StandInSession::new(SESSION, ANSWER), None, chat, agent).await;
 
   round.hear(1, FIRST).await;
-  until("the round's turn", || round.session.working()).await;
+  until("the round's send", || round.session.working()).await;
   let answer = round.say(ANSWER).await;
 
   assert!(answer["refusal"].as_str().unwrap().contains("own account was turned down"), "{answer}");
@@ -882,7 +882,7 @@ async fn a_said_line_that_may_have_reached_the_room_is_not_sent_again() {
 
   round.chat.cutting_sends(1);
   round.hear(1, FIRST).await;
-  until("the round's turn", || round.session.working()).await;
+  until("the round's send", || round.session.working()).await;
   let answer = round.say(ANSWER).await;
 
   assert!(answer["refusal"].as_str().unwrap().contains("may have reached"), "{answer}");
@@ -910,7 +910,7 @@ async fn a_said_line_the_road_carried_with_no_number_counts_as_sent_and_is_kept(
     missed: vec![],
   });
   round.hear(1, FIRST).await;
-  until("the round's turn", || round.session.working()).await;
+  until("the round's send", || round.session.working()).await;
   let answer = round.say(ANSWER).await;
 
   assert!(answer.get("refusal").is_none(), "{answer}");
@@ -932,18 +932,18 @@ async fn a_said_line_the_road_carried_with_no_number_counts_as_sent_and_is_kept(
 }
 
 #[tokio::test]
-async fn a_turn_names_its_round_and_the_line_it_said_is_attached_to_the_rounds_newest_run() {
+async fn a_send_names_its_round_and_the_line_it_said_is_attached_to_the_rounds_newest_run() {
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
   round.hear(1, FIRST).await;
-  until("the first turn", || round.session.working()).await;
+  until("the first send", || round.session.working()).await;
   let answer = round.say(ANSWER).await;
 
   assert!(answer.get("refusal").is_none(), "{answer}");
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
-  let turns = round.session.sends.lock().unwrap().clone();
-  let named = turns[0].round.clone().expect("the turn names its round");
+  let sends = round.session.sends.lock().unwrap().clone();
+  let named = sends[0].round.clone().expect("the send names its round");
   let kept = round
     ._scratch
     .texts(&format!(
@@ -951,7 +951,7 @@ async fn a_turn_names_its_round_and_the_line_it_said_is_attached_to_the_rounds_n
     ))
     .await;
 
-  assert_eq!(kept.len(), 1, "the line the round said is kept under the round the turn named");
+  assert_eq!(kept.len(), 1, "the line the round said is kept under the round the send named");
   assert_eq!(*round.standing.agency.rounds_asked.lock().unwrap(), [named]);
   assert_eq!(
     *round.standing.agency.attached.lock().unwrap(),
@@ -961,7 +961,7 @@ async fn a_turn_names_its_round_and_the_line_it_said_is_attached_to_the_rounds_n
 }
 
 #[tokio::test]
-async fn a_turn_hands_the_agency_no_base_persona_even_where_the_deployment_keeps_one() {
+async fn a_send_hands_the_agency_no_base_persona_even_where_the_deployment_keeps_one() {
   const BASE: &str = "the deployment's base persona";
 
   let scratch = Scratch::new().await;
@@ -990,10 +990,10 @@ async fn a_turn_hands_the_agency_no_base_persona_even_where_the_deployment_keeps
 
   let body = serde_json::to_value(&session.sends.lock().unwrap()[0]).unwrap();
 
-  assert!(body.get("basePersona").is_none(), "the turn's body names no base persona");
+  assert!(body.get("basePersona").is_none(), "the send's body names no base persona");
   assert!(
     !body.to_string().contains(BASE),
-    "the deployment's base persona file goes nowhere in the turn"
+    "the deployment's base persona file goes nowhere in the send"
   );
 }
 
@@ -1003,7 +1003,7 @@ async fn a_rounds_judgements_are_attached_from_its_start_under_the_line_it_said(
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
   round.hear(1, FIRST).await;
-  until("the first turn", || round.session.working()).await;
+  until("the first send", || round.session.working()).await;
   let answer = round.say(ANSWER).await;
 
   assert!(answer.get("refusal").is_none(), "{answer}");
@@ -1066,7 +1066,7 @@ async fn the_answerer_is_told_writing_from_its_answer_let_through_to_the_rounds_
     typing.iter().all(|event| event["who"] == json!({ "kind": "answerer" })
       && event["speaker"]["name"] == AGENT
       && event["lastsMs"].is_null()),
-    "the answerer's mark, under the speaker its turns are told under, standing until told off: {typing:?}"
+    "the answerer's mark, under the speaker its sends are told under, standing until told off: {typing:?}"
   );
 }
 
@@ -1119,7 +1119,7 @@ async fn a_conversation_closing_its_window_before_the_end_tells_the_window_close
 }
 
 #[tokio::test]
-async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the_note() {
+async fn a_replaced_sessions_first_send_carries_the_archived_messages_behind_the_note() {
   const NOTE: &str = "the note the replaced session left";
   const MISSED: &str = "words said around the handover";
   const STATE: &str = "the room's state the old session held";
@@ -1152,7 +1152,7 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
   )
   .await
   .unwrap();
-  // The standing session has answered in this room before; the turn is a handover all the same, and the
+  // The standing session has answered in this room before; the send is a handover all the same, and the
   // messages behind the note ride it.
   scratch
     .run(
@@ -1185,14 +1185,14 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
   receiver.message(&said(6, FIRST), &Context::default(), owners_room()).await.unwrap();
   until("the round's end", || session.prompts().len() > 1 && runner.idle() && !session.working()).await;
 
-  // The old session was asked for its handoff first; the new one's first turn is the round's.
+  // The old session was asked for its handoff first; the new one's first send is the round's.
   let prompt = &session.prompts()[1];
 
   assert!(
     prompt.contains("]: new session, handoff "),
-    "the note rides at the head of the new session's first turn: {prompt}"
+    "the note rides at the head of the new session's first send: {prompt}"
   );
-  assert!(!prompt.contains(STATE), "no turn carries the room's state note: {prompt}");
+  assert!(!prompt.contains(STATE), "no send carries the room's state note: {prompt}");
   assert!(prompt.contains(MISSED), "what the agent never read reaches the new session: {prompt}");
   assert!(!prompt.contains(OWN), "the agent's own line is not handed back to it: {prompt}");
   assert!(
@@ -1205,7 +1205,7 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
 
   assert!(lines[at].starts_with("[chat:") && lines[at].contains("[message:5]"), "{prompt}");
   assert!(lines[at + 1].contains("[message:6]") && lines[at + 1].ends_with(FIRST), "{prompt}");
-  assert_eq!(lines.len(), at + 2, "the round's own line closes the turn: {prompt}");
+  assert_eq!(lines.len(), at + 2, "the round's own line closes the send: {prompt}");
 }
 
 #[tokio::test]
@@ -1265,7 +1265,7 @@ async fn a_window_opening_again_hands_back_no_line_of_the_agents_own() {
 }
 
 #[tokio::test]
-async fn a_turn_carries_the_newest_unread_messages_up_to_the_cap_and_counts_the_rest() {
+async fn a_send_carries_the_newest_unread_messages_up_to_the_cap_and_counts_the_rest() {
   let scratch = Scratch::new().await;
   crate::integration::common::session::no_stages(scratch.db()).await;
   let data = tempfile::tempdir().unwrap();
@@ -1335,7 +1335,7 @@ async fn a_turn_carries_the_newest_unread_messages_up_to_the_cap_and_counts_the_
 }
 
 // What a round on a session past every fold share came to: the folds asked of it, the folds reported to the agent's
-// brain, the consolidation turns the session took, and how many folds had been asked when the first of them ran.
+// brain, the consolidation sends the session took, and how many folds had been asked when the first of them ran.
 struct Folded {
   asked: Vec<String>,
   reported: Vec<(i64, String)>,
@@ -1344,7 +1344,7 @@ struct Folded {
 }
 
 // A round on a session past every fold share, its program carrying its own fold or not, the session refusing the
-// consolidation turn or not.
+// consolidation send or not.
 async fn folds_after_a_round(folds_itself: bool, refuses: bool) -> Folded {
   let scratch = Scratch::new().await;
 
@@ -1358,8 +1358,8 @@ async fn folds_after_a_round(folds_itself: bool, refuses: bool) -> Folded {
   let seen = folds_before.clone();
   let agency = standing.agency.clone();
   let asked = consolidate.clone();
-  let mut session = StandInSession::new(SESSION, ANSWER).full(folds_itself).acting(move |turn| {
-    if turn.prompt.contains(&asked) {
+  let mut session = StandInSession::new(SESSION, ANSWER).full(folds_itself).acting(move |send| {
+    if send.prompt.contains(&asked) {
       seen.lock().unwrap().get_or_insert(agency.folds.lock().unwrap().len());
     }
   });
@@ -1403,8 +1403,8 @@ async fn a_session_whose_program_carries_its_own_fold_is_never_folded_by_the_rec
   let folded = folds_after_a_round(false, false).await;
 
   assert_eq!(folded.asked, vec![SESSION.to_owned()], "a full session is folded");
-  assert_eq!(folded.consolidations, 1, "the session is asked one consolidation turn");
-  assert_eq!(folded.folds_before, Some(0), "the consolidation turn runs before the fold");
+  assert_eq!(folded.consolidations, 1, "the session is asked one consolidation send");
+  assert_eq!(folded.folds_before, Some(0), "the consolidation send runs before the fold");
   assert_eq!(
     folded.reported,
     vec![(BRAIN, SESSION.to_owned())],
@@ -1414,15 +1414,15 @@ async fn a_session_whose_program_carries_its_own_fold_is_never_folded_by_the_rec
   let folded = folds_after_a_round(true, false).await;
 
   assert!(folded.asked.is_empty(), "the program's own fold stands: none is asked");
-  assert_eq!(folded.consolidations, 0, "nor is a consolidation turn");
+  assert_eq!(folded.consolidations, 0, "nor is a consolidation send");
   assert!(folded.reported.is_empty(), "a fold the receiver did not ask is reported by nobody here");
 }
 
 #[tokio::test]
-async fn a_refused_consolidation_turn_never_holds_the_fold() {
+async fn a_refused_consolidation_send_never_holds_the_fold() {
   let folded = folds_after_a_round(false, true).await;
 
-  assert_eq!(folded.consolidations, 0, "the refused turn was not taken");
+  assert_eq!(folded.consolidations, 0, "the refused send was not taken");
   assert_eq!(folded.asked, vec![SESSION.to_owned()], "the fold goes ahead");
   assert_eq!(folded.reported, vec![(BRAIN, SESSION.to_owned())]);
 }
@@ -1453,7 +1453,7 @@ async fn first_prompt() -> String {
 }
 
 #[tokio::test]
-async fn a_turns_prompt_opens_on_its_first_tagged_line_and_carries_nothing_of_its_room_before_it() {
+async fn a_sends_prompt_opens_on_its_first_tagged_line_and_carries_nothing_of_its_room_before_it() {
   let prompt = first_prompt().await;
 
   assert!(prompt.starts_with("[chat:"), "{prompt}");
@@ -1541,8 +1541,8 @@ async fn an_agents_line_beside_the_owners_words_in_one_round_goes_in_with_them()
   })
   .await;
 
-  let turns = session.sends.lock().unwrap().clone();
-  let owners = turns.iter().find(|turn| turn.prompt.contains("file this as an item")).unwrap();
+  let sends = session.sends.lock().unwrap().clone();
+  let owners = sends.iter().find(|send| send.prompt.contains("file this as an item")).unwrap();
 
   assert!(
     owners.prompt.contains(AGENT_LINE),
@@ -1550,16 +1550,16 @@ async fn an_agents_line_beside_the_owners_words_in_one_round_goes_in_with_them()
   );
 }
 
-// "a screen that connects later is handed the turn's present picture on connect" while the turn works, and none
+// "a screen that connects later is handed the send's present picture on connect" while the send works, and none
 // once it ended.
 #[tokio::test]
-async fn a_screen_connecting_while_a_turn_works_is_handed_its_picture_and_none_once_it_ended() {
+async fn a_screen_connecting_while_a_send_works_is_handed_its_picture_and_none_once_it_ended() {
   let events = Arc::new(Events::new());
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), Some(events.clone())).await;
   let fresh = || events.frames(0, None).0;
 
   round.hear(1, FIRST).await;
-  until("the working turn's picture", || {
+  until("the working send's picture", || {
     events.held().iter().any(|event| event["type"] == "run-progress")
   })
   .await;
@@ -1572,7 +1572,7 @@ async fn a_screen_connecting_while_a_turn_works_is_handed_its_picture_and_none_o
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
 
-  assert!(!fresh().contains("run-progress"), "a turn that ended leaves no picture standing");
+  assert!(!fresh().contains("run-progress"), "a send that ended leaves no picture standing");
 }
 
 // A message of the owner's carrying one document, kept as the chat service hands it over.
@@ -1598,7 +1598,7 @@ async fn handed(round: &Round, message_id: i64, name: &str) {
 }
 
 #[tokio::test]
-async fn a_turn_and_the_words_pushed_into_it_name_the_room_files_they_hand_over() {
+async fn a_send_and_the_words_pushed_into_it_name_the_room_files_they_hand_over() {
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
   let kept = |message_id: i64, name: &str| {
     round
@@ -1611,9 +1611,9 @@ async fn a_turn_and_the_words_pushed_into_it_name_the_room_files_they_hand_over(
 
   *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
   handed(&round, 1, "plan one.xlsx").await;
-  until("the first turn", || round.session.working()).await;
+  until("the first send", || round.session.working()).await;
   handed(&round, 2, "plan two.xlsm").await;
-  until("the words said meanwhile pushed into the turn", || !round.pushes().is_empty()).await;
+  until("the words said meanwhile pushed into the send", || !round.pushes().is_empty()).await;
   round.session.let_go();
   until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
 
@@ -1644,9 +1644,9 @@ async fn a_cross_room_pushed_file_reaches_the_agencys_push_files() {
 
   *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
   round.hear(1, FIRST).await;
-  until("the first turn", || round.session.working()).await;
+  until("the first send", || round.session.working()).await;
   round.enqueue_in(OTHER, 3, "[file]").await;
-  until("the other room's words pushed into the working turn", || {
+  until("the other room's words pushed into the working send", || {
     round.pushes().iter().any(|(_, words)| words.contains(&stored))
       && events.picture()["queued"] == json!([])
   })
@@ -1657,7 +1657,7 @@ async fn a_cross_room_pushed_file_reaches_the_agencys_push_files() {
   assert_eq!(*round.standing.agency.pushed_files.lock().unwrap(), [vec![stored]]);
 }
 
-// What a round on a session whose turn's end says its program compacted the session inside it, or not, left of the
+// What a round on a session whose send's end says its program compacted the session inside it, or not, left of the
 // session's record: the loads it holds, whether they were let go, and the folds reported to the agent's brain.
 async fn held_after_a_round(compacted: bool) -> (Option<usize>, bool, Vec<(i64, String)>) {
   let scratch = Scratch::new().await;
@@ -1695,11 +1695,11 @@ async fn held_after_a_round(compacted: bool) -> (Option<usize>, bool, Vec<(i64, 
 }
 
 #[tokio::test]
-async fn a_turn_whose_program_compacted_the_session_lets_go_of_what_the_session_held() {
+async fn a_send_whose_program_compacted_the_session_lets_go_of_what_the_session_held() {
   let (held, forgotten, reported) = held_after_a_round(false).await;
 
-  assert_eq!(held, None, "a turn keeps no room block as held");
-  assert!(!forgotten, "nothing is let go after an ordinary turn");
+  assert_eq!(held, None, "a send keeps no room block as held");
+  assert!(!forgotten, "nothing is let go after an ordinary send");
   assert!(reported.is_empty(), "nor is a fold reported");
 
   let (held, forgotten, reported) = held_after_a_round(true).await;
@@ -1717,11 +1717,11 @@ async fn a_rounds_own_text_goes_out_as_no_message_and_is_kept_in_the_round_log_a
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
   round.hear(1, FIRST).await;
-  until("the round's turn", || round.session.working()).await;
+  until("the round's send", || round.session.working()).await;
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
 
-  assert!(round.sent().is_empty(), "the turn's text sent nothing: {:?}", round.sent());
+  assert!(round.sent().is_empty(), "the send's text sent nothing: {:?}", round.sent());
   assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round read the words it opened on");
   let kept = round
     ._scratch
@@ -1747,12 +1747,12 @@ async fn a_rounds_own_text_goes_out_as_no_message_and_is_kept_in_the_round_log_a
 // 「What an agent can send back」).
 #[tokio::test]
 async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
-  const SAID: &str = "said from inside the turn";
+  const SAID: &str = "said from inside the send";
 
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
   round.hear(1, FIRST).await;
-  until("the round's turn", || round.session.working()).await;
+  until("the round's send", || round.session.working()).await;
 
   let named = round
     .sends(Act::Say(SayInput {
@@ -1812,5 +1812,5 @@ async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
     .texts(r#"SELECT "answer" FROM "instruction_rounds" WHERE "kind" = 'round' AND "answer" IS NOT NULL"#)
     .await;
 
-  assert_eq!(kept, [ANSWER.to_owned()], "the turn's text stayed out of the room all the same");
+  assert_eq!(kept, [ANSWER.to_owned()], "the send's text stayed out of the room all the same");
 }

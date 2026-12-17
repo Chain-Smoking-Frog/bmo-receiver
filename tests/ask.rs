@@ -1,9 +1,9 @@
-//! What a turn is handed beside its words: each document as it went in.
+//! What a round is handed beside its words: each document as it went in.
 
 use bmo_receiver::chat::ask::handed_of;
 
 #[test]
-fn a_turn_is_handed_each_document_by_its_source_and_its_path() {
+fn a_round_is_handed_each_document_by_its_source_and_its_path() {
   let built = vec![
     ("knowledge".to_owned(), "knowledge/sample.md".to_owned()),
     ("person".to_owned(), "people/tester.md".to_owned()),

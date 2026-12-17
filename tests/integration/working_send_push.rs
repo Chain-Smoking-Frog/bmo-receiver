@@ -1,7 +1,7 @@
-//! Words pushed into a working turn (docs/boundary-api.md, 「The agency」; docs/bmo-window.md, `push`): what the
-//! round offers goes to the agency's session push under the turn's session, the round settles on what the agency
+//! Words pushed into a working send (docs/boundary-api.md, 「The agency」; docs/bmo-window.md, `push`): what the
+//! round offers goes to the agency's session push under the send's session, the round settles on what the agency
 //! said, a refusal or a push that failed holds the next offer for the policy's gap, and a push answered that no
-//! such turn is going tells the round its turn ended unheard.
+//! such send is going tells the round its send ended unheard.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -88,7 +88,7 @@ async fn a_refused_push_and_a_failed_one_settle_as_refused_and_hold_the_next_off
 
     assert!(
       !offered.run_gone,
-      "a refusal and a call that did not arrive say nothing of the turn's end"
+      "a refusal and a call that did not arrive say nothing of the send's end"
     );
 
     assert!(until >= before + gap, "the next offer waits the policy's gap");
@@ -101,7 +101,7 @@ async fn a_round_with_nothing_to_offer_pushes_nothing_and_asks_the_agency_nothin
   let agency = saying(Some(Said::Delivered));
   let round = Offering::of(None);
 
-  // `unasked` is what tells the round's look to read the turn itself where the push could not speak for it.
+  // `unasked` is what tells the round's look to read the send itself where the push could not speak for it.
   assert_eq!(
     pushed(&agency, SESSION, &round).await,
     Offered {

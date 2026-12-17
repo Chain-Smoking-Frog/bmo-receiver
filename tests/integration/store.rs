@@ -524,7 +524,7 @@ async fn single(database: &Scratch) -> DatabaseConnection {
 
 #[tokio::test]
 async fn a_statement_reading_every_column_survives_a_column_added_under_it() {
-  let _turn = ONE_AT_A_TIME.lock().await;
+  let _lock = ONE_AT_A_TIME.lock().await;
   let database = Scratch::new().await;
   database.run("CREATE TABLE shape_probe (id BIGINT PRIMARY KEY)", vec![]).await;
   database.run("INSERT INTO shape_probe (id) VALUES (1)", vec![]).await;
@@ -551,7 +551,7 @@ async fn a_statement_reading_every_column_survives_a_column_added_under_it() {
 
 #[tokio::test]
 async fn a_transaction_that_met_the_old_plan_fails_alone() {
-  let _turn = ONE_AT_A_TIME.lock().await;
+  let _lock = ONE_AT_A_TIME.lock().await;
   let database = Scratch::new().await;
   database.run("CREATE TABLE shape_probe (id BIGINT PRIMARY KEY)", vec![]).await;
   database.run("INSERT INTO shape_probe (id) VALUES (1)", vec![]).await;

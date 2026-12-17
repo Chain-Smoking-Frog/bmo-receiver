@@ -1,6 +1,6 @@
 //! The console talks the receiver answers (docs/api.md, 「Talks」, `POST /talks`): the topic, the
-//! turns said so far and what the owner says now, taken as a round of the owner's private chat and answered with
-//! what the agent said, one turn at a time per talk, and refused with why a turn came back with nothing. A taker
+//! messages said so far and what the owner says now, taken as a round of the owner's private chat and answered with
+//! what the agent said, one message at a time per talk, and refused with why a message came back with nothing. A taker
 //! of the test's own stands in for the conversations.
 
 use std::sync::{Arc, Mutex};
@@ -120,11 +120,11 @@ async fn an_item_talk_is_answered_and_its_head_names_the_item() {
     (StatusCode::OK, json!({ "answer": "Nobody has touched it yet." }))
   );
 
-  let asked_turn = taker.asked.lock().unwrap();
+  let asked_message = taker.asked.lock().unwrap();
 
-  assert_eq!(head(&asked_turn[0]), ["[talk][item:900]", "item: Talk about items (waiting)"]);
-  assert_eq!(asked_turn[0].said, "Where is it?");
-  assert!(asked_turn[0].messages.is_empty());
+  assert_eq!(head(&asked_message[0]), ["[talk][item:900]", "item: Talk about items (waiting)"]);
+  assert_eq!(asked_message[0].said, "Where is it?");
+  assert!(asked_message[0].messages.is_empty());
 }
 
 #[tokio::test]

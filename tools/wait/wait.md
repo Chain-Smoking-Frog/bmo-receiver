@@ -80,8 +80,8 @@ An answer with `isError: true` is a refusal; its text says why, and nothing wait
   4. Work whose result is code or a document: a job item.
 - Every `--async` call names `--room`, the room the work is for, and `--agent`, your own name. A call without them
   wakes you outside the room it was asked in.
-- A background task's wake that lands inside a round opened for something else is not answered there: answer that
-  round's own round. The wake reaches its own room as a round of its own. A round opened by a wake alone reaches no
+- A background task's wake that lands inside a round opened for something else is not answered there: answer it in the
+  round it opens. The wake reaches its own room as a round of its own. A round opened by a wake alone reaches no
   room: answer it in one line.
 - Never wait by a `pgrep -f` or `pkill -f` pattern your own command line also holds: the loop matches itself and
   never ends. Wait on your own command's output file or its process id (`$!`), with a bound.

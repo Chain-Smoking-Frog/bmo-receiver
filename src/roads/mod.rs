@@ -574,7 +574,7 @@ impl Roads {
   }
 
   /// What a chat service declares of itself now, asked afresh and kept in place of what was kept; none where it is
-  /// not listed or does not answer. A mode's standing moves while the service runs, so a choice that rounds on it
+  /// not listed or does not answer. A mode's standing moves while the service runs, so a choice that turns on it
   /// asks here, waited for no longer than any other answer about a room and read as what stands kept where none
   /// comes. The roads reading what is kept alone read the kept declaration.
   pub async fn declaration_now(&self, key: &str) -> Option<ChatDeclaration> {

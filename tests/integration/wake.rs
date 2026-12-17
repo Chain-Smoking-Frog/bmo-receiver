@@ -1,5 +1,5 @@
 //! The wake (docs/wake.md, 「Who reaches the session」): whom a message wakes, what stops it before anybody is
-//! woken, and the turn each woken agent's conversations are handed. The tests stand on the receiver's shared
+//! woken, and the round each woken agent's conversations are handed. The tests stand on the receiver's shared
 //! schema in rooms of their own, reaching the agency's registrations, bmo-job's questions and the web unit's
 //! account model through their stand-ins.
 
@@ -304,7 +304,7 @@ async fn the_owners_words_replying_to_no_agents_words_are_no_talk_and_are_answer
   // Neither was written onto the question, so its clock runs on, and both went on to be answered.
   assert!(standing.job.talked().is_empty());
   assert!(standing.job.moved().is_empty());
-  let handed: Vec<i64> = standing.taken.handed().iter().map(|turn| turn.message_id).collect();
+  let handed: Vec<i64> = standing.taken.handed().iter().map(|round| round.message_id).collect();
 
   assert_eq!(handed, [1, 2]);
 }
@@ -337,12 +337,16 @@ async fn an_agent_called_where_no_account_its_words_could_go_in_is_taken_is_woke
       .unwrap();
   }
 
-  let handed: Vec<(String, i64)> =
-    standing.taken.handed().into_iter().map(|turn| (turn.agent, turn.message_id)).collect();
+  let handed: Vec<(String, i64)> = standing
+    .taken
+    .handed()
+    .into_iter()
+    .map(|round| (round.agent, round.message_id))
+    .collect();
 
   assert!(
     handed.iter().all(|(agent, _)| agent != "agent-c"),
-    "the voiceless agent is handed no turn: {handed:?}"
+    "the voiceless agent is handed no round: {handed:?}"
   );
   assert!(handed.contains(&("agent-d".to_owned(), 2)), "the owned agent is: {handed:?}");
 }
@@ -379,7 +383,7 @@ async fn an_owned_agent_is_woken_nowhere_where_the_service_does_not_take_its_own
     .unwrap();
 
   assert!(
-    standing.taken.handed().iter().all(|turn| turn.agent != "agent-d"),
+    standing.taken.handed().iter().all(|round| round.agent != "agent-d"),
     "{:?}",
     standing.taken.handed()
   );
@@ -415,7 +419,7 @@ async fn another_agent_called_is_taken_by_its_own_conversations_and_its_own_word
     .await
     .unwrap();
 
-  // Her turn is her own conversations' in the one runner, never the default answerer's. Being called opens her
+  // Her round is her own conversations' in the one runner, never the default answerer's. Being called opens her
   // window in the room, so what the caller adds meanwhile is let in.
   assert_eq!(
     standing.taken.handed(),
@@ -961,7 +965,7 @@ async fn a_picture_wakes_the_agent_inside_the_rooms_open_window_and_in_the_owner
 }
 
 #[tokio::test]
-async fn a_room_the_rest_closes_hands_its_turn_over_marked_so_and_the_owners_chat_waits_alike() {
+async fn a_room_the_rest_closes_hands_its_round_over_marked_so_and_the_owners_chat_waits_alike() {
   let (scratch, _data, standing) = stood(&[-125, OWNER]).await;
 
   named(&scratch, &[-125]).await;
@@ -986,11 +990,11 @@ async fn a_room_the_rest_closes_hands_its_turn_over_marked_so_and_the_owners_cha
     .await
     .unwrap();
 
-  // With the agent's road closed by the rest, neither the closed room's turn nor the owner's chat's is taken: the
+  // With the agent's road closed by the rest, neither the closed room's round nor the owner's chat's is taken: the
   // owner's words wait for the rest to lift.
   assert!(standing.taken.handed().is_empty());
 
-  // The agent's road answering through the rest takes the turns again.
+  // The agent's road answering through the rest takes the rounds again.
   standing.agency.answering_on_their_roads(vec![AGENT.to_owned()]);
   standing
     .receiver
@@ -1285,7 +1289,7 @@ async fn a_supervisor_whose_account_stands_in_a_group_room_answers_it_when_calle
 // "A supervisor standing in a room may be turned off there": it stays and answers nothing, and a room whose every
 // supervisor is off is answered by nobody rather than by the default answerer.
 #[tokio::test]
-async fn a_supervisor_turned_off_in_a_room_answers_nothing_there_until_it_is_on_again() {
+async fn a_supervisor_rounded_off_in_a_room_answers_nothing_there_until_it_is_on_again() {
   let (scratch, _data, standing) = stood(&[-170]).await;
 
   shared(&scratch, &[-170]).await;

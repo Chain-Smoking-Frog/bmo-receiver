@@ -434,7 +434,7 @@ async fn a_closed_road_is_told_to_the_owner_once_its_command_set_apart_exactly_a
   assert_eq!(
     (rows[0].agent.as_str(), rows[0].chat_id, rows[0].rides),
     (AGENT, OWNER, 0),
-    "it opens the owner's turn"
+    "it opens the owner's round"
   );
   assert_eq!(
     rows[0].text,
@@ -616,7 +616,7 @@ async fn a_run_past_its_clock_is_an_order_withdrawn_where_its_ask_closes_before_
   let heard = Heard::on().await;
   let asked = |ask: i64, run: &str| {
     json!({
-      "ask": ask, "agent": "worker-a", "run": run, "what": "a job's turn", "startedAt": now_ms() - 600_000,
+      "ask": ask, "agent": "worker-a", "run": run, "what": "a job's send", "startedAt": now_ms() - 600_000,
       "boundMs": 300_000, "lastActivityAt": null, "lastActivity": null,
       "verb": "bmo-agency overtime",
     })
@@ -639,7 +639,7 @@ async fn a_run_past_its_clock_is_an_order_withdrawn_where_its_ask_closes_before_
   assert!(!text.contains('\n'), "the order is one line: {text}");
   assert!(
     text.starts_with(
-      "ask #5: the run run-1 of worker-a (a job's turn) reached its clock; running for 10 minutes"
+      "ask #5: the run run-1 of worker-a (a job's send) reached its clock; running for 10 minutes"
     ),
     "{text}"
   );

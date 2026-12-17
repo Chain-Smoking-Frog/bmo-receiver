@@ -29,20 +29,20 @@ pub struct StandInSession {
   pub started_for: Mutex<Vec<String>>,
   pub sends: Mutex<Vec<SendAsk>>,
   events: broadcast::Sender<Event>,
-  // How many turns, from the first, stand working until let go; and the letting go.
+  // How many sends, from the first, stand working until let go; and the letting go.
   holding: Mutex<usize>,
   let_go: Notify,
   working: Mutex<bool>,
   // Whether the next send it carries is named, its session.changed told, only once the test names it; and the naming.
   naming_late: Mutex<bool>,
   name: Notify,
-  // What every turn's turn-ended says beside its session, where a test sets it: its answer otherwise.
+  // What every send's end says beside its session, where a test sets it: its answer otherwise.
   ending: Mutex<Option<serde_json::Value>>,
-  // The answers the turns give in their order, ahead of `answer`, where a test scripts them.
+  // The answers the sends give in their order, ahead of `answer`, where a test scripts them.
   script: Mutex<VecDeque<String>>,
   // The sends, counted from 1, that stand working until let go, where a test names some.
-  holding_send: Mutex<Vec<usize>>,
-  // How long each turn works before it ends.
+  held_sends: Mutex<Vec<usize>>,
+  // How long each send works before it ends.
   working_for: Mutex<Duration>,
   // Why the session's prefix changed, as its state names it, where a test sets it.
   prefix_change: Mutex<Option<String>>,
@@ -55,27 +55,27 @@ pub struct StandInSession {
   // The tokens its state says it carries, of a window of 200,000, and whether its program carries its own fold.
   carried: Mutex<i64>,
   folds_itself: Mutex<bool>,
-  // What a turn does beside answering, where a test sets it: a handoff written, as a session with a file tool
+  // What a send does beside answering, where a test sets it: a handoff written, as a session with a file tool
   // writes it.
   acting: Mutex<Option<Act>>,
   // The lines its runs' log holds, where a test writes some.
   pub logged: Mutex<Vec<RunLine>>,
-  // Whether the situation update's turn is answered and kept out of the test's list of prompts.
+  // Whether the situation update's send is answered and kept out of the test's list of prompts.
   hide_situation: Mutex<bool>,
-  // The words a turn's prompt holds for the session to refuse it, as an agency that cannot carry it answers.
+  // The words a send's prompt holds for the session to refuse it, as an agency that cannot carry it answers.
   refusing: Mutex<Option<String>>,
-  // The words a turn's prompt holds that end it as a run whose program died.
+  // The words a send's prompt holds that end it as a run whose program died.
   failing: Mutex<Option<String>>,
-  // Whether a turn asked while another works is refused as the agency refuses a session in a turn, and how many
+  // Whether a send asked while another works is refused as the agency refuses a session in a send, and how many
   // were refused so.
   busy: Mutex<bool>,
   refused: Mutex<usize>,
-  // Where a turn that answers a room's words says its answer, as an agent's own round says it with its `say` tool: the
+  // Where a send that answers a room's words says its answer, as an agent's own round says it with its `say` tool: the
   // receiver, the agent and the road its sends are asked on. Where none is set, no answer is said.
   says: Mutex<Option<(bmo_receiver::receiver::Receiver, String, String)>>,
-  // The turns, counted from 1, that say their answer though no chat line stands in their prompt, as a turn of a
+  // The sends, counted from 1, that say their answer though no chat line stands in their prompt, as a send of a
   // quiet instruction that is no whisper does.
-  says_turns: Mutex<Vec<usize>>,
+  says_sends: Mutex<Vec<usize>>,
   // Each send it carried, by its number: whether it stands working yet and its end once it came, as the agency's
   // store is what its output read answers from.
   runs: Mutex<std::collections::BTreeMap<i64, (bool, Option<serde_json::Value>)>>,
@@ -97,7 +97,7 @@ impl StandInSession {
       name: Notify::new(),
       ending: Mutex::default(),
       script: Mutex::default(),
-      holding_send: Mutex::default(),
+      held_sends: Mutex::default(),
       working_for: Mutex::new(Duration::ZERO),
       prefix_change: Mutex::default(),
       handoff_lost: Mutex::default(),
@@ -113,7 +113,7 @@ impl StandInSession {
       busy: Mutex::default(),
       refused: Mutex::default(),
       says: Mutex::default(),
-      says_turns: Mutex::default(),
+      says_sends: Mutex::default(),
       runs: Mutex::default(),
     }
   }
@@ -147,30 +147,30 @@ impl StandInSession {
     self
   }
 
-  /// How many turns were refused because another worked.
+  /// How many sends were refused because another worked.
   pub fn refused(&self) -> usize {
     *self.refused.lock().unwrap()
   }
 
-  /// A turn whose prompt holds `words` is refused, kept out of `prompts`.
+  /// A send whose prompt holds `words` is refused, kept out of `prompts`.
   pub fn refusing(self, words: &str) -> Self {
     *self.refusing.lock().unwrap() = Some(words.to_owned());
     self
   }
 
-  /// A turn whose prompt holds `words` ends failed, as a run whose program died; every other answers as it would.
+  /// A send whose prompt holds `words` ends failed, as a run whose program died; every other answers as it would.
   pub fn failing(self, words: &str) -> Self {
     *self.failing.lock().unwrap() = Some(words.to_owned());
     self
   }
 
-  /// From now on every turn's turn-ended says this beside its session, and its answer where none is named.
+  /// From now on every send's end says this beside its session, and its answer where none is named.
   pub fn end_as(&self, ending: Option<serde_json::Value>) {
     *self.ending.lock().unwrap() = ending;
   }
 
-  /// The situation update's turn answers its default and stays out of `prompts`, so a test about a round reads
-  /// the same turns it did.
+  /// The situation update's send answers its default and stays out of `prompts`, so a test about a round reads
+  /// the same sends it did.
   pub fn hiding_situations(self) -> Self {
     *self.hide_situation.lock().unwrap() = true;
     self
@@ -182,7 +182,7 @@ impl StandInSession {
     self
   }
 
-  /// Kept for the tests that once showed an instruction stage's turn: no stage runs any more.
+  /// Kept for the tests that once showed an instruction stage's send: no stage runs any more.
   pub fn showing_stages(self) -> Self {
     self
   }
@@ -221,7 +221,7 @@ impl StandInSession {
     self
   }
 
-  /// Every turn does this as it works, before it ends.
+  /// Every send does this as it works, before it ends.
   pub fn acting(self, act: impl Fn(&SendAsk) + Send + Sync + 'static) -> Self {
     *self.acting.lock().unwrap() = Some(Box::new(act));
     self
@@ -234,13 +234,13 @@ impl StandInSession {
   }
 
   /// The send numbered `run`, counted from 1, stands working once it started, until `let_go`.
-  pub fn holding_turn(self, run: usize) -> Self {
-    self.holding_turns(&[run])
+  pub fn holding_send(self, run: usize) -> Self {
+    self.holding_sends(&[run])
   }
 
   /// Each send numbered in `runs`, counted from 1, stands working once it started, until `let_go`.
-  pub fn holding_turns(self, runs: &[usize]) -> Self {
-    *self.holding_send.lock().unwrap() = runs.to_vec();
+  pub fn holding_sends(self, runs: &[usize]) -> Self {
+    *self.held_sends.lock().unwrap() = runs.to_vec();
     self
   }
 
@@ -251,24 +251,24 @@ impl StandInSession {
     self
   }
 
-  /// The turn standing unnamed is named.
+  /// The send standing unnamed is named.
   pub fn name_it(&self) {
     self.name.notify_one();
   }
 
-  /// Every turn works this long before it ends.
+  /// Every send works this long before it ends.
   pub fn working_for(self, long: Duration) -> Self {
     *self.working_for.lock().unwrap() = long;
     self
   }
 
-  /// The first turn stands working once it started, until `let_go`.
+  /// The first send stands working once it started, until `let_go`.
   pub fn holding_the_first(self) -> Self {
     *self.holding.lock().unwrap() = 1;
     self
   }
 
-  /// Every turn ends saying `ending` beside its session, in place of its answer.
+  /// Every send ends saying `ending` beside its session, in place of its answer.
   pub fn ending_with(self, ending: serde_json::Value) -> Self {
     *self.ending.lock().unwrap() = Some(ending);
     self
@@ -279,15 +279,15 @@ impl StandInSession {
     self.events.receiver_count()
   }
 
-  /// A turn that answers a room's words (its prompt holds a chat line) says its answer into that room, as the
-  /// agent `agent`'s own round does with its `say` tool on road `via`; a turn of quiet instructions says nothing.
+  /// A send that answers a room's words (its prompt holds a chat line) says its answer into that room, as the
+  /// agent `agent`'s own round does with its `say` tool on road `via`; a send of quiet instructions says nothing.
   pub fn says_through(&self, receiver: bmo_receiver::receiver::Receiver, agent: &str, via: &str) {
     *self.says.lock().unwrap() = Some((receiver, agent.to_owned(), via.to_owned()));
   }
 
-  /// Each turn numbered in `turns`, counted from 1, says its answer too, whatever its prompt holds.
-  pub fn saying_in(self, turns: &[usize]) -> Self {
-    *self.says_turns.lock().unwrap() = turns.to_vec();
+  /// Each send numbered in `sends`, counted from 1, says its answer too, whatever its prompt holds.
+  pub fn saying_in(self, sends: &[usize]) -> Self {
+    *self.says_sends.lock().unwrap() = sends.to_vec();
     self
   }
 
@@ -422,7 +422,7 @@ impl StandInSession {
         false
       } else {
         let mut holding = self.holding.lock().unwrap();
-        let holds = *holding > 0 || self.holding_send.lock().unwrap().contains(&number);
+        let holds = *holding > 0 || self.held_sends.lock().unwrap().contains(&number);
 
         *holding = holding.saturating_sub(1);
         holds
@@ -467,7 +467,7 @@ impl StandInSession {
         && !hidden
         && !answer.is_empty()
         && (send.prompt.lines().any(|line| line.starts_with("[chat:"))
-          || self.says_turns.lock().unwrap().contains(&number))
+          || self.says_sends.lock().unwrap().contains(&number))
       {
         let said = agent_says(&receiver, &agent, room.chat_id, &via, &answer).await;
 
@@ -547,8 +547,8 @@ pub fn session_words(prompt: &str) -> Option<&str> {
     .map(|(_, words)| words)
 }
 
-/// What a session does in a turn that answers a room: it says `text` into `room` with its `say` tool, as the
-/// agent's own round asks it on road `via`, and what the receiver answered. The turn is working while it is said;
+/// What a session does in a send that answers a room: it says `text` into `room` with its `say` tool, as the
+/// agent's own round asks it on road `via`, and what the receiver answered. The send is working while it is said;
 /// an answer that is not said goes nowhere.
 pub async fn agent_says(
   receiver: &bmo_receiver::receiver::Receiver,

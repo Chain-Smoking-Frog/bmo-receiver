@@ -90,7 +90,7 @@ pub const MESSAGE_CAPTION: &str = m20261214_000083_message_caption::NAME;
 pub const MESSAGE_FILE_STATE: &str = m20261214_000084_message_file_state::NAME;
 /// The migration that keeps the place a message shares.
 pub const MESSAGE_PLACE: &str = m20261215_000085_message_place::NAME;
-/// The migration that renames the instruction row's turn column to its attempt count.
+/// The migration that renames the instruction row's carrying column to its attempt count.
 pub const INSTRUCTION_ATTEMPTS: &str = m20261217_000086_instruction_attempts::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema

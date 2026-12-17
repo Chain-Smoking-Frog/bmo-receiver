@@ -220,13 +220,13 @@ that session without the room hearing it.
   round with it. The round's end is told as `run-cut`, naming what cut it (`docs/api.md`, 「Events and the live board」).
 - **A send refused because its session is in another send is no failure.** The agency refuses a send put into a
   session already working (409); whatever holds the session — a handoff, a replacement, a send the agency runs of
-  its own — the round waits for that send's end on the agency's event stream, however long it takes, and sends its
+  its own — the round waits for that send's end on the agency's event stream, however long it takes, and asks for its
   own send again, counting nothing on its rows or its words. The end of the other send is never read as the
   round's own: an end heard before the refusal was answered, while the round's send is still unnamed, is kept
   aside until the send says whose it was. A stop
   asked of a round raises no order at all and lets its rows go as `stopped`. The words a failed round took go
   back to wait the same way and are counted the same way (`docs/messages.md`, 「Read marker」).
-- **A send is a resource the round re-attaches to, never one held call.** The round sends its send under a key of
+- **A send is a resource the round re-attaches to, never one held call.** The round asks for its send under a key of
   its own (`docs/boundary-api.md`, 「The agency」) and follows its session's `session.changed` events on the
   agency's event stream. A look that carried no words to the named run reads its output at the agency instead,
   so no end the stream loses stands unlearned past one look: an output read as running is followed on, and one

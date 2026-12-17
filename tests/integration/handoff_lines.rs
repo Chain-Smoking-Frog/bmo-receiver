@@ -43,7 +43,7 @@ impl Stood {
   // A receiver whose default answerer keeps one session across its rooms where `unified`, else one in each room,
   // stood with documents, a chat service holding the owner's chat and one other room, the agent registered, the
   // session given, and a runner taking its rounds and the handoffs asked of it. No round updates a room's
-  // situation note first and no stage follows a turn, so a round's own turn is the only one it sends.
+  // situation note first and no stage follows a send, so a round's own send is the only one it sends.
   async fn new(session: Arc<StandInSession>, unified: bool) -> Self {
     let scratch = Scratch::new().await;
 
@@ -176,7 +176,7 @@ async fn a_clean_asking_consolidates_with_no_handoff_keeps_nothing_and_the_fresh
 
   assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 
-  // The one turn asked is the clean close, one whispered line of the system's own, and names no handoff file.
+  // The one send asked is the clean close, one whispered line of the system's own, and names no handoff file.
   let sends = session.sends.lock().unwrap().clone();
 
   assert_eq!(sends.len(), 1, "one send is asked: {:?}", session.prompts());
@@ -219,12 +219,12 @@ async fn a_clean_asking_consolidates_with_no_handoff_keeps_nothing_and_the_fresh
 
   assert!(waited.is_ok(), "the round never ended");
 
-  // A note rides at the head of the first turn; this one carries none.
+  // A note rides at the head of the first send; this one carries none.
   let first = &session.prompts()[1];
 
-  assert!(session_words(first).is_none(), "the first turn opens on a note: {first}");
+  assert!(session_words(first).is_none(), "the first send opens on a note: {first}");
 
-  assert!(!first.contains("an old answer"), "no transcript rides the first turn: {first}");
+  assert!(!first.contains("an old answer"), "no transcript rides the first send: {first}");
   assert_eq!(stood.kept(&clean_key(AGENT, None)).await, None, "the mark is taken once");
   assert!(
     stood
@@ -236,7 +236,7 @@ async fn a_clean_asking_consolidates_with_no_handoff_keeps_nothing_and_the_fresh
       .is_empty(),
     "the owner is told of no lost memory"
   );
-  assert_eq!(stood.lines(OTHER).await.len(), 1, "the fresh session's turn tells nothing more");
+  assert_eq!(stood.lines(OTHER).await.len(), 1, "the fresh session's send tells nothing more");
 }
 
 #[tokio::test]

@@ -1,6 +1,6 @@
 //! The default answerer's road closed by the rest (docs/receiver.md; docs/wake.md, 「Who reaches the session」;
 //! docs/bmo-window.md, 「Quiet instruction」; docs/messages.md, 「Backlog」): the owner's words in his own chat wait
-//! with no turn and no failure and are answered once the rest lifts, words that wake a supervisor on an open road
+//! with no send and no failure and are answered once the rest lifts, words that wake a supervisor on an open road
 //! in a room other than the owner's still start that supervisor's round, and a quiet instruction for the rested
 //! road waits for it rather than failing in rounds and being let go.
 
@@ -168,18 +168,18 @@ impl Rested {
     self.standing.receiver.message(&message, &Context::default(), room).await.unwrap();
   }
 
-  fn turned_in(&self, chat_id: i64) -> bool {
+  fn went_out(&self, chat_id: i64) -> bool {
     self.session.rooms().contains(&Some(chat_id))
   }
 
-  // The owner's words in his own chat while the rest closes the default answerer's road: no turn goes out, no
+  // The owner's words in his own chat while the rest closes the default answerer's road: no send goes out, no
   // round fails, and the words stay unread.
   async fn held_in_the_owners_chat(&self) {
     rows::set_last_read(self.scratch.db(), OWNER, 0).await.unwrap();
     self.say(said(OWNER, 1, OWNER, ASKED), room(Some(OWNER))).await;
     tokio::time::sleep(Duration::from_millis(50)).await;
 
-    assert!(!self.turned_in(OWNER), "no turn went out in the owner's chat");
+    assert!(!self.went_out(OWNER), "no send went out in the owner's chat");
     assert!(self.standing.heard.events("run-failed").is_empty(), "no round failed");
     assert!(
       !rows::is_read(self.scratch.db(), OWNER, 1).await.unwrap(),
@@ -205,7 +205,7 @@ async fn a_persons_words_in_their_own_supervisors_room_start_its_round_while_the
   rested.held_in_the_owners_chat().await;
   rested.say(said(PRIVATE, 2, PERSON, "are you there"), room(Some(PERSON))).await;
 
-  until("the supervisor's turn in the private room", || rested.turned_in(PRIVATE)).await;
+  until("the supervisor's send in the private room", || rested.went_out(PRIVATE)).await;
 }
 
 #[tokio::test]
@@ -219,7 +219,7 @@ async fn the_owners_words_in_a_group_room_naming_a_supervisor_start_its_round_wh
     .say(said(GROUP, 2, OWNER, &format!("{SUPERVISOR}, what is planned for today")), room(None))
     .await;
 
-  until("the supervisor's turn in the group room", || rested.turned_in(GROUP)).await;
+  until("the supervisor's send in the group room", || rested.went_out(GROUP)).await;
 }
 
 #[tokio::test]
@@ -238,13 +238,13 @@ async fn an_instruction_for_a_rested_road_waits_for_it_uncounted_and_goes_once_t
   rested.standing.agency.answering_on_their_roads(vec![AGENT.to_owned()]);
   deliver_pending(receiver, &rested.runner, &mut last, now_ms(), 0).await.unwrap();
 
-  until("the row's turn", || rested.session.prompts().iter().any(|prompt| prompt.contains(text))).await;
+  until("the row's send", || rested.session.prompts().iter().any(|prompt| prompt.contains(text))).await;
 }
 
 // A console talk is a round of the owner's chat on the default answerer's session: while the rest closes that
-// road it is refused as resting before any turn goes out, and once the road answers it goes out.
+// road it is refused as resting before any send goes out, and once the road answers it goes out.
 #[tokio::test]
-async fn a_talk_while_the_rest_closes_the_default_road_is_refused_as_resting_with_no_turn() {
+async fn a_talk_while_the_rest_closes_the_default_road_is_refused_as_resting_with_no_send() {
   let rested = Rested::new().await;
   let talk = TalkRequest {
     head: vec!["A document".to_owned()],
@@ -254,12 +254,12 @@ async fn a_talk_while_the_rest_closes_the_default_road_is_refused_as_resting_wit
   let conversations = rested.runner.default_answerer();
 
   assert_eq!(conversations.talk(&talk).await, Err(TalkFailure::Resting));
-  assert!(rested.session.prompts().is_empty(), "no turn went out");
+  assert!(rested.session.prompts().is_empty(), "no send went out");
 
   rested.standing.agency.answering_on_their_roads(vec![AGENT.to_owned()]);
 
   assert_ne!(conversations.talk(&talk).await, Err(TalkFailure::Resting));
-  assert!(!rested.session.prompts().is_empty(), "the turn went out");
+  assert!(!rested.session.prompts().is_empty(), "the send went out");
 }
 
 // The words the rest held in the owner's chat are answered once it lifts, by the backlog reaching back to the

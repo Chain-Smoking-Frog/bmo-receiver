@@ -1,5 +1,5 @@
-//! The order a broken chat turn raises (docs/voiced-notices.md, 「What each path says」): for the default answerer, in
-//! the room the turn broke in where it answers that room, else in the administrator's private room naming the agent and the
+//! The order a broken chat round raises (docs/voiced-notices.md, 「What each path says」): for the default answerer, in
+//! the room the round broke in where it answers that room, else in the administrator's private room naming the agent and the
 //! room, under a kind of that room's own, and never with the room's words.
 
 use std::sync::Arc;
@@ -32,7 +32,7 @@ async fn orders(scratch: &Scratch) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn a_turn_broken_in_a_room_the_default_answerer_does_not_answer_is_ordered_in_the_owners_room() {
+async fn a_round_broken_in_a_room_the_default_answerer_does_not_answer_is_ordered_in_the_owners_room() {
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
   let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], deployment());
@@ -98,7 +98,7 @@ async fn a_turn_broken_in_a_room_the_default_answerer_does_not_answer_is_ordered
 const READ_ALONE: i64 = -9_000_000_000_125;
 
 #[tokio::test]
-async fn a_turn_broken_in_a_room_no_service_speaks_in_with_its_own_voice_is_ordered_in_the_owners_room() {
+async fn a_round_broken_in_a_room_no_service_speaks_in_with_its_own_voice_is_ordered_in_the_owners_room() {
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
   let roads = vec![Arc::new(
@@ -123,7 +123,7 @@ async fn a_turn_broken_in_a_room_no_service_speaks_in_with_its_own_voice_is_orde
       "{OWNER} | failure-order:{READ_ALONE} | {AGENT} | a chat round of your own in {READ_ALONE} broke | the send was \
        refused"
     )],
-    "the order goes to the administrator's private room, never back into the room its turn could not be said in",
+    "the order goes to the administrator's private room, never back into the room its round could not be said in",
   );
 
   // Where that room is the administrator's private room itself, no order is raised at all, so none comes back for ever.

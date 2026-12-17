@@ -460,7 +460,7 @@ async fn an_album_read_through_an_account_in_one_second_is_kept_one_row_a_pictur
 }
 
 #[tokio::test]
-async fn a_friends_call_read_through_a_persons_account_opens_a_turn_in_a_room_added_through_it() {
+async fn a_friends_call_read_through_a_persons_account_opens_a_round_in_a_room_added_through_it() {
   let scratch = Scratch::new().await;
   // A guild channel the person's account alone reads: the service answers it in the person's own voices.
   let road = Arc::new(

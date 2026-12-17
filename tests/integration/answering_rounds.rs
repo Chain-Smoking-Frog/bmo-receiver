@@ -1,8 +1,8 @@
-//! The record of the turn a supervisor carries now (docs/api.md, 「Supervisors」): whose words its round answers
+//! The record of the round a supervisor carries now (docs/api.md, 「Supervisors」): whose words its round answers
 //! and in which room, whether a word came across from another room or another agent or stands under no sender at
-//! all, what its working turn took in since it began, and that nothing of the record stands once the turn has
+//! all, what its working round took in since it began, and that nothing of the record stands once the round has
 //! ended, however it ended. The route naming the account an agent's verbs act as reads this record; what it makes
-//! of it is `tests/integration/acting_accounts.rs`. A turn the receiver carries outside a round and outside a
+//! of it is `tests/integration/acting_accounts.rs`. A send the receiver carries outside a round and outside a
 //! console talk writes no record at all, which is why a handoff, a consolidation, a touch and a note answer false.
 
 use std::sync::Arc;
@@ -34,10 +34,10 @@ use crate::integration::common::units::{
 /// supervisor's own.
 const ADDED: &str = "agent-c";
 
-/// The session the agent's turns go on.
+/// The session the agent's rounds go on.
 const SESSION: &str = "agent-c@room";
 
-/// What every turn ends with, where it answers.
+/// What every round ends with, where it answers.
 const ANSWER: &str = "Here is what was asked.";
 
 const SAID_FROM: i64 = 1_760_000_000;
@@ -91,7 +91,7 @@ fn said(room: i64, message_id: i64, sender: i64, text: &str) -> Inbound {
   }
 }
 
-// The round's timings cut to what the tests can wait on: the queue handing over at once, the working turn
+// The round's timings cut to what the tests can wait on: the queue handing over at once, the working round
 // looked at often, and no window or wait running out while a test stands.
 fn timings() -> Timings {
   Timings {
@@ -113,9 +113,9 @@ async fn until(what: &str, holds: impl Fn() -> bool) {
   assert!(waited.is_ok(), "{what} never came");
 }
 
-/// A supervisor's conversations on the receiver's own parts, over the stand-in units, every turn going on
+/// A supervisor's conversations on the receiver's own parts, over the stand-in units, every round going on
 /// `session`, with the owner's private chat and one group room the chat service holds.
-struct Turns {
+struct Rounds {
   _scratch: Scratch,
   _data: tempfile::TempDir,
   standing: Standing,
@@ -124,7 +124,7 @@ struct Turns {
   added: Conversations,
 }
 
-impl Turns {
+impl Rounds {
   async fn on(session: StandInSession) -> Self {
     let scratch = Scratch::new().await;
 
@@ -153,7 +153,7 @@ impl Turns {
 
     let added = runner.of(ADDED);
 
-    Turns {
+    Rounds {
       _scratch: scratch,
       _data: data,
       standing,
@@ -219,27 +219,27 @@ impl Turns {
     self.added.instruct(room, text.to_owned(), Some(id), None, vec![]).await;
   }
 
-  /// The turn the supervisor carries now.
+  /// The round the supervisor carries now.
   fn answering(&self) -> Option<Answering> {
     self.added.answering()
   }
 
-  /// The turn is working: the session holds it, so the test can read what the round recorded.
+  /// The round is working: the session holds it, so the test can read what the round recorded.
   async fn working(&self) {
-    until("the turn", || self.session.working()).await;
+    until("the round", || self.session.working()).await;
   }
 
   async fn settled(&self) {
     until("the rounds' end", || self.runner.idle() && !self.session.working()).await;
   }
 
-  /// Every push into a working turn is taken, as a turn that holds it answers for it.
+  /// Every push into a working round is taken, as a round that holds it answers for it.
   fn pushes_are_taken(&self) {
     *self.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
   }
 
-  /// Every push into a working turn is held there: the stand-in agency takes the words and answers nothing until
-  /// the test lets it go, so the record can be read at the moment the words were handed to the turn. Notifying the
+  /// Every push into a working round is held there: the stand-in agency takes the words and answers nothing until
+  /// the test lets it go, so the record can be read at the moment the words were handed to the round. Notifying the
   /// guard returned is what lets the held push go.
   fn pushes_are_held(&self) -> Arc<Notify> {
     let held = Arc::new(Notify::new());
@@ -249,9 +249,9 @@ impl Turns {
     held
   }
 
-  /// The words have gone to the working turn, which has not answered for them yet.
+  /// The words have gone to the working round, which has not answered for them yet.
   async fn handed_over(&self) {
-    until("the push into the working turn", || {
+    until("the push into the working round", || {
       !self.standing.agency.pushes.lock().unwrap().is_empty()
     })
     .await;
@@ -260,50 +260,50 @@ impl Turns {
 
 #[tokio::test]
 async fn a_round_of_the_owner_s_words_is_recorded_as_his_own() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
 
-  turns.hear(OWNER, 1, OWNER, "the owner asks").await;
-  turns.working().await;
+  rounds.hear(OWNER, 1, OWNER, "the owner asks").await;
+  rounds.working().await;
 
-  assert_eq!(turns.answering(), Some(Answering::of(OWNER).holding([OWNER])));
+  assert_eq!(rounds.answering(), Some(Answering::of(OWNER).holding([OWNER])));
 
-  turns.session.let_go();
-  turns.settled().await;
+  rounds.session.let_go();
+  rounds.settled().await;
 
-  assert_eq!(turns.answering(), None, "the record goes with the turn that carried it");
+  assert_eq!(rounds.answering(), None, "the record goes with the round that carried it");
 }
 
 #[tokio::test]
 async fn a_round_of_another_person_s_words_is_recorded_as_theirs() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
 
-  turns.hear(GROUP, 1, MEMBER, "a member asks").await;
-  turns.working().await;
+  rounds.hear(GROUP, 1, MEMBER, "a member asks").await;
+  rounds.working().await;
 
-  assert_eq!(turns.answering(), Some(Answering::of(GROUP).holding([MEMBER])));
+  assert_eq!(rounds.answering(), Some(Answering::of(GROUP).holding([MEMBER])));
 
-  turns.session.let_go();
+  rounds.session.let_go();
 }
 
 #[tokio::test]
 async fn a_round_of_no_person_s_words_is_recorded_by_its_room_alone() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
 
-  turns.instruct(GROUP, "a notice the room never hears", None).await;
-  turns.working().await;
+  rounds.instruct(GROUP, "a notice the room never hears", None).await;
+  rounds.working().await;
 
-  assert_eq!(turns.answering(), Some(Answering::of(GROUP)));
+  assert_eq!(rounds.answering(), Some(Answering::of(GROUP)));
 
-  turns.session.let_go();
+  rounds.session.let_go();
 }
 
 #[tokio::test]
 async fn a_round_holding_a_relayed_answer_is_recorded_as_nobody_s_own() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
 
   // The room is the owner's own, and the word in it came out of another room: the room settles nothing. The row is
   // queued as an answer relayed out of a room, the way the answer's own relay queues one.
-  turns
+  rounds
     .instruct(
       OWNER,
       &fill_marks(
@@ -313,94 +313,96 @@ async fn a_round_holding_a_relayed_answer_is_recorded_as_nobody_s_own() {
       Some(RELAY_SORT),
     )
     .await;
-  turns.working().await;
+  rounds.working().await;
 
-  assert_eq!(turns.answering(), Some(Answering::of(OWNER).brought_in()));
+  assert_eq!(rounds.answering(), Some(Answering::of(OWNER).brought_in()));
 
-  turns.session.let_go();
+  rounds.session.let_go();
 }
 
 #[tokio::test]
 async fn a_round_holding_another_agent_s_line_is_recorded_as_nobody_s_own() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
 
-  turns.hear_an_agent(OWNER, 5, "agent-d", "another BMO speaks in the owner's room").await;
-  turns.working().await;
+  rounds
+    .hear_an_agent(OWNER, 5, "agent-d", "another BMO speaks in the owner's room")
+    .await;
+  rounds.working().await;
 
-  assert_eq!(turns.answering(), Some(Answering::of(OWNER).brought_in()));
+  assert_eq!(rounds.answering(), Some(Answering::of(OWNER).brought_in()));
 
-  turns.session.let_go();
+  rounds.session.let_go();
 }
 
 #[tokio::test]
 async fn a_round_holding_its_own_agent_s_line_is_not_recorded_as_nobody_s_own() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
 
-  turns
+  rounds
     .hear_an_agent(OWNER, 5, ADDED, "the supervisor's own answer comes back to its room")
     .await;
-  turns.working().await;
+  rounds.working().await;
 
-  assert_eq!(turns.answering(), Some(Answering::of(OWNER)));
+  assert_eq!(rounds.answering(), Some(Answering::of(OWNER)));
 
-  turns.session.let_go();
+  rounds.session.let_go();
 }
 
 #[tokio::test]
 async fn a_round_holding_a_word_no_sender_names_is_recorded_as_somebody_elses() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
 
   // The queue is held so the owner's word and the line come to the round together, as one batch.
-  let gathering = turns.added.hold_queues().await;
+  let gathering = rounds.added.hold_queues().await;
 
-  turns.hear(GROUP, 1, OWNER, "the owner asks").await;
-  turns.hear_no_sender(GROUP, 2, "a line the service filed in its own room").await;
+  rounds.hear(GROUP, 1, OWNER, "the owner asks").await;
+  rounds.hear_no_sender(GROUP, 2, "a line the service filed in its own room").await;
 
   drop(gathering);
-  turns.working().await;
+  rounds.working().await;
 
   assert_eq!(
-    turns.answering(),
+    rounds.answering(),
     Some(Answering::of(GROUP).holding([OWNER]).unattributed()),
     "a word no sender is named on answers for nobody, beside the owner's own"
   );
 
-  turns.session.let_go();
+  rounds.session.let_go();
 }
 
 #[tokio::test]
-async fn a_word_taken_into_the_working_turn_with_no_sender_closes_the_record() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+async fn a_word_taken_into_the_working_round_with_no_sender_closes_the_record() {
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
 
-  turns.pushes_are_taken();
-  turns.hear(GROUP, 1, OWNER, "the owner asks").await;
-  turns.working().await;
+  rounds.pushes_are_taken();
+  rounds.hear(GROUP, 1, OWNER, "the owner asks").await;
+  rounds.working().await;
 
-  assert_eq!(turns.answering(), Some(Answering::of(GROUP).holding([OWNER])));
+  assert_eq!(rounds.answering(), Some(Answering::of(GROUP).holding([OWNER])));
 
-  turns.hear_no_sender(GROUP, 2, "a line the service filed in its own room").await;
-  until("the push into the working turn", || {
-    !turns.standing.agency.pushes.lock().unwrap().is_empty()
+  rounds.hear_no_sender(GROUP, 2, "a line the service filed in its own room").await;
+  until("the push into the working round", || {
+    !rounds.standing.agency.pushes.lock().unwrap().is_empty()
   })
   .await;
 
   assert_eq!(
-    turns.answering(),
+    rounds.answering(),
     Some(Answering::of(GROUP).holding([OWNER]).unattributed()),
-    "a word with no sender taken in while the turn works closes it, and nothing reopens it"
+    "a word with no sender taken in while the round works closes it, and nothing reopens it"
   );
 
-  turns.session.let_go();
+  rounds.session.let_go();
 }
 
 #[test]
-fn a_turn_whose_agent_lines_cannot_be_read_holds_words_brought_in() {
+fn a_round_whose_agent_lines_cannot_be_read_holds_words_brought_in() {
   let batch = [said(GROUP, 1, OWNER, "the owner asks"), said(GROUP, 2, MEMBER, "a member adds")];
   let lines = Lines::of(ADDED, &batch, Err(Fault::new("the record would not answer")));
 
   assert!(
     lines.brought_in,
-    "a read of whose each line is that could not be made leaves the turn holding words brought in from elsewhere"
+    "a read of whose each line is that could not be made leaves the round holding words brought in from elsewhere"
   );
   assert_eq!(
     lines.peoples,
@@ -410,85 +412,85 @@ fn a_turn_whose_agent_lines_cannot_be_read_holds_words_brought_in() {
 }
 
 #[tokio::test]
-async fn words_the_working_turn_took_join_the_record() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+async fn words_the_working_round_took_join_the_record() {
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
 
-  turns.pushes_are_taken();
-  turns.hear(GROUP, 1, MEMBER, "a member asks").await;
-  turns.working().await;
+  rounds.pushes_are_taken();
+  rounds.hear(GROUP, 1, MEMBER, "a member asks").await;
+  rounds.working().await;
 
-  assert_eq!(turns.answering(), Some(Answering::of(GROUP).holding([MEMBER])));
+  assert_eq!(rounds.answering(), Some(Answering::of(GROUP).holding([MEMBER])));
 
-  // A second member's words join the turn that is working.
-  turns.hear(GROUP, 2, SECOND, "another member adds").await;
-  until("the push into the working turn", || {
-    !turns.standing.agency.pushes.lock().unwrap().is_empty()
+  // A second member's words join the round that is working.
+  rounds.hear(GROUP, 2, SECOND, "another member adds").await;
+  until("the push into the working round", || {
+    !rounds.standing.agency.pushes.lock().unwrap().is_empty()
   })
   .await;
 
-  assert_eq!(turns.answering(), Some(Answering::of(GROUP).holding([MEMBER, SECOND])));
+  assert_eq!(rounds.answering(), Some(Answering::of(GROUP).holding([MEMBER, SECOND])));
 
-  turns.session.let_go();
+  rounds.session.let_go();
 }
 
 #[tokio::test]
-async fn another_rooms_senders_line_joins_the_working_turns_record() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+async fn another_rooms_senders_line_joins_the_working_rounds_record() {
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
 
-  turns.pushes_are_taken();
-  turns.hear(OWNER, 1, OWNER, "the owner asks").await;
-  turns.working().await;
+  rounds.pushes_are_taken();
+  rounds.hear(OWNER, 1, OWNER, "the owner asks").await;
+  rounds.working().await;
 
-  assert_eq!(turns.answering(), Some(Answering::of(OWNER).holding([OWNER])));
+  assert_eq!(rounds.answering(), Some(Answering::of(OWNER).holding([OWNER])));
 
-  turns.hear(GROUP, 2, MEMBER, "a member adds").await;
-  turns.handed_over().await;
+  rounds.hear(GROUP, 2, MEMBER, "a member adds").await;
+  rounds.handed_over().await;
 
   assert_eq!(
-    turns.answering(),
+    rounds.answering(),
     Some(Answering::of(OWNER).holding([OWNER, MEMBER])),
-    "the other room's sender joins the working turn's record as his words are handed to it"
+    "the other room's sender joins the working round's record as his words are handed to it"
   );
 
-  turns.session.let_go();
-  turns.settled().await;
+  rounds.session.let_go();
+  rounds.settled().await;
 }
 
 #[tokio::test]
-async fn another_person_s_words_are_recorded_as_they_are_handed_to_the_working_turn() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
-  let held = turns.pushes_are_held();
+async fn another_person_s_words_are_recorded_as_they_are_handed_to_the_working_round() {
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let held = rounds.pushes_are_held();
 
-  turns.pushes_are_taken();
-  turns.hear(GROUP, 1, MEMBER, "a member asks").await;
-  turns.working().await;
+  rounds.pushes_are_taken();
+  rounds.hear(GROUP, 1, MEMBER, "a member asks").await;
+  rounds.working().await;
 
-  turns.hear(GROUP, 2, SECOND, "another member adds").await;
-  turns.handed_over().await;
+  rounds.hear(GROUP, 2, SECOND, "another member adds").await;
+  rounds.handed_over().await;
 
   assert_eq!(
-    turns.answering(),
+    rounds.answering(),
     Some(Answering::of(GROUP).holding([MEMBER, SECOND])),
-    "the second member stands in the record the moment his words go to the turn, while its push still waits"
+    "the second member stands in the record the moment his words go to the round, while its push still waits"
   );
 
   held.notify_one();
-  turns.session.let_go();
+  rounds.session.let_go();
 }
 
 #[tokio::test]
-async fn a_relayed_line_is_recorded_as_it_is_handed_to_the_working_turn() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
-  let held = turns.pushes_are_held();
+async fn a_relayed_line_is_recorded_as_it_is_handed_to_the_working_round() {
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let held = rounds.pushes_are_held();
 
-  turns.pushes_are_taken();
-  turns.hear(OWNER, 1, OWNER, "the owner asks").await;
-  turns.working().await;
+  rounds.pushes_are_taken();
+  rounds.hear(OWNER, 1, OWNER, "the owner asks").await;
+  rounds.working().await;
 
-  assert_eq!(turns.answering(), Some(Answering::of(OWNER).holding([OWNER])));
+  assert_eq!(rounds.answering(), Some(Answering::of(OWNER).holding([OWNER])));
 
   // The word pushed in came out of another room, the way an answer's own relay queues one.
-  turns
+  rounds
     .instruct(
       OWNER,
       &fill_marks(
@@ -498,84 +500,84 @@ async fn a_relayed_line_is_recorded_as_it_is_handed_to_the_working_turn() {
       Some(RELAY_SORT),
     )
     .await;
-  turns.handed_over().await;
+  rounds.handed_over().await;
 
   assert_eq!(
-    turns.answering(),
+    rounds.answering(),
     Some(Answering::of(OWNER).holding([OWNER]).brought_in()),
-    "the relayed line closes the turn's record the moment it goes to the turn, while its push still waits"
+    "the relayed line closes the round's record the moment it goes to the round, while its push still waits"
   );
 
   held.notify_one();
-  turns.session.let_go();
+  rounds.session.let_go();
 }
 
 #[tokio::test]
-async fn a_line_standing_under_no_sender_is_recorded_as_it_is_handed_to_the_working_turn() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
-  let held = turns.pushes_are_held();
+async fn a_line_standing_under_no_sender_is_recorded_as_it_is_handed_to_the_working_round() {
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let held = rounds.pushes_are_held();
 
-  turns.pushes_are_taken();
-  turns.hear(GROUP, 1, OWNER, "the owner asks").await;
-  turns.working().await;
+  rounds.pushes_are_taken();
+  rounds.hear(GROUP, 1, OWNER, "the owner asks").await;
+  rounds.working().await;
 
-  turns.hear_no_sender(GROUP, 2, "a line the service filed in its own room").await;
-  turns.handed_over().await;
+  rounds.hear_no_sender(GROUP, 2, "a line the service filed in its own room").await;
+  rounds.handed_over().await;
 
   assert_eq!(
-    turns.answering(),
+    rounds.answering(),
     Some(Answering::of(GROUP).holding([OWNER]).unattributed()),
-    "a word standing under no sender closes the turn's record the moment it goes to the turn, while its push \
+    "a word standing under no sender closes the round's record the moment it goes to the round, while its push \
      still waits"
   );
 
   held.notify_one();
-  turns.session.let_go();
+  rounds.session.let_go();
 }
 
 #[tokio::test]
-async fn words_a_working_turn_refused_are_recorded_and_call_a_round_of_their_own() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
-  let held = turns.pushes_are_held();
+async fn words_a_working_round_refused_are_recorded_and_call_a_round_of_their_own() {
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let held = rounds.pushes_are_held();
 
-  // The turn takes no push at all: every one of them comes back refused.
-  *turns.standing.agency.saying.lock().unwrap() = Some(Said::Refused);
-  turns.hear(GROUP, 1, MEMBER, "a member asks").await;
-  turns.working().await;
+  // The round takes no push at all: every one of them comes back refused.
+  *rounds.standing.agency.saying.lock().unwrap() = Some(Said::Refused);
+  rounds.hear(GROUP, 1, MEMBER, "a member asks").await;
+  rounds.working().await;
 
-  turns.hear(GROUP, 2, SECOND, "another member adds").await;
-  turns.handed_over().await;
+  rounds.hear(GROUP, 2, SECOND, "another member adds").await;
+  rounds.handed_over().await;
 
   assert_eq!(
-    turns.answering(),
+    rounds.answering(),
     Some(Answering::of(GROUP).holding([MEMBER, SECOND])),
-    "the words stand in the record while they are handed to a turn that is about to refuse them"
+    "the words stand in the record while they are handed to a round that is about to refuse them"
   );
 
   held.notify_one();
-  turns.session.let_go();
-  until("the round the refused words open", || turns.session.prompts().len() > 1).await;
+  rounds.session.let_go();
+  until("the round the refused words open", || rounds.session.prompts().len() > 1).await;
 
   assert!(
-    turns.session.prompts()[1].contains("another member adds"),
-    "a turn that refused the words lost nothing of them: they go back and call a round of their own"
+    rounds.session.prompts()[1].contains("another member adds"),
+    "a round that refused the words lost nothing of them: they go back and call a round of their own"
   );
 }
 
 #[tokio::test]
-async fn a_turn_that_failed_leaves_no_record() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).failing("the owner asks")).await;
+async fn a_round_that_failed_leaves_no_record() {
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).failing("the owner asks")).await;
 
-  turns.hear(OWNER, 1, OWNER, "the owner asks").await;
-  until("the round's end", || turns.runner.idle()).await;
+  rounds.hear(OWNER, 1, OWNER, "the owner asks").await;
+  until("the round's end", || rounds.runner.idle()).await;
 
-  assert_eq!(turns.answering(), None, "a turn that ended failed recorded nothing after itself");
+  assert_eq!(rounds.answering(), None, "a round that ended failed recorded nothing after itself");
 }
 
 #[tokio::test]
 async fn a_console_talk_is_recorded_as_the_speaker_s_own_words() {
-  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
-  let runner = turns.runner.clone();
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+  let runner = rounds.runner.clone();
   let talk = tokio::spawn(async move {
     runner
       .default_answerer()
@@ -587,19 +589,21 @@ async fn a_console_talk_is_recorded_as_the_speaker_s_own_words() {
       .await
   });
 
-  turns.working().await;
+  rounds.working().await;
 
   assert_eq!(
-    turns.runner.default_answerer().answering(),
+    rounds.runner.default_answerer().answering(),
     Some(
-      Answering::of(turns.standing.receiver.administrators_private_rooms().await.first().copied().unwrap())
-        .holding([OWNER])
+      Answering::of(
+        rounds.standing.receiver.administrators_private_rooms().await.first().copied().unwrap()
+      )
+      .holding([OWNER])
     ),
     "the talk is one person's own words in his own room"
   );
 
-  turns.session.let_go();
+  rounds.session.let_go();
   talk.await.unwrap().unwrap();
 
-  assert_eq!(turns.runner.default_answerer().answering(), None);
+  assert_eq!(rounds.runner.default_answerer().answering(), None);
 }

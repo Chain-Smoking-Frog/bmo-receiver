@@ -1,8 +1,8 @@
-//! A generation the agency opens under an agent's session (docs/unified-bmo.md, 「Replacing the session」): a turn
+//! A generation the agency opens under an agent's session (docs/unified-bmo.md, 「Replacing the session」): a send
 //! whose state names a generation past the one the session last answered on releases what the ended generation held,
 //! once, and reports the fold to the brain; a resumed session and a return to another room release nothing. The
 //! round log the console reads then starts from zero. A room's own session handed over by the agency tells its room
-//! nothing of itself as a turn finds the generation: the agency asks for that line.
+//! nothing of itself as a send finds the generation: the agency asks for that line.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,7 +24,7 @@ use crate::integration::common::units::{
   woken,
 };
 
-/// The room-scoped session the default answerer's turns go on.
+/// The room-scoped session the default answerer's sends go on.
 const SESSION: &str = "agent-a@room";
 
 /// The one session across the agent's rooms.
@@ -169,7 +169,7 @@ impl Round {
       self.session.prompts().len() > before && self.runner.idle() && !self.session.working()
     })
     .await;
-    // The round's log writes land after its turn ends.
+    // The round's log writes land after its send ends.
     tokio::time::sleep(Duration::from_millis(100)).await;
   }
 
@@ -180,8 +180,8 @@ impl Round {
     self.standing.agency.loads.lock().unwrap().remove(&self.session.id);
   }
 
-  /// The owner's words on a session whose turn the agency hands over as it works: the agency says a generation
-  /// opened under it, its loads gone with the generation, and the turn runs on.
+  /// The owner's words on a session whose send the agency hands over as it works: the agency says a generation
+  /// opened under it, its loads gone with the generation, and the send runs on.
   async fn round_handed_over(&self, message_id: i64) {
     let before = self.session.prompts().len();
 
@@ -191,7 +191,7 @@ impl Round {
       .message(&said(OWNER, message_id, "the words"), &Context::default(), owners_room())
       .await
       .unwrap();
-    until("the round's turn", || self.session.working()).await;
+    until("the round's send", || self.session.working()).await;
     self.standing.agency.loads.lock().unwrap().remove(&self.session.id);
     self
       .session
@@ -213,7 +213,7 @@ impl Round {
 fn a_generation_is_changed_only_where_it_is_past_the_one_answered_on_or_the_session_is_gone() {
   assert!(
     !generation::changed(None, Standing::At(3)),
-    "a session no turn answered on opens nothing"
+    "a session no send answered on opens nothing"
   );
   assert!(!generation::changed(Some(0), Standing::At(3)), "a first generation opens nothing");
   assert!(generation::changed(Some(3), Standing::At(4)), "a higher generation opens one");
@@ -249,7 +249,7 @@ async fn a_generation_the_agency_opens_releases_the_session_once_and_the_round_l
     round.standing.agency.loads_forgotten()
   );
 
-  // The generation is answered on from then on: a turn on it releases nothing, and what it holds stands again.
+  // The generation is answered on from then on: a send on it releases nothing, and what it holds stands again.
   round.round(3).await;
 
   assert_eq!(round.folds(), [(BRAIN, SESSION.to_owned())], "released once and only then");
@@ -262,7 +262,7 @@ async fn a_session_resumed_on_its_generation_releases_nothing() {
   round.round(1).await;
   round.round(2).await;
 
-  assert!(round.folds().is_empty(), "a plain turn releases nothing: {:?}", round.folds());
+  assert!(round.folds().is_empty(), "a plain send releases nothing: {:?}", round.folds());
 }
 
 #[tokio::test]
@@ -295,10 +295,10 @@ async fn a_generation_the_agency_announces_for_the_one_session_across_rooms_is_r
   let round = Round::new(StandInSession::new(UNIFIED_SESSION, ANSWER).holding_the_first(), true).await;
 
   round.round_handed_over(1).await;
-  assert!(round.folds().is_empty(), "the turn the handover opened releases nothing itself");
+  assert!(round.folds().is_empty(), "the send the handover opened releases nothing itself");
 
   // The one session across rooms names no higher generation, so the agency's word carries the handover to the
-  // next turn, which releases it once.
+  // next send, which releases it once.
   round.round(2).await;
 
   assert_eq!(
@@ -359,7 +359,7 @@ async fn the_release_forgets_the_receivers_records_and_reports_the_fold() {
 }
 
 #[tokio::test]
-async fn a_handoff_kept_ahead_of_a_fresh_generation_rides_its_first_turn() {
+async fn a_handoff_kept_ahead_of_a_fresh_generation_rides_its_first_send() {
   const NOTE: &str = "what the session before the fresh generation was in the middle of";
 
   let round = Round::new(StandInSession::new(SESSION, ANSWER).at_generation(1), false).await;
@@ -367,7 +367,7 @@ async fn a_handoff_kept_ahead_of_a_fresh_generation_rides_its_first_turn() {
   round.round(1).await;
 
   // The agency asks for the handoff as it hands the room's session over, then opens the fresh generation the
-  // receiver's next turn goes on.
+  // receiver's next send goes on.
   let kept = round._data.path().join("kept-handoff.md");
 
   std::fs::write(&kept, NOTE).unwrap();
@@ -413,7 +413,7 @@ async fn a_generation_the_agency_opens_under_a_rooms_session_tells_the_room_noth
   let sent = round.chat.sent().len();
 
   // The agency hands the room's session over and opens the next generation; it tells that handover itself, so the
-  // turn that finds the generation releases what the ended one held and tells nothing.
+  // send that finds the generation releases what the ended one held and tells nothing.
   round.opens_generation(2);
   round.round(2).await;
   round.opens_generation(3);

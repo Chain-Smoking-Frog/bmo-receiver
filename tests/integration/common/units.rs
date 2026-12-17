@@ -1811,10 +1811,10 @@ pub fn deployment() -> Deployment {
   }
 }
 
-/// The newest run the stand-in agency answers every round's turns opened, the one before it beside it.
+/// The newest run the stand-in agency answers every round's sends opened, the one before it beside it.
 pub const ROUND_RUN: i64 = 77;
 
-/// The length of window the stand-in conversations open when a turn's ground does, in seconds.
+/// The length of window the stand-in conversations open when a round's ground does, in seconds.
 pub const WINDOW: i64 = 60;
 
 /// The default answerer as the stand-in agency registers it where a test registers it not: holding each stand-in
@@ -1871,7 +1871,7 @@ pub fn registration(name: &str, label: &str, words: Vec<&str>, window: Option<i6
 /// The agency: the agents it registers, the supervisors whose road answers through the rest,
 /// the deployment's rest, every other agent removal it was asked, the field it refuses another agent's call on
 /// where a test sets one, every push it was asked with what it says of it (a push failing where it says
-/// nothing), and the session its turns go on where a test stands one.
+/// nothing), and the session its rounds go on where a test stands one.
 pub struct StandInAgency {
   pub session: Mutex<Option<Arc<StandInSession>>>,
   /// Every owner whose slots it was asked to give back, in order.
@@ -2123,7 +2123,7 @@ impl StandInAgency {
     *self.none_standing.lock().unwrap() = true;
   }
 
-  /// The session its turns go on.
+  /// The session its rounds go on.
   pub fn carrying_on(&self, session: Arc<StandInSession>) {
     *self.session.lock().unwrap() = Some(session);
   }
@@ -2769,12 +2769,12 @@ pub struct Handed {
   pub read_through: Option<bool>,
 }
 
-/// What a round's own `say` put into a room: the agent that said it, the room its turn works in, the room the
+/// What a round's own `say` put into a room: the agent that said it, the room its round works in, the room the
 /// words went into, the words, the message they answer, the road they went on and whether they went said aloud.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SaidWords {
   pub agent: String,
-  pub turn_chat: i64,
+  pub round_chat: i64,
   pub chat_id: i64,
   pub words: String,
   pub reply_to: Option<i64>,
@@ -2782,9 +2782,9 @@ pub struct SaidWords {
   pub spoken: bool,
 }
 
-/// The conversations, keeping every turn they were handed and opening the room's window where asked, as the
+/// The conversations, keeping every round they were handed and opening the room's window where asked, as the
 /// conversations of a room do.
-/// Every agent's round stands as working in every room, so a send asked as an agent's turn is carried as its
+/// Every agent's round stands as working in every room, so a send asked as an agent's round is carried as its
 /// own, unless the test lets the rounds stand idle.
 pub struct Taken {
   db: DatabaseConnection,
@@ -2827,12 +2827,12 @@ impl Taken {
     self.said.lock().unwrap().clone()
   }
 
-  /// Whether a room's own program of every agent carries a turn now.
+  /// Whether a room's own program of every agent carries a round now.
   pub fn room_lane_carrying(&self, carrying: bool) {
     self.room_lane.store(carrying, std::sync::atomic::Ordering::SeqCst);
   }
 
-  /// The turn every agent carries now, as its record of it reads: none where no turn is carried.
+  /// The round every agent carries now, as its record of it reads: none where no round is carried.
   pub fn carrying(&self, answering: Option<Answering>) {
     *self.answering.lock().unwrap() = answering;
   }
@@ -2894,7 +2894,7 @@ impl Runner for Taken {
   fn say<'a>(
     &'a self,
     agent: &'a str,
-    turn_chat: i64,
+    round_chat: i64,
     chat_id: i64,
     said: bmo_receiver::chat::conversation::Saying,
   ) -> BoxFuture<'a, Result<bmo_receiver::chat::conversation::Sent, String>> {
@@ -2906,7 +2906,7 @@ impl Runner for Taken {
 
     self.said.lock().unwrap().push(SaidWords {
       agent: agent.to_owned(),
-      turn_chat,
+      round_chat,
       chat_id,
       words: words.clone(),
       reply_to,
@@ -3480,7 +3480,7 @@ impl Standing {
 }
 
 /// The same standing, with the receiver's own wake in place of the recording one: the rule every message is
-/// judged by, so the turns the wake hands are kept in `taken`.
+/// judged by, so the rounds the wake hands are kept in `taken`.
 pub fn woken(mut standing: Standing) -> Standing {
   standing.receiver = standing.receiver.with_wake(Arc::new(bmo_receiver::receiver::wake::Waking));
 
@@ -3505,7 +3505,7 @@ pub fn standing_on(
   standing
 }
 
-/// The same standing with no conversations held: the first runner a test holds takes the turns the wake hands.
+/// The same standing with no conversations held: the first runner a test holds takes the rounds the wake hands.
 pub fn unrun(
   db: &DatabaseConnection,
   data_root: DataRoot,
