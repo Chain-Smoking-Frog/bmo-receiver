@@ -903,7 +903,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 - **`run-progress` carries the working round's picture** as `progress`, with `chatId` and `messageId`, sent only
   where the picture changed (`docs/receiver.md`, 「The event stream」): its
   `phase`, `tool`, token counts and `spent`, its last `actions` with `droppedActions` and `droppedContext`, and
-  `said`, the round's last three progress lines, oldest first, each `{text, before}` — the words it wrote and then
+  `said`, the round's one progress line — `[{text, before}]` while the round stands at a step and `[]` where it
+  stands at none, the line ending with the call it led — the words it wrote and then
   went on working, run into one line and cut at 240 characters, never its answer
   (`docs/receiver.md`, 「The event stream」) — and `thinking`, the last thinking block the run wrote, cut at the
   policy's ceiling, on a round working in the owner's private chat and null on every other

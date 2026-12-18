@@ -1,8 +1,8 @@
 //! What a send of a conversational agent is doing, read off the lines its run leaves in the agency's log as they
 //! are written (the agency's `docs/run-records.md`, 「Agent log」; docs/receiver.md, 「The event stream」): whether it thinks, writes or calls a tool, the thinking it
 //! counted, what its last request carried and what its requests spent, an estimate of what it wrote, the last
-//! few things it did — what it was handed and each call with how it ended — and the last few lines it wrote and
-//! then went on working, so a room watching the console sees the round as it goes.
+//! few things it did — what it was handed and each call with how it ended — and the one line it wrote for the
+//! step it is on, so a room watching the console sees the round as it goes.
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use serde::Serialize;
@@ -15,9 +15,6 @@ use serde_json::{Value, json};
 
 /// How many of a round's actions the picture keeps.
 pub const MAX_ACTIONS: usize = 8;
-
-/// How many of a round's progress lines the picture keeps.
-pub const MAX_SAID_LINES: usize = 3;
 
 /// How many characters of a progress line the picture keeps, an ellipsis marking the cut.
 pub const SAID_CHARS: usize = 240;
@@ -37,8 +34,9 @@ pub struct RunAction {
   pub reference: Option<String>,
 }
 
-/// A line the round wrote and then went on working, shown to the room while the round works: its words, run into one
-/// line, and how many actions the round had made when the call it led to was made, those dropped counted.
+/// The line of the step the round is on, shown to the room while the round works: the words it wrote before the
+/// call it is at now, run into one line, and how many actions the round had made when that call was made, those
+/// dropped counted.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaidLine {
@@ -70,16 +68,23 @@ pub struct RunProgress {
   pub actions: Vec<RunAction>,
   pub dropped_actions: usize,
   pub dropped_context: usize,
+  /// The line of the step the round is on — the words it wrote before the call it is at now — or none: a newer
+  /// line, a thought, words or handed-over words take it back, and so does a call of the next request once the
+  /// call it led has ended.
   pub said: Vec<SaidLine>,
   /// The last thinking block the run wrote, on a round working in the owner's private chat; none on every other.
   pub thinking: Option<String>,
   /// What the send waits for while its program is held back, as the agency's reason code (its `docs/api.md`,
   /// 「sessions」, `server-concurrency` among them), whatever its phase; none while nothing holds it.
   pub waiting_on: Option<String>,
-  // What the round wrote since its last call, which a call coming after it makes progress lines of and which is
-  // otherwise its answer.
+  // What the round wrote since its last call, which a call coming after it makes the progress line of and which
+  // is otherwise its answer.
   #[serde(skip)]
   held: Vec<String>,
+  // The request whose call the line in `said` led, so the calls of that one request stand together under it and
+  // do not take it back.
+  #[serde(skip)]
+  said_request: Option<String>,
   // The block the round is still writing, which no line says yet: whether it is thinking, and the bytes it has
   // written so far.
   #[serde(skip)]
@@ -120,6 +125,7 @@ impl Default for RunProgress {
       thinking: None,
       waiting_on: None,
       held: vec![],
+      said_request: None,
       open: None,
       measured: 0,
       measured_last: 0,
@@ -184,34 +190,60 @@ impl RunProgress {
   }
 
   // The picture after one piece of a line: text held until a call shows it was no answer, and a call put on with
-  // the text held before it said first; thinking, a result and a failed request's text change nothing here.
-  fn after_line(mut self, line: &Line) -> Self {
+  // the last of the text held before it said in place of what the round said till then; a thinking or a text
+  // piece ends what the round said before it, and a result and a failed request's text change nothing here.
+  fn after_line(mut self, line: &Line, request: Option<&str>) -> Self {
     match line.kind {
+      "thinking" if line.state != Some("failed") => self.without_said(),
       "text" if line.state != Some("failed") => {
         self.held.push(line.text.clone());
-        self
+        self.without_said()
       }
       "tool" => {
         let before = self.dropped_actions + self.actions.len();
-        let said: Vec<SaidLine> = std::mem::take(&mut self.held)
-          .iter()
-          .filter_map(|text| said_line(text, before))
-          .collect();
+        let held = std::mem::take(&mut self.held);
+        let said = held.iter().rev().find_map(|text| said_line(text, before));
 
-        self.said.extend(said);
+        if held.is_empty() {
+          if self.said_is_over(request) {
+            self = self.without_said();
+          }
+        } else {
+          self.said_request = said.as_ref().and(request.map(str::to_owned));
+          self.said = said.into_iter().collect();
+        }
 
-        let cut = self.said.len().saturating_sub(MAX_SAID_LINES);
-
-        self.said.drain(..cut);
         self.with_actions(vec![action_of(line)])
       }
       _ => self,
     }
   }
 
-  // The picture after every piece of a line, in the order the line holds them.
-  fn after_lines(self, lines: &[Line]) -> Self {
-    lines.iter().fold(self, Self::after_line)
+  // The picture after every piece of a line, in the order the line holds them, each read as the request `request`
+  // names.
+  fn after_lines(self, lines: &[Line], request: Option<&str>) -> Self {
+    lines.iter().fold(self, |picture, line| picture.after_line(line, request))
+  }
+
+  // The picture with nothing the round said showing: what it said belongs to the step before this one.
+  fn without_said(mut self) -> Self {
+    self.said.clear();
+    self.said_request = None;
+    self
+  }
+
+  // Whether the call that came with nothing held takes the line back: the calls of the request that made the
+  // line stand together under it, and the line stands while its own call still runs; past that call, one that
+  // has ended says the step the line led is over.
+  fn said_is_over(&self, request: Option<&str>) -> bool {
+    let Some(line) = self.said.first() else {
+      return false;
+    };
+
+    !(request.is_some() && request == self.said_request.as_deref())
+      && self.actions.iter().enumerate().any(|(place, action)| {
+        action.kind == "tool" && self.dropped_actions + place >= line.before && action.state.is_some()
+      })
   }
 
   // The picture with one call's result written onto the call it answers; none where nothing changed.
@@ -239,8 +271,11 @@ impl RunProgress {
   /// its metadata names is counted exactly (docs/receiver.md, 「The event stream」).
   pub fn filed(&self, line: &serde_json::Map<String, Value>) -> Option<Self> {
     let request = line.get("metadata").and_then(|metadata| metadata.get("request"));
+    // The request the line's message answers, read before `requested` moves the picture onto it: the line is
+    // still read as one of that request's.
+    let id = request.and_then(|request| request.get("id")).and_then(Value::as_str);
 
-    Some(self.filed_kind(line)?.requested(self, request))
+    Some(self.filed_kind(line, id)?.requested(self, request))
   }
 
   // The request a filed line's message answers, counted into the picture: how full the session stands by that
@@ -293,19 +328,22 @@ impl RunProgress {
     }
   }
 
-  fn filed_kind(&self, line: &serde_json::Map<String, Value>) -> Option<Self> {
+  fn filed_kind(&self, line: &serde_json::Map<String, Value>, request: Option<&str>) -> Option<Self> {
     let word = |name: &str| line.get(name).and_then(Value::as_str);
     let text = word("text").unwrap_or_default();
     let failed = word("state") == Some("failed");
     let reference = word("ref").or_else(|| word("reference"));
 
     match word("kind")? {
-      "thinking" if !failed => Some(Self {
-        phase: "thinking",
-        tool: None,
-        thinking_tokens: added(self.thinking_tokens, estimated(text)),
-        ..self.clone()
-      }),
+      "thinking" if !failed => Some(
+        Self {
+          phase: "thinking",
+          tool: None,
+          thinking_tokens: added(self.thinking_tokens, estimated(text)),
+          ..self.clone()
+        }
+        .without_said(),
+      ),
       "text" if !failed => {
         let read = Self {
           phase: "writing",
@@ -314,11 +352,14 @@ impl RunProgress {
           ..self.clone()
         };
 
-        Some(read.after_line(&Line {
-          kind: "text",
-          text: text.to_owned(),
-          ..Line::default()
-        }))
+        Some(read.after_line(
+          &Line {
+            kind: "text",
+            text: text.to_owned(),
+            ..Line::default()
+          },
+          request,
+        ))
       }
       "tool" => {
         let name = word("name").map(str::to_owned);
@@ -329,13 +370,16 @@ impl RunProgress {
           ..self.clone()
         };
 
-        Some(read.after_line(&Line {
-          kind: "tool",
-          text: text.to_owned(),
-          name,
-          reference: reference.map(str::to_owned),
-          ..Line::default()
-        }))
+        Some(read.after_line(
+          &Line {
+            kind: "tool",
+            text: text.to_owned(),
+            name,
+            reference: reference.map(str::to_owned),
+            ..Line::default()
+          },
+          request,
+        ))
       }
       "tool-result" => self.with_result(reference?, word("state")),
       _ => None,
@@ -350,6 +394,12 @@ impl RunProgress {
     let looked = Self {
       open: open.map(|(kind, bytes)| (kind == "thinking", bytes)),
       ..self.clone()
+    };
+    // A block of thinking or of words being written says the round has moved past the step the line led; a call
+    // still being written, and no block at all, leave the line where it stands.
+    let looked = match open.map(|(kind, _)| kind) {
+      Some("thinking") | Some("text") => looked.without_said(),
+      _ => looked,
     };
     let drawn = looked.counted_open();
 
@@ -415,19 +465,25 @@ impl RunProgress {
         _ => return None,
       };
 
-      return Some(Self {
-        phase: "thinking",
-        tool: None,
-        thinking_tokens: counted,
-        ..self.clone()
-      });
+      return Some(
+        Self {
+          phase: "thinking",
+          tool: None,
+          thinking_tokens: counted,
+          ..self.clone()
+        }
+        .without_said(),
+      );
     }
 
     if event.get("type").and_then(Json::as_str) == Some("user") {
-      // Words handed over open the program's next round, so what the round before held was its answer, never a line.
+      // Words handed over open the program's next round, so what the round before held was its answer, never a
+      // line, and what it said was the step before these words.
       if handed_words(&event) {
-        return (!self.held.is_empty()).then(|| Self {
+        return (!self.held.is_empty() || !self.said.is_empty()).then(|| Self {
           held: vec![],
+          said: vec![],
+          said_request: None,
           ..self.clone()
         });
       }
@@ -454,7 +510,7 @@ impl RunProgress {
       .or_else(|| blocks.first());
     let block_type = block.and_then(|block| block.get("type")).and_then(Json::as_str);
     let usage = message.and_then(|message| message.get("usage"));
-    let id = message.and_then(|message| message.get("id")).and_then(Json::as_str).map(str::to_owned);
+    let id = message.and_then(|message| message.get("id")).and_then(Json::as_str);
     let used = |name: &str| usage.and_then(|usage| usage.get(name)).and_then(number).unwrap_or(0);
     let context = match usage {
       None => self.context_tokens,
@@ -462,7 +518,7 @@ impl RunProgress {
         Some(used("input_tokens") + used("cache_read_input_tokens") + used("cache_creation_input_tokens"))
       }
     };
-    let fresh = usage.is_some() && (id.is_none() || id != self.request_id);
+    let fresh = usage.is_some() && (id.is_none() || id != self.request_id.as_deref());
     let written: i64 = blocks.iter().map(written_of).sum();
     let tool = match (block_type, block.and_then(|block| block.get("name")).and_then(Json::as_str)) {
       (Some("tool_use"), Some(name)) => {
@@ -493,7 +549,7 @@ impl RunProgress {
       } else {
         self.cache_read_tokens
       },
-      request_id: id.or_else(|| self.request_id.clone()),
+      request_id: id.map(str::to_owned).or_else(|| self.request_id.clone()),
       spent,
       written_tokens: added(self.written_tokens, written),
       ..self.clone()
@@ -503,7 +559,7 @@ impl RunProgress {
       None => read,
     };
 
-    Some(read.after_lines(&lines))
+    Some(read.after_lines(&lines, id))
   }
 
   // One line of a Codex rollout against what is already known.
@@ -518,11 +574,14 @@ impl RunProgress {
     let lines = rollout_lines(record);
 
     match item.get("type").and_then(Json::as_str)? {
-      "reasoning" => Some(Self {
-        phase: "thinking",
-        tool: None,
-        ..self.clone()
-      }),
+      "reasoning" => Some(
+        Self {
+          phase: "thinking",
+          tool: None,
+          ..self.clone()
+        }
+        .without_said(),
+      ),
       "message" if item.get("role").and_then(Json::as_str) == Some("assistant") => {
         let read = Self {
           phase: "writing",
@@ -531,7 +590,7 @@ impl RunProgress {
           ..self.clone()
         };
 
-        Some(read.after_lines(&lines))
+        Some(read.after_lines(&lines, None))
       }
       "function_call" | "custom_tool_call" => {
         let name = item.get("name").and_then(Json::as_str).unwrap_or("tool");
@@ -542,7 +601,7 @@ impl RunProgress {
           ..self.clone()
         };
 
-        Some(read.after_lines(&lines))
+        Some(read.after_lines(&lines, None))
       }
       "function_call_output" | "custom_tool_call_output" => {
         let answered = lines.first()?;

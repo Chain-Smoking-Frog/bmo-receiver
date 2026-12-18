@@ -1,12 +1,10 @@
 //! A send's run read as it goes: the rollouts drawn as they come and after the send ends, a failed request and
 //! the rollouts' bookkeeping changing nothing, the loops' steps read as the other program's record, and the
-//! lines a send writes and then goes on working shown as its progress lines, its answer and its thinking never.
+//! line a send writes for the step it is on shown as its progress line, its answer and its thinking never.
 
 use serde_json::{Value, json};
 
-use bmo_receiver::chat::progress::{
-  MAX_SAID_LINES, RequestSpend, RunProgress, SAID_CHARS, Told, picture_of,
-};
+use bmo_receiver::chat::progress::{RequestSpend, RunProgress, SAID_CHARS, Told, picture_of};
 
 fn read_all(mut progress: RunProgress, lines: &[Value]) -> RunProgress {
   for line in lines {
@@ -326,17 +324,22 @@ fn a_text_block_a_call_follows_is_a_progress_line_and_the_last_one_is_the_answer
 
   assert_eq!(
     said(&working),
-    vec![("Reading the plan first.", 1), ("The plan names two steps; checking the second.", 2)]
+    vec![("The plan names two steps; checking the second.", 2)],
+    "the line of the step the round is on takes the place of the one before it"
   );
   assert_eq!(tools(&working), vec![(Some("Read"), Some("succeeded")), (Some("Bash"), None)]);
 
   let answered = read_all(
-    working.clone(),
+    working,
     &[assistant("message-3", json!([{ "type": "text", "text": "Both steps are done." }]))],
   );
 
   assert_eq!(answered.phase, "writing");
-  assert_eq!(answered.said, working.said);
+  assert!(
+    answered.said.is_empty(),
+    "the round's last words are its answer, never a line: {:?}",
+    answered.said
+  );
   assert!(!serde_json::to_string(&answered).unwrap().contains("Both steps are done."));
 }
 
@@ -363,7 +366,7 @@ fn thinking_and_a_failed_request_s_text_are_no_progress_lines() {
 
 #[test]
 fn a_rollout_s_message_a_call_follows_is_a_progress_line_and_its_last_message_is_not() {
-  let read = read_all(
+  let calling = read_all(
     RunProgress::default(),
     &[
       item(json!({ "type": "reasoning", "summary": [{ "type": "summary_text", "text": "planning" }] })),
@@ -373,6 +376,14 @@ fn a_rollout_s_message_a_call_follows_is_a_progress_line_and_its_last_message_is
       item(
         json!({ "type": "function_call", "name": "exec_command", "arguments": "{\"cmd\":\"ls\"}", "call_id": "call-1" }),
       ),
+    ],
+  );
+
+  assert_eq!(said(&calling), vec![("Listing the folder.", 0)]);
+
+  let read = read_all(
+    calling,
+    &[
       item(json!({ "type": "function_call_output", "call_id": "call-1", "output": "listed" })),
       item(
         json!({ "type": "message", "role": "assistant", "content": [{ "type": "output_text", "text": "The folder holds two files." }] }),
@@ -380,33 +391,49 @@ fn a_rollout_s_message_a_call_follows_is_a_progress_line_and_its_last_message_is
     ],
   );
 
-  assert_eq!(said(&read), vec![("Listing the folder.", 0)]);
+  assert!(
+    read.said.is_empty(),
+    "the rollout's last message is its answer, never a line: {:?}",
+    read.said
+  );
 }
 
 #[test]
-fn a_progress_line_is_cut_and_only_the_last_few_are_kept() {
+fn a_progress_line_is_cut_and_only_the_current_one_is_kept() {
   // Assembled at run time, so no tracked file holds a secret-shaped value (docs/PERSONAL-DATA.md).
-  let said = format!("Setting {}={} for the road.", "SAMPLE_API_KEY", "abcdefghijklmnop");
+  let setting = format!("Setting {}={} for the road.", "SAMPLE_API_KEY", "abcdefghijklmnop");
+  let first = read_all(
+    RunProgress::default(),
+    &[
+      assistant("message-0", json!([{ "type": "text", "text": setting.clone() }])),
+      assistant(
+        "message-0",
+        json!([{ "type": "tool_use", "id": "call-0", "name": "Bash", "input": {} }]),
+      ),
+    ],
+  );
+
+  assert_eq!(said(&first), vec![(setting.as_str(), 0)]);
+
   let long = "word ".repeat(SAID_CHARS);
-  let mut lines = vec![
-    assistant("message-0", json!([{ "type": "text", "text": said.clone() }])),
-    assistant(
-      "message-0",
-      json!([{ "type": "tool_use", "id": "call-0", "name": "Bash", "input": {} }]),
-    ),
-    assistant("message-1", json!([{ "type": "text", "text": long }])),
-    assistant(
-      "message-1",
-      json!([{ "type": "tool_use", "id": "call-1", "name": "Bash", "input": {} }]),
-    ),
-  ];
-  let read = read_all(RunProgress::default(), &lines);
+  let cut = read_all(
+    first,
+    &[
+      assistant("message-1", json!([{ "type": "text", "text": long }])),
+      assistant(
+        "message-1",
+        json!([{ "type": "tool_use", "id": "call-1", "name": "Bash", "input": {} }]),
+      ),
+    ],
+  );
 
-  assert_eq!(read.said[0].text, said);
-  assert_eq!(read.said[1].text.chars().count(), SAID_CHARS + 1);
-  assert!(read.said[1].text.ends_with('…'));
+  assert_eq!(cut.said.len(), 1, "the line of the step the round is on is the only one kept");
+  assert_eq!(cut.said[0].text.chars().count(), SAID_CHARS + 1);
+  assert!(cut.said[0].text.ends_with('…'));
 
-  for at in 2..(MAX_SAID_LINES + 3) {
+  let mut lines = vec![];
+
+  for at in 2..7 {
     lines.push(assistant(
       &format!("message-{at}"),
       json!([{ "type": "text", "text": format!("Step {at}.") }]),
@@ -418,14 +445,213 @@ fn a_progress_line_is_cut_and_only_the_last_few_are_kept() {
   }
 
   let read = read_all(RunProgress::default(), &lines);
-  let last = MAX_SAID_LINES + 2;
 
-  assert_eq!(read.said.len(), MAX_SAID_LINES);
   assert_eq!(
-    read.said.last().map(|line| (line.text.clone(), line.before)),
-    Some((format!("Step {last}."), last))
+    said(&read),
+    vec![("Step 6.", 4)],
+    "every newer step takes the place of the one before it"
   );
   assert_ne!(read.drawn(), RunProgress::default().drawn());
+}
+
+// The line shown is the step the round is on: it stands while the call it led runs, and ends when the step does.
+#[test]
+fn a_call_of_the_next_request_takes_the_line_back() {
+  let working = read_all(
+    RunProgress::default(),
+    &[
+      assistant("message-1", json!([{ "type": "text", "text": "Reading the plan first." }])),
+      assistant(
+        "message-1",
+        json!([{ "type": "tool_use", "id": "call-1", "name": "Read", "input": {} }]),
+      ),
+      json!({ "type": "user", "message": { "content": [
+        { "type": "tool_result", "tool_use_id": "call-1", "content": "the plan", "is_error": false },
+      ] } }),
+    ],
+  );
+
+  assert_eq!(said(&working), vec![("Reading the plan first.", 0)]);
+
+  let next = read_all(
+    working,
+    &[assistant(
+      "message-2",
+      json!([{ "type": "tool_use", "id": "call-2", "name": "Bash", "input": {} }]),
+    )],
+  );
+
+  assert!(
+    next.said.is_empty(),
+    "the call the line led has ended, and the next request wrote nothing: {:?}",
+    next.said
+  );
+  assert_eq!(tools(&next), vec![(Some("Read"), Some("succeeded")), (Some("Bash"), None)]);
+}
+
+#[test]
+fn a_call_and_its_result_in_one_read_keep_the_line_that_led_them() {
+  let working = read_all(
+    RunProgress::default(),
+    &[
+      assistant("message-1", json!([{ "type": "text", "text": "Reading the plan first." }])),
+      assistant(
+        "message-1",
+        json!([{ "type": "tool_use", "id": "call-1", "name": "Read", "input": {} }]),
+      ),
+      json!({ "type": "user", "message": { "content": [
+        { "type": "tool_result", "tool_use_id": "call-1", "content": "the plan", "is_error": false },
+      ] } }),
+    ],
+  );
+
+  assert_eq!(
+    said(&working),
+    vec![("Reading the plan first.", 0)],
+    "a call that ends in the very read that made the line keeps it: the round is still at that step"
+  );
+}
+
+#[test]
+fn the_parallel_calls_of_one_request_stand_under_the_line_that_led_them() {
+  let together = read_all(
+    RunProgress::default(),
+    &[assistant(
+      "message-1",
+      json!([
+        { "type": "text", "text": "Checking both files." },
+        { "type": "tool_use", "id": "call-1", "name": "Read", "input": {} },
+        { "type": "tool_use", "id": "call-2", "name": "Read", "input": {} },
+      ]),
+    )],
+  );
+
+  assert_eq!(said(&together), vec![("Checking both files.", 0)]);
+
+  // The first call's result coming before the second call is read keeps the line too: both calls belong to the
+  // request that wrote it.
+  let apart = read_all(
+    RunProgress::default(),
+    &[
+      assistant(
+        "message-1",
+        json!([
+          { "type": "text", "text": "Checking both files." },
+          { "type": "tool_use", "id": "call-1", "name": "Read", "input": {} },
+        ]),
+      ),
+      json!({ "type": "user", "message": { "content": [
+        { "type": "tool_result", "tool_use_id": "call-1", "content": "one", "is_error": false },
+      ] } }),
+      assistant(
+        "message-1",
+        json!([{ "type": "tool_use", "id": "call-2", "name": "Read", "input": {} }]),
+      ),
+    ],
+  );
+
+  assert_eq!(said(&apart), vec![("Checking both files.", 0)]);
+}
+
+#[test]
+fn an_open_thinking_or_words_block_takes_the_line_back() {
+  let working = read_all(
+    RunProgress::default(),
+    &[assistant(
+      "message-1",
+      json!([
+        { "type": "text", "text": "Reading the plan first." },
+        { "type": "tool_use", "id": "call-1", "name": "Read", "input": {} },
+      ]),
+    )],
+  );
+
+  assert_eq!(said(&working), vec![("Reading the plan first.", 0)]);
+  assert_eq!(
+    working.with_open(Some(("tool", 40))).said,
+    working.said,
+    "a call still being written keeps the line"
+  );
+  assert_eq!(working.with_open(None).said, working.said, "no open block keeps the line");
+  assert!(working.with_open(Some(("thinking", 10))).said.is_empty(), "the round is thinking again");
+  assert!(working.with_open(Some(("text", 10))).said.is_empty(), "the round is writing again");
+}
+
+#[test]
+fn words_handed_over_take_the_line_back() {
+  let working = read_all(
+    RunProgress::default(),
+    &[assistant(
+      "message-1",
+      json!([
+        { "type": "text", "text": "Reading the plan first." },
+        { "type": "tool_use", "id": "call-1", "name": "Read", "input": {} },
+      ]),
+    )],
+  );
+
+  let handed = working
+    .read(
+      &json!({ "type": "user", "message": { "content": [{ "type": "text", "text": "and the second one too" }] } })
+        .to_string(),
+    )
+    .expect("the line going is a change");
+
+  assert!(handed.said.is_empty(), "{:?}", handed.said);
+}
+
+#[test]
+fn a_filed_line_takes_the_place_of_the_one_before_it_and_a_later_request_takes_it_back() {
+  let request = |id: &str| json!({ "request": { "id": id } });
+  let working = filed_all(
+    RunProgress::default(),
+    &[
+      json!({ "kind": "text", "text": "Reading the plan first.", "metadata": request("m1") }),
+      json!({ "kind": "tool", "name": "Read", "text": "plan.md", "ref": "t1", "metadata": request("m1") }),
+    ],
+  );
+
+  assert_eq!(said(&working), vec![("Reading the plan first.", 0)]);
+
+  let replaced = filed_all(
+    working.clone(),
+    &[
+      json!({ "kind": "tool-result", "ref": "t1", "state": "succeeded" }),
+      json!({ "kind": "text", "text": "Now the notes.", "metadata": request("m2") }),
+      json!({ "kind": "tool", "name": "Bash", "text": "ls", "ref": "t2", "metadata": request("m2") }),
+    ],
+  );
+
+  assert_eq!(
+    said(&replaced),
+    vec![("Now the notes.", 1)],
+    "the newer line takes the place of the one before it"
+  );
+
+  let next = filed_all(
+    replaced,
+    &[
+      json!({ "kind": "tool-result", "ref": "t2", "state": "succeeded" }),
+      json!({ "kind": "tool", "name": "Bash", "text": "pwd", "ref": "t3", "metadata": request("m3") }),
+    ],
+  );
+
+  assert!(
+    next.said.is_empty(),
+    "a call of the next request with no line before it takes it back: {:?}",
+    next.said
+  );
+
+  // The calls of the request that made the line stand together under it, even once the first of them has ended.
+  let parallel = filed_all(
+    working,
+    &[
+      json!({ "kind": "tool-result", "ref": "t1", "state": "succeeded" }),
+      json!({ "kind": "tool", "name": "Read", "text": "notes.md", "ref": "t2", "metadata": request("m1") }),
+    ],
+  );
+
+  assert_eq!(said(&parallel), vec![("Reading the plan first.", 0)]);
 }
 
 // A road whose program keeps its own record is filed by the agency as lines already told apart, each holding its
@@ -519,8 +745,8 @@ fn lines_filed_already_told_apart_move_the_phase_the_call_and_the_estimates() {
     filed_all(settled, &[json!({ "id": 5, "kind": "text", "text": "Here is what was asked." })]);
 
   assert_eq!((answering.phase, answering.tool.as_deref()), ("writing", None));
-  // The send's last words are its answer and no progress line.
-  assert_eq!(answering.said.len(), 1);
+  // The send's last words are its answer and no progress line, and they take the line before them back.
+  assert!(answering.said.is_empty(), "{:?}", answering.said);
   // Nothing of the session's fullness or a request's spend is stated on such a road.
   assert_eq!((answering.context_tokens, answering.spent.clone()), (None, None));
 }

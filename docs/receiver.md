@@ -897,7 +897,7 @@ and `external` otherwise.
     record is filed as lines of a kind — a thinking block, words, a call, a call's result — each holding its words,
     and beside them, in its metadata, the request its message answers: that request's id and the usage the
     provider stated for it (the agency's `docs/api.md`, 「log-lines」). A thinking line puts the round at thinking and words at writing; a call puts it at the tool the
-    line names and stands in the picture's actions, the words held before it becoming progress lines; a result
+    line names and stands in the picture's actions, the words held before it becoming the progress line; a result
     settles the call it answers. What the round thought and wrote is counted by estimate, from those lines'
     length, and reaches at least what the requests the lines name measured as their output. How full the
     session stands is the latest request's input, read and written cache together, and what
@@ -917,26 +917,32 @@ and `external` otherwise.
   The log is read as each of the round's events comes and once every look the pushing policy sets
   (`chat-round.toml`, `[pushing]`), so what the run writes reaches the picture within that look.
 - **A round's picture goes out only where it changed.** One whose drawn part changed (its phase, its tool, its
-  actions and how many were dropped, its progress lines and its thinking) goes out at once; one whose counts
+  actions and how many were dropped, its progress line and its thinking) goes out at once; one whose counts
   alone moved (the tokens, the request and its spend) goes out at most once the progress gap
   (`chat-round.toml`, `[progress]`) after the last that went out; one the screens were told already is never told
   again, however long the round works or waits. A screen that connects later is handed the round's present picture
   on connect, as the stream's frames above say. A look whose read fails leaves the picture as it stands until the next; a read an
   event called for that fails ends the round as a fault.
-- **A round's progress lines are the words it writes and then goes on working,** shown in the room while the round
-  works and no part of its message. A text block the round writes is held until a call of the same round follows it,
-  which makes it a progress line: in an agent's own road a `tool_use` block after the text block, in the same line
-  or a later one, and in a rollout a `function_call` or `custom_tool_call` item after an assistant `message` item.
-  What the round writes last, with no call after it, is its answer and never a progress line, and so is what a round
-  of the program wrote before words handed over opened the next — the round's next instruction, words pushed
-  in — since those words close the round before them. A failed request's text is none, and thinking never is one; a
-  pane program's record carries no text, so its rounds have none. The
-  picture carries the last three as `said`, oldest first, each `{text, before}`: `text` is the line as it was
-  written, its whitespace run together into one line and cut at 240 characters with an ellipsis; `before` is how
-  many actions the round had made when the call
-  it led to was made, those dropped off the front of `actions` counted, so the line stands just before the action
-  of that number, the kept action at place `i` being number `droppedActions + i`. The picture keeps nothing after
-  the round; the run's lines stay in the agency's log under the runs a message names, where they are read again.
+- **A round's progress line is the words it writes and then goes on working,** shown in the room while the round
+  works and no part of its message: the line of the step the round is on, and only that one. A text block the round
+  writes is held until a call of the same round follows it, which makes it the progress line: in an agent's own road
+  a `tool_use` block after the text block, in the same line or a later one, and in a rollout a `function_call` or
+  `custom_tool_call` item after an assistant `message` item. What the round writes last, with no call after it, is
+  its answer and never a progress line, and so is what a round of the program wrote before words handed over
+  opened the next — the round's next instruction, words pushed in — since those words close the round before them.
+  A failed request's text is none, and thinking never is one; a pane program's record carries no text, so its
+  rounds have none. The picture carries it as `said`, one `{text, before}` while the round stands at a step and an
+  empty array where it stands at none: `text` is the line as it was written, its whitespace run together into one
+  line and cut at 240 characters with an ellipsis; `before` is how many actions the round had made when the call it
+  led to was made, those dropped off the front of `actions` counted, so the line stands just before the action of
+  that number, the kept action at place `i` being number `droppedActions + i`. The picture keeps nothing after the
+  round; the run's lines stay in the agency's log under the runs a message names, where they are read again.
+  - **The line ends with the step it led, and nothing of an older step is ever shown beside it.** A newer line
+    takes its place as soon as the call it led is made. A thinking or a text line, a thinking or a text block the
+    round is still writing, counted thinking and words handed over all take it back, and so does a call of the next
+    request that wrote no line of its own, once the call the line led has ended. The calls of the one request that
+    wrote the line stand together under it, and a call's result takes nothing back: while the call the line led
+    runs, the line stands.
 - **The picture of a round working in the owner's private chat carries the run's last thinking block,** as
   `thinking`: the block as it stands and in its own language, cut at the
   policy's ceiling with an ellipsis marking the cut (`chat-round.toml`, `[thinking]`). A newer block takes its
