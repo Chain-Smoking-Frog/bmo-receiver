@@ -724,13 +724,14 @@ pub trait Agency: Send + Sync {
 
   fn forget_loads<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
 
-  /// Words put into the run the session is working, with the room's stored files they name, answered with what
-  /// became of them.
+  /// Words put into the run the session is working, with the room's stored files they name and the numbers of the
+  /// room messages they carry, answered with what became of them.
   fn push<'a>(
     &'a self,
     session: &'a str,
     words: &'a str,
     files: &'a [String],
+    answers: &'a [i64],
   ) -> BoxFuture<'a, Answer<Said>>;
 
   /// A supervisor registered, answered with the agency's `supervisor` and `brain`, or the field the agency
@@ -803,6 +804,8 @@ struct Words<'a> {
   words: &'a str,
   #[serde(skip_serializing_if = "<[String]>::is_empty")]
   files: &'a [String],
+  #[serde(skip_serializing_if = "<[i64]>::is_empty")]
+  answers: &'a [i64],
 }
 
 #[derive(Deserialize)]
@@ -1199,10 +1202,20 @@ impl Agency for HttpAgency {
     session: &'a str,
     words: &'a str,
     files: &'a [String],
+    answers: &'a [i64],
   ) -> BoxFuture<'a, Answer<Said>> {
     Box::pin(async move {
-      let pushed: Pushed =
-        self.caller.post(&["sessions", session, "words"], &Words { words, files }).await?;
+      let pushed: Pushed = self
+        .caller
+        .post(
+          &["sessions", session, "words"],
+          &Words {
+            words,
+            files,
+            answers,
+          },
+        )
+        .await?;
 
       Ok(pushed.said)
     })

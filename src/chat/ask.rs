@@ -25,7 +25,7 @@ use super::cache::{
 };
 use super::context::{loaded_in, remember_room};
 use super::conversation::{
-  Aside, Asking, BoxFuture, Carrying, CutBy, Failure, Follower, Held, Reply, unified_session,
+  Aside, Asking, BoxFuture, Carrying, CutBy, Failure, Follower, Held, Offer, Reply, unified_session,
 };
 use super::generation::{self, Standing};
 use super::handoff::{self, Note, carried_note};
@@ -984,7 +984,7 @@ pub struct Offered {
 /// The words that came for the lane's rooms while its round works, offered to its send and settled on what the
 /// agency said became of them; a look with no words asks the agency nothing, and `unasked` says so.
 pub async fn pushed(agency: &dyn Agency, session: &str, aside: &dyn Aside) -> Offered {
-  let Some(words) = aside.offer().await else {
+  let Some(Offer { words, answers }) = aside.offer().await else {
     return Offered {
       unasked: true,
       ..Offered::default()
@@ -992,7 +992,7 @@ pub async fn pushed(agency: &dyn Agency, session: &str, aside: &dyn Aside) -> Of
   };
   let mut run_gone = false;
   let files = aside.files(&words).await;
-  let said = match agency.push(session, &words, &files).await {
+  let said = match agency.push(session, &words, &files, &answers).await {
     Ok(said) => said,
     Err(why) => {
       eprintln!("session {session}: words for the working send did not go in: {why}");

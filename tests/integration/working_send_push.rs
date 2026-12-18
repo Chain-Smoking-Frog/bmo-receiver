@@ -7,24 +7,28 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use bmo_receiver::chat::ask::{Offered, pushed};
-use bmo_receiver::chat::conversation::{Aside, AsideOutcome, BoxFuture};
+use bmo_receiver::chat::conversation::{Aside, AsideOutcome, BoxFuture, Offer};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::Said;
 
 use crate::integration::common::units::StandInAgency;
 
 const SESSION: &str = "agent-a@-7";
+const ANSWERS: [i64; 2] = [41, 43];
 
 // A round offering its words once, and keeping what it was told became of them.
 struct Offering {
-  words: Mutex<Option<String>>,
+  words: Mutex<Option<Offer>>,
   settled: Mutex<Vec<AsideOutcome>>,
 }
 
 impl Offering {
   fn of(words: Option<&str>) -> Self {
     Offering {
-      words: Mutex::new(words.map(str::to_owned)),
+      words: Mutex::new(words.map(|words| Offer {
+        words: words.to_owned(),
+        answers: ANSWERS.to_vec(),
+      })),
       settled: Mutex::default(),
     }
   }
@@ -35,7 +39,7 @@ impl Offering {
 }
 
 impl Aside for Offering {
-  fn offer(&self) -> BoxFuture<'_, Option<String>> {
+  fn offer(&self) -> BoxFuture<'_, Option<Offer>> {
     let words = self.words.lock().unwrap().take();
 
     Box::pin(async move { words })
@@ -63,6 +67,7 @@ async fn words_the_send_took_settle_as_delivered_and_hold_no_gap() {
 
   assert_eq!(pushed(&agency, SESSION, &round).await, Offered::default());
   assert_eq!(*agency.pushes.lock().unwrap(), [(SESSION.to_owned(), "more words".to_owned())]);
+  assert_eq!(*agency.pushed_answers.lock().unwrap(), [ANSWERS.to_vec()]);
   assert_eq!(round.settled(), [AsideOutcome::Delivered]);
 }
 

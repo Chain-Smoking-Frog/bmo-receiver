@@ -1885,6 +1885,7 @@ pub struct StandInAgency {
   pub pushes: Mutex<Vec<(String, String)>>,
   /// The files each push named, in the order of `pushes`.
   pub pushed_files: Mutex<Vec<Vec<String>>>,
+  pub pushed_answers: Mutex<Vec<Vec<i64>>>,
   pub saying: Mutex<Option<Said>>,
   /// Whether every push is answered that no such run is going.
   pub run_gone: Mutex<bool>,
@@ -1973,6 +1974,7 @@ impl StandInAgency {
       resets: Mutex::default(),
       pushes: Mutex::default(),
       pushed_files: Mutex::default(),
+      pushed_answers: Mutex::default(),
       saying: Mutex::default(),
       run_gone: Mutex::default(),
       output_reads: Mutex::default(),
@@ -2563,9 +2565,11 @@ impl Agency for StandInAgency {
     session: &'a str,
     words: &'a str,
     files: &'a [String],
+    answers: &'a [i64],
   ) -> BoxFuture<'a, Answer<Said>> {
     self.pushes.lock().unwrap().push((session.to_owned(), words.to_owned()));
     self.pushed_files.lock().unwrap().push(files.to_vec());
+    self.pushed_answers.lock().unwrap().push(answers.to_vec());
 
     let said = *self.saying.lock().unwrap();
     let held = self.held_pushes.lock().unwrap().clone();

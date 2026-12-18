@@ -357,7 +357,7 @@ async fn words_pushed_into_a_working_send_read_each_answer_the_agency_gives() {
   {
     unit.answer("POST /sessions/agent-a@-7/words", 201, json!({ "words": "more words", "said": said }));
 
-    assert_eq!(agency.push("agent-a@-7", "more words", &files).await.unwrap(), read);
+    assert_eq!(agency.push("agent-a@-7", "more words", &files, &[41, 43]).await.unwrap(), read);
   }
 
   unit.answer(
@@ -367,7 +367,7 @@ async fn words_pushed_into_a_working_send_read_each_answer_the_agency_gives() {
   );
 
   assert_eq!(
-    agency.push("agent-a@-7", "more words", &[]).await.unwrap_err().code(),
+    agency.push("agent-a@-7", "more words", &[], &[]).await.unwrap_err().code(),
     Some("unknown-session")
   );
   assert_eq!(
@@ -375,7 +375,9 @@ async fn words_pushed_into_a_working_send_read_each_answer_the_agency_gives() {
     call(
       "POST /sessions/agent-a@-7/words",
       "",
-      Some(json!({ "words": "more words", "files": ["/data/collected/-7/plan.xlsx"] }))
+      Some(
+        json!({ "words": "more words", "files": ["/data/collected/-7/plan.xlsx"], "answers": [41, 43] })
+      )
     )
   );
 }

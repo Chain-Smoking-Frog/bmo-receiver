@@ -1674,6 +1674,7 @@ async fn a_send_and_the_words_pushed_into_it_name_the_room_files_they_hand_over(
 
   assert_eq!(round.session.sends.lock().unwrap()[0].files, [kept(1, "plan one.xlsx")]);
   assert_eq!(*round.standing.agency.pushed_files.lock().unwrap(), [vec![kept(2, "plan two.xlsm")]]);
+  assert_eq!(*round.standing.agency.pushed_answers.lock().unwrap(), [vec![2]]);
 }
 
 #[tokio::test]
@@ -1710,6 +1711,7 @@ async fn a_cross_room_pushed_file_reaches_the_agencys_push_files() {
   until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
 
   assert_eq!(*round.standing.agency.pushed_files.lock().unwrap(), [vec![stored]]);
+  assert_eq!(*round.standing.agency.pushed_answers.lock().unwrap(), [vec![3]]);
 }
 
 // What a round on a session whose send's end says its program compacted the session inside it, or not, left of the

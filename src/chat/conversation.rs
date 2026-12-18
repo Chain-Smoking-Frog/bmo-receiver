@@ -497,10 +497,18 @@ pub enum AsideOutcome {
   Refused,
 }
 
+/// The words a working round is offered and the numbers of the room messages they carry, which the send answers
+/// beside the ones it began with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Offer {
+  pub words: String,
+  pub answers: Vec<i64>,
+}
+
 /// What a working round is offered words through: the words that came for the lane's rooms, composed, where it
 /// still takes some, and what became of them once the agency answered.
 pub trait Aside: Send + Sync {
-  fn offer(&self) -> BoxFuture<'_, Option<String>>;
+  fn offer(&self) -> BoxFuture<'_, Option<Offer>>;
 
   /// The room's stored files `words` name, which go with them (docs/room-files.md, 「Message files」); none where
   /// the round stands in no room.
@@ -512,7 +520,7 @@ pub trait Aside: Send + Sync {
 }
 
 impl Aside for Follower {
-  fn offer(&self) -> BoxFuture<'_, Option<String>> {
+  fn offer(&self) -> BoxFuture<'_, Option<Offer>> {
     Box::pin(Follower::offer(self))
   }
 
@@ -3413,7 +3421,7 @@ impl Follower {
   // What came for the lane's rooms while the round works, taken where the round still takes it (docs/bmo-window.md,
   // 「The openings」, `push`): the rooms' words, as a question boundary takes them, and the working room's quiet
   // instructions delivered meanwhile where the round takes those too.
-  pub async fn offer(&self) -> Option<String> {
+  pub async fn offer(&self) -> Option<Offer> {
     let chat_id = self.chat_id;
     let conversations = &self.conversations;
     {
@@ -3469,11 +3477,12 @@ impl Follower {
 
     match built {
       Ok(paragraph) if goes => {
-        let text = paragraph.text.clone();
+        let words = paragraph.text.clone();
+        let answers = messages.iter().map(|message| message.message_id).collect();
 
         *self.offered() = Some(Offered { paragraph, rooms });
 
-        Some(text)
+        Some(Offer { words, answers })
       }
       built => {
         if let Err(why) = built {
