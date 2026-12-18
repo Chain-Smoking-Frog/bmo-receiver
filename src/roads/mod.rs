@@ -674,10 +674,15 @@ impl Roads {
   }
 
   // The room's kept title replaced by what a chat service answered for it afresh, where that service is the
-  // room's own (docs/receiver.md, 「A room's title」): the first chat service its chosen list names, or, where none
-  // was chosen, any service that holds it. A title that could not be written is said and the facts stand.
+  // room's own (docs/receiver.md, 「A room's title」) and whose registration stands: the first chat service its chosen
+  // list names, or, where none was chosen, any service that holds it. A title that could not be written is said and the facts stand.
   async fn retitle(&self, key: &str, chat_id: i64, title: &str) -> Result<(), String> {
     let Some(db) = self.store.get() else { return Ok(()) };
+
+    if !crate::receiver::rows::is_registered(db, chat_id).await.map_err(|why| why.detail)? {
+      return Ok(());
+    }
+
     let titles = match self.chosen(chat_id).await? {
       Some(chosen) => {
         chosen.iter().find(|named| self.service(named).is_some()).is_some_and(|own| own == key)

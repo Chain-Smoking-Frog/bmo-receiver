@@ -485,14 +485,19 @@ pub async fn recorded(db: &DatabaseConnection, chat_id: i64) -> Result<bool, Fau
     return Ok(true);
   }
 
-  let spoken = one(
+  spoken(db, chat_id).await
+}
+
+/// Whether the record holds a message of the room.
+pub async fn spoken(db: &DatabaseConnection, chat_id: i64) -> Result<bool, Fault> {
+  let said = one(
     db,
     r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 LIMIT 1"#,
     vec![chat_id.into()],
   )
   .await?;
 
-  Ok(spoken.is_some())
+  Ok(said.is_some())
 }
 
 /// A room's title, where it has one.

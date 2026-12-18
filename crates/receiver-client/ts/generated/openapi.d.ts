@@ -2013,7 +2013,7 @@ export interface components {
              */
             added: boolean;
             /**
-             * @description Whether the receiver holds the room: its own, one it keeps a title or a message of, or one added.
+             * @description Whether the receiver holds the room: one added, one it keeps a message of, or one kept as an account's private room; a title alone is not held.
              * @default false
              */
             held: boolean;

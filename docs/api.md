@@ -294,7 +294,7 @@ placeholder that never moves; the package is never taken from a registry, and no
     for, so a screen tells two providers of one room apart by it.
   - An `AccountRoom` is the room as the service answers it, `id`, `title` (or null) and `privateTo`
     (or null), the one person of a one-to-one, with `held`, whether the receiver already holds the room (its own, one it
-    keeps a title or a message of, or one added), and `added`, whether the receiver added it. A room held and never
+    keeps a message of, one kept as an account's private room, or one added; a title alone is not held), and `added`, whether the receiver added it. A room held and never
     added is `held` and not `added`. The page and its `more` are the service's; `after` and
     `limit` are handed to it as they came.
   - An `AccountContact` is the contact as the service answers it, `id`, `name`, `kind` (`person` or `bot`) and

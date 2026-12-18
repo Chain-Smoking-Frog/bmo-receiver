@@ -21,9 +21,9 @@ use bmo_receiver::routes::routes;
 use receiver_ports::holders::Holding;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, Kicked, TOKEN, led_by, put, remove};
+use crate::integration::common::queue::{Front, Kicked, TOKEN, added_room, get, led_by, put, remove};
 use crate::integration::common::units::{
-  AGENT, StandInChat, default_registration, deployment, standing_on,
+  AGENT, OWNERS_ACCOUNT, StandInChat, default_registration, deployment, standing_on,
 };
 
 // The administrator's account, which the write guard judges as any account.
@@ -51,9 +51,16 @@ fn stood_deployment(board: i64) -> Deployment {
 /// holds the rooms and names one of them the administrator's private chat, and hearing its news in a stream of
 /// its own the test reads.
 pub(super) async fn bench() -> (Scratch, Front, Events) {
+  bench_on(vec![Arc::new(
+    StandInChat::new("road-a").holding(&[ROOM, OTHER, OWNERS]).owners(OWNERS),
+  )])
+  .await
+}
+
+// The same front, reaching the chat services given.
+async fn bench_on(chats: Vec<Arc<StandInChat>>) -> (Scratch, Front, Events) {
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
-  let chats = vec![Arc::new(StandInChat::new("road-a").holding(&[ROOM, OTHER, OWNERS]).owners(OWNERS))];
   let news = Events::new();
   let mut standing = standing_on(scratch.db(), DataRoot::new(data.path()), chats, stood_deployment(BOARD));
 
@@ -634,4 +641,58 @@ async fn a_removal_is_not_begun_where_the_agency_cannot_say_whether_the_supervis
 
   assert_ne!(status, StatusCode::OK, "{refused}");
   assert_eq!(rows_of(&scratch, ROOM).await, before);
+}
+
+// A road's answer for a room removed from the console titles nothing, so the room is listed as one that can be
+// added again and `POST /rooms` adds it with 201.
+#[tokio::test]
+async fn a_removed_room_a_road_answers_for_afresh_is_not_titled_and_can_be_added_again() {
+  use bmo_chat_client::{ChatCapability, ChatModeStanding, ChatVoice};
+
+  let road = Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[ROOM])
+      .titling(ROOM, "Titled by the road")
+      .canning(&[ChatCapability::RoomList]),
+  );
+
+  road.moding(ChatVoice::BotAccount, ChatModeStanding::Active);
+
+  let (scratch, front, _news) = bench_on(vec![road]).await;
+  let adding = json!({ "provider": "road-a", "roomId": ROOM });
+  let titles = format!(r#"SELECT count(*) FROM "chat_titles" WHERE "chat_id" = {ROOM}"#);
+
+  let (status, added) = added_room(&front, adding.clone()).await;
+
+  assert_eq!(status, StatusCode::CREATED, "{added}");
+
+  let (status, taken) = remove(&front, &format!("/rooms/{ROOM}?by={OWNERS_ACCOUNT}")).await;
+
+  assert_eq!(status, StatusCode::OK, "{taken}");
+  assert_eq!(scratch.count(&titles, vec![]).await, 0);
+
+  let (status, answered) = get(&front, &format!("/rooms/{ROOM}/answerers")).await;
+
+  assert_eq!(status, StatusCode::OK, "{answered}");
+  assert_eq!(
+    scratch.count(&titles, vec![]).await,
+    0,
+    "the road's answer left a title of a removed room"
+  );
+
+  let (status, page) = get(&front, "/providers/road-a/rooms").await;
+  let shown = page["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .find(|room| room["id"] == ROOM)
+    .cloned()
+    .unwrap();
+
+  assert_eq!(status, StatusCode::OK, "{page}");
+  assert_eq!((shown["held"].clone(), shown["added"].clone()), (json!(false), json!(false)), "{shown}");
+
+  let (status, again) = added_room(&front, adding).await;
+
+  assert_eq!(status, StatusCode::CREATED, "{again}");
 }

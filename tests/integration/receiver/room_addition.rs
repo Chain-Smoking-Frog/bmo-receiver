@@ -529,13 +529,15 @@ async fn a_send_an_agents_own_account_is_refused_stays_unsent_and_says_why() {
 }
 
 #[tokio::test]
-async fn a_room_the_receiver_holds_is_marked_held_whether_or_not_it_was_added() {
+async fn a_room_is_marked_held_where_it_was_added_or_the_record_keeps_a_message_of_it_never_for_a_title_alone()
+ {
   let scratch = Scratch::new().await;
   let (front, _listing, _plain) = front(&scratch).await;
 
   scratch
     .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-300, 'Kept before')"#, vec![])
     .await;
+  scratch.message(-200, 1, 7).await;
   added_room(&front, adding("road-a", -100)).await;
 
   let (status, page) = get(&front, "/providers/road-a/rooms").await;
@@ -549,7 +551,7 @@ async fn a_room_the_receiver_holds_is_marked_held_whether_or_not_it_was_added() 
   assert_eq!(status.as_u16(), 200, "{page}");
   assert_eq!(
     marks,
-    [(-300, true, json!(false)), (-200, false, json!(false)), (-100, true, json!(true))]
+    [(-300, false, json!(false)), (-200, true, json!(false)), (-100, true, json!(true))]
   );
 }
 

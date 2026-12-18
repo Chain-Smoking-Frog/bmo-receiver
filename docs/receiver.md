@@ -522,8 +522,8 @@ flowchart TD
   with its contacts,** and the receiver holds the room from then on (`docs/api.md`, 「Rooms」). Each choice is
   offered by what the service declares, asked afresh each time:
   - the rooms offered are the list of a service that declares `roomList`, relayed page by page as it answers it,
-    each marked `held` where the receiver already holds it: its own, one it keeps a title or a message of, or one
-    added. Whether a room is held is the receiver's own record, never the service's (bmo-chat's
+    each marked `held` where the receiver already holds it: one added, one it keeps a message of, or one kept as
+    an account's private room; a title alone is not held. Whether a room is held is the receiver's own record, never the service's (bmo-chat's
     `docs/contract.md`, 「The rooms of the account」);
   - the contacts offered are the list of a service that declares `contactList`, relayed the same way, each with
     the one-to-one the service's account already has with it, marked held as a room is. A one-to-one is started
@@ -1281,6 +1281,9 @@ is said in the journal and made again then. With no brain configured nothing is 
   room's facts.
 - **The answer that titles a room is the room's own service's:** the first chat service its chosen list names,
   where the list was chosen; any service that holds the room, where it was not.
+- **A service's answer replaces the title only of a room whose registration stands:** a room removed, or one never
+  added, takes no title from an answer, so a removed room does not come back through it. A message handed over
+  still titles a room it sees for the first time.
 - **A title the service does not give changes nothing:** an answer or a message with no title, or an empty one,
   leaves the kept title as it stands, and a title equal to the kept one writes nothing.
 - **A room added** takes the title the addition names, else the one its service answers then (「Adding a room」),

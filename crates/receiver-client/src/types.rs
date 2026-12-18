@@ -155,7 +155,7 @@ pub struct AccountRoom {
   pub title: Option<String>,
   /// The one person of a one-to-one with the account.
   pub private_to: Option<i64>,
-  /// Whether the receiver holds the room: its own, one it keeps a title or a message of, or one added.
+  /// Whether the receiver holds the room: one added, one it keeps a message of, or one kept as an account's private room; a title alone is not held.
   #[serde(default)]
   pub held: bool,
   /// Whether the receiver added the room.

@@ -311,10 +311,17 @@ async fn declared_now(receiver: &Receiver, key: &str) -> Result<ChatDeclaration,
     .ok_or_else(|| unanswered(key, "its declaration"))
 }
 
-// Whether the receiver holds a room: its own, one it keeps a title or a message of, or one added. The receiver's
-// own record answers it, never the provider.
+// Whether the receiver holds a room: one added, one the record keeps a message of, or one kept as an account's
+// private room. A title alone is not held: a service's answer can leave one for a room never added or since
+// removed. The receiver's own record answers it, never the provider.
 async fn holds(receiver: &Receiver, room: i64, added: &BTreeSet<i64>) -> Result<bool, Refusal> {
-  Ok(added.contains(&room) || known(receiver, room).await?)
+  if added.contains(&room) || reads::spoken(receiver.db(), room).await.map_err(store)? {
+    return Ok(true);
+  }
+
+  let kept = accounts::kept_privacy(receiver.db(), room).await.map_err(store)?;
+
+  Ok(matches!(kept, Some(accounts::Privacy::Of(_))))
 }
 
 // A screen's list that stands kept nowhere and is being read now: the plain sentence that says so, while the
