@@ -428,7 +428,7 @@ web unit's language packs (`POST /words/render`, `docs/boundary-api.md`, 「The 
   notices」), and a person's supply left empty, which the agency asks for beside the instruction it queues (`docs/api.md`, 「Instructions」, its `line`), and an agent's
   night of sleep, which the agency asks to be kept (`docs/api.md`, 「Kept lines」). A draw's line goes out as the agent's send, so it does
   not carry the kind.
-- **A line kept in the record alone goes to no chat service.** `session-handed-over` and `slept` are kept in the room's record,
+- **A line kept in the record alone goes to no chat service.** `session-handed-over`, `slept` and the lines of a room's members by account are kept in the room's record,
   in the road's own voice and with its kind and line, and the screens reading the room are told; it is carried to
   none of the room's providers, whatever road the room has. A read-only room keeps it as any room does, since
   nothing is sent anywhere; an archived room is locked and keeps nothing, and neither does a room no road holds.

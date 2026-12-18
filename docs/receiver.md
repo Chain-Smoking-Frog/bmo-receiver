@@ -547,8 +547,13 @@ flowchart TD
   read through where it names none.
 - **Adding keeps the room on the service and the record:** the room's title and its list of providers set to the
   service it was chosen on and the room's record (「A room's chat providers」 above), so every message said in it
-  stands in the archive. A room the service does not say is its own, and a room already added, are refused, and
-  nothing is written.
+  stands in the archive. A room the service does not say is its own, and a room already added that the adding account is a member of, are
+  refused, and nothing is written.
+- **A room already added is added again by an account that is no member of it,** where the room is shared and the
+  account owns it, or the room stands on the account's own messenger account: a conversation started with
+  `accountId` the adding account's own, or a room the service lists in that account's rooms. Otherwise it is refused
+  `room-added`. The adding account is let in as any addition lets it in, and the room's title, providers and
+  adder stay as they were.
 - **An added room is answered by the one rule every room is:** it stands on the console's room list, so its words
   wake its agents on the grounds `docs/wake.md` gives, and each agent answers in its own account where that is in
   the room and in the owner's account where it is not (「A room's chat providers」). A room that is to be kept
@@ -690,13 +695,14 @@ flowchart TD
 - **A room's members are accounts.** In a room on the record alone they are the accounts let into it; in a room a
   chat service carries they are those beside the people the service lists, whom the console links to accounts
   itself. An account is let in by another (`by`), and goes out by itself or is taken out; each of those writes a
-  line into the room saying who did what to whom, a fixed line the room's members all read (`docs/voiced-notices.md`,
-  「Lines that stay fixed」). Several accounts let in by one call write one line naming them all, and so do the
+  line into the room's record saying who did what to whom, a fixed line the room's members all read and no chat
+  service is sent (`docs/voiced-notices.md`, 「Lines that stay fixed」). Several accounts let in by one call write one line naming them all, and so do the
   members of an organisation unit let in together: the unit's members are read from the web unit's organisation
   as they stand at that moment, each is let in as an account is, and the room keeps no link to the unit, so a
   person who joins the unit later is not let in by it and one who leaves it stays a member. A member taken out is no longer listed and no longer reads the room through its
   membership. An agent room opened by an account (`POST /rooms`, `openedBy`) has that account as its first member,
-  let in by itself and with no line.
+  let in by itself and with no line, and so is the account that adds a room on a chat service where the room is
+  shared: it stands in the room's list at once, goes out as any member does, and is let in again by adding the room.
 - **A member's rights over the room's people stand beside its membership** (`room_grants`, `docs/store.md`): whether
   it may let a person in and take a member out, each a switch a manager sets. Being a member grants neither; a room
   is let into and cleared of members by the rule the web unit's entry check applies, and these rights are the

@@ -2143,3 +2143,26 @@ async fn an_accounts_linked_sender_reaches_the_telegram_group_it_spoke_in_and_no
     "the memberships stay the console's alone"
   );
 }
+
+#[tokio::test]
+async fn a_members_change_in_a_messengers_room_is_kept_in_its_record_and_sent_to_no_service() {
+  let stood = stood(false).await;
+
+  asked(
+    &stood.port,
+    "PUT",
+    &format!("/rooms/{LINKED}/accounts/{CAL}"),
+    Some(json!({ "by": OWNERS })),
+  )
+  .await;
+  asked(&stood.port, "DELETE", &format!("/rooms/{LINKED}/accounts/{CAL}?by={OWNERS}"), None).await;
+
+  let kept = kept_lines(&stood, LINKED).await;
+
+  assert_eq!(kept.len(), 2, "{kept:?}");
+  assert!(
+    stood.linked.sent().is_empty(),
+    "nothing went to the chat service: {:?}",
+    stood.linked.sent()
+  );
+}

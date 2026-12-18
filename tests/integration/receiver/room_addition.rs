@@ -7,7 +7,9 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use bmo_chat_client::{ChatCapability, ChatMember, ChatModeStanding, ChatSend, ChatSendRequest, ChatVoice};
+use bmo_chat_client::{
+  ChatCapability, ChatMember, ChatMessengerAccount, ChatModeStanding, ChatSend, ChatSendRequest, ChatVoice,
+};
 use bmo_receiver::relations;
 use bmo_receiver::roads::{Facts, Road};
 use serde_json::{Value, json};
@@ -748,4 +750,89 @@ async fn a_start_the_service_does_not_declare_know_or_make_is_refused_and_writes
   let kept = scratch.texts(r#"SELECT "chat_id"::text FROM "added_rooms" ORDER BY "chat_id""#).await;
 
   assert_eq!(kept, ["-100"]);
+}
+
+async fn own_rooms(front: &Front, path: &str) -> Vec<i64> {
+  get(front, path).await.1["rooms"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .filter_map(Value::as_i64)
+    .filter(|room| *room == -200)
+    .collect()
+}
+
+#[tokio::test]
+async fn the_account_that_adds_a_room_is_its_member_and_leaving_then_adding_again_brings_it_back() {
+  let scratch = Scratch::new().await;
+  let (front, _listing, _plain) = front(&scratch).await;
+  let rooms = format!("/accounts/{OWNERS_ACCOUNT}/rooms");
+
+  assert_eq!(added_room(&front, adding("road-a", -200)).await.0.as_u16(), 201);
+  assert_eq!(own_rooms(&front, &rooms).await, [-200], "a room with no message stands at once");
+  assert_eq!(
+    added_room(&front, adding("road-a", -200)).await.1["code"].as_str(),
+    Some("room-added"),
+    "a member adding it again is refused"
+  );
+
+  let (status, _) = keyed(
+    &front,
+    OWNERS_ACCOUNT,
+    "DELETE",
+    &format!("/rooms/-200/accounts/{OWNERS_ACCOUNT}?by={OWNERS_ACCOUNT}"),
+    None,
+  )
+  .await;
+
+  assert_eq!(status.as_u16(), 204);
+  assert_eq!(own_rooms(&front, &rooms).await, Vec::<i64>::new());
+
+  let (status, room) = added_room(&front, adding("road-a", -200)).await;
+
+  assert_eq!(status.as_u16(), 201, "{room}");
+  assert_eq!(own_rooms(&front, &rooms).await, [-200], "adding it again brings it back");
+
+  let contact = json!({ "provider": "road-a", "contactId": 51 });
+  let leave = format!("/rooms/-100/accounts/{OWNERS_ACCOUNT}?by={OWNERS_ACCOUNT}");
+
+  assert_eq!(added_room(&front, contact.clone()).await.0.as_u16(), 201);
+  assert_eq!(added_room(&front, contact.clone()).await.1["code"].as_str(), Some("room-added"));
+  assert_eq!(keyed(&front, OWNERS_ACCOUNT, "DELETE", &leave, None).await.0.as_u16(), 204);
+
+  let (status, room) = added_room(&front, contact).await;
+
+  assert_eq!(status.as_u16(), 201, "{room}: a conversation started again is the same room, back");
+}
+
+#[tokio::test]
+async fn an_account_that_is_no_owner_adds_an_added_room_again_only_from_its_own_messenger_rooms() {
+  let scratch = Scratch::new().await;
+  let (front, _listing, _plain) = front(&scratch).await;
+  let other = 2;
+
+  assert_eq!(added_room(&front, adding("road-a", -200)).await.0.as_u16(), 201);
+
+  let (status, refused) = keyed(&front, other, "POST", "/rooms", Some(adding("road-a", -200))).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (409, Some("room-added")), "{refused}");
+
+  front.standing.web.setting_messenger(
+    other,
+    "road-a",
+    Some(ChatMessengerAccount {
+      mode: bmo_chat_client::ChatAccountWay::Node,
+      handle: None,
+      node: Some("node-a".to_owned()),
+    }),
+  );
+
+  let (status, room) = keyed(&front, other, "POST", "/rooms", Some(adding("road-a", -200))).await;
+
+  assert_eq!(status.as_u16(), 201, "{room}");
+  assert_eq!(
+    own_rooms(&front, &format!("/accounts/{other}/rooms")).await,
+    [-200],
+    "it is a member now"
+  );
 }

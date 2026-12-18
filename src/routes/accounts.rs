@@ -256,10 +256,10 @@ async fn changeable(receiver: &Receiver, room: i64, by: i64) -> Result<(), Refus
   Ok(())
 }
 
-// A line the room hears of a member's change, said by the receiver itself and kept as the fixed line it is; a room
+// A line the room hears of a member's change, kept in the room's record alone and sent to no chat service; a room
 // that takes no line is said in the journal instead, and the change stands either way.
 async fn told(receiver: &Receiver, room: i64, line: FixedLine) {
-  if let Err(why) = receiver.speech().say_line(room, &line).await {
+  if let Err(why) = receiver.speech().keep_line(room, &line).await {
     println!("chat {room}: a member's change went unsaid: {why}");
   }
 }

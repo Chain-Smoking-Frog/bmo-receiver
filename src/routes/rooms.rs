@@ -39,6 +39,7 @@ const ANSWERERS: &str = "the route /rooms/{roomId}/answerers";
 const LEADERS: &str = "the route /rooms/{roomId}/leaders";
 const MEMBERS: &str = "the route /rooms/{roomId}/members";
 const ROOM_PAGES: &str = "the route /providers/{key}/rooms";
+const ROOM_PAGE: u32 = 100;
 const CONTACT_PAGES: &str = "the route /providers/{key}/contacts";
 
 // A read of the room that could not be made because a unit it reaches did not answer.
@@ -767,6 +768,7 @@ pub async fn add_room(State(served): State<Served>, headers: HeaderMap, body: By
 
   if let Chosen::Room(room) = chosen
     && added::is_added(receiver.db(), room).await.map_err(store)?
+    && accounts::member(receiver.db(), room, adder).await.map_err(store)?.is_some()
   {
     return Err(code(&RoomAdditionRefusal::RoomAdded { room }));
   }
@@ -805,8 +807,15 @@ pub async fn add_room(State(served): State<Served>, headers: HeaderMap, body: By
     .await
     .map_err(store)?;
 
-  if !made {
+  let shared = accounts::privacy(&receiver, room).await.map_err(reached)? == accounts::Privacy::Shared;
+
+  if !made && !(shared && may_rejoin(&receiver, service.as_ref(), key, &chosen, room, adder).await?) {
     return Err(code(&RoomAdditionRefusal::RoomAdded { room }));
+  }
+
+  // The account that added it is a member of it, let in by itself, and no line is said of it.
+  if shared {
+    accounts::let_in(receiver.db(), room, adder, adder).await.map_err(store)?;
   }
 
   // The service has just said what it holds; what was kept of the room before is read again.
@@ -814,6 +823,59 @@ pub async fn add_room(State(served): State<Served>, headers: HeaderMap, body: By
   crate::relations::room_changed(&receiver, room).await;
 
   Ok((StatusCode::CREATED, axum::Json(room_read(&receiver, room).await?)))
+}
+
+// Whether an account that is no member of a room already added may add it again: its owner, or the account whose own
+// messenger account the room stands on, which is asked of the service and never taken from the body.
+async fn may_rejoin(
+  receiver: &Receiver,
+  service: &dyn Chat,
+  key: &str,
+  chosen: &Chosen,
+  room: i64,
+  adder: i64,
+) -> Result<bool, Refusal> {
+  if accounts::member(receiver.db(), room, adder).await.map_err(store)?.is_some() {
+    return Ok(false);
+  }
+
+  if crate::relations::owns_room(receiver, adder, room)
+    .await
+    .map_err(|why| unanswered(key, why))?
+  {
+    return Ok(true);
+  }
+
+  let Some(messenger) = messenger_of(receiver, Some(adder), key).await? else {
+    return Ok(false);
+  };
+
+  match chosen {
+    Chosen::Start(start) => Ok(start.account_id == Some(adder)),
+    Chosen::Room(_) => {
+      let mut after = None;
+
+      loop {
+        let asked = AccountRoomsQuery {
+          after,
+          limit: Some(ROOM_PAGE),
+          account_id: Some(adder),
+          ..AccountRoomsQuery::default()
+        }
+        .through(Some(&messenger));
+        let page = service.account_rooms(&asked).await.map_err(|why| unanswered(key, why))?;
+
+        if page.items.iter().any(|listed| listed.id == room) {
+          return Ok(true);
+        }
+
+        match page.items.last() {
+          Some(last) if page.more && after.is_none_or(|before| last.id > before) => after = Some(last.id),
+          _ => return Ok(false),
+        }
+      }
+    }
+  }
 }
 
 /// A room on the record alone: an agent room with its answering agents, and no chat service behind it, its first
