@@ -270,6 +270,18 @@ impl Cut {
     until("the continuation's round end", || self.runner.idle()).await;
   }
 
+  // The one continuation standing names `ending` as what cut the send and asserts no restart.
+  async fn names_ending(&self, ending: &str) {
+    let continuations = self.continuations().await;
+
+    assert_eq!(continuations.len(), 1, "one continuation stands: {continuations:?}");
+
+    let row = &continuations[0].1;
+
+    assert!(row.ends_with(ending), "it names what cut the send: {row}");
+    assert!(!row.contains("restart"), "it asserts no restart: {row}");
+  }
+
   // Waits, bounded, until the row stands as `row`.
   async fn row_until(&self, id: i64, row: &Row) {
     let waited = tokio::time::timeout(Duration::from_secs(20), async {
@@ -398,6 +410,8 @@ async fn a_send_the_restarted_agency_lost_fails_the_round_uncounted_and_gives_it
     "no answer went out for a send whose end was never read: {:?}",
     cut.sent()
   );
+
+  cut.names_ending("The session holds no run to read.").await;
 }
 
 #[tokio::test]
@@ -431,6 +445,8 @@ async fn a_send_that_ends_unheard_while_the_stream_listens_is_found_by_the_compa
     "no answer went out for a send whose end was never read: {:?}",
     cut.sent()
   );
+
+  cut.names_ending("ended with no end the agency still keeps").await;
 
   // The row goes round again, handed to its room's conversation as the pass would hand it, on a send of its
   // own this time, whose end is told as ever.
