@@ -356,6 +356,13 @@ impl ReceiverClient {
       .await
   }
 
+  /// `GET /rooms/{roomId}/message-hits`.
+  pub async fn message_hits(&self, room_id: i64, q: &str) -> Answer<MessageHits> {
+    self
+      .answered(self.get(&["rooms", &room_id.to_string(), "message-hits"], &[("q", q)]))
+      .await
+  }
+
   /// `GET /rooms/{roomId}/pictures`.
   pub async fn pictures(&self, room_id: i64, query: &PictureQuery) -> Answer<Pictures> {
     self.answered(self.get(&["rooms", &room_id.to_string(), "pictures"], query)).await

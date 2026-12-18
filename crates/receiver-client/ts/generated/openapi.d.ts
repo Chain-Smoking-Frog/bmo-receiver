@@ -1093,6 +1093,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/message-hits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every message of the whole room carrying the phrase `q`, oldest first, by number; none for a blank phrase. */
+        get: operations["messageHits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/messages": {
         parameters: {
             query?: never;
@@ -2940,6 +2957,10 @@ export interface components {
              * @default null
              */
             voiceState: string | null;
+        };
+        /** @description The messages of a room carrying a phrase, oldest first, each by its number. */
+        MessageHits: {
+            items: number[];
         };
         /** @description What a chat service handed over beside a message, opaque to the receiver. */
         MessageMetadata: {
@@ -6661,6 +6682,39 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, owner-not-muted, not-room-leader, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    messageHits: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageHits"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

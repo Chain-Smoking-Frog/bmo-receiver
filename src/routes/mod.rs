@@ -267,6 +267,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("POST", "/rooms/{roomId}/file-fills", post(file_fills::fill)),
     ("POST", "/rooms/{roomId}/line-mends", post(line_mends::mend)),
     ("GET", "/rooms/{roomId}/day-start", get(console::day_start)),
+    ("GET", "/rooms/{roomId}/message-hits", get(console::message_hits)),
     ("GET", "/rooms/{roomId}/pictures", get(console::pictures)),
     ("GET", "/avatars", get(message_files::avatars)),
     ("GET", "/rooms/{roomId}/avatar", get(message_files::room_avatar)),

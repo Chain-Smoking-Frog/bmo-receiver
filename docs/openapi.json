@@ -2395,6 +2395,22 @@
         ],
         "type": "object"
       },
+      "MessageHits": {
+        "description": "The messages of a room carrying a phrase, oldest first, each by its number.",
+        "properties": {
+          "items": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "MessageMetadata": {
         "description": "What a chat service handed over beside a message, opaque to the receiver.",
         "properties": {
@@ -9490,6 +9506,60 @@
           "owner-not-muted",
           "not-room-leader",
           "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/message-hits": {
+      "get": {
+        "operationId": "messageHits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageHits"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, failed"
+          }
+        },
+        "summary": "Every message of the whole room carrying the phrase `q`, oldest first, by number; none for a blank phrase.",
+        "tags": [
+          "Messages"
+        ],
+        "x-codes": [
+          "unauthorized",
           "failed"
         ]
       }

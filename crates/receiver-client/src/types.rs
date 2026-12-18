@@ -358,6 +358,12 @@ pub struct Stickers {
   pub items: Vec<Sticker>,
 }
 
+/// The messages of a room carrying a phrase, oldest first, each by its number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MessageHits {
+  pub items: Vec<i64>,
+}
+
 /// A room's pinned messages, newest pin first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Pins {

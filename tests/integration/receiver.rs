@@ -16,6 +16,7 @@ mod kept_listings;
 mod line_mends;
 mod listening;
 mod message_files;
+mod message_hits;
 mod message_holdings;
 mod message_lines;
 mod message_metadata;

@@ -739,6 +739,7 @@ async fn reading_a_private_room_leaves_nothing_behind() {
     format!("/rooms/{BEAS_ROOM}/accounts"),
     format!("/rooms/{BEAS_ROOM}/figures"),
     format!("/rooms/{BEAS_ROOM}/day-start?from=0"),
+    format!("/rooms/{BEAS_ROOM}/message-hits?q=x"),
     format!("/rooms/{BEAS_ROOM}/pictures"),
     "/rooms".to_owned(),
   ] {

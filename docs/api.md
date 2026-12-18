@@ -473,6 +473,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `POST /rooms/{roomId}/file-fills` | `FileFill`: `rows`, `dryRun` | `FileFills` |
 | `POST /rooms/{roomId}/line-mends` | `LineMend`: `dryRun`, `fetchFiles` | `LineMends` |
 | `GET /rooms/{roomId}/day-start` | `from` (epoch milliseconds) | `messageId`, the first message a person said at or after it, or null |
+| `GET /rooms/{roomId}/message-hits` | `q` | `items`, the numbers of every message of the room carrying `q`, oldest first |
 | `GET /rooms/{roomId}/pictures` | `at`, `before`, `after`, `limit` | a page of `Picture`, `before` and `total` |
 | `GET /avatars` | `after`, `limit` | a page of `Avatar`: the profile pictures kept, oldest taken first |
 | `GET /rooms/{roomId}/avatar` | | the room's kept profile picture, as its bytes |
@@ -483,6 +484,11 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 - **`q` searches the room:** the page holds only the messages whose words carry the text, case set aside and
   read as given (no pattern), newest page first and walked by `before`, each in the one message shape; `by`
   narrows it as it narrows any page, and a deleted message's cleared words carry nothing.
+- **`message-hits` finds a phrase in the whole room:** `q`, the space around it set aside, is read as given (no
+  pattern), case set aside, in a message's words, its sender's name, the name that person goes by, its agent's name,
+  what was heard in a voice note and its kept files' names. Every message carrying it is answered by number, with
+  no page and no bound; a blank `q` answers none. A message whose words a deletion cleared is left out, and so is
+  a client's opening in a one-to-one.
 - **`holding` lists what the room's messages hold:** the page holds only the messages holding that kind, one of
   five (`docs/room-files.md`, 「A room's files by kind」):
   - `media`, a picture the message stored that is no sticker, a kept file of kind `video` or `animation`, or a

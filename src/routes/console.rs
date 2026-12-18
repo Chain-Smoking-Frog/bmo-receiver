@@ -82,6 +82,12 @@ pub struct DayStart {
 }
 
 #[derive(Deserialize)]
+pub struct HitQuery {
+  #[serde(default)]
+  q: String,
+}
+
+#[derive(Deserialize)]
 pub struct PictureCursor {
   #[serde(default)]
   at: Option<i64>,
@@ -276,7 +282,7 @@ pub async fn messages(State(served): State<Served>, Path(room): Path<i64>, raw: 
 
       if asked.by.as_deref() != Some("any") {
         let one_to_one = receiver.roads().room_facts(room).await.map_err(room_unread)?.one_to_one();
-        kept.retain(|page| not_an_opening(one_to_one, page));
+        kept.retain(|page| not_an_opening(one_to_one, &page.text));
       }
 
       pages(&receiver, room, kept)
@@ -336,12 +342,34 @@ pub async fn day_start(State(served): State<Served>, Path(room): Path<i64>, raw:
   let one_to_one = receiver.roads().room_facts(room).await.map_err(room_unread)?.one_to_one();
   let begins = found
     .iter()
-    .filter(|page| not_an_opening(one_to_one, page))
+    .filter(|page| not_an_opening(one_to_one, &page.text))
     .map(|page| page.message_id)
     .collect::<Vec<i64>>();
   let start = begins.first();
 
   answered(json!({ "messageId": start }))
+}
+
+/// Where a phrase stands in the whole of a room: every message carrying it that a screen stands, oldest first, by
+/// number; none for a phrase that is blank.
+pub async fn message_hits(State(served): State<Served>, Path(room): Path<i64>, raw: RawQuery) -> Answered {
+  let asked = query::<HitQuery>(raw)?;
+  let text = asked.q.trim();
+
+  if text.is_empty() {
+    return answered(json!({ "items": [] }));
+  }
+
+  let receiver: Receiver = (*served.receiver).clone();
+  let found = reads::hits(receiver.db(), room, text).await.map_err(store)?;
+  let one_to_one = receiver.roads().room_facts(room).await.map_err(room_unread)?.one_to_one();
+  let items: Vec<i64> = found
+    .into_iter()
+    .filter(|(_, said)| not_an_opening(one_to_one, said))
+    .map(|(message, _)| message)
+    .collect();
+
+  answered(json!({ "items": items }))
 }
 
 /// What the chat service handed over beside a message as its `metadata`, as it arrived, or null.
@@ -380,7 +408,8 @@ pub async fn pictures(State(served): State<Served>, Path(room): Path<i64>, raw: 
 
   let one_to_one = receiver.roads().room_facts(room).await.map_err(room_unread)?.one_to_one();
   let folder = room_path(&receiver.data_root().images(), room);
-  let shown: Vec<reads::Page> = found.into_iter().filter(|page| not_an_opening(one_to_one, page)).collect();
+  let shown: Vec<reads::Page> =
+    found.into_iter().filter(|page| not_an_opening(one_to_one, &page.text)).collect();
   let (before, total) = reads::pictures_counted(db, room, shown.first().map(|page| page.message_id))
     .await
     .map_err(store)?;
@@ -616,8 +645,8 @@ pub fn situation_json(situation: Option<&reads::Situation>) -> Value {
 }
 
 /// Whether a screen stands this line: the protocol's opening a client sent for a person is left out.
-fn not_an_opening(one_to_one: bool, page: &reads::Page) -> bool {
-  let said = page.text.trim();
+fn not_an_opening(one_to_one: bool, text: &str) -> bool {
+  let said = text.trim();
 
   !(one_to_one && (said == OPENING || said.starts_with(&format!("{OPENING} "))))
 }

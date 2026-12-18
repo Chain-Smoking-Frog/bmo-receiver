@@ -534,6 +534,17 @@ pub fn openapi() -> Value {
   );
   add!(
     "GET",
+    "/rooms/{roomId}/message-hits",
+    "messageHits",
+    "Messages",
+    "Every message of the whole room carrying the phrase `q`, oldest first, by number; none for a blank phrase.",
+    vec![path_parameter("roomId"), parameter("q", "string", false)],
+    None,
+    vec![(200, json_answer::<MessageHits>(&mut generator))],
+    vec!["unauthorized", "failed"]
+  );
+  add!(
+    "GET",
     "/avatars",
     "avatars",
     "Rooms",

@@ -573,6 +573,32 @@ pub async fn matching(
   )
 }
 
+/// Every message of the room that carries `text` in its words, its sender's name or the name that person goes by,
+/// its agent's name, what was heard in it or a kept file's name, case set aside and the text read as given: each by
+/// its number and its words, oldest first. A message whose words a deletion cleared is none of them.
+pub async fn hits(db: &DatabaseConnection, chat_id: i64, text: &str) -> Result<Vec<(i64, String)>, Fault> {
+  all(
+    db,
+    r#"SELECT "m"."message_id", "m"."text" FROM "messages" "m" WHERE "m"."chat_id" = $1
+       AND NOT ("m"."deleted_at" IS NOT NULL AND "m"."text" = '')
+       AND (strpos(lower("m"."text"), lower($2)) > 0
+         OR strpos(lower("m"."sender_name"), lower($2)) > 0
+         OR strpos(lower("m"."agent_name"), lower($2)) > 0
+         OR strpos(lower("m"."transcript"), lower($2)) > 0
+         OR EXISTS (SELECT 1 FROM "people_names" "n"
+           WHERE "n"."sender_id" = "m"."sender_id" AND strpos(lower("n"."name"), lower($2)) > 0)
+         OR EXISTS (SELECT 1 FROM "collected_items" "f"
+           WHERE "f"."chat_id" = "m"."chat_id" AND "f"."message_id" = "m"."message_id"
+             AND strpos(lower("f"."source"), lower($2)) > 0))
+       ORDER BY "m"."sent_at", "m"."rowid""#,
+    vec![chat_id.into(), text.into()],
+  )
+  .await?
+  .iter()
+  .map(|row| Ok((row.try_get::<i64>("", "message_id")?, row.try_get::<String>("", "text")?)))
+  .collect()
+}
+
 /// What a message holds, as a room's messages are asked for by it (docs/api.md, 「Messages」; docs/room-files.md,
 /// 「A room's files by kind」). A message holding several stands under each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
