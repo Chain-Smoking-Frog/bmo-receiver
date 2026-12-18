@@ -98,7 +98,7 @@ pub enum Failure {
 /// What cut a round's send before it ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CutBy {
-  /// The agency went away under the round: a restart or a deployment of it, or an agency answering nothing.
+  /// The agency lost the round's send: it went away under it, answered nothing, or kept no end of it.
   Agency,
   /// The rest closed the agent's road while the round worked.
   Rest,
@@ -2359,7 +2359,7 @@ impl Conversations {
 
   // A round's failure read as a cut where the agency's going away or the rest explains it (docs/bmo-window.md,
   // 「Quiet instruction」): the agency answering nothing, holding no record or no end of the round, or cutting it
-  // under its restart is a cut by the agency, and a failure the agency answered while the rest closes the agent's
+  // with no end it kept is a cut by the agency, and a failure the agency answered while the rest closes the agent's
   // road is a cut by the rest. Neither counts, and the round is continued rather than ordered.
   async fn cut_or(&self, ended: Result<(), Failure>) -> Result<(), Failure> {
     match ended {

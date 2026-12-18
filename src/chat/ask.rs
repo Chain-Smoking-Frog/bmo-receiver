@@ -759,10 +759,11 @@ impl Carry {
           // reads the end the agency kept. A push that went in answers that the run stands going; a look
           // that carried no words reads the run's output, and a run read gone, or a send answered whose run no
           // event ever named, cuts the following — its re-attachment may still give the end whole off the events
-          // kept.
+          // kept. While the send's own request is still open the agency holds the round, and no look cuts it: the
+          // request's answer or its loss is what ends the wait.
           let gone = match running {
-            Some(_) if offered.run_gone => true,
-            Some(_) if offered.unasked => match followed.probe().await {
+            Some(_) if offered.run_gone => sent_done,
+            Some(_) if offered.unasked && sent_done => match followed.probe().await {
               Probed::Gone => true,
               Probed::Going => false,
             },

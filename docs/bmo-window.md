@@ -79,7 +79,7 @@ is written.
 | The back-up line after a restart no deployment announced | start-up | instruction table | `round` | opens | — |
 | The deployment briefing: the deployments since the owner was last briefed, asking the agent to brief him (`docs/wake.md`, 「Quiet instructions」) | the round's start | instruction table | `round` | rides, the owner's next round | — |
 | Rest, outage, recovery, downgrade and fallback notices | the agency's events | instruction table | `round` | opens | — |
-| A continuation of a round whose send the agency's restart or the rest cut (「Quiet instruction」) | the round's failure | instruction table | `round` | opens, once the agency answers or the rest lifts | — |
+| A continuation of a round whose send the agency's loss of it or the rest cut (「Quiet instruction」) | the round's failure | instruction table | `round` | opens, once the agency answers or the rest lifts | — |
 | A document reload | the agency's `document-move.created` | instruction table | `round` | rides, for good | — |
 | A deployment gone live, and every way one stops short | the testbed's deployment | instruction table | `round` | opens | `deployed` |
 | A tool call `bmo use` ran on its own come to its end: a reminder's moment, a watch's check holding, a long draw (`docs/reminders.md`) | bmo-cli's `use` unit | instruction table | `round` | opens | — |
@@ -207,11 +207,11 @@ that session without the room hearing it.
 - **A round whose send was cut is continued, never ordered.** A send is cut, not broken, where the agency went
   away under it — the agency unreachable past the re-attachment's while, holding no record of the send or no end
   of it, or the send's connection or stream cut while it worked and the send then ending failed, as a restart or a
-  deployment of the agency leaves it, the one the agent started itself among them — or where it failed while the
+  deployment of the agency leaves it among other causes, the one the agent started itself among them — or where it failed while the
   rest closes its agent's road. Such a round counts nothing on its rows or its words, raises no failure order, and
   gives back what it took as every failed round does; the receiver then queues a continuation for its agent in the
-  room the round ran in (`policy/chat-round.toml`, `[cut]`): one line under the tag `session`, naming the moment the send was cut and what cut
-  it. It is a room
+  room the round ran in (`policy/chat-round.toml`, `[cut]`): one line under the tag `session`, naming the moment the send was cut and the cause: the reason the send
+  ended with, folded to one line, or the rest's words where the rest cut it. It is a room
   reply under the kind `round-cut`, so a later cut in the same room replaces one not yet handed, and the pass hands
   it once the agency answers again or the rest lifts, the words and rows the cut round gave back opening the same
   round with it. The round's end is told as `run-cut`, naming what cut it (`docs/api.md`, 「Events and the live board」).
@@ -229,13 +229,17 @@ that session without the room hearing it.
   so no end the stream loses stands unlearned past one look: an output read as running is followed on, and one
   read as ended with nothing carrying its end, or answered with no record of the run, cuts the following; a send
   answered whose run was never named at all, so no read has a run to name, is cut at the next look likewise, since
-  only the kept events or the run itself can still say what stands.
+  only the kept events or the run itself can still say what stands. Such a look cuts the following only once the
+  send's own request has answered or been lost: while that request is open the agency holds the round, and its
+  answer or its loss is what ends the wait.
   A cut — the stream ending or failing, the send's connection closing, the agency answering words offered to the
   working run that no such run is going, or such a read finding the run gone — is no end of the send:
   the round opens the
   stream again and reads the events the agency kept since the last one heard before the send went out, where the
   send's end, once it came, stands. Where none does it reads the output: one still running is followed on; one
-  ended with no end anywhere the round can read, and one the agency holds no record of, fail the round, uncounted,
+  read as ended, or as another run, has its kept events read once more, since the agency tells a run ended only
+  once its end is published; one ended with no end in that second reading either, and one the agency holds no
+  record of, fail the round, uncounted,
   so the round runs again rather than settle its rows on an answer it never read. A run the round never heard named,
   and which no kept event names, is sent again under the same key, which the agency attaches to the send
   standing under it. While

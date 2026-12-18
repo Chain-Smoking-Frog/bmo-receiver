@@ -896,7 +896,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   agent — or null where the room gives it none. The speaker is read as each round begins, so an event told of a
   room no round has begun in yet carries none.
 - **A round ends as one of `sent`, `skipped`, `waited`, `run-stopped`, `run-failed` or `run-cut`.** `run-cut` is a
-  round the agency's restart or the rest cut before it ended, which the room's next round continues
+  round whose send the agency lost or the rest cut before it ended, which the room's next round continues
   (`docs/bmo-window.md`, 「Quiet instruction」); it carries `cut`, `agency` or `rest`, and `detail`, what the round
   read of it. `run-failed` is a round that broke.
 - **`run-progress` carries the working round's picture** as `progress`, with `chatId` and `messageId`, sent only

@@ -216,3 +216,27 @@ async fn a_probe_of_the_named_run_tells_it_gone_or_running_or_says_nothing() {
     "an agency that answers nothing says nothing"
   );
 }
+
+#[tokio::test]
+async fn an_end_published_after_the_first_reading_is_read_once_the_output_says_ended() {
+  let agency = Arc::new(StandInAgency::new());
+
+  agency.reading(
+    SESSION,
+    Output {
+      run: "run-1".to_owned(),
+      running: false,
+      ..Output::default()
+    },
+  );
+  agency.keeping(vec![start(10, "run-1")]);
+  agency.keeping_after_output(vec![start(10, "run-1"), ended(11, "run-1", "late")]);
+
+  let mut followed = cut_after_its_start(&agency).await;
+
+  let Ok(Step::Ended(end)) = followed.next().await else {
+    panic!("the end that stands after the output read is the send's")
+  };
+
+  assert_eq!(end["answer"].as_str(), Some("late"));
+}

@@ -112,11 +112,10 @@ line = "Said to chat {room} as message {id}."
 
 # The continuation a round whose send was cut is carried on with (docs/bmo-window.md, 「Quiet instruction」), on the
 # system's own line under the tag `tag`: its words with `{at}` the moment the send was cut and `{cause}` what cut
-# it, named by the words of `agency` or `rest`.
+# it: the reason the agency's send ended with, or the words of `rest`.
 [cut]
 tag = "session"
-line = "round cut at {at} by {cause}"
-agency = "a restart of the agency your session runs through"
+line = "round cut at {at}: {cause}"
 rest = "the usage rest, which has now lifted"
 
 # How often a working round is offered the words that came for its room while it works and its run's log is read

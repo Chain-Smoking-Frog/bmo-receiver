@@ -142,13 +142,12 @@ pub struct Said {
 }
 
 /// The continuation a round whose send was cut is carried on with: the tag its line stands under, its words with
-/// the moment and the cause, and the words each cause is named by.
+/// the moment and the cause, and the words the rest is named by.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cut {
   pub tag: String,
   pub line: String,
-  pub agency: String,
   pub rest: String,
 }
 

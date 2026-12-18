@@ -4,7 +4,8 @@
 //! that carried no words to the named run reads its output at the agency (`Followed::probe`), so an end the stream
 //! loses cannot pass unheard. The round then opens the stream again and reads the events the agency kept since the
 //! last one heard, where the send's end stands once it came; where none does it reads the run's output: one still
-//! running is followed on, one ended with no end anywhere fails the round, uncounted. While the agency answers
+//! running is followed on, one read ended or as another run has the kept events read once more, and fails the round, uncounted, only where
+//! none carries its end. While the agency answers
 //! nothing the round keeps asking, and fails, uncounted, only past the policy's while.
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -320,6 +321,38 @@ impl Attached {
     Ok(())
   }
 
+  // The events the agency kept since the last one heard, read page after page; a page that cannot be read is
+  // asked again while the agency is not there, and passed over where the agency answered it otherwise. The send's
+  // end where one of them is it.
+  async fn kept_end(&mut self) -> Result<Option<Step>, Failure> {
+    loop {
+      let page = match self.agency.kept_events(self.mark).await {
+        Ok(page) => page,
+        Err(why) if unreachable(&why) => {
+          self.waited("its kept events", &why).await?;
+          continue;
+        }
+        Err(why) => {
+          eprintln!("session {}: the events the agency kept were not read: {why}", self.session);
+          return Ok(None);
+        }
+      };
+      let more = page.more && !page.items.is_empty();
+
+      for event in page.items {
+        if let Some(step @ Step::Ended(_)) = self.heard(&event) {
+          self.cut_since = None;
+
+          return Ok(Some(step));
+        }
+      }
+
+      if !more {
+        return Ok(None);
+      }
+    }
+  }
+
   // One re-attachment: the stream opened again, the events kept since the mark read, and the run's output read.
   // Its end where it ended; nothing where it runs on; word that no run of the session was named where none was.
   async fn reattach(&mut self) -> Result<Option<Step>, Failure> {
@@ -334,33 +367,8 @@ impl Attached {
 
     self.stream = Some(stream);
 
-    // The events the agency kept since the last one heard, read page after page; a page that cannot be read is
-    // asked again while the agency is not there, and passed over where the agency answered it otherwise.
-    loop {
-      let page = match self.agency.kept_events(self.mark).await {
-        Ok(page) => page,
-        Err(why) if unreachable(&why) => {
-          self.waited("its kept events", &why).await?;
-          continue;
-        }
-        Err(why) => {
-          eprintln!("session {}: the events the agency kept were not read: {why}", self.session);
-          break;
-        }
-      };
-      let more = page.more && !page.items.is_empty();
-
-      for event in page.items {
-        if let Some(step @ Step::Ended(_)) = self.heard(&event) {
-          self.cut_since = None;
-
-          return Ok(Some(step));
-        }
-      }
-
-      if !more {
-        break;
-      }
+    if let Some(step) = self.kept_end().await? {
+      return Ok(Some(step));
     }
 
     let Some(run) = self.run() else {
@@ -374,6 +382,12 @@ impl Attached {
         // The read says the run ended and carries no end of it; its end is the event's, which the agency no
         // longer keeps. A send whose answer was never read fails, uncounted, rather than be taken as answered.
         Ok(read) if read.ended() || (!read.run.is_empty() && read.run != run) => {
+          // The agency tells a run ended only once its end is published, so the end the first reading missed
+          // stands in the events kept by now.
+          if let Some(step) = self.kept_end().await? {
+            return Ok(Some(step));
+          }
+
           return Err(Failure::Transport(format!(
             "session {}'s run {run} ended with no end the agency still keeps",
             self.session

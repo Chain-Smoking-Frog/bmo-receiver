@@ -47,6 +47,17 @@ struct Book {
   failed: HashMap<i64, String>,
   /// Whether a send names its run now; one taken while it does not waits, unnamed, until it is cut.
   silent: bool,
+  /// What the output read answers in place of the truth, while a send's request stands open.
+  read_as: Option<ReadAs>,
+}
+
+/// An output read that is untrue of a run still working.
+#[derive(Clone, Copy)]
+enum ReadAs {
+  /// The run ended, as the agency tells it before its end is published.
+  Ended,
+  /// Another run than the one working.
+  OtherRun,
 }
 
 struct Shared {
@@ -251,6 +262,7 @@ async fn events(
 }
 
 async fn output(State(shared): State<Arc<Shared>>, Path(session): Path<String>) -> Response {
+  let read_as = shared.book.lock().unwrap().read_as;
   let standing = shared
     .book
     .lock()
@@ -269,7 +281,8 @@ async fn output(State(shared): State<Arc<Shared>>, Path(session): Path<String>) 
       .into_response(),
     // The output read names whether the run ended and carries its text, never its end.
     Some((run, answer)) => {
-      let running = answer.is_none();
+      let running = answer.is_none() && !matches!(read_as, Some(ReadAs::Ended));
+      let run = if matches!(read_as, Some(ReadAs::OtherRun)) { run + 100 } else { run };
 
       Json(json!({
         "run": format!("run-{run}"),
@@ -439,6 +452,22 @@ impl ServedAgency {
     standing.1 = Some(answer.to_owned());
     drop(book);
     self.shared.ends.send_modify(|ends| *ends += 1);
+  }
+
+  /// The output read says the working run ended, though its send is not answered and its end not published, as
+  /// the agency's does in the moment before it publishes the end.
+  pub fn reading_ended(&self) {
+    self.shared.book.lock().unwrap().read_as = Some(ReadAs::Ended);
+  }
+
+  /// The output read names another run than the working one, as it does while the session is lent to a handoff.
+  pub fn reading_another_run(&self) {
+    self.shared.book.lock().unwrap().read_as = Some(ReadAs::OtherRun);
+  }
+
+  /// The output read tells the truth again.
+  pub fn reading_truly(&self) {
+    self.shared.book.lock().unwrap().read_as = None;
   }
 
   /// All it kept forgotten, as an agency whose store was lost.

@@ -117,15 +117,16 @@ pub async fn continue_cut(
   agent: &str,
   chat_id: i64,
   by: CutBy,
+  why: &str,
   at_ms: i64,
 ) -> Result<i64, Fault> {
   let cut = &CHAT_ROUND.cut;
   let at = super::shape::clock(at_ms);
   let cause = match by {
-    CutBy::Agency => &cut.agency,
-    CutBy::Rest => &cut.rest,
+    CutBy::Agency => why.split_whitespace().collect::<Vec<_>>().join(" "),
+    CutBy::Rest => cut.rest.clone(),
   };
-  let text = fill_marks(&cut.line, &[("at", &at), ("cause", cause)]);
+  let text = fill_marks(&cut.line, &[("at", &at), ("cause", &cause)]);
   let row = Queued {
     kind: Some(CUT_KIND),
     events: vec![],
@@ -179,7 +180,7 @@ impl crate::chat::conversation::Health for RoomHealth {
 
       // A cut send is no broken run: its round is continued, never ordered.
       if let Failure::Cut { by, .. } = failure {
-        if let Err(why) = continue_cut(receiver, agent, chat_id, *by, now_ms()).await {
+        if let Err(why) = continue_cut(receiver, agent, chat_id, *by, &failure.said(), now_ms()).await {
           eprintln!("chat {chat_id}: the continuation of {agent}'s cut round: {}", why.detail);
         }
 

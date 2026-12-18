@@ -1887,6 +1887,8 @@ pub struct StandInAgency {
   pub pushed_files: Mutex<Vec<Vec<String>>>,
   pub pushed_answers: Mutex<Vec<Vec<i64>>>,
   pub saying: Mutex<Option<Said>>,
+  /// The events it keeps from the moment its output is next read, as the agency's end is published after it.
+  pub kept_after_output: Mutex<Option<Vec<Event>>>,
   /// Whether every push is answered that no such run is going.
   pub run_gone: Mutex<bool>,
   /// Every session whose output it was asked to read, in order.
@@ -1976,6 +1978,7 @@ impl StandInAgency {
       pushed_files: Mutex::default(),
       pushed_answers: Mutex::default(),
       saying: Mutex::default(),
+      kept_after_output: Mutex::default(),
       run_gone: Mutex::default(),
       output_reads: Mutex::default(),
       output_unreachable: std::sync::atomic::AtomicBool::new(false),
@@ -2044,6 +2047,11 @@ impl StandInAgency {
   /// The events it keeps from now on, oldest first.
   pub fn keeping(&self, events: Vec<Event>) {
     *self.kept.lock().unwrap() = events;
+  }
+
+  /// The events it keeps once its output is next read, replacing those it keeps now.
+  pub fn keeping_after_output(&self, events: Vec<Event>) {
+    *self.kept_after_output.lock().unwrap() = Some(events);
   }
 
   /// Every session it was asked to end, in order.
@@ -2485,6 +2493,10 @@ impl Agency for StandInAgency {
 
   fn output<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<Output>> {
     self.output_reads.lock().unwrap().push(session.to_owned());
+
+    if let Some(events) = self.kept_after_output.lock().unwrap().take() {
+      *self.kept.lock().unwrap() = events;
+    }
 
     if let Some(carrier) = self.carrier() {
       return Box::pin(async move { carrier.output(session).await });
