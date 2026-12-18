@@ -42,7 +42,7 @@ use receiver_ports::holders::{Holders, Holding};
 use receiver_ports::http::{Answer, PortFailure, WireError};
 use receiver_ports::job::{Chosen, ItemRow, Job, Moved, OpenQuestion, RoomHolding, Talked};
 use receiver_ports::room_moves::{Followers, MovedRoom, MovedRows};
-use receiver_ports::voice::{Briefing, NewBriefing, VoiceEngine};
+use receiver_ports::voice::{Briefing, Conversion, NewBriefing, NewConversion, VoiceEngine};
 use receiver_ports::warmer::{Target, Used, Warmer};
 use receiver_ports::web::{
   Declined, Designed, EntryCheck, Offered, OrganisationUnit, Relation, Render, User, UserNode, Verdict, Web,
@@ -2952,6 +2952,10 @@ impl Runner for Taken {
 /// ended, once the stops the test makes fail have failed. A briefing is taken only once the test lets go of `taking`.
 pub struct StandInVoice {
   pub briefed: Mutex<Vec<NewBriefing>>,
+  /// Every line put to the engine's check, in order.
+  pub converted: Mutex<Vec<NewConversion>>,
+  /// The sentence the engine's check refuses with, where the test has it refuse.
+  pub refusing: Mutex<Option<String>>,
   pub state: Mutex<String>,
   /// The state of each briefing the test or a stop gave one of its own, by its id.
   pub states: Mutex<BTreeMap<i64, String>>,
@@ -2976,6 +2980,8 @@ impl StandInVoice {
   pub fn new() -> Self {
     Self {
       briefed: Mutex::default(),
+      converted: Mutex::default(),
+      refusing: Mutex::default(),
       state: Mutex::new("waiting".to_owned()),
       states: Mutex::default(),
       taking: tokio::sync::RwLock::default(),
@@ -2989,6 +2995,11 @@ impl StandInVoice {
   /// Every line named, as the briefing and the message it went out as.
   pub fn lines(&self) -> Vec<(i64, i64)> {
     self.lines.lock().unwrap().clone()
+  }
+
+  /// Every line put to the engine's check, in order.
+  pub fn converted(&self) -> Vec<NewConversion> {
+    self.converted.lock().unwrap().clone()
   }
 
   /// Every briefing taken, in order.
@@ -3158,6 +3169,26 @@ impl Hearing for StandInHearing {
 }
 
 impl VoiceEngine for StandInVoice {
+  fn convert<'a>(&'a self, conversion: &'a NewConversion) -> BoxFuture<'a, Answer<Conversion>> {
+    Box::pin(async move {
+      self.converted.lock().unwrap().push(conversion.clone());
+
+      match self.refusing.lock().unwrap().clone() {
+        Some(sentence) => Err(PortFailure::Answered {
+          url: "http://voice/spoken-conversions".to_owned(),
+          status: 422,
+          answer: Some(WireError {
+            code: "unconverted-run".to_owned(),
+            error: sentence,
+          }),
+        }),
+        None => Ok(Conversion {
+          spoken: conversion.spoken.clone(),
+        }),
+      }
+    })
+  }
+
   fn brief<'a>(&'a self, briefing: &'a NewBriefing) -> BoxFuture<'a, Answer<Briefing>> {
     Box::pin(async move {
       self.handed.fetch_add(1, Ordering::SeqCst);

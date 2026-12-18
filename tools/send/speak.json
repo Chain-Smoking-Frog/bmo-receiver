@@ -17,8 +17,15 @@
         "null"
       ]
     },
+    "spoken": {
+      "description": "The spoken words the voice says in their place, where the caller refined the mechanical conversion's reading;\nsaid as the conversion made them where absent.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "text": {
-      "description": "The words the voice says.",
+      "description": "The written words: what the room reads of the note.",
       "type": "string"
     },
     "via": {

@@ -104,10 +104,13 @@ pub fn asked(asker: &Asker, act: &Act) -> String {
     Act::Speak(input) => {
       let emotion = input.emotion.as_deref().unwrap_or("plainly");
 
-      (
-        vec![fill_marks(&handed.said_aloud, &[("emotion", emotion), ("text", &input.text)])],
-        input.reply_to,
-      )
+      let mut lines = vec![fill_marks(&handed.said_aloud, &[("emotion", emotion), ("text", &input.text)])];
+
+      if let Some(spoken) = input.spoken.as_deref() {
+        lines.push(fill_marks(&handed.spoken_words, &[("spoken", spoken)]));
+      }
+
+      (lines, input.reply_to)
     }
     Act::Talk(input) => (spoken(input), input.reply_to),
     other => {

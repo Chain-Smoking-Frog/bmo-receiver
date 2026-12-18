@@ -255,6 +255,7 @@ pub async fn speak_summary(
     plays: on(receiver, AUTOPLAY).await,
     key: None,
     asked_by: agent.to_owned(),
+    spoken: None,
   };
 
   match hand_over_summary(receiver, engine.as_ref(), &briefing).await {
@@ -379,6 +380,7 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     plays: false,
     key: None,
     asked_by: agent,
+    spoken: None,
   };
   let taken = engine.brief(&briefing).await.map_err(|why| unreachable(why.to_string()))?;
 
@@ -496,6 +498,7 @@ pub async fn briefed(
         plays: on(receiver, AUTOPLAY).await,
         key: None,
         asked_by: agent.clone(),
+        spoken: None,
       };
 
       let taken = match hand_over_summary(receiver, engine.as_ref(), &briefing).await {
@@ -542,6 +545,7 @@ pub async fn briefed(
         plays: false,
         key: None,
         asked_by: agent.clone(),
+        spoken: None,
       };
       let taken = engine
         .brief(&briefing)

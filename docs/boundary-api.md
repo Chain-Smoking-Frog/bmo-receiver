@@ -503,9 +503,11 @@ as a call that did not reach.
 Its `docs/boundary-api.md` and `docs/openapi.json`, in camelCase and behind its token, at the `voice` the
 configuration names: `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
 `emotion?`, `plays`, `key?` and `askedBy`, a notice round's summary, a line's full reading or an answer said aloud
-(`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and no
-`spoken`, so the engine derives the spoken words, and its `askedBy` the agent whose line it speaks, which the
-engine hands on as the asker of the slot those words are derived on; `GET /briefings` with `chatId`, `messageId` and `kind`, the page a line's full reading is looked up
+(`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and its `spoken`
+only an answer said aloud's, the words its caller wrote and had checked, so the engine converts the words of any
+other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps; `POST
+/spoken-conversions` with `text` and `spoken`, which the receiver asks when a `speak` call carries `spoken`, and which
+answers 422 `unconverted-run` where the engine's check refuses the words; `GET /briefings` with `chatId`, `messageId` and `kind`, the page a line's full reading is looked up
 in; `GET /briefings/{briefingId}`, a speech read until it ends; `GET /briefings/{briefingId}/sound`, a done speech's
 sound, which goes out as the answer's voice note; `POST /briefings/{briefingId}/line` with `messageId`, the line a
 speech went out as; `POST /briefings/stop` with `kind` `summary` and no room, every room's summaries stopped once

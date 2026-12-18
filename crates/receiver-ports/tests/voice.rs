@@ -1,7 +1,7 @@
 //! The voice engine's port against a stand-in of the engine's published routes (the voice's `docs/boundary-api.md`,
 //! 「Briefings」).
 
-use receiver_ports::voice::{Briefing, HttpVoice, NewBriefing, VoiceEngine};
+use receiver_ports::voice::{Briefing, Conversion, HttpVoice, NewBriefing, NewConversion, VoiceEngine};
 use serde_json::json;
 
 use crate::stand_in::{StandIn, call};
@@ -36,6 +36,7 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
       plays: false,
       key: None,
       asked_by: "agent-a".to_owned(),
+      spoken: None,
     })
     .await
     .unwrap();
@@ -78,4 +79,53 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
     "the stop names its kind and no room, so it stops that kind in every room"
   );
   assert!(unit.calls().iter().all(|call| call.authorization.as_deref() == Some("Bearer t")));
+}
+
+#[tokio::test]
+async fn a_lines_spoken_words_are_put_to_the_engine_s_check_and_its_refusal_comes_back_with_its_code() {
+  let unit = StandIn::start().await;
+  let voice = HttpVoice::new(&unit.peer("t"));
+  let asked = NewConversion {
+    text: "The PR is merged.".to_owned(),
+    spoken: "The pee are is merged.".to_owned(),
+  };
+
+  unit.answer(
+    "POST /spoken-conversions",
+    200,
+    json!({
+      "language": "en",
+      "converted": "The pee are is merged.",
+      "changed": [],
+      "left": [],
+      "found": null,
+      "spoken": "The pee are is merged.",
+    }),
+  );
+
+  assert_eq!(
+    voice.convert(&asked).await,
+    Ok(Conversion {
+      spoken: "The pee are is merged.".to_owned()
+    })
+  );
+
+  unit.answer(
+    "POST /spoken-conversions",
+    422,
+    json!({ "code": "unconverted-run", "error": "the spoken words hold a digit" }),
+  );
+
+  let refused = voice.convert(&asked).await.unwrap_err();
+
+  assert_eq!(refused.code(), Some("unconverted-run"));
+  assert_eq!(refused.status(), Some(422));
+  assert_eq!(
+    unit.took()[0],
+    call(
+      "POST /spoken-conversions",
+      "",
+      Some(json!({ "text": "The PR is merged.", "spoken": "The pee are is merged." }))
+    )
+  );
 }

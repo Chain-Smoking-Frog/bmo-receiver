@@ -1045,7 +1045,19 @@ fn speak(text: &str, emotion: Option<&str>) -> Act {
     chat: None,
     via: None,
     text: text.to_owned(),
+    spoken: None,
     emotion: emotion.map(str::to_owned),
+    reply_to: None,
+  })
+}
+
+fn speak_as(text: &str, spoken: &str) -> Act {
+  Act::Speak(SpeakInput {
+    chat: None,
+    via: None,
+    text: text.to_owned(),
+    spoken: Some(spoken.to_owned()),
+    emotion: None,
     reply_to: None,
   })
 }
@@ -1145,6 +1157,66 @@ async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_
 
   assert_eq!(lines.len(), 1, "{lines:?}");
   assert_eq!(lines[0].0, 1, "the speech is told its line");
+}
+
+// "the spoken words a speak call carries stand to the engine's check against its written words when the call is made,
+// and are the words the speech is handed"
+#[tokio::test]
+async fn the_spoken_words_a_speak_call_carries_are_checked_and_handed_to_the_speech() {
+  const WRITTEN: &str = "The deploy of the PR finished.";
+  const SPOKEN: &str = "The deploy of the pee are finished.";
+
+  let owner = speaking_round().await;
+  let said = sent(&owner, OWNER, speak_as(WRITTEN, SPOKEN)).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+
+  owner.session.let_go();
+  owner.over(1).await;
+
+  let checked = owner.standing.voice.converted();
+
+  assert_eq!(checked.len(), 1, "{checked:?}");
+  assert_eq!((checked[0].text.as_str(), checked[0].spoken.as_str()), (WRITTEN, SPOKEN));
+
+  let speeches = speeches(&owner);
+
+  assert_eq!(speeches.len(), 1, "{speeches:#?}");
+  assert_eq!(speeches[0].text, WRITTEN);
+  assert_eq!(speeches[0].spoken.as_deref(), Some(SPOKEN));
+}
+
+#[tokio::test]
+async fn a_speak_call_without_spoken_words_asks_the_engine_no_check() {
+  let owner = speaking_round().await;
+  let said = sent(&owner, OWNER, speak("Said as the conversion reads it.", None)).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+
+  owner.session.let_go();
+  owner.over(1).await;
+
+  assert!(owner.standing.voice.converted().is_empty());
+  assert_eq!(speeches(&owner)[0].spoken, None);
+}
+
+#[tokio::test]
+async fn a_speak_call_whose_spoken_words_fail_the_engine_s_check_is_refused_in_the_engine_s_sentence() {
+  const SENTENCE: &str = "the spoken words leave out the written word deploy";
+
+  let owner = speaking_round().await;
+
+  *owner.standing.voice.refusing.lock().unwrap() = Some(SENTENCE.to_owned());
+
+  let said = sent(&owner, OWNER, speak_as("The deploy finished.", "It finished.")).await;
+
+  assert_eq!(said["refusal"].as_str(), Some(SENTENCE), "{said}");
+
+  owner.session.let_go();
+  owner.over(1).await;
+
+  assert!(speeches(&owner).is_empty(), "nothing was spoken");
+  assert!(voice_notes(&owner).is_empty());
 }
 
 #[tokio::test]

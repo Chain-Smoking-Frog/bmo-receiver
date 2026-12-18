@@ -25,7 +25,8 @@ makes it a number.
   optional `replyTo` naming the message it replies to; a `caption` is words, as for `photo`. A file a room's folder holds goes only
   into that room, and a job sends none of them (`docs/room-files.md`). It is for a file a room saves or opens;
   a picture a room is to look at goes through `photo`, and the entry's manual says so.
-- **`speak`**: the `text` said aloud, with an optional `emotion`: in the room its own round works in it goes out at
+- **`speak`**: the `text` said aloud, with an optional `spoken` the caller wrote after the engine's mechanical
+  conversion and an optional `emotion`: in the room its own round works in it goes out at
   once as a voice note in the agent's own voice (`docs/voiced-notices.md`, 「An answer said aloud」); asked for any
   other room it is handed. Its verb is `voice`, so a room whose road sends no voice note
   is not shown it.

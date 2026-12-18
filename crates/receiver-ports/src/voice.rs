@@ -14,6 +14,10 @@ use crate::http::{Answer, Caller, Peer};
 pub struct NewBriefing {
   pub voice_name: String,
   pub text: String,
+  /// The words the voice says, as the caller wrote them after the conversion; the engine's mechanical conversion of
+  /// `text` where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub spoken: Option<String>,
   pub chat_id: i64,
   pub message_id: Option<i64>,
   /// `summary`, `full` or `speech`.
@@ -26,9 +30,24 @@ pub struct NewBriefing {
   /// The caller's own name for the line, so a second ask of the same line answers the first briefing.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub key: Option<String>,
-  /// The agent whose line it speaks, which the engine hands on as the asker of the slot its spoken words are derived
-  /// on.
+  /// The agent whose line it speaks, kept with the line as given.
   pub asked_by: String,
+}
+
+/// A line and the spoken words a caller would have for it, put to the engine's check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewConversion {
+  pub text: String,
+  pub spoken: String,
+}
+
+/// What the engine's conversion answers for a line whose spoken words stand to its check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Conversion {
+  /// The words the voice would be handed.
+  pub spoken: String,
 }
 
 /// A briefing as the receiver reads it: its id, its kind and where it stands, and the synthesis that speaks it.
@@ -66,6 +85,10 @@ struct Stop<'a> {
 
 /// Every call the receiver makes on the voice engine.
 pub trait VoiceEngine: Send + Sync {
+  /// A line's spoken words put to the engine's check, answered 422 `unconverted-run` where they fail it. The engine
+  /// asks no model and keeps nothing.
+  fn convert<'a>(&'a self, conversion: &'a NewConversion) -> BoxFuture<'a, Answer<Conversion>>;
+
   /// A briefing taken in, answered at once.
   fn brief<'a>(&'a self, briefing: &'a NewBriefing) -> BoxFuture<'a, Answer<Briefing>>;
 
@@ -111,6 +134,10 @@ impl HttpVoice {
 }
 
 impl VoiceEngine for HttpVoice {
+  fn convert<'a>(&'a self, conversion: &'a NewConversion) -> BoxFuture<'a, Answer<Conversion>> {
+    Box::pin(async move { self.caller.post(&["spoken-conversions"], conversion).await })
+  }
+
   fn brief<'a>(&'a self, briefing: &'a NewBriefing) -> BoxFuture<'a, Answer<Briefing>> {
     Box::pin(async move { self.caller.post(&["briefings"], briefing).await })
   }

@@ -206,13 +206,11 @@ spoken, and the agent writes what is said with the `brief` tool.
 - **A briefing with no emotion is said plainly.** Omitting `emotion` leaves the briefing without one; so does a
   line's opening spoken in place of a summary and a line spoken as it stands. The engine keeps such a briefing
   with no emotion, and a face shows its default for it.
-- **The engine derives the spoken words.** A briefing carries no spoken words of its own: the engine makes them
-  from the text, the same words as a Korean reader says them aloud, and checks them before it speaks. Spoken
-  words it cannot clear are a refusal of the briefing (`unconverted-run`), handled as every refusal of it is.
-- **The agent whose line it speaks asks it.** Every briefing names that agent as its `askedBy`, the supervisor the
-  engine asks agency's transliterator slot for, so the spoken words are derived on that supervisor's road, and on
-  the transliterator's own where that road cannot answer (agency's `docs/role-agents.md`, 「An agent that follows its
-  asker」).
+- **The engine converts the spoken words by code.** A briefing carries no spoken words of its own: the engine's
+  mechanical conversion reads the text (the voice name table's rows, capital-letter abbreviations, figures, dates and
+  units) and speaks the result as it stands, left words and all; no model is asked and none is waited for.
+- **The agent whose line it speaks is named in `askedBy`,** which the engine keeps with the line and asks nothing
+  with.
 
 ### The switches
 
@@ -326,13 +324,23 @@ note, and the voice engine keeps it as the agent speaking as itself (its `docs/b
 an agent makes, a voice generated through the voice's own tool among them, is a file it sends, and is no speech.
 
 - **The round asks it with `speak`,** an entry of the send tool (`docs/chat-mcp.md`), carrying the words to say and
-  naming the emotion they are said with, one of `[voice]` `emotions` (`policy/chat-round.toml`), or none. It goes out
+  naming the emotion they are said with, one of `[voice]` `emotions` (`policy/chat-round.toml`), or none, and
+  optionally the `spoken` words. It goes out
   at once, as every `say` of the round does (`docs/messages.md`, 「What an agent can send back」), and is answered
   with the line saying the note went out and under which message number.
 - **Only the agent's own round, in the room that round works in, says it.** `speak` asked for any other room — even
   one the same agent answers — or from a shell, a job or outside a round, is handed as any words are; one naming an emotion outside the set is
   refused `speak-emotion`; one of an agent whose registration names no voice is refused `speak-voiceless`; and one
   where no voice engine is named is refused `speak-no-engine` (`docs/codes.md`, 「SendRefusal」).
+- **The caller refines the reading, once, before it sends.** `text` is the written words, and the engine's
+  mechanical conversion reads it first. The tool's manual, injected with it, tells the caller to ask
+  `voice/convert` once where `text` holds a Latin word, a code or an address, and to write `spoken` only where words
+  were left. A `spoken` is put to the engine's check when the call is made (`POST /spoken-conversions`, the same
+  check as for a briefing's own `spoken`), against the text as the briefing will carry it. Words the check refuses
+  refuse the call `speak-unconverted`, whose sentence is the engine's, naming the first word that failed; nothing
+  goes out and the caller writes the word again. A call with no `spoken` is not checked and is said as the
+  conversion made it. Where the check could not be made the call is refused in a sentence of its own. The checked
+  `spoken` goes to the engine as the speech's `spoken`.
 - **A road that sends no voice note says so.** `speak` asks the room's road, as every send does, whether it performs
   `voice`, and is refused with the road's own sentence where it does not, so the agent says it in writing. A room's
   block leaves the entry out where its road does not perform `voice` (`docs/chat-mcp.md`, 「One list in every room」).

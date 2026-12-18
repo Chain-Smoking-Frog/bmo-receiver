@@ -234,8 +234,12 @@ pub struct SpeakInput {
   /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
-  /// The words the voice says.
+  /// The written words: what the room reads of the note.
   pub text: String,
+  /// The spoken words the voice says in their place, where the caller refined the mechanical conversion's reading;
+  /// said as the conversion made them where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub spoken: Option<String>,
   /// The one emotion the words are said with, of those the voice lists; said plainly where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub emotion: Option<String>,

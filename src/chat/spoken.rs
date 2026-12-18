@@ -8,19 +8,26 @@ use std::time::Duration;
 use receiver_codes::SendRefusal;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
-use receiver_ports::voice::NewBriefing;
+use receiver_ports::http::PortFailure;
+use receiver_ports::voice::{NewBriefing, NewConversion};
 use room_calls::sends::SpeakInput;
 
 use super::briefing::voice_of;
+use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::receiver::Receiver;
 
 /// The kind of briefing an answer said aloud is: the agent speaking as itself in a room.
 pub const SPEECH: &str = "speech";
 
-/// How a round's answer goes out said aloud: the emotion it is said with, where the round named one.
+/// The engine's code for spoken words its check refuses.
+const UNCONVERTED_RUN: &str = "unconverted-run";
+
+/// How a round's answer goes out said aloud: the emotion it is said with, where the round named one, and the spoken
+/// words the caller wrote after the mechanical conversion, which stood to the engine's check when the call was made.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Spoken {
   pub emotion: Option<String>,
+  pub words: Option<String>,
 }
 
 /// An answer's speech as the engine made it: the briefing that spoke it and its sound.
@@ -49,9 +56,36 @@ fn emotion_of(input: &SpeakInput) -> Result<Option<String>, String> {
   )
 }
 
+// The spoken words the call carries, put to the engine's check against the written words as the briefing will carry
+// them: none where the call gave none, or the sentence saying why the words cannot be said.
+async fn words_of(receiver: &Receiver, input: &SpeakInput) -> Result<Option<String>, String> {
+  let Some(given) = input.spoken.as_deref().map(str::trim).filter(|given| !given.is_empty()) else {
+    return Ok(None);
+  };
+  let engine = receiver.units().voice.clone().ok_or_else(|| SendRefusal::SpeakNoEngine.to_string())?;
+  let asked = NewConversion {
+    text: outgoing(&strip_prompt_scaffolding(&input.text)),
+    spoken: given.to_owned(),
+  };
+
+  match engine.convert(&asked).await {
+    Ok(_) => Ok(Some(given.to_owned())),
+    Err(PortFailure::Answered {
+      answer: Some(answer),
+      ..
+    }) if answer.code == UNCONVERTED_RUN => Err(
+      SendRefusal::SpeakUnconverted {
+        found: answer.error,
+      }
+      .to_string(),
+    ),
+    Err(why) => Err(format!("the voice engine did not check the spoken words: {why}")),
+  }
+}
+
 /// `speak` asked in the agent's own round: how its words go out said aloud, or the one sentence saying why they
-/// cannot — an emotion outside the set, no voice engine named, or no voice of the agent's own. The road's voice
-/// verb is asked of it by the send itself.
+/// cannot — an emotion outside the set, no voice engine named, no voice of the agent's own, or spoken words the
+/// engine's check refuses. The road's voice verb is asked of it by the send itself.
 pub async fn said_aloud(receiver: &Receiver, agent: &str, input: &SpeakInput) -> Result<Spoken, String> {
   let emotion = emotion_of(input)?;
 
@@ -68,7 +102,9 @@ pub async fn said_aloud(receiver: &Receiver, agent: &str, input: &SpeakInput) ->
     );
   }
 
-  Ok(Spoken { emotion })
+  let words = words_of(receiver, input).await?;
+
+  Ok(Spoken { emotion, words })
 }
 
 /// The answer's words spoken in the agent's own voice as a `speech` of the room, its sound once it is done, or why
@@ -89,6 +125,7 @@ pub async fn voiced(
     .brief(&NewBriefing {
       voice_name: voice,
       text: text.to_owned(),
+      spoken: spoken.words.clone(),
       chat_id,
       message_id: None,
       kind: SPEECH.to_owned(),
