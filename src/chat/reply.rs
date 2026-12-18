@@ -42,6 +42,9 @@ pub struct OutgoingReply {
   /// How the answer goes out said aloud, where its round asked it with speak.
   #[serde(skip)]
   pub spoken: Option<Spoken>,
+  /// The speech's key, this line's own, so only a try of the same line again takes the same speech.
+  #[serde(skip)]
+  pub speech_key: Option<String>,
   /// The send as its asker built it, where the answer is no plain line.
   #[serde(skip)]
   pub send: Option<ChatSend>,
@@ -154,7 +157,7 @@ async fn voiced(receiver: &Receiver, road: &Road, reply: &OutgoingReply, text: &
   }
 
   let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
-  let key = reply.round.as_deref().map(|round| format!("receiver:speech:{round}"));
+  let key = reply.speech_key.clone();
 
   match spoken::voiced(receiver, &agent, chat_id, text, spoken, key).await {
     Ok(voiced) => Some(voiced),

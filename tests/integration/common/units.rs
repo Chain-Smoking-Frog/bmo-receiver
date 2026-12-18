@@ -3149,13 +3149,22 @@ impl VoiceEngine for StandInVoice {
       let _taking = self.taking.read().await;
       let mut briefed = self.briefed.lock().unwrap();
 
-      briefed.push(briefing.clone());
+      // A key it has taken before answers with that briefing, as the engine does.
+      let taken = briefing
+        .key
+        .as_ref()
+        .and_then(|key| briefed.iter().position(|one| one.key.as_ref() == Some(key)));
+      let at = taken.unwrap_or_else(|| {
+        briefed.push(briefing.clone());
+        briefed.len() - 1
+      });
+      let id = at as i64 + 1;
 
       Ok(Briefing {
-        id: briefed.len() as i64,
-        kind: briefing.kind.clone(),
+        id,
+        kind: briefed[at].kind.clone(),
         state: "waiting".to_owned(),
-        synthesis_id: Some(briefed.len() as i64),
+        synthesis_id: Some(id),
       })
     })
   }

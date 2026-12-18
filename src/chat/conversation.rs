@@ -1928,6 +1928,10 @@ impl Conversations {
     // The line answers the message the call names, and no message where it names none.
     let asked_at = target.state().active.get(&chat_id).and_then(|conv| conv.asked_at);
     let reply_to = said.reply_to;
+    let speech_key = said
+      .spoken
+      .as_ref()
+      .map(|_| format!("receiver:speech:{}:{:016x}", working.round, rand::random::<u64>()));
     let outgoing = OutgoingReply {
       agent: Some(agent.clone()),
       chat_id,
@@ -1938,6 +1942,7 @@ impl Conversations {
       round: Some(working.round.clone()),
       asked_at,
       spoken: said.spoken,
+      speech_key,
       send: said.send,
     };
     let sent = target.send_tried(&outgoing).await;

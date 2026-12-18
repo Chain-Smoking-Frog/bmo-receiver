@@ -22,6 +22,7 @@ use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
+use receiver_ports::voice::NewBriefing;
 use room_calls::sends::{Act, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput};
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -1075,12 +1076,13 @@ fn texts(owner: &Owner) -> Vec<String> {
     .collect()
 }
 
-// "a round asked to speak says its own words aloud, as a voice note of the engine's speech of them in the
-// agent's own voice, the words with the note, and the speech is told the line it went out as"
-#[tokio::test]
-async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_voice() {
-  const WORDS: &str = "Hello there, said in my own voice.";
+// Every answer said aloud the engine took, apart from what else it was briefed.
+fn speeches(owner: &Owner) -> Vec<NewBriefing> {
+  owner.standing.voice.briefed().into_iter().filter(|one| one.kind == "speech").collect()
+}
 
+// An owner on a voice road whose agent's message round stands working, held until `let_go`.
+async fn speaking_round() -> Owner {
   let owner = Owner::on(
     StandInChat::new("road-a").owners(OWNER).voicing(),
     StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_send(1),
@@ -1088,7 +1090,6 @@ async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_
     &[],
   )
   .await;
-  let emotion = CHAT_ROUND.voice.emotions[1].clone();
 
   *owner.standing.voice.state.lock().unwrap() = "done".to_owned();
   owner
@@ -1101,6 +1102,17 @@ async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_
   })
   .await;
 
+  owner
+}
+
+// "a round asked to speak says its own words aloud, as a voice note of the engine's speech of them in the
+// agent's own voice, the words with the note, and the speech is told the line it went out as"
+#[tokio::test]
+async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_voice() {
+  const WORDS: &str = "Hello there, said in my own voice.";
+
+  let owner = speaking_round().await;
+  let emotion = CHAT_ROUND.voice.emotions[1].clone();
   let said = sent(&owner, OWNER, speak(WORDS, Some(&emotion))).await;
 
   assert!(said.get("refusal").is_none(), "{said}");
@@ -1133,6 +1145,58 @@ async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_
 
   assert_eq!(lines.len(), 1, "{lines:?}");
   assert_eq!(lines[0].0, 1, "the speech is told its line");
+}
+
+#[tokio::test]
+async fn each_line_a_round_says_aloud_is_spoken_for_itself() {
+  const FIRST: &str = "The first thing said aloud.";
+  const SECOND: &str = "And then a second one.";
+
+  let owner = speaking_round().await;
+
+  for words in [FIRST, SECOND] {
+    let said = sent(&owner, OWNER, speak(words, None)).await;
+
+    assert!(said.get("refusal").is_none(), "{said}");
+  }
+
+  owner.session.let_go();
+  owner.over(1).await;
+
+  let speeches = speeches(&owner);
+  let keys: Vec<&str> = speeches.iter().filter_map(|speech| speech.key.as_deref()).collect();
+
+  assert_eq!(keys.len(), 2, "{speeches:#?}");
+  assert_ne!(keys[0], keys[1]);
+  assert!(keys.iter().all(|key| key.starts_with("receiver:speech:")), "{keys:?}");
+  assert_eq!(
+    voice_notes(&owner),
+    [
+      (FileBody::Inline(stand_in_sound(1)), FIRST.to_owned()),
+      (FileBody::Inline(stand_in_sound(2)), SECOND.to_owned()),
+    ]
+  );
+}
+
+#[tokio::test]
+async fn a_line_sent_again_takes_the_speech_it_was_first_given() {
+  const WORDS: &str = "Said once, though sent twice.";
+
+  let owner = speaking_round().await;
+
+  owner.chat.failing_sends(1);
+
+  let said = sent(&owner, OWNER, speak(WORDS, None)).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+
+  owner.session.let_go();
+  owner.over(1).await;
+
+  let speeches = speeches(&owner);
+
+  assert_eq!(speeches.len(), 1, "{speeches:#?}");
+  assert_eq!(voice_notes(&owner), [(FileBody::Inline(stand_in_sound(1)), WORDS.to_owned())]);
 }
 
 // "speak is refused off a voice road and for an emotion outside the set, and said outside its own round it is

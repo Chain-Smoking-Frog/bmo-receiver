@@ -73,7 +73,8 @@ pub async fn said_aloud(receiver: &Receiver, agent: &str, input: &SpeakInput) ->
 
 /// The answer's words spoken in the agent's own voice as a `speech` of the room, its sound once it is done, or why
 /// there is none: no voice engine, no voice, a refusal or failure of the engine, or a speech that did not end
-/// within the policy's bound, which is stopped. The key names the line, so a send tried again takes the same speech.
+/// within the policy's bound, which is stopped. The key names one outgoing line, so only a try of that line
+/// again takes the same speech.
 pub async fn voiced(
   receiver: &Receiver,
   agent: &str,
