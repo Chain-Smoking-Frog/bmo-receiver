@@ -23,6 +23,7 @@ use crate::receiver::listening::Standing;
 use crate::receiver::reads::PictureWalk;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, metadata, pinned, reads, rows};
+use crate::roads::Road;
 use crate::{Fault, now_ms};
 
 // A page of a room, and the largest one a caller asks for.
@@ -544,7 +545,7 @@ pub(super) async fn pages(
   let mut lines: Vec<Value> = vec![];
   // Which services of the room tell reads is asked once for the page, not once for each message
   // (`docs/messages.md`, 「Read counts」).
-  let telling = receiver.roads().telling_reads(room).await?;
+  let telling = telling_reads(receiver, room).await?;
 
   for page in kept {
     lines.push(message_shape_told(receiver, room, &page, &telling).await?);
@@ -561,9 +562,24 @@ pub(super) async fn message_shape(
   room: i64,
   page: &reads::Page,
 ) -> Result<Value, Fault> {
-  let telling = receiver.roads().telling_reads(room).await?;
+  let telling = telling_reads(receiver, room).await?;
 
   message_shape_told(receiver, room, page, &telling).await
+}
+
+// The keys whose counts a room's messages are counted over (`docs/messages.md`, 「Read counts」): a room the record
+// keeps as one account's private room is counted on the record's own mark alone, since the one who reads there is
+// the account itself and no chat service's count of it belongs to the room; every other room over the chat
+// services that tell reads.
+async fn telling_reads(receiver: &Receiver, room: i64) -> Result<Vec<String>, Fault> {
+  if accounts::kept_privacy(receiver.db(), room)
+    .await?
+    .is_some_and(|kept| kept.account().is_some())
+  {
+    return Ok(vec![Road::Record.key().to_owned()]);
+  }
+
+  Ok(receiver.roads().telling_reads(room).await?)
 }
 
 // The one message shape, its read count counted over the services `telling` names.

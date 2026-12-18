@@ -417,7 +417,8 @@ struct GivenBack {
 /// The send of a round that is working, as what is pushed into it grows it: whether this round takes quiet
 /// instructions as well as the room's words, the room's messages pushed into it and waiting for the round's marks,
 /// the instructions it took with their roads and rows, the paragraphs pushed and the instructions among them as the
-/// session read them, and whether it still takes more.
+/// session read them, whether it still takes more, and the room's messages its own send hands the session and owes
+/// a read mark.
 pub struct Carried {
   takes_instructions: bool,
   shown: Vec<Inbound>,
@@ -437,6 +438,10 @@ pub struct Carried {
   // A quiet round: no room's words opened it and it holds only agent-only rows, so nothing of it goes into the room
   // (docs/bmo-window.md, 「Quiet instruction」). Whatever a push puts in makes it a room's round again.
   quiet: bool,
+  // The room's messages this round hands its session itself — its batch and the ones carried in as past
+  // conversation — which the record marks read once the program is confirmed to have taken them
+  // (docs/messages.md, 「Read counts」).
+  marks: Vec<i64>,
 }
 
 impl Carried {
@@ -456,12 +461,20 @@ impl Carried {
       own: vec![],
       session: None,
       quiet: false,
+      marks: vec![],
     }
   }
 
   /// The rows the round's own send holds in its prompt, written as carried by the session the agency names for it.
   pub fn holding(mut self, own: Vec<i64>) -> Self {
     self.own = own;
+    self
+  }
+
+  /// The room's messages this round hands its session itself, which the record marks read once the program is
+  /// confirmed to have taken them.
+  pub fn marks(mut self, message_ids: Vec<i64>) -> Self {
+    self.marks = message_ids;
     self
   }
 
@@ -2580,7 +2593,16 @@ impl Conversations {
     let follower = Follower::new(self, chat_id);
     let quiet = batch.is_empty() && Self::agent_only_round(&receiver, &record.settling).await;
 
-    self.carry_round(chat_id, Carried::open(true, roads.clone()).holding(ids.clone()).quiet(quiet));
+    // The round's own send hands the session its batch and the messages carried in as past conversation: each is
+    // owed a read mark once the program is confirmed to have taken them (docs/messages.md, 「Read counts」).
+    let mut marks: Vec<i64> = batch.iter().map(|message| message.message_id).collect();
+
+    marks.extend(composed.archived.iter().copied());
+
+    self.carry_round(
+      chat_id,
+      Carried::open(true, roads.clone()).holding(ids.clone()).marks(marks).quiet(quiet),
+    );
 
     let agents = rows::agent_message_ids(receiver.db(), chat_id, &batch).await.unwrap_or_default();
     let notice = !instructions.is_empty()
@@ -3523,6 +3545,29 @@ impl Follower {
     }
   }
 
+  /// The room's messages this round's own send handed its session are marked read in the record, where the program
+  /// has been seen to take them (docs/messages.md, 「Read counts」): taken out of the round here, so no later look
+  /// marks them again.
+  pub async fn mark_handed(&self) {
+    let marks = {
+      let mut state = self.conversations.state();
+
+      match state.active.get_mut(&self.chat_id).and_then(|conv| conv.carried.as_mut()) {
+        Some(carried) => std::mem::take(&mut carried.marks),
+        None => return,
+      }
+    };
+
+    if marks.is_empty() {
+      return;
+    }
+
+    let delivered: Vec<(i64, i64)> =
+      marks.into_iter().map(|message_id| (self.chat_id, message_id)).collect();
+
+    super::read_mark::mark(&self.conversations.receiver(), &delivered).await;
+  }
+
   // What the send took joins the send: its messages shown to the send, waiting for the marks that settle them,
   // its instructions among the rows the send settles, carried by the send that took them. What it did not take,
   // refused or met by a wait on a person, goes back to the front of what waits. What a cut-off let go while the
@@ -3592,6 +3637,12 @@ impl Follower {
     }
 
     conversations.took_meanwhile(chat_id, &took);
+
+    // The agency answered that the send took these words: each message the round accepted stands read in its own
+    // room, where that room is one account's private room (docs/messages.md, 「Read counts」).
+    let marks: Vec<(i64, i64)> = took.iter().map(|message| (message.chat_id, message.message_id)).collect();
+
+    super::read_mark::mark(&conversations.receiver(), &marks).await;
 
     println!(
       "chat {chat_id}: {messages} message(s) and {pushed} instruction(s) went into the working send"

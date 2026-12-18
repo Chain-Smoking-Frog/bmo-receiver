@@ -384,8 +384,15 @@ them up in its own round, or lets them go.
 - **A count counts while the service of its room tells reads:** only a service of the room that declares
   `readCounts` now is counted, so a count a service told before it stopped declaring them counts for nothing,
   though the record keeps the last one it told.
-- **A message's count is every telling service's counted together,** and none where no service of the room tells
-  one: a room whose services tell no reads leaves its messages with none, never nought. It is no message and no
+- **A private room of an account is counted on the receiver's own mark alone:** the moment one of the room's
+  messages is handed to that account's own session — pushed into its working send, or carried into the send that
+  opens the round once the program is seen to take it — the record counts the message read by the one person the
+  room is private to, kept under the record's own key, and no chat service of the room is counted there. A mark
+  once put stands through a round that later fails: the message was delivered. A group room keeps counting what its
+  services tell.
+- **A message's count is every read teller's counted together** — the telling services, or the record's own mark in
+  a private room — and none where none of them tells one: a room whose tellers tell no reads leaves its messages
+  with none, never nought. It is no message and no
   act: it wakes nobody, moves no read marker and stands in no round, and a change of it is told on the stream as the
   message's `message.changed`.
 - **The console colours its sent mark by it:** a message of this side that one person or more has read shows its

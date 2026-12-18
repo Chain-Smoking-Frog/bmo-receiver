@@ -2247,7 +2247,7 @@
           },
           "readCount": {
             "default": null,
-            "description": "How many people other than its sender have read the message, every chat service of its room that tells reads\ncounted together; null where none told a count, as on a room whose services tell no reads.",
+            "description": "How many people other than its sender have read the message, every read teller of its room counted together —\nthe chat services that tell reads, or the receiver's own mark where the room is one account's private room;\nnull where none told a count, as on a room whose tellers tell no reads.",
             "format": "int64",
             "type": [
               "integer",

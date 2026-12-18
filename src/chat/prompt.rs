@@ -38,6 +38,8 @@ pub struct Round<'a> {
 pub struct Composed {
   pub prompt: String,
   pub context: Vec<(String, String)>,
+  /// The room's messages carried into the prompt as past conversation, by their numbers.
+  pub archived: Vec<i64>,
 }
 
 // Whether the round opens on a session that does not hold the room's conversation: a handover, to a session the
@@ -271,5 +273,6 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
   Ok(Composed {
     prompt: lines.join("\n"),
     context,
+    archived: archived.iter().map(|message| message.message_id).collect(),
   })
 }

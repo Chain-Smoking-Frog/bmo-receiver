@@ -344,9 +344,10 @@ pub async fn undelivered(
   .collect()
 }
 
-/// How many people other than its sender have read a message, every chat service of its room that tells reads
-/// counted together; none where no service of the room tells one (docs/messages.md, 「Read counts」). `telling` is
-/// those services' keys, so a count a service told before it stopped telling reads counts for nothing.
+/// How many people other than its sender have read a message, every key `telling` names counted together; none
+/// where it names none or none of them told a count (docs/messages.md, 「Read counts」). `telling` is the room's
+/// read tellers' keys — the chat services that tell reads, or the record's own key where the room is one account's
+/// private room — so a count a service told before it stopped telling reads counts for nothing.
 pub async fn readers(
   db: &DatabaseConnection,
   chat_id: i64,

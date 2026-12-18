@@ -456,8 +456,9 @@ pub struct Message {
   /// The chat services a message said on this side did not go to, each with why; empty on any other message.
   #[serde(default)]
   pub undelivered: Vec<NotCarried>,
-  /// How many people other than its sender have read the message, every chat service of its room that tells reads
-  /// counted together; null where none told a count, as on a room whose services tell no reads.
+  /// How many people other than its sender have read the message, every read teller of its room counted together —
+  /// the chat services that tell reads, or the receiver's own mark where the room is one account's private room;
+  /// null where none told a count, as on a room whose tellers tell no reads.
   #[serde(default)]
   pub read_count: Option<i64>,
   /// The chat services that did not carry an act on this message, each a `NotCarried`: it stands on the answer of

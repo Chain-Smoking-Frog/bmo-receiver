@@ -819,6 +819,9 @@ impl Carry {
           }
         };
 
+        // The first trace of the program at work: a line the picture read as its own, or a block it is writing.
+        let mut at_work = false;
+
         for line in lines {
           let id = line.get("id").and_then(Value::as_i64);
 
@@ -837,6 +840,7 @@ impl Carry {
           // it names.
           if let Some(read) = picture.read(&text).or_else(|| picture.filed(&line)) {
             picture = read;
+            at_work = true;
           }
 
           if thinking_shown && let Some(thought) = thinking_of(&line).last() {
@@ -851,6 +855,12 @@ impl Carry {
 
         picture = picture.with_open(open.as_ref().map(|block| (block.kind.as_str(), block.bytes)));
         follower.progressed(&picture);
+
+        // Where the program has been seen at work, the messages this round's own send handed it stand read in its
+        // room (docs/messages.md, 「Read counts」).
+        if at_work || open.is_some() {
+          follower.mark_handed().await;
+        }
       }
     }
 
@@ -954,19 +964,27 @@ impl Carry {
         },
         None => Failure::Failed(reason),
       }),
-      _ => Ok(Reply {
-        text: answer.to_owned(),
-        mode: standing.provider,
-        account: None,
-        session: Some(session.id),
-        context_tokens: standing.context.get("carried").and_then(Value::as_i64),
-        context_window: standing.context.get("window").and_then(Value::as_i64),
-        fold_ratio: standing.fold_ratio,
-        folds_itself: standing.folds_itself,
-        replaced: replaced.clone(),
-        run: run.clone(),
-        before,
-      }),
+      _ => {
+        // A short answer can end before the round ever reads the log: a send the agency answered that it went in is
+        // what marks the messages this round handed it (docs/messages.md, 「Read counts」).
+        if delivered == Delivery::Delivered {
+          follower.mark_handed().await;
+        }
+
+        Ok(Reply {
+          text: answer.to_owned(),
+          mode: standing.provider,
+          account: None,
+          session: Some(session.id),
+          context_tokens: standing.context.get("carried").and_then(Value::as_i64),
+          context_window: standing.context.get("window").and_then(Value::as_i64),
+          fold_ratio: standing.fold_ratio,
+          folds_itself: standing.folds_itself,
+          replaced: replaced.clone(),
+          run: run.clone(),
+          before,
+        })
+      }
     }
   }
 }

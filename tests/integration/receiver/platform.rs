@@ -12,6 +12,7 @@ use bmo_chat_client::{
 };
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::Room;
+use bmo_receiver::roads::Road;
 use serde_json::{Value, json};
 
 use super::inbound;
@@ -218,6 +219,46 @@ async fn a_read_count_stands_newest_per_service_and_every_services_are_counted_t
       .await,
     Vec::<String>::new(),
     "a message the room does not hold keeps nothing"
+  );
+}
+
+#[tokio::test]
+async fn a_private_rooms_message_counts_the_records_own_mark_and_none_of_its_services() {
+  let scratch = Scratch::new().await;
+  // The owner's one-to-one, kept his by the seed: the one who reads there is the account himself, so the room is
+  // counted on the record's own mark alone and no service's tell of it counts (`docs/messages.md`, 「Read counts」).
+  let road = Arc::new(StandInChat::new("road-a").canning(&[ChatCapability::ReadCounts]).holding(&[OWNER]));
+  let front = stood_on(&scratch, OWNER, vec![road]).await;
+  let receiver = front.receiver();
+
+  handed(&front, "road-a", OWNER, 1).await;
+  receiver
+    .reads_changed(ReadChange {
+      via: "road-a".into(),
+      room_id: OWNER,
+      reads: vec![MessageReads {
+        message_id: 1,
+        stamp: None,
+        readers: 3,
+      }],
+    })
+    .await
+    .unwrap();
+
+  assert_eq!(
+    shown(&front, OWNER, 1).await,
+    Value::Null,
+    "the service's tell is not the private room's count"
+  );
+
+  bmo_receiver::receiver::platform::read_count(receiver.db(), OWNER, 1, Road::Record.key(), 1)
+    .await
+    .unwrap();
+
+  assert_eq!(
+    shown(&front, OWNER, 1).await,
+    json!(1),
+    "the record's own mark stands, the service's counted for nothing"
   );
 }
 
