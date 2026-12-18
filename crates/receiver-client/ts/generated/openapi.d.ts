@@ -2897,8 +2897,9 @@ export interface components {
             reactions: components["schemas"]["Reaction"][];
             /**
              * Format: int64
-             * @description How many people other than its sender have read the message, every chat service of its room that tells reads
-             *     counted together; null where none told a count, as on a room whose services tell no reads.
+             * @description How many people other than its sender have read the message, every read teller of its room counted together —
+             *     the chat services that tell reads, or the receiver's own mark where the room is one account's private room;
+             *     null where none told a count, as on a room whose tellers tell no reads.
              * @default null
              */
             readCount: number | null;
