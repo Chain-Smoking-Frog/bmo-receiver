@@ -70,7 +70,10 @@ is written.
 | A room's words arriving while a round's send works, its own room's or another room's of the same lane | room queue | room queue | `push` | joins the working one, each line keeping its room tag and the agent judging each message | — |
 | A room's words no push put in: refused by the send, or for a send that takes no words while it works | room queue | room queue | `round` | opens its own room's next round (`docs/instruction.md`, 「What came in meanwhile」) | — |
 | A job's end and its report, a dead pane's among them | the agency's `POST /instructions` | instruction table | `round` | opens | `job-ended` |
-| A change of an item or a job told to the supervisor that ordered it: an item awaiting a launch or an approval, an item its paused queue holds or one no checkout takes, an item moved under its running job or closed by another, a job waiting for a road or a slot, an ended job's item left unclosed, an idle agent, a job's question past its due time or settled on its recommendation because the owner did not answer in time, a job that failed in another room, told in the orderer's owner account's private room as well | the agency's `POST /instructions` | instruction table | `round` | opens | the item's own, named by its kind (the agency's `docs/agent-control.md`, 「An item's change is told to its orderer」) |
+| A change of an item or a job told to the supervisor that ordered it, where the change asks something of it: an item awaiting a launch or an approval, an item its paused queue holds or one no checkout takes, a job waiting for a road or a slot, an ended job's item left unclosed, an idle agent, a job's question past its due time or settled on its recommendation because the owner did not answer in time, a job that failed in another room, told in the orderer's owner account's private room as well | the agency's `POST /instructions` | instruction table | `round` | opens | the item's own, named by its kind (the agency's `docs/agent-control.md`, 「An item's change is told to its orderer」) |
+| The same change where nothing is asked of the orderer by it: an item opened or its lease moved by somebody else, and an item closed by another with nothing kept to do after that close (the orderer's own close rides too where a job worked the item); a lease that ran out, which the orderer must take up again, opens | the agency's `POST /instructions` | instruction table | `round` | rides, for good | the item's own, named by its kind |
+| A job's start, naming its agent and model | the agency's `POST /instructions` | instruction table | `round` | rides, for good | `job-started` |
+| An item's queue that stopped giving leases giving them again | the agency's `POST /instructions` | instruction table | `round` | rides, for good | `item-queue-resumed` |
 | A job's question for the supervisor to judge — settle it itself, talk it over with the job or put it to the owner — withdrawn once it is settled or put to the owner | `POST /instructions`, from `bmo job ask` in the job's own process | instruction table | `round` | opens | `question-for-supervisor` |
 | A question put to the owner that he has not been told of, for the supervisor to put to him, withdrawn once a reply settles it | `POST /instructions`, from `bmo job ask` for a question whose notice to the supervisor was let go untaken, or from the agency for one asked any other way | instruction table | `round` | opens | `question-awaits-answer` |
 | A fact a unit tells a person as a code and its parameters, with no words of its own: a chat service's road standing down, an event of the testbed's | that unit's `POST /instructions` in the private room `GET /accounts/{account}/private-room` names | instruction table | `round` | opens | the unit's own, named by its kind |
@@ -81,7 +84,8 @@ is written.
 | Rest, outage, recovery, downgrade and fallback notices | the agency's events | instruction table | `round` | opens | — |
 | A continuation of a round whose send the agency's loss of it or the rest cut (「Quiet instruction」) | the round's failure | instruction table | `round` | opens, once the agency answers or the rest lifts | — |
 | A document reload | the agency's `document-move.created` | instruction table | `round` | rides, for good | — |
-| A deployment gone live, and every way one stops short | the testbed's deployment | instruction table | `round` | opens | `deployed` |
+| A deployment gone live whose items still wait on a commit of another repository — a part of one item's work is live, and the orderer has nothing to put live yet | the testbed's deployment | instruction table | `round` | rides, for good | `deployed` |
+| A deployment gone live that completes an item it carries, and every way one stops short | the testbed's deployment | instruction table | `round` | opens | `deployed` |
 | A tool call `bmo use` ran on its own come to its end: a reminder's moment, a watch's check holding, a long draw (`docs/reminders.md`) | bmo-cli's `use` unit | instruction table | `round` | opens | — |
 | A search's, a browse's and a remote browser's result | bmo-artifact's instructions | instruction table | `round` | opens | — |
 | An answer relayed back to the room that asked | the receiver's sends, the conversation | instruction table | `round` | opens | — |
@@ -316,15 +320,28 @@ round.
     goes out. No source left is not left to that round: its instruction carries the `supply-closed` fixed line,
     which the room hears at once as the service's own, saying why (`docs/voiced-notices.md`, 「Lines that stay
     fixed」).
+  - A job's start rides for good: the orderer is asked nothing by a job having begun, and reads its first word
+    when the next round goes out.
+  - An item opened or its lease moved by somebody else rides for good — the orderer is asked nothing by the move.
+    A lease that ran out opens: only that wake tells the orderer to take the item up again.
+  - An item closed by somebody else with nothing kept to do after the close rides for good, as does the orderer's
+    own close where a job worked the item, since the orderer knows it went on. A close that leaves the orderer
+    something to do, where no job worked the item, opens.
+  - An item's queue that stopped giving leases and gives them again rides for good: the orderer was already waiting
+    on it and is asked nothing new by its resuming.
+  - A deployment that went live rides for good where every item it carries still waits on a commit of another
+    repository: the orderer has nothing to put live yet, and the run that completes the item opens the round. Where
+    one of its items has nothing left waiting, or the items could not be read, the line opens, since closing the
+    item is asked there.
   - The deployment briefing rides the owner's next round, written just before that round asks for its riders, for
     good, so it never opens a round of its own. A round of another room that finds deployments since the last briefing writes the row for
     the private room of the account owning the agent and does not carry it. Only an agent that answers that room, as the wake reads who
     answers a room (`docs/wake.md`, 「Who reaches the session」), writes the briefing; a round of an agent that does not,
     a person's own supervisor in their room among them, writes none.
 - **What never rides:** anything the owner must not hear late (a job's ending, a failure, a road that moved or
-  closed, a question or a stop, a deployment's outcome, a result somebody asked for) and anything that is the machine's only wake for work to
-  move: an item awaiting its launch or its approval, a job waiting for a road or a slot. Those rounds often do their work in tool
-  calls and say nothing, so a skip there is not an idle round.
+  closed, a question or a stop, a deployment's outcome that completes an item it carries, a result somebody asked for) and anything that is the machine's only wake for work to
+  move: an item awaiting its launch or its approval, a job waiting for a road or a slot, an item's lease that ran
+  out. Those rounds often do their work in tool calls and say nothing, so a skip there is not an idle round.
 - **How a rider gets in.** The instruction pass hands a rider over at the start of a round that may carry it
   (the round asks the pass for its riders before it takes anything) and never on its own tick while the rider
   still rides. A rider past its while is handed like any other row.
