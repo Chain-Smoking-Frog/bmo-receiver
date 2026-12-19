@@ -421,7 +421,7 @@ A quiet instruction reaches an agent's session as `docs/bmo-window.md`, 「Quiet
   brief; a round the owner's own words opened answers him first.
 - **It is the owner's own** (`docs/bmo-window.md`, 「Rows that ride」): the row is queued for his private room, and
   only a round of that room carries it. It is written before that round asks for its riders, so the round's own
-  send carries it. Unridden past the restart policy's ride while, it opens a round of that room.
+  send carries it. It rides for good and opens no round of its own.
 - **No other room hears of it.** The briefing is said in that private room alone; the room whose round
   found the deployments is told nothing of them.
 
@@ -431,7 +431,8 @@ A quiet instruction reaches an agent's session as `docs/bmo-window.md`, 「Quiet
   publishes it (`docs/boundary-api.md`, 「The tool host」): one notice a supervisor whose standing tool session
   holds one of the event's namespaces, nothing to an agent whose session holds none of them.
 - **The notice is one fact line** in the tool host policy's words (`policy/tool-host.toml`): which tool was
-  placed, updated (a placing that replaced another version of it) or removed, and each entry by its full name.
+  placed or removed, and each entry by its full name. A placing that replaced another version of the tool is told
+  to nobody: the change only alters a tool already known.
   It carries no rule: the session opens a tool's page where it needs it.
 - **It rides and wakes nobody** (`docs/bmo-window.md`, 「Rows that ride」): it is queued in the private room of the account
   owning the agent, nowhere where it owns none, under the kind `tools-changed:<agent>:<tool>`, so a later change of the same tool replaces the agent's one not

@@ -44,13 +44,11 @@ fn session(holder: &str, namespaces: &[&str]) -> StandingSession {
 }
 
 #[test]
-fn a_change_reads_its_entries_and_a_replacing_placement_reads_as_updated() {
+fn a_change_reads_its_entries() {
   let placed = instruction(&event(1, "tool.placed", "sample", &["bmo"], false));
-  let updated = instruction(&event(2, "tool.placed", "sample", &["bmo"], true));
   let removed = instruction(&event(3, "tool.removed", "sample", &["bmo"], false));
 
   assert_eq!(placed, "sample placed: bmo/sample");
-  assert_eq!(updated, "sample updated: bmo/sample");
   assert_eq!(removed, "sample removed: bmo/sample");
 }
 
@@ -128,7 +126,10 @@ async fn each_event_is_one_riding_fact_per_agent_and_a_stale_cursor_hears_the_st
   };
   let host = Arc::new(ScriptedHost {
     openings: Mutex::new(vec![
-      Ok(vec![event(5, "tool.placed", "sample", &["bmo"], true)]),
+      Ok(vec![
+        event(4, "tool.placed", "sample", &["bmo"], false),
+        event(5, "tool.placed", "sample", &["bmo"], true),
+      ]),
       Err(gone),
       Ok(vec![event(9, "tool.removed", "other", &["web"], false)]),
     ]),
@@ -174,7 +175,8 @@ async fn each_event_is_one_riding_fact_per_agent_and_a_stale_cursor_hears_the_st
       ("agent-b", Some("tools-changed:agent-b:other")),
     ]
   );
-  assert_eq!(rows[0].2, "sample updated: bmo/sample");
+  assert_eq!(rows[0].2, "sample placed: bmo/sample");
+  assert_eq!(rows.len(), 3, "a replacing placement tells nobody");
   assert!(
     rows.iter().all(|row| row.1 == OWNER && row.4 == 2),
     "each rides any room's round of its session"

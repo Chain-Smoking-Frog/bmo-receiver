@@ -75,7 +75,7 @@ impl Downgraded {
       fact: format!("{fact}{job} {healed}"),
       kind: Some(format!("{}:{}:{role}", said.kind, self.worker)),
       events: vec![],
-      rides_ms: None,
+      rides: false,
     })
   }
 }

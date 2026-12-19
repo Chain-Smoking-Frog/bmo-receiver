@@ -48,7 +48,6 @@ pub struct Briefing {
 #[serde(deny_unknown_fields)]
 pub struct Restart {
   pub fresh_minutes: i64,
-  pub ride_minutes: i64,
   pub kind: String,
   pub unannounced: Unannounced,
   pub deployed: Deployed,

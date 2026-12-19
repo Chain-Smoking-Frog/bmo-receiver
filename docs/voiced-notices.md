@@ -92,10 +92,9 @@ agent that answers the room says the line.
      is still running or will report, the notice says so, and the session neither summarises the work nor
      calls it finished: the job's own report does that once. A round the restart cut is named as cut, and what
      it had read is handed back after the restart.
-  3. The back notice after a deployment rides for three minutes: the deployment's outcome fact (`deployed`, or
+  3. The back notice after a deployment rides for good: the deployment's outcome fact (`deployed`, or
      the way it stopped short) follows within seconds and opens the one round the restart costs, with the back
-     notice and the queue standing at start-up in it. A deployment that tells no outcome leaves the back notice
-     to open its own round when the three minutes are up.
+     notice and the queue standing at start-up in it. A restart no deployment announced opens its own round.
   4. The back line is never sent verbatim. A job's line is English, as every close's reason is, and the session
      says it in the room's own language.
   5. A restart no deployment announced, one with neither a recorded reason nor a fresh deployment record, has no

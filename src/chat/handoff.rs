@@ -250,7 +250,7 @@ pub async fn tell_lost(receiver: &Receiver, agent: &str, reason: SessionReason) 
     .to_string(),
     kind: Some(said.kind.clone()),
     events: vec![],
-    rides_ms: None,
+    rides: false,
   };
 
   let concerned = crate::accounts::concerned_with(receiver, agent).await;

@@ -4,9 +4,6 @@
 # How long a deployment's record of why it restarts speaks for a stop, in minutes: one older belongs to a
 # deployment that never restarted.
 fresh_minutes = 15
-# How long the restart's lines wait for the deployment's outcome fact, which opens the one send they go in, in
-# minutes.
-ride_minutes = 3
 # What the notice's row is kept as.
 kind = "restart-back"
 

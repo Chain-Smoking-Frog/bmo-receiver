@@ -1,7 +1,7 @@
 //! The tool host's catalogue as the receiver hears it (docs/boundary-api.md, 「The tool host」; docs/wake.md,
 //! 「Quiet instructions」): the host's event stream heard for as long as the service runs, resumed after the last
-//! event read and opened afresh where the host holds that event no longer, and each tool placed, updated or
-//! removed told to every supervisor whose standing tool session holds one of its namespaces, as a fact that rides
+//! event read and opened afresh where the host holds that event no longer, and each tool placed or removed, a
+//! replaced one left untold, told to every supervisor whose standing tool session holds one of its namespaces, as a fact that rides
 //! the agent's next round in any room and wakes nobody.
 
 use std::sync::Arc;
@@ -31,13 +31,7 @@ pub fn instruction(event: &ToolEvent) -> String {
     .map(|entry| fill_marks(&said.entry, &[("name", &entry.tool)]))
     .collect();
   let entries = if entries.is_empty() { said.no_entries.clone() } else { entries.join(&said.joint) };
-  let line = if event.kind == REMOVED {
-    &said.removed
-  } else if change.replaced {
-    &said.updated
-  } else {
-    &said.placed
-  };
+  let line = if event.kind == REMOVED { &said.removed } else { &said.placed };
 
   fill_marks(line, &[("tool", &change.tool), ("entries", &entries)])
 }
@@ -64,6 +58,10 @@ pub async fn tell(
   host: &dyn ToolHost,
   event: &ToolEvent,
 ) -> Result<Vec<String>, String> {
+  if event.kind != REMOVED && event.data.replaced {
+    return Ok(vec![]);
+  }
+
   let agents = receiver.agents().await.map_err(|why| why.to_string())?;
   let sessions = host.sessions().await.map_err(|why| why.to_string())?;
   let told = concerned(&agents.agents, &sessions, &event.data.namespaces);

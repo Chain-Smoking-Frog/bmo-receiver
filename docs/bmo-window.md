@@ -75,9 +75,9 @@ is written.
 | A question put to the owner that he has not been told of, for the supervisor to put to him, withdrawn once a reply settles it | `POST /instructions`, from `bmo job ask` for a question whose notice to the supervisor was let go untaken, or from the agency for one asked any other way | instruction table | `round` | opens | `question-awaits-answer` |
 | A fact a unit tells a person as a code and its parameters, with no words of its own: a chat service's road standing down, an event of the testbed's | that unit's `POST /instructions` in the private room `GET /accounts/{account}/private-room` names | instruction table | `round` | opens | the unit's own, named by its kind |
 | A failure order for a broken chat round, the default answerer's: in the room the round broke in where it answers that room and a chat service speaks there with its own account, else in the private room of the account owning the agent, naming the agent and the room, and nowhere where that is the room itself (`docs/voiced-notices.md`, 「What each path says」) | the conversation's failure check | instruction table | `round` | opens | `failure-order`, and `failure-order:<room>` in that private room for another room's |
-| The back-up line after a deployment | start-up | instruction table | `round` | rides, for the restart's while | — |
+| The back-up line after a deployment | start-up | instruction table | `round` | rides, for good | — |
 | The back-up line after a restart no deployment announced | start-up | instruction table | `round` | opens | — |
-| The deployment briefing: the deployments since the owner was last briefed, asking the agent to brief him (`docs/wake.md`, 「Quiet instructions」) | the round's start | instruction table | `round` | rides, the owner's next round | — |
+| The deployment briefing: the deployments since the owner was last briefed, asking the agent to brief him (`docs/wake.md`, 「Quiet instructions」) | the round's start | instruction table | `round` | rides, for good, the owner's rounds | — |
 | Rest, outage, recovery, downgrade and fallback notices | the agency's events | instruction table | `round` | opens | — |
 | A continuation of a round whose send the agency's loss of it or the rest cut (「Quiet instruction」) | the round's failure | instruction table | `round` | opens, once the agency answers or the rest lifts | — |
 | A document reload | the agency's `document-move.created` | instruction table | `round` | rides, for good | — |
@@ -306,9 +306,8 @@ round.
     session's next send, which is when it is first needed; a session that never speaks again never needs it. A
     reload still waiting is folded into the next one for its room, so a quiet room carries one row, naming
     every document changed since the last round.
-  - The back-up line after a deployment rides for the restart's while, three minutes, so the deployment's own
-    outcome fact, which follows within seconds, opens the one round and the line goes in with it. A deployment
-    that tells no outcome leaves the line to open its own round when the while is up.
+  - The back-up line after a deployment rides for good, so it opens no round of its own: the deployment's own
+    outcome fact, which follows within seconds, opens the one round and the line goes in with it.
   - A change of the tool host's tools rides for good, in a round of any room the default answerer's session answers
     (`docs/wake.md`, 「Quiet instructions」).
   - A fact of a person's supply the agency tells their own supervisor — a run moved to another source, a key the
@@ -318,7 +317,7 @@ round.
     which the room hears at once as the service's own, saying why (`docs/voiced-notices.md`, 「Lines that stay
     fixed」).
   - The deployment briefing rides the owner's next round, written just before that round asks for its riders, for
-    the restart's while. A round of another room that finds deployments since the last briefing writes the row for
+    good, so it never opens a round of its own. A round of another room that finds deployments since the last briefing writes the row for
     the private room of the account owning the agent and does not carry it. Only an agent that answers that room, as the wake reads who
     answers a room (`docs/wake.md`, 「Who reaches the session」), writes the briefing; a round of an agent that does not,
     a person's own supervisor in their room among them, writes none.

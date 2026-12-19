@@ -200,7 +200,10 @@ fn the_back_notice_names_the_unit_commit_subject_item_and_whether_it_cut_a_round
     "job": { "todoId": 7, "title": "the item it served" },
     "cut": "round",
   });
-  let told = back_notice(Some(&reason)).fact;
+  let notice = back_notice(Some(&reason));
+  let told = notice.fact;
+
+  assert!(notice.rides, "the back notice after a deployment opens no round of its own");
 
   assert_eq!(
     told,

@@ -107,7 +107,6 @@ fn the_talks_name_the_owner_and_the_agent_by_their_marks() {
 fn the_other_lines_carry_their_marks_and_numbers() {
   assert_eq!(FILES.unnamed, "attachment");
   assert!(RESTART.deployed.purpose.contains("{purpose}"));
-  assert_eq!(RESTART.ride_minutes, 3);
   assert_eq!(WAKE.file_lead_seconds, 120);
   assert!(WAKE.file_lead_messages > 0);
   assert!(HANDOVER.transcript.answer.contains("{agent}"));

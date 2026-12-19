@@ -109,7 +109,7 @@ pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault>
       fact: said.fact.clone(),
       kind: Some(said.kind.clone()),
       events: vec![],
-      rides_ms: None,
+      rides: false,
     };
 
     told |= notices::queue_notice(receiver, room, &notice).await.is_ok();
@@ -226,7 +226,7 @@ pub fn back_notice(reason: Option<&Value>) -> Voiced {
       fact: said.fact.clone(),
       kind,
       events: vec![],
-      rides_ms: None,
+      rides: false,
     };
   };
   let said = &RESTART.deployed;
@@ -280,7 +280,7 @@ pub fn back_notice(reason: Option<&Value>) -> Voiced {
     fact: facts.join(&said.joiner),
     kind,
     events: vec![],
-    rides_ms: Some(RESTART.ride_minutes * 60_000),
+    rides: true,
   }
 }
 

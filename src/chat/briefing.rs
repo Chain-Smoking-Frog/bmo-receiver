@@ -61,7 +61,7 @@ pub async fn set(receiver: &Receiver, key: &str, value: bool) -> Result<(), NotR
       fact: fact.to_string(),
       kind: Some(SWITCH_KIND.to_owned()),
       events: vec![],
-      rides_ms: None,
+      rides: false,
     };
 
     let what = "the voice briefing's switch";

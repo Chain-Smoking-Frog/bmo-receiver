@@ -13,7 +13,6 @@ pub struct ToolHost {
   pub sort: String,
   pub summary: String,
   pub placed: String,
-  pub updated: String,
   pub removed: String,
   pub entry: String,
   pub joint: String,

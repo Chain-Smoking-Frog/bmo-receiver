@@ -197,7 +197,7 @@ impl Briefings {
     let queued = Queued {
       kind: Some(&said.kind),
       sort: Some(&said.sort),
-      rides_until_ms: Some(now + RESTART.ride_minutes * 60_000),
+      rides_for_good: true,
       cause: Cause::Housekeeping,
       ..Queued::default()
     };
