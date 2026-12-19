@@ -40,11 +40,12 @@ fn named(at: i64) -> String {
     .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
-// The briefing rows a chat holds: each its text and how it rides.
+// The briefing rows a chat holds: each its text, how it rides and until when (`-` where it rides for good), and
+// its kind.
 async fn rows(scratch: &Scratch, chat_id: i64) -> Vec<String> {
   scratch
     .texts(&format!(
-      r#"SELECT "text" || ' | ' || "rides"::text || ' ' || "kind" FROM "instructions" WHERE "chat_id" = {chat_id} AND "sort" = 'briefing' AND "let_go" IS NULL ORDER BY "id""#
+      r#"SELECT "text" || ' | ' || "rides"::text || ' ' || COALESCE("ride_until"::text, '-') || ' ' || "kind" FROM "instructions" WHERE "chat_id" = {chat_id} AND "sort" = 'briefing' AND "let_go" IS NULL ORDER BY "id""#
     ))
     .await
 }
@@ -85,10 +86,17 @@ async fn a_round_is_told_of_the_deployments_since_the_owner_was_last_briefed() {
   assert_eq!(
     rows(&scratch, OWNER).await,
     [format!(
-      "approval 1.2.0 live {}: message a (aaaaaaaaaaaa); attendance 0.3.0 live {}: subject b (0123456789ab) | 1 deployments-briefed",
+      "approval 1.2.0 live {}: message a (aaaaaaaaaaaa); attendance 0.3.0 live {}: subject b (0123456789ab) | 1 - deployments-briefed",
       named(now - 60_000),
       named(now - 30_000),
     )],
+  );
+  // It rides for good and not for a while: `rides` names a rider either way, so the empty `ride_until` is what
+  // tells the two apart (docs/bmo-window.md, 「Rows that ride」).
+  assert!(
+    rows(&scratch, OWNER).await.iter().all(|row| row.contains("| 1 - ")),
+    "the briefing rides for good: {:?}",
+    rows(&scratch, OWNER).await
   );
   // The briefing is the owner's alone: the room whose round found the deployments hears nothing of it.
   assert!(rows(&scratch, ROOM).await.is_empty());
@@ -112,7 +120,7 @@ async fn a_round_is_told_of_the_deployments_since_the_owner_was_last_briefed() {
   assert_eq!(
     rows(&scratch, OWNER).await,
     [format!(
-      "agency dddddddddddd live {}: agency subject (dddddddddddd) | 1 deployments-briefed",
+      "agency dddddddddddd live {}: agency subject (dddddddddddd) | 1 - deployments-briefed",
       named(agency_at),
     )],
   );
