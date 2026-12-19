@@ -9308,7 +9308,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-route, not-own-room, room-archived, private-room, upstream-failed, failed"
           }
         },
-        "summary": "One turn of a live voice talk in a supervisor's own room, as a form of account, name, since and one recording, answered as server-sent events: heard, words, handed, then ended or failed.",
+        "summary": "One turn of a live voice talk in a supervisor's own room or the speaker's private room, as a form of account, name, since, language and one recording, answered as server-sent events: heard, words, handed, then ended or failed.",
         "tags": [
           "Sends"
         ],

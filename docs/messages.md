@@ -195,7 +195,8 @@ and when a room sees it typing.
 
 ## The live talk
 
-A live voice talk is held in a supervisor's own room (`docs/api.md`, 「The live talk」).
+A live voice talk is held in a supervisor's own room or the speaker's private room (`docs/api.md`, 「The live
+talk」).
 
 - **A turn's recording is heard by the voice engine** and kept as the person's voice message with its transcript,
   so it is not heard again. It wakes nobody.
@@ -242,7 +243,8 @@ A live voice talk is held in a supervisor's own room (`docs/api.md`, 「The live
 
 ## What an agent can send back
 
-- **Words go into a room only as a `say` of the agent's own round.** The round's send text goes out as no
+- **Words go into a room only as a `say` of the agent's own round,** a live talk's answer alone excepted (「The live
+  talk」). The round's send text goes out as no
   message: it stands in the round log alone, and every round ends as a silent one does, its read mark kept and
   its room answered. A `say` of the working round puts its words into the room its round works in, through the
   round's own gates, and everything that follows the room's answer going out follows that send: the room's

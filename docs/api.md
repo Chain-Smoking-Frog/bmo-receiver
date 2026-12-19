@@ -711,10 +711,11 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body | Answers |
 |---|---|---|
-| `POST /rooms/{roomId}/live-turns` | a form: `account`, `name`, `since` (the moment the talk was switched on, epoch milliseconds) and one `file` that is a WAV | server-sent events, below |
+| `POST /rooms/{roomId}/live-turns` | a form: `account`, `name`, `since` (the moment the talk was switched on, epoch milliseconds), `language?` (the code of the language spoken, else detected) and one `file` that is a WAV | server-sent events, below |
 | `PUT /rooms/{roomId}/live-turns/{messageId}/said` | `account`, `text` (the answer as far as it was heard) | `answerId`, the message the answer stands under, or null where none does |
 
-- **A turn is taken in a supervisor's own room alone**, 403 `not-own-room` anywhere else.
+- **A turn is taken in a supervisor's own room, answered by that supervisor, or in the speaker's own private room,
+  answered by the agent that speaks there**, 403 `not-own-room` anywhere else.
 - **The events:** `heard {messageId, text, hearMs}`, then `words {text}` as the answer is written and `handed
   {request}` where it is handed on, then `ended {answerId, firstWordMs}` or `failed {code}`. A recording with no
   speech is `heard` with an empty text and a null `messageId`, then `ended`, and leaves nothing.

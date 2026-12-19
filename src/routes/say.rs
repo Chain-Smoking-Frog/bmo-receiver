@@ -255,6 +255,8 @@ pub(super) struct FilesForm {
   voice: bool,
   /// The moment a live talk was switched on, in epoch milliseconds.
   pub since: Option<i64>,
+  /// The language a live talk is spoken in, as its code.
+  pub language: Option<String>,
   given: Vec<Incoming>,
 }
 
@@ -288,6 +290,11 @@ pub(super) async fn files_form(mut form: Multipart, data_root: &DataRoot) -> Res
     match name.as_str() {
       "account" => read.account = leading_integer(&field.text().await.map_err(unreadable)?),
       "name" => read.name = Some(field.text().await.map_err(unreadable)?),
+      "language" => {
+        let code = field.text().await.map_err(unreadable)?;
+
+        read.language = Some(code.trim().to_owned()).filter(|code| !code.is_empty());
+      }
       "since" => read.since = leading_integer(&field.text().await.map_err(unreadable)?),
       "text" | "caption" => read.caption = field.text().await.map_err(unreadable)?,
       "replyTo" => read.reply = Some(field.text().await.map_err(unreadable)?),

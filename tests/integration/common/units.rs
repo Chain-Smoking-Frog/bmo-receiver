@@ -2975,8 +2975,8 @@ impl Runner for Taken {
 pub struct StandInVoice {
   /// What it hears in every recording, none where it cannot be reached.
   pub hearing: Mutex<Option<receiver_ports::voice::Heard>>,
-  /// Every recording it was handed to hear, in order.
-  pub recordings: Mutex<Vec<Vec<u8>>>,
+  /// Every recording it was handed to hear and the language named for it, in order.
+  pub recordings: Mutex<Vec<(Vec<u8>, Option<String>)>>,
   pub briefed: Mutex<Vec<NewBriefing>>,
   /// Every line put to the engine's check, in order.
   pub converted: Mutex<Vec<NewConversion>>,
@@ -3197,8 +3197,12 @@ impl Hearing for StandInHearing {
 }
 
 impl VoiceEngine for StandInVoice {
-  fn hear(&self, wav: Vec<u8>) -> BoxFuture<'_, Answer<receiver_ports::voice::Heard>> {
-    self.recordings.lock().unwrap().push(wav);
+  fn hear<'a>(
+    &'a self,
+    wav: Vec<u8>,
+    language: Option<&'a str>,
+  ) -> BoxFuture<'a, Answer<receiver_ports::voice::Heard>> {
+    self.recordings.lock().unwrap().push((wav, language.map(str::to_owned)));
 
     let heard = self.hearing.lock().unwrap().clone();
 

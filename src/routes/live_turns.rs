@@ -21,10 +21,13 @@ use super::accounts::speaker;
 use super::say::{Speaking, carried_after_keeping, files_form, sendable};
 use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, read, refused, store};
+use crate::accounts::{self, Privacy};
 use crate::chat::live;
+use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::files::Handed;
 use crate::receiver::incoming::Incoming;
+use crate::receiver::wake::agents;
 use crate::receiver::{Context, Inbound, Receiver};
 use crate::roads::providers::Carried;
 use crate::roads::{Road, record};
@@ -33,7 +36,7 @@ use receiver_policy::roads::ROADS;
 // What a turn tells its caller: an event's name and data.
 type Told = mpsc::Sender<(&'static str, Value)>;
 
-/// `POST /rooms/{roomId}/live-turns`: a form of `account`, `name`, `since` and one recording, answered with the
+/// `POST /rooms/{roomId}/live-turns`: a form of `account`, `name`, `since`, `language?` and one recording, answered with the
 /// events `heard`, `words`, `handed`, then `ended` or `failed`.
 pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Result<Response, Refusal> {
   let room = writable.room;
@@ -49,16 +52,7 @@ pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Resul
   writer.for_account(Some(account))?.room(&receiver, room).await?;
   sendable(&receiver, room, &form).await?;
 
-  let supervisor = crate::private_rooms::default_room_of(&receiver, room)
-    .await
-    .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()))?
-    .ok_or_else(|| {
-      refused(
-        StatusCode::FORBIDDEN,
-        "not-own-room",
-        "A live talk is held in a supervisor's own room alone",
-      )
-    })?;
+  let supervisor = talked_to(&receiver, room, account).await?;
   let file = match (form.take_files().pop(), form.account) {
     (Some(file), _) if file.mime().trim().to_ascii_lowercase().starts_with("audio/") => file,
     _ => return Err(bad("a live turn carries one sound file")),
@@ -71,6 +65,7 @@ pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Resul
     supervisor,
     since,
     speaking,
+    language: form.language.take(),
   };
 
   tokio::spawn(turn.run(file.as_kind(ChatFileKind::VoiceNote), tell));
@@ -84,12 +79,38 @@ pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Resul
   Ok(Sse::new(frames).keep_alive(KeepAlive::default()).into_response())
 }
 
+// Who a live talk in the room is held with: the supervisor whose own room it is, else, in the speaker's own private
+// room, the agent that speaks there.
+async fn talked_to(receiver: &Receiver, room: i64, account: i64) -> Result<String, Refusal> {
+  let unread = |why: String| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why);
+  let own = crate::private_rooms::default_room_of(receiver, room).await;
+
+  if let Some(supervisor) = own.map_err(|why| unread(why.to_string()))? {
+    return Ok(supervisor);
+  }
+
+  let privacy = accounts::privacy(receiver, room).await.map_err(|why| unread(why.to_string()))?;
+
+  if privacy != Privacy::Of(account) {
+    return Err(refused(
+      StatusCode::FORBIDDEN,
+      "not-own-room",
+      "A live talk is held in a supervisor's own room or the speaker's private room",
+    ));
+  }
+
+  agents::voice_of(receiver, room, Asked::Wake)
+    .await
+    .map_err(|why| unread(why.to_string()))
+}
+
 struct Utterance {
   receiver: Receiver,
   room: i64,
   supervisor: String,
   since: i64,
   speaking: Speaking,
+  language: Option<String>,
 }
 
 // What the live talk answered before it ended or its caller let go.
@@ -108,7 +129,7 @@ impl Utterance {
     let started = Instant::now();
     let heard = match self.receiver.units().voice.clone() {
       Some(voice) => match file.bytes().await {
-        Ok(wav) => voice.hear(wav).await.map_err(|why| why.to_string()),
+        Ok(wav) => voice.hear(wav, self.language.as_deref()).await.map_err(|why| why.to_string()),
         Err(why) => Err(why.to_string()),
       },
       None => Err("no voice engine is configured".to_owned()),
@@ -159,15 +180,16 @@ impl Utterance {
       None
     });
 
-    if answer.handed || answer.failed.is_some() {
-      self.handed_on(&kept, &context).await;
-    }
-
+    let hand_on = answer.handed || answer.failed.is_some();
     let last = match answer.failed {
       Some(code) => ("failed", json!({ "code": code })),
       None => ("ended", json!({ "answerId": answer_id, "firstWordMs": answer.first_word_ms })),
     };
     let _ = tell.send(last).await;
+
+    if hand_on {
+      self.handed_on(&kept, &context).await;
+    }
   }
 
   // The recording kept as the person's voice message with what was heard already on it, waking nobody.

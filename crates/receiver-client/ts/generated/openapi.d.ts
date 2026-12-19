@@ -1066,7 +1066,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One turn of a live voice talk in a supervisor's own room, as a form of account, name, since and one recording, answered as server-sent events: heard, words, handed, then ended or failed. */
+        /** One turn of a live voice talk in a supervisor's own room or the speaker's private room, as a form of account, name, since, language and one recording, answered as server-sent events: heard, words, handed, then ended or failed. */
         post: operations["liveTurn"];
         delete?: never;
         options?: never;

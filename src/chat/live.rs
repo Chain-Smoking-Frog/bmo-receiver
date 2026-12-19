@@ -12,7 +12,7 @@ use crate::receiver::speech::KeptLine;
 use crate::receiver::{Inbound, Receiver, rows};
 use crate::roads::providers::Carried;
 use crate::roads::record::{self, Act};
-use crate::{Fault, all, run};
+use crate::{Fault, all, one, run};
 
 /// The kind of a line said in a live talk, which the talk itself answered or is answering.
 pub const LIVE: &str = "live";
@@ -58,11 +58,13 @@ async fn kinds(
 
 /// Whether a line was said in a live talk.
 pub async fn spoken_aloud(db: &DatabaseConnection, message: &Inbound) -> Result<bool, Fault> {
-  Ok(
-    kinds(db, message.chat_id, std::slice::from_ref(message))
-      .await?
-      .contains_key(&message.message_id),
+  one(
+    db,
+    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 AND "kind" IN ($3, $4)"#,
+    vec![message.chat_id.into(), message.message_id.into(), LIVE.into(), LIVE_HANDED.into()],
   )
+  .await
+  .map(|row| row.is_some())
 }
 
 /// The lines among `messages` that stayed in the live talk: an agent's own among them is one its rounds read, and a

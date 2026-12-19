@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -20,10 +21,10 @@ use receiver_ports::agency::{LiveEvent, LiveLine};
 use receiver_ports::http::{PortFailure, WireError};
 use receiver_ports::voice::Heard;
 
-use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, TOKEN, stood_on};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, StandInChat, Woken, registration};
+use crate::integration::common::{Scratch, kept_private_to};
 
 const ROOM: i64 = -600;
 const OTHER: i64 = -601;
@@ -105,7 +106,7 @@ async fn turn(front: &Front, room: i64, since: i64) -> (StatusCode, Frames) {
      content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",
     part("account", &OWNERS_ACCOUNT.to_string()),
     part("name", "Someone"),
-    part("since", &since.to_string()),
+    part("since", &since.to_string()) + &part("language", "en"),
   );
   let answer = front
     .routes
@@ -190,7 +191,10 @@ async fn a_turn_is_heard_once_told_as_it_is_written_and_kept_without_opening_a_r
   assert_eq!(frames[0].1["text"], "what time is it");
   assert!(frames[3].1["answerId"].is_i64() && frames[3].1["firstWordMs"].is_i64());
   assert_eq!(lines(&scratch).await, ["person|what time is it|live", "agent-a|It is noon.|live"]);
-  assert_eq!(front.standing.voice.recordings.lock().unwrap().len(), 1);
+  let recordings = front.standing.voice.recordings.lock().unwrap().clone();
+
+  assert_eq!(recordings.len(), 1, "a turn is heard once");
+  assert_eq!(recordings[0].1.as_deref(), Some("en"));
   assert!(front.standing.hearing.asked.lock().unwrap().is_empty(), "a turn is heard once");
   assert!(front.standing.waking.woken().is_empty());
 }
@@ -276,7 +280,7 @@ async fn what_is_handed_on_or_could_not_be_answered_wakes_the_round_after_the_an
 }
 
 #[tokio::test]
-async fn silence_leaves_nothing_and_a_room_that_is_no_supervisors_own_takes_no_turn() {
+async fn silence_leaves_nothing_and_a_room_that_is_not_the_speakers_takes_no_turn() {
   let (scratch, front) = front("  ").await;
   let frames = told(turn(&front, ROOM, 0).await.1).await;
 
@@ -290,6 +294,13 @@ async fn silence_leaves_nothing_and_a_room_that_is_no_supervisors_own_takes_no_t
 
   assert_eq!(status, StatusCode::FORBIDDEN);
   assert!(front.standing.agency.live_asked.lock().unwrap().is_empty());
+
+  // The speaker's own private room on a chat service is answered by the agent that speaks there.
+  kept_private_to(&front.receiver(), OTHER, OWNERS_ACCOUNT).await;
+  answering(&front, &[words("Hello."), LiveEvent::Ended]);
+  told(turn(&front, OTHER, 0).await.1).await;
+
+  assert_eq!(front.standing.agency.live_asked.lock().unwrap()[0].0, AGENT);
 }
 
 #[tokio::test]
@@ -327,7 +338,9 @@ async fn a_caller_that_lets_go_cuts_the_answering() {
   next(&mut frames, "words").await;
   drop(frames);
 
-  tell.closed().await;
+  tokio::time::timeout(Duration::from_secs(10), tell.closed())
+    .await
+    .expect("the answering is cut");
 }
 
 #[tokio::test]

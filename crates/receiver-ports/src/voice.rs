@@ -95,8 +95,8 @@ struct Stop<'a> {
 
 /// Every call the receiver makes on the voice engine.
 pub trait VoiceEngine: Send + Sync {
-  /// The words of one recording, a WAV.
-  fn hear(&self, wav: Vec<u8>) -> BoxFuture<'_, Answer<Heard>>;
+  /// The words of one recording, a WAV, in the language of the code given, else in the one the engine detects.
+  fn hear<'a>(&'a self, wav: Vec<u8>, language: Option<&'a str>) -> BoxFuture<'a, Answer<Heard>>;
 
   /// A line's spoken words put to the engine's check, answered 422 `unconverted-run` where they fail it. The engine
   /// asks no model and keeps nothing.
@@ -147,8 +147,13 @@ impl HttpVoice {
 }
 
 impl VoiceEngine for HttpVoice {
-  fn hear(&self, wav: Vec<u8>) -> BoxFuture<'_, Answer<Heard>> {
-    Box::pin(async move { self.caller.post_bytes(&["hearings"], &[], "audio/wav", wav).await })
+  fn hear<'a>(&'a self, wav: Vec<u8>, language: Option<&'a str>) -> BoxFuture<'a, Answer<Heard>> {
+    Box::pin(async move {
+      let query: Vec<(&str, String)> =
+        language.map(|code| ("language", code.to_owned())).into_iter().collect();
+
+      self.caller.post_bytes(&["hearings"], &query, "audio/wav", wav).await
+    })
   }
 
   fn convert<'a>(&'a self, conversion: &'a NewConversion) -> BoxFuture<'a, Answer<Conversion>> {
