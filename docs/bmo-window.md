@@ -74,6 +74,7 @@ is written.
 | The same change where nothing is asked of the orderer by it: an item opened or its lease moved by somebody else, and an item closed by another with nothing kept to do after that close (the orderer's own close rides too where a job worked the item); a lease that ran out, which the orderer must take up again, opens | the agency's `POST /instructions` | instruction table | `round` | rides, for good | the item's own, named by its kind |
 | A job's start, naming its agent and model | the agency's `POST /instructions` | instruction table | `round` | rides, for good | `job-started` |
 | An item's queue that stopped giving leases giving them again | the agency's `POST /instructions` | instruction table | `round` | rides, for good | `item-queue-resumed` |
+| The machine's room free again after a shortage was told to the owner | the agency's `POST /instructions` | instruction table | `round` | rides, for good | `machine-room-returned` |
 | A job's question for the supervisor to judge — settle it itself, talk it over with the job or put it to the owner — withdrawn once it is settled or put to the owner | `POST /instructions`, from `bmo job ask` in the job's own process | instruction table | `round` | opens | `question-for-supervisor` |
 | A question put to the owner that he has not been told of, for the supervisor to put to him, withdrawn once a reply settles it | `POST /instructions`, from `bmo job ask` for a question whose notice to the supervisor was let go untaken, or from the agency for one asked any other way | instruction table | `round` | opens | `question-awaits-answer` |
 | A fact a unit tells a person as a code and its parameters, with no words of its own: a chat service's road standing down, an event of the testbed's | that unit's `POST /instructions` in the private room `GET /accounts/{account}/private-room` names | instruction table | `round` | opens | the unit's own, named by its kind |
@@ -333,6 +334,8 @@ round.
     repository: the orderer has nothing to put live yet, and the run that completes the item opens the round. Where
     one of its items has nothing left waiting, or the items could not be read, the line opens, since closing the
     item is asked there.
+  - The machine's room free again after a shortage was told to the owner rides for good: the owner is asked nothing
+    by the return, and each free seat asks for its item on its own. The shortage itself opens, once it has lasted.
   - The deployment briefing rides the owner's next round, written just before that round asks for its riders, for
     good, so it never opens a round of its own. A round of another room that finds deployments since the last briefing writes the row for
     the private room of the account owning the agent and does not carry it. Only an agent that answers that room, as the wake reads who
