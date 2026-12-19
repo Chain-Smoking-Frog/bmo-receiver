@@ -20,6 +20,7 @@ pub mod handoff;
 pub mod health;
 pub mod instructions;
 pub mod lane;
+pub mod live;
 pub mod mid_round;
 pub mod notices;
 pub mod overtime;

@@ -353,6 +353,7 @@ dependencies = [
  "serde_urlencoded",
  "sha2",
  "sqlx",
+ "sse-stream",
  "strum 0.28.0",
  "tempfile",
  "thiserror",

@@ -253,7 +253,16 @@ pub(super) struct FilesForm {
   caption: String,
   reply: Option<String>,
   voice: bool,
+  /// The moment a live talk was switched on, in epoch milliseconds.
+  pub since: Option<i64>,
   given: Vec<Incoming>,
+}
+
+impl FilesForm {
+  /// The files the form carried, taken from it.
+  pub fn take_files(&mut self) -> Vec<Incoming> {
+    std::mem::take(&mut self.given)
+  }
 }
 
 fn unreadable(why: axum::extract::multipart::MultipartError) -> Refusal {
@@ -279,6 +288,7 @@ pub(super) async fn files_form(mut form: Multipart, data_root: &DataRoot) -> Res
     match name.as_str() {
       "account" => read.account = leading_integer(&field.text().await.map_err(unreadable)?),
       "name" => read.name = Some(field.text().await.map_err(unreadable)?),
+      "since" => read.since = leading_integer(&field.text().await.map_err(unreadable)?),
       "text" | "caption" => read.caption = field.text().await.map_err(unreadable)?,
       "replyTo" => read.reply = Some(field.text().await.map_err(unreadable)?),
       "voice" => {
@@ -494,7 +504,12 @@ async fn kept_and_woken(
 
 // A kept message carried to the room's other providers. It stands in the room whatever the carry does, so a carry
 // that fails is written to the log and never into the answer (docs/api.md, 「Sends」).
-async fn carried_after_keeping(receiver: &Receiver, kept: &Inbound, said_by: SaidBy, what: Carried) {
+pub(super) async fn carried_after_keeping(
+  receiver: &Receiver,
+  kept: &Inbound,
+  said_by: SaidBy,
+  what: Carried,
+) {
   if let Err(why) = carried(receiver, kept, said_by, what).await {
     eprintln!(
       "bmo-receiver: message {} in room {} is kept, and was not carried to the room's other providers: {}",

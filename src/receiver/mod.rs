@@ -546,6 +546,7 @@ pub struct Receiver {
   // presence」).
   present: crate::presence::Present,
   moves: Arc<crate::room_moves::Moves>,
+  live_turns: crate::chat::live::Turns,
 }
 
 // The infrastructure room the configuration names: the board for the machines, which hears none of the agent's own
@@ -659,6 +660,7 @@ impl Receiver {
         Duration::from_secs(receiver_policy::presence::PRESENCE.provider_look_seconds),
       ),
       moves: Arc::default(),
+      live_turns: Default::default(),
     }
   }
 
@@ -1082,6 +1084,11 @@ impl Receiver {
   }
 
   /// Where the receiver's news is heard.
+  /// The latest turns of the live talks.
+  pub fn live_turns(&self) -> &crate::chat::live::Turns {
+    &self.live_turns
+  }
+
   pub fn news(&self) -> &dyn News {
     self.news.as_ref()
   }

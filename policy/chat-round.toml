@@ -46,6 +46,8 @@ colon = ": "
 head = "[chat:{chat}][user:{user}][message:{message}]"
 reply = "[reply:{id}]"
 audio = "[audio:{seconds}s]"
+# A line said in a live talk, which the agent's own live answer already answered aloud.
+aloud = "[aloud]"
 unknown = "unknown"
 album = "album: sent together with {ids}"
 album_pictures = "album: {count} pictures"

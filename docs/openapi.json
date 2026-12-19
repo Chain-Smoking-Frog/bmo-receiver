@@ -9256,6 +9256,141 @@
         ]
       }
     },
+    "/rooms/{roomId}/live-turns": {
+      "post": {
+        "operationId": "liveTurn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-route, not-own-room, room-archived, private-room, upstream-failed, failed"
+          }
+        },
+        "summary": "One turn of a live voice talk in a supervisor's own room, as a form of account, name, since and one recording, answered as server-sent events: heard, words, handed, then ended or failed.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "no-route",
+          "not-own-room",
+          "room-archived",
+          "private-room",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/live-turns/{messageId}/said": {
+      "put": {
+        "operationId": "liveTurnSaid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "messageId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-turn, private-room, upstream-failed, failed"
+          }
+        },
+        "summary": "A live turn's answer as far as it was heard, its body account and text.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "no-turn",
+          "private-room",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
     "/rooms/{roomId}/members": {
       "get": {
         "operationId": "roomMembers",

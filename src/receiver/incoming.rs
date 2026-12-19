@@ -96,6 +96,11 @@ impl Incoming {
     self.size
   }
 
+  /// Its bytes whole, for a reader that takes them in one piece.
+  pub async fn bytes(&self) -> std::io::Result<Vec<u8>> {
+    tokio::fs::read(&self.path).await
+  }
+
   /// Its bytes as a chat service is handed them: from where they stand under `incoming/`, read only as the send
   /// carries them, so they go before the request that holds them is answered.
   pub fn body(&self) -> FileBody {

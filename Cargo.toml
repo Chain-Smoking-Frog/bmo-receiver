@@ -152,6 +152,8 @@ sha2.workspace = true
 [dev-dependencies]
 # The repository checks read `cargo metadata` and the testbed's declaration.
 serde_json.workspace = true
+# A route's event stream read in its tests.
+sse-stream.workspace = true
 # The fixed lines' codes listed by their enum.
 strum.workspace = true
 tempfile.workspace = true

@@ -193,6 +193,21 @@ and when a room sees it typing.
   progress lines and the thinking block of a working round's picture. No word of a message is read for a
   secret-shaped value, and none is replaced.
 
+## The live talk
+
+A live voice talk is held in a supervisor's own room (`docs/api.md`, 「The live talk」).
+
+- **A turn's recording is heard by the voice engine** and kept as the person's voice message with its transcript,
+  so it is not heard again. It wakes nobody.
+- **The answer is the agency's live answer** (agency's `docs/supervisors.md`, 「The live talk」), kept as the
+  supervisor's message with no round: the one exception to words going into a room only as a round's `say`.
+- **Both lines are of the kind `live`.** A person's line that was handed on, or could not be answered, is
+  `live-handed` instead and wakes the room's agents once the answer is kept.
+- **A round's line of either kind carries `[aloud]`,** and a round reads the supervisor's own `live` lines, which
+  its session never wrote. A restart's backlog passes over `live` lines.
+- **The answer is cut down to what was heard** by `said`: nothing heard leaves no answer. The room's other chat
+  providers keep the answer as it was first carried to them.
+
 ## Every kind of message
 
 - **What a message is, the chat service says.** A message arrives as the chat protocol's `ChatMessage`: its words,

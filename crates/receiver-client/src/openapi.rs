@@ -1486,6 +1486,46 @@ pub fn openapi() -> Value {
     ]
   );
   add!(
+    "POST",
+    "/rooms/{roomId}/live-turns",
+    "liveTurn",
+    "Sends",
+    "One turn of a live voice talk in a supervisor's own room, as a form of account, name, since and one recording, answered as server-sent events: heard, words, handed, then ended or failed.",
+    vec![path_parameter("roomId"), parameter("account", "integer", false)],
+    Some(generator.subschema_for::<Value>()),
+    vec![(200, Some(json!({ "text/event-stream": { "schema": { "type": "string" } } })))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "no-route",
+      "not-own-room",
+      "room-archived",
+      "private-room",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
+    "PUT",
+    "/rooms/{roomId}/live-turns/{messageId}/said",
+    "liveTurnSaid",
+    "Sends",
+    "A live turn's answer as far as it was heard, its body account and text.",
+    vec![path_parameter("roomId"), path_parameter("messageId")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "no-turn",
+      "private-room",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
     "PUT",
     "/room-holders/{holderName}",
     "declareHolder",

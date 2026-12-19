@@ -465,6 +465,58 @@ struct EnvelopePage {
 // How many kept events one page asks for, the most the agency answers.
 const KEPT_PAGE: usize = 1000;
 
+/// One line of a live talk or of its room.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveLine {
+  /// Whether the supervisor said it.
+  pub own: bool,
+  pub text: String,
+}
+
+/// One turn of a supervisor's live talk (agency's `docs/api.md`, 「supervisors」).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveAsk {
+  /// What the talk said before this turn, oldest first.
+  pub talk: Vec<LiveLine>,
+  /// The room's other recent messages, oldest first, which the agency sends on only where its setting says.
+  pub recent: Vec<LiveLine>,
+  /// What was just said.
+  pub said: String,
+}
+
+/// What a live answer tells, in the order it happens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LiveEvent {
+  Words(String),
+  /// What the model hands to the supervisor's own round.
+  Handed(String),
+  Ended,
+  /// The turn ended without an answer, under the agency's code.
+  Failed(String),
+}
+
+impl LiveEvent {
+  // One frame of the stream; none for a frame of a name this reads nothing of.
+  fn of(name: &str, data: &str) -> Option<Self> {
+    let data: Value = serde_json::from_str(data).ok()?;
+    let text = |field: &str| data.get(field).and_then(Value::as_str).map(str::to_owned);
+
+    match name {
+      "words" => text("text").map(Self::Words),
+      "handed" => text("request").map(Self::Handed),
+      "ended" => Some(Self::Ended),
+      "failed" => text("code").map(Self::Failed),
+      _ => None,
+    }
+  }
+}
+
+/// A live answer's events as they come; the stream ends where the agency's answer does, and dropping it cuts the
+/// answer.
+pub type LiveEvents = BoxStream<'static, LiveEvent>;
+
 /// The events of the kinds asked, as they come; a stream that drops ends, and is opened again by its reader.
 pub type Events = BoxStream<'static, Answer<Event>>;
 
@@ -626,6 +678,9 @@ pub trait Agency: Send + Sync {
 
   /// Every repository a job runs in.
   fn repositories(&self) -> BoxFuture<'_, Answer<Vec<Repository>>>;
+
+  /// One turn of a supervisor's live talk, answered as a stream once the agency takes it.
+  fn live_answer<'a>(&'a self, supervisor: &'a str, ask: &'a LiveAsk) -> BoxFuture<'a, Answer<LiveEvents>>;
 
   /// Whether a supervisor's one road takes a send now, as a send's start would judge it; refused 404 where
   /// no supervisor has the name.
@@ -1243,6 +1298,21 @@ impl Agency for HttpAgency {
 
   fn reset_supervisor<'a>(&'a self, name: &'a str, reset: &'a Value) -> BoxFuture<'a, Answer<Value>> {
     Box::pin(async move { self.caller.post(&["supervisors", name, "resets"], reset).await })
+  }
+
+  fn live_answer<'a>(&'a self, supervisor: &'a str, ask: &'a LiveAsk) -> BoxFuture<'a, Answer<LiveEvents>> {
+    Box::pin(async move {
+      let opened = self.caller.open_posted(&["supervisors", supervisor, "live-answers"], ask).await?;
+      let events = SseStream::from_bytes_stream(opened.bytes_stream())
+        .take_while(|read| std::future::ready(read.is_ok()))
+        .filter_map(|read| {
+          std::future::ready(
+            read.ok().and_then(|sse| LiveEvent::of(sse.event.as_deref()?, sse.data.as_deref()?)),
+          )
+        });
+
+      Ok(Box::pin(events) as LiveEvents)
+    })
   }
 
   fn events<'a>(&'a self, kinds: &'a [&'a str]) -> BoxFuture<'a, Answer<Events>> {

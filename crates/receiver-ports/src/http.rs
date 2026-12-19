@@ -436,6 +436,42 @@ impl Caller {
     Err(failed(url, answer).await)
   }
 
+  /// A POST of raw bytes of a content type with the query's fields, its successful answer decoded as the call's.
+  pub async fn post_bytes<T: DeserializeOwned>(
+    &self,
+    segments: &[&str],
+    query: &[(&str, String)],
+    content_type: &str,
+    bytes: Vec<u8>,
+  ) -> Answer<T> {
+    let url = self.url(segments)?;
+    let shown = url.to_string();
+    let answer = self
+      .credentialed(&shown, false, |token| {
+        self
+          .request(Method::POST, &url, token)
+          .query(query)
+          .header(CONTENT_TYPE, content_type)
+          .body(bytes.clone())
+      })
+      .await?;
+
+    decoded(shown, answer).await
+  }
+
+  /// A POST with a JSON body whose answer goes on arriving, a stream of server-sent events, answered once its
+  /// head says it succeeded.
+  pub async fn open_posted(&self, segments: &[&str], body: &impl Serialize) -> Answer<reqwest::Response> {
+    let headers = [("accept", "text/event-stream".to_owned())];
+    let (url, answer) = self.sent_as(Method::POST, segments, Some(body), &[], &headers, false).await?;
+
+    if answer.status().is_success() {
+      return Ok(answer);
+    }
+
+    Err(failed(url, answer).await)
+  }
+
   // The request sent, offered again for as long as the connection is refused.
   async fn sent<B: Serialize>(
     &self,
@@ -464,18 +500,10 @@ impl Caller {
       why: error.to_string(),
     })?;
     let request = |token: &str| {
-      let mut request = self.client.request(method.clone(), url.clone());
-
-      if !token.is_empty() {
-        request = request.bearer_auth(token);
-      }
+      let mut request = self.request(method.clone(), &url, token);
 
       if !query.is_empty() {
         request = request.query(query);
-      }
-
-      if let Some(key) = &self.key {
-        request = request.header(CALLER_KEY, key);
       }
 
       for (name, value) in headers {
@@ -492,21 +520,46 @@ impl Caller {
       }
     };
     let repeatable = [Method::GET, Method::HEAD, Method::PUT, Method::DELETE].contains(&method);
-    let answer = self.offered(&shown, repeatable, || request(&self.token)).await?;
+    let answer = self.credentialed(&shown, repeatable, request).await?;
+
+    Ok((shown, answer))
+  }
+
+  // A request of `method` under `token`, naming the caller's key.
+  fn request(&self, method: Method, url: &Url, token: &str) -> reqwest::RequestBuilder {
+    let mut request = self.client.request(method, url.clone());
+
+    if !token.is_empty() {
+      request = request.bearer_auth(token);
+    }
+
+    if let Some(key) = &self.key {
+      request = request.header(CALLER_KEY, key);
+    }
+
+    request
+  }
+
+  // The request offered under the unit's token, and once more under its old token where the unit refuses the first.
+  async fn credentialed(
+    &self,
+    shown: &str,
+    repeatable: bool,
+    request: impl Fn(&str) -> reqwest::RequestBuilder,
+  ) -> Answer<reqwest::Response> {
+    let answer = self.offered(shown, repeatable, || request(&self.token)).await?;
 
     // A unit that has not taken keys yet refuses the key, and answers the token it knew: the same request is
     // made once more under that token, and its answer, whatever it is, stands.
     let Some(old) = self.old_token.as_deref().filter(|_| refuses_credential(answer.status())) else {
-      return Ok((shown, answer));
+      return Ok(answer);
     };
 
     if !self.told.swap(true, Ordering::Relaxed) {
       eprintln!("bmo-receiver: {} refused the key, retried under the old token", self.base);
     }
 
-    let answer = self.offered(&shown, repeatable, || request(old)).await?;
-
-    Ok((shown, answer))
+    self.offered(shown, repeatable, || request(old)).await
   }
 
   // The request sent, offered again for as long as the connection is refused, and for a call that may be repeated

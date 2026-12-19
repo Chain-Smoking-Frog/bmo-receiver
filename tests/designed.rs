@@ -157,6 +157,8 @@ fn a_route_is_judged_by_the_kind_its_path_is_about_and_a_read_asks_for_viewer_an
     ("POST", "/rooms/7/word-files", Kind::Words),
     ("PATCH", "/rooms/7/messages/21", Kind::Words),
     ("POST", "/rooms/7/messages/21/forwards", Kind::Words),
+    ("POST", "/rooms/7/live-turns", Kind::Words),
+    ("PUT", "/rooms/7/live-turns/21/said", Kind::Words),
     ("DELETE", "/rooms/7/messages/21", Kind::Room),
     ("GET", "/accounts/5/removal", Kind::Removal),
     ("DELETE", "/accounts/5", Kind::Removal),

@@ -264,6 +264,8 @@ async fn the_routes_that_file_a_persons_words_take_a_key_only_where_the_unit_hol
     ("POST", "/rooms/7/word-files"),
     ("PATCH", "/rooms/7/messages/21"),
     ("POST", "/rooms/7/messages/21/forwards"),
+    ("POST", "/rooms/7/live-turns"),
+    ("PUT", "/rooms/7/live-turns/21/said"),
   ] {
     let (status, body) = under(&front.routes, KEY, method, path, &[]).await;
 

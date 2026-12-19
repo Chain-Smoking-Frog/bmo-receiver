@@ -164,3 +164,33 @@ async fn a_restart_serves_each_room_from_the_line_that_wakes_its_agent_once_and_
   round.runner.default_answerer().close(ROOM).await;
   round.runner.default_answerer().close(ROOM_B).await;
 }
+
+#[tokio::test]
+async fn a_restart_leaves_what_a_live_talk_answered_and_serves_what_it_handed_on() {
+  let round = Group::new(StandInSession::new(SESSION, "here").hiding_situations()).await;
+  let now = bmo_receiver::now_ms();
+
+  round
+    .scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, 'agent-a')"#,
+      vec![ROOM.into()],
+    )
+    .await;
+  round
+    .scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "kind")
+         VALUES ($1, 2, $2, 'owner', $3, 'agent-a, answered aloud', 'road-a', 'live'),
+                ($1, 3, $2, 'owner', $4, 'agent-a, handed on', 'road-a', 'live-handed')"#,
+      vec![ROOM.into(), OWNER.into(), (now - 4_000).into(), (now - 3_000).into()],
+    )
+    .await;
+  rows::set_last_read(round.scratch.db(), ROOM, 1).await.unwrap();
+
+  resume_backlog(&round.standing.receiver, &round.runner).await.unwrap();
+
+  assert_eq!(round.session.answered(), [vec![3]]);
+
+  round.runner.default_answerer().close(ROOM).await;
+}

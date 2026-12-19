@@ -30,8 +30,8 @@ of its own.
   the receiver's own, which every unit calling it and every shell of the machine holds, and the console's, the
   credential the configuration names under `[console]` for the console relay alone (`docs/boundary-api.md`,
   「Configuration」). Either reaches every route but the routes that file a person's words: `POST /rooms/{roomId}/words`,
-  `POST /rooms/{roomId}/word-files`, an edit (`PATCH /rooms/{roomId}/messages/{messageId}`) and a forward
-  (`POST /rooms/{roomId}/messages/{messageId}/forwards`). Those take the console's token, or the key of a unit that
+  `POST /rooms/{roomId}/word-files`, an edit (`PATCH /rooms/{roomId}/messages/{messageId}`), a forward
+  (`POST /rooms/{roomId}/messages/{messageId}/forwards`) and the two of 「The live talk」. Those take the console's token, or the key of a unit that
   holds `receiver/words:*`, and a call under the receiver's own is refused 403 `forbidden` before anything is read or written, so no shell holding the receiver's
   token speaks in a room as a person; a deployment naming no console token refuses them to every caller. The cache
   warmer's ping is the one route outside the bearer check: its URL carries the receiver's token as `token`, since
@@ -706,6 +706,23 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   room, publisher, kind, sort, events, run and words are those of a row still waiting, or of a row let go as
   failed within the instruction policy's `repeat_minutes`, writes nothing and is answered 201 with that row's id.
 - **A withdrawn instruction** that was handed or is gone is no refusal; it is simply no longer pending.
+
+## The live talk
+
+| Route | Body | Answers |
+|---|---|---|
+| `POST /rooms/{roomId}/live-turns` | a form: `account`, `name`, `since` (the moment the talk was switched on, epoch milliseconds) and one `file` that is a WAV | server-sent events, below |
+| `PUT /rooms/{roomId}/live-turns/{messageId}/said` | `account`, `text` (the answer as far as it was heard) | `answerId`, the message the answer stands under, or null where none does |
+
+- **A turn is taken in a supervisor's own room alone**, 403 `not-own-room` anywhere else.
+- **The events:** `heard {messageId, text, hearMs}`, then `words {text}` as the answer is written and `handed
+  {request}` where it is handed on, then `ended {answerId, firstWordMs}` or `failed {code}`. A recording with no
+  speech is `heard` with an empty text and a null `messageId`, then `ended`, and leaves nothing.
+- **`failed` codes** are the agency's (`refused`, `full`, `slow`, `silent`, or its refusal's, `live-off` among
+  them) and the receiver's own: `unheard` and `unkept`, where nothing was kept, and `unread`, `unreachable` and
+  `cut`.
+- **A caller that lets go** cuts the answering; what was said stays in the room.
+- **`said`** takes the number `heard` gave; 404 `no-turn` for a turn the running service no longer holds.
 
 ## Sends
 

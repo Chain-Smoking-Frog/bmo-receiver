@@ -65,6 +65,8 @@ pub struct Shape {
   /// `{seconds}` the length of a voice message.
   pub reply: String,
   pub audio: String,
+  /// The field of a line said in a live talk.
+  pub aloud: String,
   /// The sender a line names where neither the message nor the agent's record names one.
   pub unknown: String,
   pub album: String,

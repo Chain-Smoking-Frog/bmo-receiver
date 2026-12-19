@@ -29,7 +29,8 @@ pub async fn hear(
   inbound: &super::Inbound,
   files: &[impl Handed],
 ) -> Result<(), Fault> {
-  if !voice(inbound, files) {
+  // A recording heard before its message was kept is not heard again.
+  if inbound.voice_state.as_deref() == Some("heard") || !voice(inbound, files) {
     return Ok(());
   }
 

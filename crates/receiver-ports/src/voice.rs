@@ -34,6 +34,16 @@ pub struct NewBriefing {
   pub asked_by: String,
 }
 
+/// What the engine heard in a sound.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct Heard {
+  /// Empty where no speech was heard.
+  #[serde(default)]
+  pub text: String,
+  #[serde(default)]
+  pub seconds: Option<f64>,
+}
+
 /// A line and the spoken words a caller would have for it, put to the engine's check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,6 +95,9 @@ struct Stop<'a> {
 
 /// Every call the receiver makes on the voice engine.
 pub trait VoiceEngine: Send + Sync {
+  /// The words of one recording, a WAV.
+  fn hear(&self, wav: Vec<u8>) -> BoxFuture<'_, Answer<Heard>>;
+
   /// A line's spoken words put to the engine's check, answered 422 `unconverted-run` where they fail it. The engine
   /// asks no model and keeps nothing.
   fn convert<'a>(&'a self, conversion: &'a NewConversion) -> BoxFuture<'a, Answer<Conversion>>;
@@ -134,6 +147,10 @@ impl HttpVoice {
 }
 
 impl VoiceEngine for HttpVoice {
+  fn hear(&self, wav: Vec<u8>) -> BoxFuture<'_, Answer<Heard>> {
+    Box::pin(async move { self.caller.post_bytes(&["hearings"], &[], "audio/wav", wav).await })
+  }
+
   fn convert<'a>(&'a self, conversion: &'a NewConversion) -> BoxFuture<'a, Answer<Conversion>> {
     Box::pin(async move { self.caller.post(&["spoken-conversions"], conversion).await })
   }

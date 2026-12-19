@@ -13,6 +13,7 @@ use receiver_policy::fill_marks;
 use receiver_policy::roads::ROADS;
 
 use crate::Fault;
+use crate::chat::live;
 use crate::receiver::wake::agents;
 use crate::receiver::{Inbound, Receiver, files, rows};
 use crate::store::settings::get;
@@ -168,6 +169,8 @@ pub struct ShapeLine<'a> {
   pub sender: &'a str,
   pub reply_to: Option<i64>,
   pub audio_seconds: Option<&'a str>,
+  /// Whether it was said in a live talk.
+  pub aloud: bool,
   pub text: &'a str,
   pub notes: &'a [String],
 }
@@ -190,6 +193,10 @@ pub fn shape_line(line: &ShapeLine<'_>) -> String {
 
   if let Some(seconds) = line.audio_seconds {
     fields.push_str(&fill_marks(&shape.audio, &[("seconds", seconds)]));
+  }
+
+  if line.aloud {
+    fields.push_str(&shape.aloud);
   }
 
   self::line(&fields, line.sent_at, line.text, line.notes)
@@ -361,6 +368,7 @@ impl Reading<'_> {
       sender: &sender,
       reply_to: message.reply_to_message_id,
       audio_seconds: seconds,
+      aloud: live::spoken_aloud(self.receiver.db(), message).await?,
       text: &text,
       notes: &notes,
     }))

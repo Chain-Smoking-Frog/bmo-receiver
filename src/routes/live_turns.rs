@@ -1,0 +1,322 @@
+//! A live voice talk's turns (docs/api.md, 「The live talk」): one recording heard, kept as the person's voice message
+//! and answered aloud by the supervisor's live talk as a stream of server-sent events, and the answer cut down to
+//! what was heard of it.
+
+use std::convert::Infallible;
+use std::time::Instant;
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use bmo_chat_client::ChatFileKind;
+use futures_util::StreamExt;
+use receiver_ports::agency::LiveEvent;
+use receiver_ports::http::PortFailure;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+
+use super::accounts::speaker;
+use super::say::{Speaking, carried_after_keeping, files_form, sendable};
+use super::writable::WritableRoom;
+use super::{Answered, Refusal, Served, answered, read, refused, store};
+use crate::chat::live;
+use crate::now_ms;
+use crate::receiver::files::Handed;
+use crate::receiver::incoming::Incoming;
+use crate::receiver::{Context, Inbound, Receiver};
+use crate::roads::providers::Carried;
+use crate::roads::{Road, record};
+use receiver_policy::roads::ROADS;
+
+// What a turn tells its caller: an event's name and data.
+type Told = mpsc::Sender<(&'static str, Value)>;
+
+/// `POST /rooms/{roomId}/live-turns`: a form of `account`, `name`, `since` and one recording, answered with the
+/// events `heard`, `words`, `handed`, then `ended` or `failed`.
+pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Result<Response, Refusal> {
+  let room = writable.room;
+  let receiver: Receiver = (*served.receiver).clone();
+  let mut writer = writable.writer;
+  let mut form = files_form(writer.form().await?, receiver.data_root()).await?;
+  let bad = |why: &str| refused(StatusCode::BAD_REQUEST, "bad-request", why);
+  let name = form.name.as_deref().map(str::trim).filter(|name| !name.is_empty());
+  let (Some(account), Some(name), Some(since)) = (form.account, name.map(str::to_owned), form.since) else {
+    return Err(bad("account, name and since are required"));
+  };
+
+  writer.for_account(Some(account))?.room(&receiver, room).await?;
+  sendable(&receiver, room, &form).await?;
+
+  let supervisor = crate::private_rooms::default_room_of(&receiver, room)
+    .await
+    .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()))?
+    .ok_or_else(|| {
+      refused(
+        StatusCode::FORBIDDEN,
+        "not-own-room",
+        "A live talk is held in a supervisor's own room alone",
+      )
+    })?;
+  let file = match (form.take_files().pop(), form.account) {
+    (Some(file), _) if file.mime().trim().to_ascii_lowercase().starts_with("audio/") => file,
+    _ => return Err(bad("a live turn carries one sound file")),
+  };
+  let speaking = speaker(&receiver, account, &name).await?;
+  let (tell, told) = mpsc::channel(32);
+  let turn = Utterance {
+    receiver,
+    room,
+    supervisor,
+    since,
+    speaking,
+  };
+
+  tokio::spawn(turn.run(file.as_kind(ChatFileKind::VoiceNote), tell));
+
+  let frames = futures_util::stream::unfold(told, |mut told| async move {
+    let (name, data) = told.recv().await?;
+
+    Some((Ok::<_, Infallible>(Event::default().event(name).data(data.to_string())), told))
+  });
+
+  Ok(Sse::new(frames).keep_alive(KeepAlive::default()).into_response())
+}
+
+struct Utterance {
+  receiver: Receiver,
+  room: i64,
+  supervisor: String,
+  since: i64,
+  speaking: Speaking,
+}
+
+// What the live talk answered before it ended or its caller let go.
+#[derive(Default)]
+struct Answer {
+  words: String,
+  first_word_ms: Option<i64>,
+  handed: bool,
+  failed: Option<String>,
+}
+
+impl Utterance {
+  // The turn to its end. A caller that lets go cuts the answering alone: what was said stays in the room, and what
+  // was handed on is handed on.
+  async fn run(self, file: Incoming, tell: Told) {
+    let started = Instant::now();
+    let heard = match self.receiver.units().voice.clone() {
+      Some(voice) => match file.bytes().await {
+        Ok(wav) => voice.hear(wav).await.map_err(|why| why.to_string()),
+        Err(why) => Err(why.to_string()),
+      },
+      None => Err("no voice engine is configured".to_owned()),
+    };
+    let heard = match heard {
+      Ok(heard) => heard,
+      Err(why) => {
+        eprintln!("chat {}: a live turn was not heard: {why}", self.room);
+        let _ = tell.send(("failed", json!({ "code": "unheard" }))).await;
+
+        return;
+      }
+    };
+    let text = heard.text.trim().to_owned();
+    let hear_ms = started.elapsed().as_millis() as i64;
+
+    if text.is_empty() {
+      let _ = tell.send(("heard", json!({ "messageId": null, "text": "", "hearMs": hear_ms }))).await;
+      let _ = tell.send(("ended", json!({ "answerId": null, "firstWordMs": null }))).await;
+
+      return;
+    }
+
+    let (kept, context) = match self.kept(&file, &text, heard.seconds).await {
+      Ok(kept) => kept,
+      Err(why) => {
+        eprintln!("chat {}: what was said in a live turn was not kept: {why}", self.room);
+        let _ = tell.send(("failed", json!({ "code": "unkept" }))).await;
+
+        return;
+      }
+    };
+    let turn = self.receiver.live_turns().open(self.room, kept.message_id, &self.supervisor);
+    let _ = tell
+      .send(("heard", json!({ "messageId": kept.message_id, "text": text, "hearMs": hear_ms })))
+      .await;
+    let carried = Carried::Voice {
+      audio: file.body(),
+      caption: String::new(),
+    };
+    let ((), answer) = tokio::join!(
+      carried_after_keeping(&self.receiver, &kept, self.speaking.said_by.clone(), carried),
+      self.answered(&kept, text, &tell),
+    );
+    let written = turn.lock().await.written(&self.receiver, &answer.words).await;
+    let answer_id = written.unwrap_or_else(|why| {
+      eprintln!("chat {}: {}", self.room, why.detail);
+      None
+    });
+
+    if answer.handed || answer.failed.is_some() {
+      self.handed_on(&kept, &context).await;
+    }
+
+    let last = match answer.failed {
+      Some(code) => ("failed", json!({ "code": code })),
+      None => ("ended", json!({ "answerId": answer_id, "firstWordMs": answer.first_word_ms })),
+    };
+    let _ = tell.send(last).await;
+  }
+
+  // The recording kept as the person's voice message with what was heard already on it, waking nobody.
+  async fn kept(
+    &self,
+    file: &Incoming,
+    text: &str,
+    seconds: Option<f64>,
+  ) -> Result<(Inbound, Context), String> {
+    let receiver = &self.receiver;
+    let message = Inbound {
+      chat_id: self.room,
+      message_id: record::next_number(receiver.db(), self.room).await.map_err(|why| why.detail)?,
+      sender_id: Some(self.speaking.sender_id),
+      sender_name: self.speaking.name.clone(),
+      sent_at: now_ms(),
+      text: ROADS.marks.voice.clone(),
+      image_path: None,
+      image_state: None,
+      transcript: Some(text.to_owned()),
+      voice_seconds: seconds,
+      voice_state: Some("heard".to_owned()),
+      reply_to_message_id: None,
+      quoted_passage: None,
+      via: Road::Record.key().to_owned(),
+      mode: None,
+      via_reader: None,
+      agents_own: None,
+      reader_account: None,
+      album: None,
+    };
+    let context = Context {
+      carries_file: true,
+      ..Context::default()
+    };
+    let room = receiver.roads().room_facts(self.room).await?;
+    let kept = receiver
+      .attachment_kept(&message, &context, room, std::slice::from_ref(file))
+      .await
+      .map_err(|why| why.to_string())?
+      .ok_or("the room keeps no such message")?;
+
+    live::mark(receiver.db(), self.room, kept.message_id, live::LIVE)
+      .await
+      .map_err(|why| why.detail)?;
+    receiver.news().publish(&crate::events::message_changed(self.room, kept.message_id));
+
+    Ok((kept, context))
+  }
+
+  async fn answered(&self, kept: &Inbound, text: String, tell: &Told) -> Answer {
+    let mut answer = Answer::default();
+
+    tokio::select! {
+      () = tell.closed() => {}
+      () = self.converse(kept, text, tell, &mut answer) => {}
+    }
+
+    answer
+  }
+
+  async fn converse(&self, kept: &Inbound, text: String, tell: &Told, answer: &mut Answer) {
+    let asked = Instant::now();
+    let ask = match live::ask(&self.receiver, &self.supervisor, self.since, kept, text).await {
+      Ok(ask) => ask,
+      Err(why) => {
+        eprintln!("chat {}: a live turn's lines were not read: {}", self.room, why.detail);
+        answer.failed = Some("unread".to_owned());
+
+        return;
+      }
+    };
+    let mut events = match self.receiver.units().agency.live_answer(&self.supervisor, &ask).await {
+      Ok(events) => events,
+      Err(why) => {
+        eprintln!("chat {}: the live talk was not asked: {why}", self.room);
+        answer.failed = Some(match why {
+          PortFailure::Answered {
+            answer: Some(said), ..
+          } => said.code,
+          _ => "unreachable".to_owned(),
+        });
+
+        return;
+      }
+    };
+
+    while let Some(event) = events.next().await {
+      match event {
+        LiveEvent::Words(words) => {
+          answer.first_word_ms.get_or_insert_with(|| asked.elapsed().as_millis() as i64);
+          answer.words.push_str(&words);
+          let _ = tell.send(("words", json!({ "text": words }))).await;
+        }
+        LiveEvent::Handed(request) => {
+          answer.handed = true;
+          let _ = tell.send(("handed", json!({ "request": request }))).await;
+        }
+        LiveEvent::Ended => return,
+        LiveEvent::Failed(code) => {
+          answer.failed = Some(code);
+
+          return;
+        }
+      }
+    }
+
+    answer.failed = Some("cut".to_owned());
+  }
+
+  // What was said handed to the supervisor's own round, once the live answer stands before it.
+  async fn handed_on(&self, kept: &Inbound, context: &Context) {
+    let receiver = &self.receiver;
+    let handed = async {
+      live::mark(receiver.db(), self.room, kept.message_id, live::LIVE_HANDED)
+        .await
+        .map_err(|why| why.detail)?;
+
+      let room = receiver.roads().room_facts(self.room).await?;
+
+      receiver.attachment_woken(kept, context, room).await.map_err(|why| why.to_string())
+    };
+
+    if let Err(why) = handed.await {
+      eprintln!("chat {}: live turn {} was not handed on: {why}", self.room, kept.message_id);
+    }
+  }
+}
+
+#[derive(Deserialize)]
+struct Said {
+  #[serde(default)]
+  text: String,
+}
+
+/// `PUT /rooms/{roomId}/live-turns/{messageId}/said`: the turn's answer as far as it was heard.
+pub async fn said(
+  State(served): State<Served>,
+  Path((_, message)): Path<(i64, i64)>,
+  writable: WritableRoom,
+) -> Answered {
+  let room = writable.room;
+  let asked = read::<Said>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let turn = receiver
+    .live_turns()
+    .of(room, message)
+    .ok_or_else(|| refused(StatusCode::NOT_FOUND, "no-turn", "No live turn stands under that message"))?;
+  let answer = turn.lock().await.heard(&receiver, &asked.text).await.map_err(store)?;
+
+  answered(json!({ "answerId": answer }))
+}

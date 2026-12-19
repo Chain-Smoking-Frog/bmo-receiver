@@ -1,0 +1,383 @@
+//! A live voice talk's turns (docs/messages.md, 「The live talk」): a recording heard once and kept as the person's
+//! voice message, the answer told as it is written and kept, a round opened only for what is handed on, and the
+//! answer cut down to what was heard.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use futures_util::StreamExt;
+use futures_util::stream::BoxStream;
+use serde_json::{Value, json};
+use sse_stream::SseStream;
+use tokio::sync::mpsc;
+use tower::ServiceExt;
+
+use bmo_receiver::chat::prompt::{Round, compose};
+use bmo_receiver::receiver::rows;
+use receiver_ports::agency::{LiveEvent, LiveLine};
+use receiver_ports::http::{PortFailure, WireError};
+use receiver_ports::voice::Heard;
+
+use crate::integration::common::Scratch;
+use crate::integration::common::queue::{Front, TOKEN, stood_on};
+use crate::integration::common::session::StandInSession;
+use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, StandInChat, Woken, registration};
+
+const ROOM: i64 = -600;
+const OTHER: i64 = -601;
+
+// A front whose `ROOM` is the default answerer's own room, its engine hearing `heard` in every recording.
+async fn front(heard: &str) -> (Scratch, Front) {
+  let scratch = Scratch::new().await;
+  let front = stood_on(&scratch, 0, vec![Arc::new(StandInChat::new("road-a").holding(&[OTHER]))]).await;
+
+  for (sql, values) in [
+    (
+      r#"INSERT INTO "provider_users" ("provider", "user_id", "sender_id") VALUES ('record', $1, -91) ON CONFLICT DO NOTHING"#,
+      vec![AGENT.into()],
+    ),
+    (
+      r#"INSERT INTO "provider_rooms" ("provider", "room_id", "chat_id", "title") VALUES ('record', $2, $1, 'own')"#,
+      vec![ROOM.into(), AGENT.into()],
+    ),
+  ] {
+    scratch.run(sql, values).await;
+  }
+
+  for room in [ROOM, OTHER] {
+    rows::allow_chat(scratch.db(), room).await.unwrap();
+    scratch
+      .run(
+        r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES ($1, 'a room')"#,
+        vec![room.into()],
+      )
+      .await;
+  }
+
+  front
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![AGENT], None)]);
+  hearing(&front, heard);
+
+  (scratch, front)
+}
+
+fn hearing(front: &Front, text: &str) {
+  *front.standing.voice.hearing.lock().unwrap() = Some(Heard {
+    text: text.to_owned(),
+    seconds: Some(1.5),
+  });
+}
+
+// The next live turn's events, as the test sends them.
+fn scripted(front: &Front) -> mpsc::UnboundedSender<LiveEvent> {
+  let (tell, events) = mpsc::unbounded_channel();
+
+  front.standing.agency.live.lock().unwrap().push_back(Ok(events));
+
+  tell
+}
+
+// The next live turn answered whole with these events.
+fn answering(front: &Front, events: &[LiveEvent]) {
+  let tell = scripted(front);
+
+  for event in events {
+    tell.send(event.clone()).unwrap();
+  }
+}
+
+fn words(text: &str) -> LiveEvent {
+  LiveEvent::Words(text.to_owned())
+}
+
+type Frames = BoxStream<'static, (String, Value)>;
+
+async fn turn(front: &Front, room: i64, since: i64) -> (StatusCode, Frames) {
+  let part = |name: &str, value: &str| {
+    format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+  };
+  let body = format!(
+    "{}{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"turn.wav\"\r\n\
+     content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",
+    part("account", &OWNERS_ACCOUNT.to_string()),
+    part("name", "Someone"),
+    part("since", &since.to_string()),
+  );
+  let answer = front
+    .routes
+    .clone()
+    .oneshot(
+      Request::post(format!("/rooms/{room}/live-turns"))
+        .header("authorization", format!("Bearer {TOKEN}"))
+        .header("content-type", "multipart/form-data; boundary=line")
+        .body(Body::from(body))
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+  let status = answer.status();
+  let frames = SseStream::from_bytes_stream(answer.into_body().into_data_stream())
+    .filter_map(|read| {
+      std::future::ready(
+        read
+          .ok()
+          .and_then(|frame| Some((frame.event?, serde_json::from_str(&frame.data?).ok()?))),
+      )
+    })
+    .boxed();
+
+  (status, frames)
+}
+
+async fn told(frames: Frames) -> Vec<(String, Value)> {
+  frames.collect().await
+}
+
+// The next frame, which must be of `name`.
+async fn next(frames: &mut Frames, name: &str) -> Value {
+  let (event, data) = frames.next().await.expect("a frame");
+
+  assert_eq!(event, name, "{data}");
+
+  data
+}
+
+async fn said(front: &Front, message: i64, text: &str) -> (StatusCode, Value) {
+  let answer = front
+    .routes
+    .clone()
+    .oneshot(
+      Request::put(format!("/rooms/{ROOM}/live-turns/{message}/said"))
+        .header("authorization", format!("Bearer {TOKEN}"))
+        .header("content-type", "application/json")
+        .body(Body::from(json!({ "account": OWNERS_ACCOUNT, "text": text }).to_string()))
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+  let status = answer.status();
+  let bytes = axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+
+  (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+// The room's standing lines in order: their words or what was heard, and the kind each stands under.
+async fn lines(scratch: &Scratch) -> Vec<String> {
+  scratch
+    .texts(
+      r#"SELECT concat_ws('|', COALESCE("agent_name", 'person'), COALESCE("transcript", "text"), "kind") FROM "messages"
+         WHERE "chat_id" = -600 AND "deleted_at" IS NULL ORDER BY "sent_at", "message_id" DESC"#,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_turn_is_heard_once_told_as_it_is_written_and_kept_without_opening_a_round() {
+  let (scratch, front) = front("what time is it").await;
+
+  answering(&front, &[words("It is "), words("noon."), LiveEvent::Ended]);
+
+  let (status, frames) = turn(&front, ROOM, 0).await;
+  let frames = told(frames).await;
+  let names: Vec<&str> = frames.iter().map(|(name, _)| name.as_str()).collect();
+
+  assert_eq!(status, StatusCode::OK);
+  assert_eq!(names, ["heard", "words", "words", "ended"], "{frames:?}");
+  assert_eq!(frames[0].1["text"], "what time is it");
+  assert!(frames[3].1["answerId"].is_i64() && frames[3].1["firstWordMs"].is_i64());
+  assert_eq!(lines(&scratch).await, ["person|what time is it|live", "agent-a|It is noon.|live"]);
+  assert_eq!(front.standing.voice.recordings.lock().unwrap().len(), 1);
+  assert!(front.standing.hearing.asked.lock().unwrap().is_empty(), "a turn is heard once");
+  assert!(front.standing.waking.woken().is_empty());
+}
+
+#[tokio::test]
+async fn a_turn_asks_with_the_talk_since_it_was_switched_on_and_the_other_lines_beside_it() {
+  let (scratch, front) = front("and now").await;
+  let now = bmo_receiver::now_ms();
+
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "kind", "agent_name")
+         VALUES ($1, -1, 5, 'p', $2, 'an earlier talk', 'record', 'live', NULL),
+                ($1, -2, 5, 'p', $3, 'typed words', 'record', NULL, NULL),
+                ($1, -3, -91, 'a', $4, 'said aloud before', 'record', 'live', $5)"#,
+      vec![ROOM.into(), (now - 60_000).into(), (now - 3_000).into(), (now - 2_000).into(), AGENT.into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "message_number_marks" ("chat_id", "lowest") VALUES ($1, -3)"#,
+      vec![ROOM.into()],
+    )
+    .await;
+  answering(&front, &[words("Yes."), LiveEvent::Ended]);
+
+  told(turn(&front, ROOM, now - 10_000).await.1).await;
+
+  let asked = front.standing.agency.live_asked.lock().unwrap().clone();
+  let line = |own, text: &str| LiveLine {
+    own,
+    text: text.to_owned(),
+  };
+
+  assert_eq!(asked[0].0, AGENT);
+  assert_eq!(asked[0].1.said, "and now");
+  assert_eq!(asked[0].1.talk, [line(true, "said aloud before")]);
+  assert_eq!(asked[0].1.recent, [line(false, "an earlier talk"), line(false, "typed words")]);
+}
+
+#[tokio::test]
+async fn what_is_handed_on_or_could_not_be_answered_wakes_the_round_after_the_answer_is_kept() {
+  let (scratch, front) = front("look it up").await;
+
+  answering(&front, &[words("I will look."), LiveEvent::Handed("look".to_owned()), LiveEvent::Ended]);
+
+  let frames = told(turn(&front, ROOM, 0).await.1).await;
+
+  assert_eq!(
+    frames.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
+    ["heard", "words", "handed", "ended"]
+  );
+  assert_eq!(front.standing.waking.woken().len(), 1);
+
+  answering(&front, &[LiveEvent::Failed("full".to_owned())]);
+
+  let frames = told(turn(&front, ROOM, 0).await.1).await;
+
+  assert_eq!(frames.last().unwrap().1["code"], "full");
+
+  front.standing.agency.live.lock().unwrap().push_back(Err(PortFailure::Answered {
+    url: "http://agency/live-answers".to_owned(),
+    status: 409,
+    answer: Some(WireError {
+      code: "live-off".to_owned(),
+      error: "off".to_owned(),
+    }),
+  }));
+
+  let frames = told(turn(&front, ROOM, 0).await.1).await;
+
+  assert_eq!(frames.last().unwrap().1["code"], "live-off");
+  assert_eq!(front.standing.waking.woken().len(), 3);
+  assert_eq!(
+    lines(&scratch).await,
+    [
+      "person|look it up|live-handed",
+      "agent-a|I will look.|live",
+      "person|look it up|live-handed",
+      "person|look it up|live-handed",
+    ]
+  );
+}
+
+#[tokio::test]
+async fn silence_leaves_nothing_and_a_room_that_is_no_supervisors_own_takes_no_turn() {
+  let (scratch, front) = front("  ").await;
+  let frames = told(turn(&front, ROOM, 0).await.1).await;
+
+  assert_eq!(frames[0].1["messageId"], Value::Null);
+  assert_eq!(frames[1].0, "ended");
+  assert!(lines(&scratch).await.is_empty());
+
+  hearing(&front, "hello");
+
+  let (status, _) = turn(&front, OTHER, 0).await;
+
+  assert_eq!(status, StatusCode::FORBIDDEN);
+  assert!(front.standing.agency.live_asked.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_answer_is_cut_down_to_what_was_heard_while_it_is_written_and_after() {
+  let (scratch, front) = front("tell me").await;
+  let tell = scripted(&front);
+  let mut frames = turn(&front, ROOM, 0).await.1;
+  let message = next(&mut frames, "heard").await["messageId"].as_i64().unwrap();
+
+  tell.send(words("First part. Second part.")).unwrap();
+  next(&mut frames, "words").await;
+
+  // Said while the model still writes: nothing writes over it.
+  assert_eq!(said(&front, message, "First part.").await.0, StatusCode::OK);
+  tell.send(LiveEvent::Ended).unwrap();
+  next(&mut frames, "ended").await;
+  assert_eq!(lines(&scratch).await, ["person|tell me|live", "agent-a|First part.|live"]);
+
+  assert_eq!(said(&front, message, "").await.1["answerId"], Value::Null);
+  assert_eq!(lines(&scratch).await, ["person|tell me|live"]);
+
+  assert_eq!(said(&front, message, "One moment.").await.0, StatusCode::OK);
+  assert_eq!(lines(&scratch).await, ["person|tell me|live", "agent-a|One moment.|live"]);
+  assert_eq!(said(&front, message - 100, "x").await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_caller_that_lets_go_cuts_the_answering() {
+  let (_scratch, front) = front("never mind").await;
+  let tell = scripted(&front);
+  let mut frames = turn(&front, ROOM, 0).await.1;
+
+  next(&mut frames, "heard").await;
+  tell.send(words("Well")).unwrap();
+  next(&mut frames, "words").await;
+  drop(frames);
+
+  tell.closed().await;
+}
+
+#[tokio::test]
+async fn a_round_reads_what_the_live_talk_said_as_its_agent_and_marks_it() {
+  let (scratch, front) = front("look it up").await;
+
+  front.standing.agency.carrying_on(Arc::new(StandInSession::new("agent-a@room", "")));
+  answering(&front, &[words("I will look."), LiveEvent::Handed("look".to_owned()), LiveEvent::Ended]);
+  told(turn(&front, ROOM, 0).await.1).await;
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name")
+         VALUES ($1, -50, -91, 'a', 1, 'a typed answer of its own', 'record', $2)"#,
+      vec![ROOM.into(), AGENT.into()],
+    )
+    .await;
+
+  let receiver = front.receiver();
+  let handed = match front.standing.waking.woken()[0] {
+    Woken::Words { message_id, .. } | Woken::File { message_id, .. } => message_id,
+  };
+  let batch = [rows::message(receiver.db(), ROOM, handed, "record").await.unwrap().unwrap()];
+  let composed = compose(
+    &receiver,
+    &Round {
+      agent: AGENT,
+      lane: AGENT,
+      chat_id: ROOM,
+      batch: &batch,
+      instructions: &[],
+      instruction_ids: &[],
+      first_call: true,
+      session: None,
+      pending: &HashSet::new(),
+    },
+  )
+  .await
+  .unwrap();
+  let own = composed
+    .prompt
+    .lines()
+    .find(|line| line.contains("I will look."))
+    .expect("its live line");
+  let theirs = composed
+    .prompt
+    .lines()
+    .find(|line| line.contains("look it up"))
+    .expect("the handed line");
+
+  assert!(own.contains("[aloud][time:"), "{own}");
+  assert!(theirs.contains("[aloud][time:"), "{theirs}");
+  assert!(!composed.prompt.contains("a typed answer of its own"), "{}", composed.prompt);
+}

@@ -1,11 +1,13 @@
 //! In-memory stand-ins for the units a receiver reaches, each answering its port as a test sets it and keeping
 //! what it was asked: a chat service, the gate, the web unit, where the receiver's news is heard, and the wake.
 
+use std::collections::VecDeque;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::sync::mpsc;
 
 use bmo_chat_client::{
   AccountRoomsQuery, AlbumItem, AttachedQuery, AvatarsQuery, ChatAccountWay, ChatAttached, ChatAvatar,
@@ -29,10 +31,10 @@ use bmo_receiver::room_moves::elsewhere::{Elsewhere, HeldBy};
 use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
-  Agency, Agent, Agents, Delivery, Event, Events, FieldRefusal, Forgotten, KeptEvents, Load, NewSupervisor,
-  OpenRun, Output, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role, Run,
-  RunGround, RunLine, RunningJob, Said, Scope, SendAsk, Session, SessionState, Switches, TypedLine,
-  UnitGround,
+  Agency, Agent, Agents, Delivery, Event, Events, FieldRefusal, Forgotten, KeptEvents, LiveAsk, LiveEvent,
+  LiveEvents, Load, NewSupervisor, OpenRun, Output, Passed, PersonGround, Removal, Repository, ResetPoint,
+  Rest, RestKind, Role, Run, RunGround, RunLine, RunningJob, Said, Scope, SendAsk, Session, SessionState,
+  Switches, TypedLine, UnitGround,
 };
 use receiver_ports::brain::{BrainUnit, Joined, Known};
 use receiver_ports::chat::{Chat, ChatAnswer, ChatServices};
@@ -1873,6 +1875,10 @@ pub fn registration(name: &str, label: &str, words: Vec<&str>, window: Option<i6
 /// where a test sets one, every push it was asked with what it says of it (a push failing where it says
 /// nothing), and the session its rounds go on where a test stands one.
 pub struct StandInAgency {
+  /// What each live turn it is asked answers, in order: its events as the test sends them, or a refusal.
+  pub live: Mutex<VecDeque<Result<mpsc::UnboundedReceiver<LiveEvent>, PortFailure>>>,
+  /// Every live turn it was asked, the supervisor and the ask, in order.
+  pub live_asked: Mutex<Vec<(String, LiveAsk)>>,
   pub session: Mutex<Option<Arc<StandInSession>>>,
   /// Every owner whose slots it was asked to give back, in order.
   pub double_releases: Mutex<Vec<String>>,
@@ -1965,6 +1971,8 @@ pub struct StandInAgency {
 impl StandInAgency {
   pub fn new() -> Self {
     StandInAgency {
+      live: Mutex::default(),
+      live_asked: Mutex::default(),
       session: Mutex::default(),
       double_releases: Mutex::default(),
       removals: Mutex::default(),
@@ -2161,6 +2169,20 @@ fn agency_down<T: Send + 'static>(path: &str) -> BoxFuture<'static, Answer<T>> {
 }
 
 impl Agency for StandInAgency {
+  fn live_answer<'a>(&'a self, supervisor: &'a str, ask: &'a LiveAsk) -> BoxFuture<'a, Answer<LiveEvents>> {
+    self.live_asked.lock().unwrap().push((supervisor.to_owned(), ask.clone()));
+
+    let scripted = self.live.lock().unwrap().pop_front().expect("a live answer the test scripted");
+
+    Box::pin(async move {
+      scripted.map(|events| {
+        Box::pin(futures_util::stream::unfold(events, |mut events| async move {
+          events.recv().await.map(|event| (event, events))
+        })) as LiveEvents
+      })
+    })
+  }
+
   fn switches<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<Switches>> {
     let switches = Switches {
       brain_on: !self.brain_off.lock().unwrap().contains(supervisor),
@@ -2951,6 +2973,10 @@ impl Runner for Taken {
 /// state the test gives it, else in the state the test sets for all; a stop ends every briefing of its kind not yet
 /// ended, once the stops the test makes fail have failed. A briefing is taken only once the test lets go of `taking`.
 pub struct StandInVoice {
+  /// What it hears in every recording, none where it cannot be reached.
+  pub hearing: Mutex<Option<receiver_ports::voice::Heard>>,
+  /// Every recording it was handed to hear, in order.
+  pub recordings: Mutex<Vec<Vec<u8>>>,
   pub briefed: Mutex<Vec<NewBriefing>>,
   /// Every line put to the engine's check, in order.
   pub converted: Mutex<Vec<NewConversion>>,
@@ -2979,6 +3005,8 @@ pub fn stand_in_sound(briefing_id: i64) -> Vec<u8> {
 impl StandInVoice {
   pub fn new() -> Self {
     Self {
+      hearing: Mutex::default(),
+      recordings: Mutex::default(),
       briefed: Mutex::default(),
       converted: Mutex::default(),
       refusing: Mutex::default(),
@@ -3111,7 +3139,7 @@ impl BrainUnit for StandInBrain {
 /// The listening tool as a test sets it: what it hears, or the reason it does not, and every path it was handed.
 pub struct StandInHearing {
   answer: Mutex<Option<Result<HearingHeard, String>>>,
-  asked: Mutex<Vec<PathBuf>>,
+  pub asked: Mutex<Vec<PathBuf>>,
 }
 
 impl StandInHearing {
@@ -3169,6 +3197,19 @@ impl Hearing for StandInHearing {
 }
 
 impl VoiceEngine for StandInVoice {
+  fn hear(&self, wav: Vec<u8>) -> BoxFuture<'_, Answer<receiver_ports::voice::Heard>> {
+    self.recordings.lock().unwrap().push(wav);
+
+    let heard = self.hearing.lock().unwrap().clone();
+
+    Box::pin(async move {
+      heard.ok_or_else(|| PortFailure::Transport {
+        url: "http://voice/hearings".to_owned(),
+        why: "the stand-in engine hears nothing".to_owned(),
+      })
+    })
+  }
+
   fn convert<'a>(&'a self, conversion: &'a NewConversion) -> BoxFuture<'a, Answer<Conversion>> {
     Box::pin(async move {
       self.converted.lock().unwrap().push(conversion.clone());
