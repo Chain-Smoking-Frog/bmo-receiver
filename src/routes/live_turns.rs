@@ -2,6 +2,7 @@
 //! and answered aloud by the supervisor's live talk as a stream of server-sent events, and the answer cut down to
 //! what was heard of it.
 
+use std::collections::HashSet;
 use std::convert::Infallible;
 use std::time::Instant;
 
@@ -36,8 +37,8 @@ use receiver_policy::roads::ROADS;
 // What a turn tells its caller: an event's name and data.
 type Told = mpsc::Sender<(&'static str, Value)>;
 
-/// `POST /rooms/{roomId}/live-turns`: a form of `account`, `name`, `since`, `language?` and one recording, answered with the
-/// events `heard`, `words`, `handed`, then `ended` or `failed`.
+/// `POST /rooms/{roomId}/live-turns`: a form of `account`, `name`, `since`, `language?`, `passing?` and one
+/// recording, answered with the events `heard`, `words`, `handed`, then `ended` or `failed`.
 pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Result<Response, Refusal> {
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
@@ -66,6 +67,7 @@ pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Resul
     since,
     speaking,
     language: form.language.take(),
+    passing: std::mem::take(&mut form.passing),
   };
 
   tokio::spawn(turn.run(file.as_kind(ChatFileKind::VoiceNote), tell));
@@ -104,6 +106,22 @@ async fn talked_to(receiver: &Receiver, room: i64, account: i64) -> Result<Strin
     .map_err(|why| unread(why.to_string()))
 }
 
+// Whether every word of what was heard is one of the passing words, each side cut at whatever is no letter or
+// digit; with no passing words nothing passes.
+fn only_passing(text: &str, passing: &[String]) -> bool {
+  let words = |text: &str| -> Vec<String> {
+    text
+      .to_lowercase()
+      .split(|c: char| !c.is_alphanumeric())
+      .filter(|word| !word.is_empty())
+      .map(str::to_owned)
+      .collect()
+  };
+  let passing: HashSet<String> = passing.iter().flat_map(|entry| words(entry)).collect();
+
+  !passing.is_empty() && words(text).iter().all(|word| passing.contains(word))
+}
+
 struct Utterance {
   receiver: Receiver,
   room: i64,
@@ -111,6 +129,7 @@ struct Utterance {
   since: i64,
   speaking: Speaking,
   language: Option<String>,
+  passing: Vec<String>,
 }
 
 // What the live talk answered before it ended or its caller let go.
@@ -146,8 +165,10 @@ impl Utterance {
     let text = heard.text.trim().to_owned();
     let hear_ms = started.elapsed().as_millis() as i64;
 
-    if text.is_empty() {
-      let _ = tell.send(("heard", json!({ "messageId": null, "text": "", "hearMs": hear_ms }))).await;
+    if text.is_empty() || only_passing(&text, &self.passing) {
+      let _ = tell
+        .send(("heard", json!({ "messageId": null, "text": text, "hearMs": hear_ms })))
+        .await;
       let _ = tell.send(("ended", json!({ "answerId": null, "firstWordMs": null }))).await;
 
       return;

@@ -199,7 +199,8 @@ A live voice talk is held in a supervisor's own room or the speaker's private ro
 talk」).
 
 - **A turn's recording is heard by the voice engine** and kept as the person's voice message with its transcript,
-  so it is not heard again. It wakes nobody.
+  so it is not heard again. It wakes nobody. A recording of nothing but the
+  caller's `passing` words is kept no more than silence is.
 - **The answer is the agency's live answer** (agency's `docs/supervisors.md`, 「The live talk」), kept as the
   supervisor's message with no round: the one exception to words going into a room only as a round's `say`.
 - **Both lines are of the kind `live`.** A person's line that was handed on, or could not be answered, is

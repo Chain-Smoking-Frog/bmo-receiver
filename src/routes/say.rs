@@ -257,6 +257,8 @@ pub(super) struct FilesForm {
   pub since: Option<i64>,
   /// The language a live talk is spoken in, as its code.
   pub language: Option<String>,
+  /// Words that alone make a live talk's recording pass unkept, such as a listener's murmurs of assent.
+  pub passing: Vec<String>,
   given: Vec<Incoming>,
 }
 
@@ -294,6 +296,11 @@ pub(super) async fn files_form(mut form: Multipart, data_root: &DataRoot) -> Res
         let code = field.text().await.map_err(unreadable)?;
 
         read.language = Some(code.trim().to_owned()).filter(|code| !code.is_empty());
+      }
+      "passing" => {
+        let words = field.text().await.map_err(unreadable)?;
+
+        read.passing = words.split(',').map(str::to_owned).collect();
       }
       "since" => read.since = leading_integer(&field.text().await.map_err(unreadable)?),
       "text" | "caption" => read.caption = field.text().await.map_err(unreadable)?,

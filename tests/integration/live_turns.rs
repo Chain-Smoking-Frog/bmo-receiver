@@ -98,11 +98,16 @@ fn words(text: &str) -> LiveEvent {
 type Frames = BoxStream<'static, (String, Value)>;
 
 async fn turn(front: &Front, room: i64, since: i64) -> (StatusCode, Frames) {
+  turn_passing(front, room, since, None).await
+}
+
+async fn turn_passing(front: &Front, room: i64, since: i64, passing: Option<&str>) -> (StatusCode, Frames) {
   let part = |name: &str, value: &str| {
     format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
   };
+  let passing = passing.map(|words| part("passing", words)).unwrap_or_default();
   let body = format!(
-    "{}{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"turn.wav\"\r\n\
+    "{passing}{}{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"turn.wav\"\r\n\
      content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",
     part("account", &OWNERS_ACCOUNT.to_string()),
     part("name", "Someone"),
@@ -301,6 +306,28 @@ async fn silence_leaves_nothing_and_a_room_that_is_not_the_speakers_takes_no_tur
   told(turn(&front, OTHER, 0).await.1).await;
 
   assert_eq!(front.standing.agency.live_asked.lock().unwrap()[0].0, AGENT);
+}
+
+#[tokio::test]
+async fn a_recording_of_passing_words_alone_leaves_nothing() {
+  let (scratch, front) = front("Uh-huh, yeah.").await;
+  let passing = Some("yeah, uh-huh, mm");
+  let frames = told(turn_passing(&front, ROOM, 0, passing).await.1).await;
+
+  assert_eq!(frames.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["heard", "ended"]);
+  assert_eq!(frames[0].1["messageId"], Value::Null);
+  assert_eq!(frames[0].1["text"], "Uh-huh, yeah.");
+  assert!(lines(&scratch).await.is_empty());
+  assert!(front.standing.agency.live_asked.lock().unwrap().is_empty());
+  assert!(front.standing.waking.woken().is_empty());
+
+  hearing(&front, "yeah, but wait");
+  answering(&front, &[words("Go on."), LiveEvent::Ended]);
+
+  let frames = told(turn_passing(&front, ROOM, 0, passing).await.1).await;
+
+  assert!(frames[0].1["messageId"].is_i64(), "{frames:?}");
+  assert_eq!(lines(&scratch).await, ["person|yeah, but wait|live", "agent-a|Go on.|live"]);
 }
 
 #[tokio::test]
