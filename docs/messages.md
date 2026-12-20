@@ -210,6 +210,20 @@ talk」).
 - **The answer is cut down to what was heard** by `said`: nothing heard leaves no answer. The room's other chat
   providers keep the answer as it was first carried to them.
 
+## Who spoke
+
+- **A live turn is heard under a talk,** named by its room and the moment the talk began, so the voice engine tells
+  who spoke and holds an unrecognised voice's number only for as long as the talk goes on.
+- **A recognised voice is shown beside the sender, never instead of them.** The message's `sender_id`, `sender_name`
+  and everything judged from them, the owner's rights included, stay those of the account that sent the recording. The
+  message's `heard_speaker` is the shown name of the account the voice belongs to, and `heard_unknown` the number of an
+  unrecognised voice within its talk.
+- **Nothing is shown for a voice alone.** The sender's own voice in a talk of one voice and an unrecognised voice alone in
+  its talk leave both null. Another account's voice, or any recognised voice once the talk has heard two, shows its
+  name, and an unrecognised voice among two or more shows its number.
+- **The agent is told in words that grant nothing:** a live turn's line and a round's note for the message carry the
+  policy's `voice_heard_as` or `voice_heard_unknown` phrase, which says the voice was only recognised.
+
 ## Every kind of message
 
 - **What a message is, the chat service says.** A message arrives as the chat protocol's `ChatMessage`: its words,

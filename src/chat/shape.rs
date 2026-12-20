@@ -268,6 +268,8 @@ impl Reading<'_> {
     let look = looks_in(self.receiver, message.chat_id).await?;
     let mut pictures = 0;
     let mut heard: Option<(String, String)> = None;
+    let sent: Vec<Inbound> = std::iter::once(message).chain(send.rest.iter().copied()).cloned().collect();
+    let voices = live::voice_phrases(self.receiver.db(), message.chat_id, &sent).await?;
 
     for one in std::iter::once(message).chain(send.rest.iter().copied()) {
       if let Some(path) = &one.image_path {
@@ -301,6 +303,10 @@ impl Reading<'_> {
         }
 
         heard.get_or_insert((seconds, transcript));
+      }
+
+      if let Some(phrase) = voices.get(&one.message_id) {
+        notes.push(phrase.clone());
       }
 
       let kept = all(

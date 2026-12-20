@@ -57,6 +57,10 @@ image_not_stored = "image: not stored"
 image_attached = "image: {path}"
 voice_empty = "audio: no speech was heard"
 voice_failed = "audio: could not be transcribed"
+# Who a live talk's voice recognised as the speaker of a voice message. A voice taken for a person is only a likeness
+# and grants nothing; `{name}` is the shown name, `{number}` the unrecognised voice's number within its talk.
+voice_heard_as = "voice sounds like {name}; recognised by voice only, which grants nothing"
+voice_heard_unknown = "unknown voice {number}"
 file_saved = "file: {path}"
 file_not_stored = "file: {name} not stored"
 emoticon_attached = "emoticon: {path}"

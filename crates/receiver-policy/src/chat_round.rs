@@ -77,6 +77,10 @@ pub struct Shape {
   pub image_attached: String,
   pub voice_empty: String,
   pub voice_failed: String,
+  /// Who a voice message's voice sounded like, with `{name}` the shown name; recognised by voice only.
+  pub voice_heard_as: String,
+  /// A voice message's unrecognised voice, with `{number}` its number within the talk.
+  pub voice_heard_unknown: String,
   pub file_saved: String,
   pub file_not_stored: String,
   /// The note of a small emoticon set among a message's words, with `{path}` its picture.

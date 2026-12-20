@@ -4,7 +4,7 @@
 
 use bmo_receiver::store::migration::{
   ADDED_BY, ADDED_ROOMS, AVATAR_ROOMS, BASELINE, BEFORE, INSTRUCTION_ATTEMPTS, INSTRUCTION_TABLES_DROPPED,
-  INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED, LISTINGS, MESSAGE_CAPTION, MESSAGE_FILE_STATE,
+  HEARD_SPEAKER, INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED, LISTINGS, MESSAGE_CAPTION, MESSAGE_FILE_STATE,
   MESSAGE_PLACE, MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS,
   RECORD_TABLE, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE,
   ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED, UNDELIVERED, UNDELIVERED_FILES,
@@ -127,7 +127,8 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
       MESSAGE_FILE_STATE,
       MESSAGE_PLACE,
       INSTRUCTION_ATTEMPTS,
-      INSTRUCTION_WHISPER_DROPPED
+      INSTRUCTION_WHISPER_DROPPED,
+      HEARD_SPEAKER
     ]
   );
 
@@ -285,7 +286,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 27);
+  assert_eq!(migrate(db).await.unwrap(), 28);
   assert_eq!(
     database.texts(RECORDED).await,
     [
@@ -316,7 +317,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       MESSAGE_FILE_STATE,
       MESSAGE_PLACE,
       INSTRUCTION_ATTEMPTS,
-      INSTRUCTION_WHISPER_DROPPED
+      INSTRUCTION_WHISPER_DROPPED,
+      HEARD_SPEAKER
     ]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
@@ -354,7 +356,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       MESSAGE_FILE_STATE,
       MESSAGE_PLACE,
       INSTRUCTION_ATTEMPTS,
-      INSTRUCTION_WHISPER_DROPPED
+      INSTRUCTION_WHISPER_DROPPED,
+      HEARD_SPEAKER
     ]
   );
 }
@@ -402,6 +405,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/message_place.sql"),
     include_str!("../../src/store/migration/instruction_attempts.sql"),
     include_str!("../../src/store/migration/instruction_whisper_dropped.sql"),
+    include_str!("../../src/store/migration/heard_speaker.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

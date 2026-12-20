@@ -19,7 +19,7 @@ use bmo_receiver::chat::prompt::{Round, compose};
 use bmo_receiver::receiver::rows;
 use receiver_ports::agency::{LiveEvent, LiveLine};
 use receiver_ports::http::{PortFailure, WireError};
-use receiver_ports::voice::Heard;
+use receiver_ports::voice::{Heard, Speaker};
 
 use crate::integration::common::queue::{Front, TOKEN, stood_on};
 use crate::integration::common::session::StandInSession;
@@ -70,6 +70,7 @@ fn hearing(front: &Front, text: &str) {
   *front.standing.voice.hearing.lock().unwrap() = Some(Heard {
     text: text.to_owned(),
     seconds: Some(1.5),
+    speaker: None,
   });
 }
 
@@ -420,4 +421,126 @@ async fn a_round_reads_what_the_live_talk_said_as_its_agent_and_marks_it() {
   assert!(own.contains("[aloud][time:"), "{own}");
   assert!(theirs.contains("[aloud][time:"), "{theirs}");
   assert!(!composed.prompt.contains("a typed answer of its own"), "{}", composed.prompt);
+}
+
+fn speaking(front: &Front, key: Option<&str>, unknown: Option<i64>, voices: i64) {
+  *front.standing.voice.hearing.lock().unwrap() = Some(Heard {
+    text: "who is this".to_owned(),
+    seconds: Some(1.5),
+    speaker: Some(Speaker {
+      key: key.map(str::to_owned),
+      unknown,
+      voices,
+    }),
+  });
+}
+
+// An account other than the sender's, shown as `Mina`.
+async fn another_account(scratch: &Scratch) {
+  scratch
+    .run(
+      r#"INSERT INTO "provider_users" ("provider", "user_id", "sender_id") VALUES ('record', 'account:7', 777)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(r#"INSERT INTO "people_names" ("sender_id", "name", "named_at") VALUES (777, 'Mina', 0)"#, vec![])
+    .await;
+}
+
+async fn shown(scratch: &Scratch) -> Vec<String> {
+  scratch
+    .texts(
+      r#"SELECT concat_ws('|', "sender_id", "sender_name", COALESCE("heard_speaker", '-'), COALESCE("heard_unknown"::text, '-'))
+         FROM "messages" WHERE "chat_id" = -600 AND "transcript" IS NOT NULL"#,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_voice_taken_for_another_account_is_shown_while_the_sender_and_rights_stay_the_senders() {
+  let (scratch, front) = front("who is this").await;
+
+  another_account(&scratch).await;
+  speaking(&front, Some("7"), None, 2);
+  answering(&front, &[words("Hi."), LiveEvent::Ended]);
+
+  let mut frames = turn(&front, ROOM, 0).await.1;
+  let heard = next(&mut frames, "heard").await;
+  told(frames).await;
+
+  assert_eq!(heard["heardSpeaker"], "Mina");
+  assert!(heard["heardUnknown"].is_null());
+
+  let talks = front.standing.voice.talks.lock().unwrap().clone();
+
+  assert_eq!(talks, [Some(format!("{ROOM}-0"))]);
+  let sender = shown(&scratch).await;
+  let sender_id = sender[0].split('|').next().unwrap().to_owned();
+
+  assert_eq!(sender, [format!("{sender_id}|Someone|Mina|-")]);
+  assert_ne!(sender_id, "777", "recognising a voice never makes it the sender");
+
+  let asked = front.standing.agency.live_asked.lock().unwrap().clone();
+
+  assert!(asked[0].1.said.starts_with("(voice sounds like Mina; recognised by voice only"), "{}", asked[0].1.said);
+  assert!(asked[0].1.said.ends_with(") who is this"), "{}", asked[0].1.said);
+}
+
+#[tokio::test]
+async fn an_unknown_voice_alone_in_its_talk_and_the_senders_own_voice_alone_show_nothing() {
+  let (scratch, front) = front("who is this").await;
+
+  speaking(&front, None, Some(1), 1);
+  answering(&front, &[words("Hi."), LiveEvent::Ended]);
+  told(turn(&front, ROOM, 0).await.1).await;
+  speaking(&front, Some(&OWNERS_ACCOUNT.to_string()), None, 1);
+  answering(&front, &[words("Hi."), LiveEvent::Ended]);
+
+  let mut frames = turn(&front, ROOM, 0).await.1;
+  let heard = next(&mut frames, "heard").await;
+  told(frames).await;
+
+  assert!(heard["heardSpeaker"].is_null() && heard["heardUnknown"].is_null());
+  let rows = shown(&scratch).await;
+
+  assert_eq!(rows.len(), 2);
+  assert!(rows.iter().all(|row| row.ends_with("|Someone|-|-")), "{rows:?}");
+
+  let asked = front.standing.agency.live_asked.lock().unwrap().clone();
+
+  assert!(asked.iter().all(|(_, ask)| ask.said == "who is this"), "{asked:?}");
+}
+
+#[tokio::test]
+async fn an_unknown_voice_among_several_is_numbered_and_the_round_reads_it_as_a_note() {
+  let (scratch, front) = front("who is this").await;
+
+  speaking(&front, None, Some(2), 3);
+  answering(&front, &[words("Hi."), LiveEvent::Handed("look".to_owned()), LiveEvent::Ended]);
+
+  let mut frames = turn(&front, ROOM, 0).await.1;
+  let heard = next(&mut frames, "heard").await;
+  told(frames).await;
+
+  assert!(heard["heardSpeaker"].is_null());
+  assert_eq!(heard["heardUnknown"], 2);
+  assert!(shown(&scratch).await[0].ends_with("|-|2"));
+
+  let asked = front.standing.agency.live_asked.lock().unwrap().clone();
+
+  assert_eq!(asked[0].1.said, "(unknown voice 2) who is this");
+
+  let message = rows::message(front.receiver().db(), ROOM, heard["messageId"].as_i64().unwrap(), "record")
+    .await
+    .unwrap()
+    .unwrap();
+  let lines = bmo_receiver::chat::shape::Reading {
+    receiver: &front.receiver(),
+  }
+  .lines(&[message])
+  .await
+  .unwrap();
+
+  assert!(lines[0].lines().any(|line| line == "unknown voice 2"), "{}", lines[0]);
 }

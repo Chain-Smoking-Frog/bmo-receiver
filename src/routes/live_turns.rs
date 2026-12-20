@@ -14,6 +14,7 @@ use bmo_chat_client::ChatFileKind;
 use futures_util::StreamExt;
 use receiver_ports::agency::LiveEvent;
 use receiver_ports::http::PortFailure;
+use receiver_ports::voice::Speaker;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -28,6 +29,7 @@ use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::files::Handed;
 use crate::receiver::incoming::Incoming;
+use crate::receiver::reads;
 use crate::receiver::wake::agents;
 use crate::receiver::{Context, Inbound, Receiver};
 use crate::roads::providers::Carried;
@@ -65,6 +67,7 @@ pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Resul
     room,
     supervisor,
     since,
+    account,
     speaking,
     language: form.language.take(),
     passing: std::mem::take(&mut form.passing),
@@ -127,6 +130,8 @@ struct Utterance {
   room: i64,
   supervisor: String,
   since: i64,
+  // The account that sent the recording.
+  account: i64,
   speaking: Speaking,
   language: Option<String>,
   passing: Vec<String>,
@@ -148,7 +153,10 @@ impl Utterance {
     let started = Instant::now();
     let heard = match self.receiver.units().voice.clone() {
       Some(voice) => match file.bytes().await {
-        Ok(wav) => voice.hear(wav, self.language.as_deref()).await.map_err(|why| why.to_string()),
+        Ok(wav) => voice
+          .hear(wav, self.language.as_deref(), Some(&self.talk()))
+          .await
+          .map_err(|why| why.to_string()),
         Err(why) => Err(why.to_string()),
       },
       None => Err("no voice engine is configured".to_owned()),
@@ -183,9 +191,28 @@ impl Utterance {
         return;
       }
     };
+    let (named, unknown) = self.shown(heard.speaker.as_ref()).await;
+
+    if named.is_some() || unknown.is_some() {
+      let marked = live::mark_speaker(self.receiver.db(), self.room, kept.message_id, named.as_deref(), unknown);
+
+      if let Err(why) = marked.await {
+        eprintln!("chat {}: the voice of a live turn was not kept: {}", self.room, why.detail);
+      }
+    }
+
     let turn = self.receiver.live_turns().open(self.room, kept.message_id, &self.supervisor);
     let _ = tell
-      .send(("heard", json!({ "messageId": kept.message_id, "text": text, "hearMs": hear_ms })))
+      .send((
+        "heard",
+        json!({
+          "messageId": kept.message_id,
+          "text": text,
+          "hearMs": hear_ms,
+          "heardSpeaker": named,
+          "heardUnknown": unknown,
+        }),
+      ))
       .await;
     let carried = Carried::Voice {
       audio: file.body(),
@@ -211,6 +238,42 @@ impl Utterance {
     if hand_on {
       self.handed_on(&kept, &context).await;
     }
+  }
+
+  // What names a talk to the voice engine: the room and the moment the talk began.
+  fn talk(&self) -> String {
+    format!("{}-{}", self.room, self.since)
+  }
+
+  // Who to show as the speaker, and the number of an unrecognised voice. A voice of the sender's own account in a talk
+  // of one voice, and an unrecognised voice alone in its talk, show nothing; every other recognised voice shows the
+  // shown name of its account, and an unrecognised voice among several its number.
+  async fn shown(&self, speaker: Option<&Speaker>) -> (Option<String>, Option<i64>) {
+    let Some(speaker) = speaker else {
+      return (None, None);
+    };
+    let several = speaker.voices >= 2;
+    let unknown = speaker.unknown.filter(|_| several);
+    let Some(account) = speaker.key.as_deref().and_then(|key| key.parse::<i64>().ok()) else {
+      return (None, unknown);
+    };
+
+    if account == self.account && !several {
+      return (None, None);
+    }
+
+    (Some(self.name_of(account).await), None)
+  }
+
+  // The shown name of an account, the account's number where it has none.
+  async fn name_of(&self, account: i64) -> String {
+    let db = self.receiver.db();
+    let named = match accounts::identity(db, account).await {
+      Ok(person) => reads::display_name(db, person).await.ok().flatten(),
+      Err(_) => None,
+    };
+
+    named.unwrap_or_else(|| account.to_string())
   }
 
   // The recording kept as the person's voice message with what was heard already on it, waking nobody.

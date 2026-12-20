@@ -86,6 +86,10 @@ pub struct Page {
   pub transcript: Option<String>,
   pub voice_seconds: Option<f64>,
   pub voice_state: Option<String>,
+  /// The shown name of the account whose voice a live talk took the speaker's for, none where it took none.
+  pub heard_speaker: Option<String>,
+  /// The number of an unrecognised voice within its live talk, none where it was none.
+  pub heard_unknown: Option<i64>,
   /// `gathering` while the message's file is on its way, `failed` where it cannot arrive, none otherwise.
   pub file_state: Option<String>,
   pub reply_to_message_id: Option<i64>,
@@ -151,6 +155,8 @@ impl Page {
       transcript: row.try_get("", "transcript")?,
       voice_seconds: row.try_get("", "voice_seconds")?,
       voice_state: row.try_get("", "voice_state")?,
+      heard_speaker: row.try_get("", "heard_speaker")?,
+      heard_unknown: row.try_get("", "heard_unknown")?,
       file_state: row.try_get("", "file_state")?,
       reply_to_message_id: row.try_get("", "reply_to_message_id")?,
       quoted_passage: row.try_get("", "quoted_passage")?,

@@ -89,6 +89,8 @@ pub const MERGED: &[(&str, &str)] = &[
   ("situation_changed", "COALESCE(o.situation_changed, n.situation_changed)"),
   ("line", "COALESCE(o.line, n.line)"),
   ("place", "COALESCE(n.place, o.place)"),
+  ("heard_speaker", "COALESCE(o.heard_speaker, n.heard_speaker)"),
+  ("heard_unknown", "COALESCE(o.heard_unknown, n.heard_unknown)"),
   (
     "reader_account",
     "COALESCE(n.reader_account, o.reader_account, CASE WHEN o.via = $3 THEN (SELECT MAX(r.reader_account)

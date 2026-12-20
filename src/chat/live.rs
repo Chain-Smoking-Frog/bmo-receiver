@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use receiver_policy::chat_round::CHAT_ROUND;
+use receiver_policy::fill_marks;
 use receiver_ports::agency::{LiveAsk, LiveLine};
 use sea_orm::DatabaseConnection;
 
@@ -32,6 +33,72 @@ pub async fn mark(db: &DatabaseConnection, chat_id: i64, message_id: i64, kind: 
   )
   .await
   .map(drop)
+}
+
+/// Who a live talk's voice recognised as a line's speaker, kept with the line beside its sender.
+pub async fn mark_speaker(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  speaker: Option<&str>,
+  unknown: Option<i64>,
+) -> Result<(), Fault> {
+  run(
+    db,
+    r#"UPDATE "messages" SET "heard_speaker" = $3, "heard_unknown" = $4 WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![chat_id.into(), message_id.into(), speaker.into(), unknown.into()],
+  )
+  .await
+  .map(drop)
+}
+
+/// What a line says of the voice it was spoken in, as the policy words it: none for a line no voice was told of.
+pub fn voice_phrase(speaker: Option<&str>, unknown: Option<i64>) -> Option<String> {
+  let shape = &CHAT_ROUND.shape;
+
+  match (speaker, unknown) {
+    (Some(name), _) => Some(fill_marks(&shape.voice_heard_as, &[("name", name)])),
+    (None, Some(number)) => Some(fill_marks(&shape.voice_heard_unknown, &[("number", &number.to_string())])),
+    (None, None) => None,
+  }
+}
+
+/// The phrase of every line among `messages` of one room that carries a recognised voice.
+pub async fn voice_phrases(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  messages: &[Inbound],
+) -> Result<HashMap<i64, String>, Fault> {
+  let Some(first) = messages.iter().map(|message| message.sent_at).min() else {
+    return Ok(HashMap::new());
+  };
+  let rows = all(
+    db,
+    r#"SELECT "message_id", "heard_speaker", "heard_unknown" FROM "messages"
+       WHERE "chat_id" = $1 AND "sent_at" >= $2 AND ("heard_speaker" IS NOT NULL OR "heard_unknown" IS NOT NULL)"#,
+    vec![chat_id.into(), first.into()],
+  )
+  .await?;
+  let mut phrases = HashMap::new();
+
+  for row in &rows {
+    let speaker: Option<String> = row.try_get("", "heard_speaker")?;
+    let unknown: Option<i64> = row.try_get("", "heard_unknown")?;
+
+    if let Some(phrase) = voice_phrase(speaker.as_deref(), unknown) {
+      phrases.insert(row.try_get("", "message_id")?, phrase);
+    }
+  }
+
+  Ok(phrases)
+}
+
+/// A line's words with the phrase of its voice before them, where it has one.
+fn voiced(phrase: Option<&String>, text: String) -> String {
+  match phrase {
+    Some(phrase) => format!("({phrase}) {text}"),
+    None => text,
+  }
 }
 
 // The kind of every live line among `messages` of one room.
@@ -97,8 +164,9 @@ pub async fn ask(
   let latest = rows::recent_messages(db, chat_id, CHAT_ROUND.recent_messages, "").await?;
   let kinds = kinds(db, chat_id, &latest).await?;
   let agents = rows::agent_lines(db, chat_id, &latest).await?;
+  let voices = voice_phrases(db, chat_id, &latest).await?;
   let mut ask = LiveAsk {
-    said,
+    said: voiced(voices.get(&utterance.message_id), said),
     ..LiveAsk::default()
   };
 
@@ -114,7 +182,7 @@ pub async fn ask(
 
     let line = LiveLine {
       own: agents.get(&message.message_id).is_some_and(|agent| agent == supervisor),
-      text,
+      text: voiced(voices.get(&message.message_id), text),
     };
 
     if kinds.contains_key(&message.message_id) && message.sent_at >= since {

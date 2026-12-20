@@ -42,6 +42,23 @@ pub struct Heard {
   pub text: String,
   #[serde(default)]
   pub seconds: Option<f64>,
+  /// Who spoke, where the hearing named a talk and the engine could tell.
+  #[serde(default)]
+  pub speaker: Option<Speaker>,
+}
+
+/// Who spoke in a recording, as the engine judged it. It names a key and never a person.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct Speaker {
+  /// The key a registered person's voice print was kept under; none for a voice not recognised or not judged.
+  #[serde(default)]
+  pub key: Option<String>,
+  /// The number, from 1, of an unrecognised voice within the talk.
+  #[serde(default)]
+  pub unknown: Option<i64>,
+  /// How many different voices the talk has heard so far.
+  #[serde(default)]
+  pub voices: i64,
 }
 
 /// A line and the spoken words a caller would have for it, put to the engine's check.
@@ -95,8 +112,14 @@ struct Stop<'a> {
 
 /// Every call the receiver makes on the voice engine.
 pub trait VoiceEngine: Send + Sync {
-  /// The words of one recording, a WAV, in the language of the code given, else in the one the engine detects.
-  fn hear<'a>(&'a self, wav: Vec<u8>, language: Option<&'a str>) -> BoxFuture<'a, Answer<Heard>>;
+  /// The words of one recording, a WAV, in the language of the code given, else in the one the engine detects. With a
+  /// `talk`, an opaque name the caller gives the conversation, the engine also tells who spoke.
+  fn hear<'a>(
+    &'a self,
+    wav: Vec<u8>,
+    language: Option<&'a str>,
+    talk: Option<&'a str>,
+  ) -> BoxFuture<'a, Answer<Heard>>;
 
   /// A line's spoken words put to the engine's check, answered 422 `unconverted-run` where they fail it. The engine
   /// asks no model and keeps nothing.
@@ -147,10 +170,18 @@ impl HttpVoice {
 }
 
 impl VoiceEngine for HttpVoice {
-  fn hear<'a>(&'a self, wav: Vec<u8>, language: Option<&'a str>) -> BoxFuture<'a, Answer<Heard>> {
+  fn hear<'a>(
+    &'a self,
+    wav: Vec<u8>,
+    language: Option<&'a str>,
+    talk: Option<&'a str>,
+  ) -> BoxFuture<'a, Answer<Heard>> {
     Box::pin(async move {
-      let query: Vec<(&str, String)> =
-        language.map(|code| ("language", code.to_owned())).into_iter().collect();
+      let query: Vec<(&str, String)> = language
+        .map(|code| ("language", code.to_owned()))
+        .into_iter()
+        .chain(talk.map(|talk| ("talk", talk.to_owned())))
+        .collect();
 
       self.caller.post_bytes(&["hearings"], &query, "audio/wav", wav).await
     })
