@@ -645,12 +645,7 @@ async fn a_research_failed_line_is_said_once_and_its_instruction_stays_queued_fo
   );
   assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await, 1);
   assert_eq!(
-    rows(
-      &scratch,
-      r#"SELECT COUNT(*) FROM "instructions" WHERE "rides_for_good" = false"#,
-      vec![]
-    )
-    .await,
+    rows(&scratch, r#"SELECT COUNT(*) FROM "instructions" WHERE "rides" <> 2"#, vec![]).await,
     1,
     "the instruction stays queued for the agent"
   );
