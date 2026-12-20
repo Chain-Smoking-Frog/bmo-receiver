@@ -1371,7 +1371,7 @@ pub struct InstructionRequest {
   #[serde(default)]
   pub publisher: Option<String>,
   /// A fixed line the room hears at once as the service's own as the row is written, its `code` and fields
-  /// (docs/codes.md, 「Fixed lines」): one a unit may ask for alone, `supply-closed`.
+  /// (docs/codes.md, 「Fixed lines」): those a unit may ask for alone, `supply-closed` and `research-failed`.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub line: Option<Value>,
 }

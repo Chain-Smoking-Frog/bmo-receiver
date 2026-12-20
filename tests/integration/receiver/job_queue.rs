@@ -613,24 +613,92 @@ async fn a_supply_closed_line_is_said_once_into_the_room_as_its_instruction_is_w
 }
 
 #[tokio::test]
-async fn an_instruction_carrying_a_line_no_unit_may_ask_for_is_refused_and_writes_nothing() {
+async fn a_research_failed_line_is_said_once_and_its_instruction_stays_queued_for_the_agent() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
   on_record(&scratch).await;
 
-  for line in [json!({ "code": "chat-denied" }), json!({ "code": "supply-closed" })] {
-    let (status, _) = post(
+  let line = json!({ "code": "research-failed", "run": 629, "why": "no TITLE: line" });
+  let body = json!({
+    "agentName": AGENT, "room": PERSONS_ROOM, "said": { "fact": "Research run 629 failed." },
+    "sort": "notice", "kind": "research:failed:629", "run": 629, "line": line,
+  });
+  let (made, first) = post(&front, "/instructions", body.clone()).await;
+
+  assert_eq!(made, StatusCode::CREATED, "{first}");
+
+  let (_, again) = post(&front, "/instructions", body).await;
+
+  assert_eq!(again["id"], first["id"], "the repeat writes no second row");
+  assert_eq!(
+    texts(
+      &scratch,
+      &format!(r#"SELECT "text" || ' | ' || "kind" || ' | ' || "line" FROM "messages" WHERE "chat_id" = {PERSONS_ROOM}"#)
+    )
+    .await,
+    [format!(
+      "research-failed in en | fixed-line | {}",
+      json!({ "code": "research-failed", "fields": { "run": 629, "why": "no TITLE: line" } })
+    )],
+    "the room hears the line once, kept as the fixed line it is",
+  );
+  assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await, 1);
+  assert_eq!(
+    rows(
+      &scratch,
+      r#"SELECT COUNT(*) FROM "instructions" WHERE "rides_for_good" = false"#,
+      vec![]
+    )
+    .await,
+    1,
+    "the instruction stays queued for the agent"
+  );
+}
+
+#[tokio::test]
+async fn an_instruction_carrying_a_line_the_receiver_alone_says_is_refused_and_writes_nothing() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  on_record(&scratch).await;
+
+  let (status, _) = post(
+    &front,
+    "/instructions",
+    json!({ "room": PERSONS_ROOM, "said": { "fact": "a fact" }, "sort": "notice", "line": { "code": "chat-denied" } }),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::BAD_REQUEST);
+  assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await, 0);
+  assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "messages""#, vec![]).await, 0);
+}
+
+#[tokio::test]
+async fn an_instruction_carrying_a_line_that_does_not_read_is_queued_and_says_no_line() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  on_record(&scratch).await;
+
+  for (n, line) in [json!({ "code": "no-such-line" }), json!({ "code": "supply-closed" })]
+    .into_iter()
+    .enumerate()
+  {
+    let (status, body) = post(
       &front,
       "/instructions",
-      json!({ "room": PERSONS_ROOM, "said": { "fact": "a fact" }, "sort": "notice", "line": line }),
+      json!({
+        "room": PERSONS_ROOM, "said": { "fact": format!("a fact {n}") }, "sort": "notice", "line": line,
+      }),
     )
     .await;
 
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{line}");
+    assert_eq!(status, StatusCode::CREATED, "{line}: {body}");
   }
 
-  assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await, 0);
+  assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await, 2);
   assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "messages""#, vec![]).await, 0);
 }
 

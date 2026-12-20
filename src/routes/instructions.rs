@@ -214,7 +214,7 @@ async fn unnamed(receiver: &Receiver, said: i64) -> Result<Option<(i64, String)>
 /// there (「A room given another number」).
 pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Accepted {
   let asked = read::<Instruction>(&body)?;
-  let line = asked.line.clone().map(asked_line).transpose()?;
+  let line = asked.line.clone().map(asked_line).transpose()?.flatten();
   let receiver: Receiver = (*served.receiver).clone();
   // An instruction naming no agent is the default answerer's, the agent that answers every room naming none.
   let queuing = asked.agent_name.clone().unwrap_or_else(|| receiver.default_answerer());
@@ -304,20 +304,24 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
   Ok((StatusCode::CREATED, axum::Json(json!({ "id": id }))))
 }
 
-/// A fixed line an instruction carries, refused 400 where it is no line a unit may ask the room to hear.
-fn asked_line(line: Value) -> Result<FixedLine, Refusal> {
-  match serde_json::from_value::<FixedLine>(line) {
-    Ok(line) if line.asked_by_unit() => Ok(line),
+/// A fixed line an instruction carries: refused 400 where it reads but is the receiver's own to say; none where it
+/// does not read (an unknown code or fields it cannot take), so the instruction is still queued and only the line
+/// goes unsaid.
+fn asked_line(line: Value) -> Result<Option<FixedLine>, Refusal> {
+  match serde_json::from_value::<FixedLine>(line.clone()) {
+    Ok(line) if line.asked_by_unit() => Ok(Some(line)),
     Ok(line) => Err(refused(
       StatusCode::BAD_REQUEST,
       "bad-request",
       &format!("the {} line is the receiver's own to say", line.code()),
     )),
-    Err(why) => Err(refused(
-      StatusCode::BAD_REQUEST,
-      "bad-request",
-      &format!("the line does not read: {why}"),
-    )),
+    Err(why) => {
+      let code = line.get("code").and_then(Value::as_str).unwrap_or("none");
+
+      println!("an instruction's {code} line does not read and goes unsaid: {why}");
+
+      Ok(None)
+    }
   }
 }
 

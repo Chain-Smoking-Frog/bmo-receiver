@@ -251,6 +251,7 @@ session once the setting has changed, one waiting per setting.
 | `session-handed-over` | `agent` (the agent's registered name), `cause` (a `HandoverCause`), `reason` (the asker's words, present only where an asker gave them), `by` (the account key of the person who asked, present only where the receiver knows one) | an agent's session was handed over to a fresh one or started afresh; kept in one room's record alone and sent to no chat service (`docs/unified-bmo.md`, 「The room's line」) |
 | `slept` | `agent` (the agent's registered name), `date` (the day it slept for, `YYYY-MM-DD`), `learned`, `merged`, `closed` (how many memories its sleep wrote, folded together and closed) | an agent's brain slept the night through; the agency asks for it to be kept in the agent's owner's private room, in its record alone, and it is sent to no chat service (`docs/api.md`, 「Kept lines」) |
 | `supply-closed` | `why` (the reason as the agency names it, a kebab-case word), `until` (epoch seconds, or null) | a person's run found no supply source left; the agency asks for it beside the supply fact it queues in the run's room, so the person hears why while no send can go out there (the agency's `docs/supply.md`, 「The facts told」) |
+| `research-failed` | `run` (the research run's number), `why` (the reason the run was closed with) | a research run ended without its result; the research unit asks for it beside the instruction it queues in the room the run answers, so the person hears that it failed and why while the agent's own account waits for a round |
 
 ## Kinds
 

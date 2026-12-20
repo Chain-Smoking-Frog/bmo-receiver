@@ -19,6 +19,7 @@ account-taken-out = "계정 {by}이(가) 계정 {account}을(를) 이 방에서 
 accounts-let-in = "계정 {by}이(가) 계정 {accounts}을(를) 대화상대로 추가했어요."
 unit-let-in = "계정 {by}이(가) {unitName}을(를) 대화상대로 추가했어요."
 supply-closed = "이 방의 실행에 쓸 공급원이 남아 있지 않아 지금은 답할 수 없어요. 설정의 공급에서 확인해 주세요."
+research-failed = "조사 {run}번이 실패했어요. 이유: {why}"
 session-handed-over = "{agent}이(가) 잠들어 기억을 정리하고 새 세션으로 깨어납니다. {reason}"
 slept = "{date} 밤 {agent}의 수면: 새로 익힌 것 {learned}개, 합친 것 {merged}개, 끝낸 것 {closed}개."
 
@@ -37,6 +38,7 @@ account-taken-out = "Account {by} took account {account} out of this room."
 accounts-let-in = "Account {by} let accounts {accounts} into this room."
 unit-let-in = "Account {by} let the members of {unitName} into this room."
 supply-closed = "No supply source is left for runs in this room, so nothing can answer now. Check the supply in your settings."
+research-failed = "Research run {run} failed. Reason: {why}"
 session-handed-over = "{agent} went to sleep to tidy its memories and wakes in a fresh session. {reason}"
 slept = "{agent} slept on the night of {date} and tidied its memory: {learned} learned, {merged} merged, {closed} closed."
 

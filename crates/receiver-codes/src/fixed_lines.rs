@@ -66,6 +66,10 @@ pub enum FixedLine {
   /// while no round can go out there: `why` names the reason as the agency gives it, a kebab-case word the web unit's
   /// packs carry a sentence for, and `until` the moment the source reopens in epoch seconds, where one is named.
   SupplyClosed { why: String, until: Option<i64> },
+  /// A research run ended without its result, said straight to the room it answers so the person hears that it
+  /// failed and why while the agent's own account waits for a round: `run` is the run's number and `why` the reason
+  /// the run was closed with.
+  ResearchFailed { run: i64, why: String },
   /// An agent's brain slept the night through: its one pass over its brain outside every room, told in the agent's
   /// owner's private room and kept in its record alone, never sent to a chat service. `agent` is the agent's
   /// registered name, `date` the day it slept for (`YYYY-MM-DD`), and the counts what the sleep learned, merged and
@@ -92,7 +96,7 @@ impl FixedLine {
   /// (docs/api.md, 「Instructions」): the lines a unit composes and no session can say, and none of the receiver's
   /// own.
   pub fn asked_by_unit(&self) -> bool {
-    matches!(self, Self::SupplyClosed { .. })
+    matches!(self, Self::SupplyClosed { .. } | Self::ResearchFailed { .. })
   }
 
   /// Whether another unit may ask the receiver to keep the line in a room's record alone, sent to no chat service
