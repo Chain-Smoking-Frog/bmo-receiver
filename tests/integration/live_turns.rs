@@ -444,7 +444,10 @@ async fn another_account(scratch: &Scratch) {
     )
     .await;
   scratch
-    .run(r#"INSERT INTO "people_names" ("sender_id", "name", "named_at") VALUES (777, 'Mina', 0)"#, vec![])
+    .run(
+      r#"INSERT INTO "people_names" ("sender_id", "name", "named_at") VALUES (777, 'Mina', 0)"#,
+      vec![],
+    )
     .await;
 }
 
@@ -483,7 +486,11 @@ async fn a_voice_taken_for_another_account_is_shown_while_the_sender_and_rights_
 
   let asked = front.standing.agency.live_asked.lock().unwrap().clone();
 
-  assert!(asked[0].1.said.starts_with("(voice sounds like Mina; recognised by voice only"), "{}", asked[0].1.said);
+  assert!(
+    asked[0].1.said.starts_with("(voice sounds like Mina; recognised by voice only"),
+    "{}",
+    asked[0].1.said
+  );
   assert!(asked[0].1.said.ends_with(") who is this"), "{}", asked[0].1.said);
 }
 

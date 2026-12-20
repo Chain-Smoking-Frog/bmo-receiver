@@ -58,7 +58,9 @@ pub fn voice_phrase(speaker: Option<&str>, unknown: Option<i64>) -> Option<Strin
 
   match (speaker, unknown) {
     (Some(name), _) => Some(fill_marks(&shape.voice_heard_as, &[("name", name)])),
-    (None, Some(number)) => Some(fill_marks(&shape.voice_heard_unknown, &[("number", &number.to_string())])),
+    (None, Some(number)) => {
+      Some(fill_marks(&shape.voice_heard_unknown, &[("number", &number.to_string())]))
+    }
     (None, None) => None,
   }
 }

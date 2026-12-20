@@ -188,6 +188,8 @@ async fn a_message_said_in_a_room_is_read_back_whole() {
         "undelivered": [],
         "reactions": [],
         "forwardedFrom": null,
+        "heardSpeaker": null,
+        "heardUnknown": null,
         "situation": null,
         "files": [],
       })

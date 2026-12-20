@@ -194,7 +194,8 @@ impl Utterance {
     let (named, unknown) = self.shown(heard.speaker.as_ref()).await;
 
     if named.is_some() || unknown.is_some() {
-      let marked = live::mark_speaker(self.receiver.db(), self.room, kept.message_id, named.as_deref(), unknown);
+      let marked =
+        live::mark_speaker(self.receiver.db(), self.room, kept.message_id, named.as_deref(), unknown);
 
       if let Err(why) = marked.await {
         eprintln!("chat {}: the voice of a live turn was not kept: {}", self.room, why.detail);
