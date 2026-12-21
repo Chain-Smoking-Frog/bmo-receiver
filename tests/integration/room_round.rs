@@ -589,6 +589,84 @@ async fn a_pushed_message_of_a_room_that_is_nobody_s_private_room_keeps_no_mark(
 }
 
 #[tokio::test]
+async fn a_room_of_one_person_and_one_supervisor_keeps_and_counts_the_mark_and_a_second_person_ends_it() {
+  const ALONE: i64 = OWNER + 1;
+  const CROWDED: i64 = OWNER + 2;
+
+  let events = Arc::new(Events::new());
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), Some(events.clone())).await;
+
+  for (room, accounts) in [(ALONE, vec![1_i64]), (CROWDED, vec![1, 2])] {
+    round
+      ._scratch
+      .run(
+        r#"INSERT INTO "provider_rooms" ("provider", "room_id", "chat_id", "title") VALUES ($1, $2, $3, 'own')"#,
+        vec![Road::Record.key().into(), room.to_string().into(), room.into()],
+      )
+      .await;
+    round
+      ._scratch
+      .run(
+        r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+        vec![room.into(), AGENT.into()],
+      )
+      .await;
+
+    for account in accounts {
+      round
+        ._scratch
+        .run(
+          r#"INSERT INTO "room_accounts" ("chat_id", "account", "added_by", "added_at") VALUES ($1, $2, $2, 1)"#,
+          vec![room.into(), account.into()],
+        )
+        .await;
+    }
+
+    round._scratch.message(room, 3, OWNER).await;
+  }
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  round.hear(1, FIRST).await;
+  until("the first send", || round.session.working()).await;
+  round.enqueue_in(ALONE, 3, "words of the one").await;
+  round.enqueue_in(CROWDED, 3, "words of the crowd").await;
+  until("both rooms' words pushed into the working send", || {
+    round.pushes().iter().any(|(_, words)| words.contains("words of the one"))
+      && round.pushes().iter().any(|(_, words)| words.contains("words of the crowd"))
+      && events.picture()["queued"] == json!([])
+  })
+  .await;
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
+
+  let listed = asked(&round, "/rooms").await;
+
+  for (room, alone, read) in [(ALONE, true, json!(1)), (CROWDED, false, Value::Null)] {
+    let one = asked(&round, &format!("/rooms/{room}")).await;
+    let in_list = listed["items"].as_array().unwrap().iter().find(|item| item["id"] == room).unwrap();
+    let page = asked(&round, &format!("/rooms/{room}/messages")).await;
+    let message = page["items"].as_array().unwrap().iter().find(|item| item["id"] == 3).unwrap();
+
+    assert_eq!(one["personAndSupervisor"], json!(alone), "{one}");
+    assert_eq!(in_list["personAndSupervisor"], json!(alone), "{in_list}");
+    assert_eq!(message["readCount"], read, "{message}");
+    assert_eq!(marked_read(&round, room).await.len(), usize::from(alone));
+  }
+}
+
+// What a `GET` of the receiver's API answers.
+async fn asked(round: &Round, path: &str) -> Value {
+  let request = Request::get(path)
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .body(Body::empty())
+    .unwrap();
+  let answer = routes(round.standing.receiver.clone(), TOKEN).oneshot(request).await.unwrap();
+
+  assert_eq!(answer.status(), axum::http::StatusCode::OK, "{path}");
+  serde_json::from_slice(&to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap()
+}
+
+#[tokio::test]
 async fn a_round_marks_what_it_handed_only_where_the_program_is_seen_at_work() {
   let events = Arc::new(Events::new());
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), Some(events.clone())).await;

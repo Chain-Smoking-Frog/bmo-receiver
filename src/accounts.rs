@@ -691,6 +691,25 @@ pub async fn privacy(receiver: &Receiver, chat_id: i64) -> Result<Privacy, NotRe
   }
 }
 
+/// Whether a room holds one person and one supervisor. A private room, of an account or sealed, does; any other room
+/// does where the receiver holds it alone, one account is its member and it names at most one supervisor, the
+/// default answerer standing where it names none. A chat service's member list is never read for it.
+pub async fn person_and_supervisor(
+  receiver: &Receiver,
+  chat_id: i64,
+  privacy: Privacy,
+) -> Result<bool, Fault> {
+  if privacy != Privacy::Shared {
+    return Ok(true);
+  }
+
+  Ok(
+    receiver.roads().record_alone(chat_id).await?
+      && members(receiver.db(), chat_id).await?.len() == 1
+      && crate::receiver::figures::answerers(receiver.db(), chat_id).await?.len() <= 1,
+  )
+}
+
 /// Whether a room is a private room of an account the relation store names a platform administrator: read off
 /// the account the room is kept private to, never off a mark on the room.
 pub async fn private_to_administrator(receiver: &Receiver, chat_id: i64) -> bool {

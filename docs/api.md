@@ -221,6 +221,12 @@ placeholder that never moves; the package is never taken from a registry, and no
   or A. The receiver answers both from the room's record, confirmed by the relation store (the account must hold `owner`
   on the room; a store that does not answer finds none), never from a room's members or providers, so a group room
   every other member has left reads null and not sealed. No read asks the agency for them.
+- **`personAndSupervisor`** is true where the room holds one person and one supervisor, the room a console shows as a
+  one-to-one and whose read counts are the receiver's own mark (`docs/messages.md`, 「Read counts」). Every private
+  room, of an account or sealed, does. Any other room does only where the receiver holds it alone, one account is its
+  member and it names at most one supervisor, a supervisor turned off among them and the default answerer standing
+  where it names none. It is read apart from `privateOf`, which says who may write. A room a chat service carries is
+  never judged by its member list.
 - **A room may keep a program of its own** (`docs/unified-bmo.md`, 「A room with a program of its own」).
   `PUT /rooms/{roomId}/own-program` sets it, false where it was never set: every supervisor's rounds in such a
   room go on a session and a serial lane of the room's own, beside that supervisor's rounds in its other rooms,

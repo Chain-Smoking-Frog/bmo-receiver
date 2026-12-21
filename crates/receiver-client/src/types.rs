@@ -65,6 +65,10 @@ pub struct Room {
   pub private_of: Option<i64>,
   /// Whether the room is a private room whose account is not known yet, so no account writes in it.
   pub sealed: bool,
+  /// Whether the room holds one person and one supervisor, a private room among them: the room a console shows
+  /// as a one-to-one.
+  #[serde(default)]
+  pub person_and_supervisor: bool,
   /// Whether the room keeps a program of its own, its supervisors' rounds there going on a lane and a session of
   /// the room's own.
   #[serde(default)]

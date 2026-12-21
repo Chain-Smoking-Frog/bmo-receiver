@@ -110,6 +110,8 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let senders = reads::senders(db, room).await.map_err(store)?;
   let added = added::is_added(db, room).await.map_err(store)?;
   let privacy = accounts::privacy(receiver, room).await.map_err(reached)?;
+  let person_and_supervisor =
+    accounts::person_and_supervisor(receiver, room, privacy).await.map_err(store)?;
   let own_program = own_program::own_program(db, room).await.map_err(store)?;
   let on_list = listed::listed(db, room).await.map_err(store)?;
   let avatar_mode = receiver.roads().avatar_on(room).await;
@@ -130,6 +132,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
     "added": added,
     "privateOf": privacy.account(),
     "sealed": privacy.sealed(),
+    "personAndSupervisor": person_and_supervisor,
     "ownProgram": own_program,
     "listed": on_list,
     "avatarMode": avatar_mode,

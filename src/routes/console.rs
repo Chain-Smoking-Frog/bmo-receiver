@@ -172,6 +172,8 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     let pair = crate::receiver::wake::agents::kept_pair(&receiver, room.chat_id)
       .await
       .map_err(room_unread)?;
+    let person_and_supervisor =
+      accounts::person_and_supervisor(&receiver, room.chat_id, privacy).await.map_err(store)?;
     let standing = Standing {
       allowed: listen_list.contains(&room.chat_id),
       denied: denied.contains(&room.chat_id),
@@ -193,6 +195,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
       "added": added.contains(&room.chat_id),
       "privateOf": privacy.account(),
       "sealed": privacy.sealed(),
+      "personAndSupervisor": person_and_supervisor,
       "ownProgram": own_program,
       "listed": on_list,
       "avatarMode": avatar_mode,
@@ -567,15 +570,13 @@ pub(super) async fn message_shape(
   message_shape_told(receiver, room, page, &telling).await
 }
 
-// The keys whose counts a room's messages are counted over (`docs/messages.md`, 「Read counts」): a room the record
-// keeps as one account's private room is counted on the record's own mark alone, since the one who reads there is
-// the account itself and no chat service's count of it belongs to the room; every other room over the chat
-// services that tell reads.
+// The keys whose counts a room's messages are counted over (`docs/messages.md`, 「Read counts」): a room of one
+// person and one supervisor is counted on the record's own mark alone, since the one who reads there is the agent's
+// session and no chat service's count belongs to the room; every other room over the chat services that tell reads.
 async fn telling_reads(receiver: &Receiver, room: i64) -> Result<Vec<String>, Fault> {
-  if accounts::kept_privacy(receiver.db(), room)
-    .await?
-    .is_some_and(|kept| kept.account().is_some())
-  {
+  let kept = accounts::kept_privacy(receiver.db(), room).await?.unwrap_or(Privacy::Shared);
+
+  if accounts::person_and_supervisor(receiver, room, kept).await? {
     return Ok(vec![Road::Record.key().to_owned()]);
   }
 
