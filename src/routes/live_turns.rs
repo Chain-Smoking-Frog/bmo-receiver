@@ -290,9 +290,7 @@ impl Utterance {
       None
     });
 
-    // A silent answer is not handed on: the model ran and said nothing, which a round does not mend.
-    let unanswered = answer.failed.as_deref().is_some_and(|code| code != "silent");
-    let hand_on = !answer.passed && (answer.handed || unanswered);
+    let hand_on = !answer.passed && (answer.handed || answer.failed.is_some());
     // Only what the agent took as said to it feeds a voice: never side talk, nor a turn it did not judge.
     let said_to_it = answer.ended
       && !answer.passed

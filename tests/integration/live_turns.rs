@@ -311,19 +311,6 @@ async fn what_is_handed_on_or_could_not_be_answered_wakes_the_round_after_the_an
 }
 
 #[tokio::test]
-async fn a_silent_answer_hands_nothing_on() {
-  let (scratch, front) = front("look it up").await;
-
-  answering(&front, &[LiveEvent::Failed("silent".to_owned())]);
-
-  let frames = told(turn(&front, ROOM, 0).await.1).await;
-
-  assert_eq!(frames.last().unwrap().1["code"], "silent");
-  assert!(front.standing.waking.woken().is_empty());
-  assert_eq!(lines(&scratch).await, ["person|look it up|live"]);
-}
-
-#[tokio::test]
 async fn silence_leaves_nothing_and_a_room_that_is_not_the_speakers_takes_no_turn() {
   let (scratch, front) = front("  ").await;
   let frames = told(turn(&front, ROOM, 0).await.1).await;

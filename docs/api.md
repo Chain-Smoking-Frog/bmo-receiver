@@ -743,7 +743,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   `heardUnknown` always null on a turn.
 - **A turn the agency passes,** talk not meant for the agent, is `heard` then `ended` and hands nothing on; a claim
   of a voice adds no event (`docs/messages.md`, 「Claiming a voice」).
-- **`failed` codes** are the agency's (`refused`, `full`, `slow`, `silent`, or its refusal's, `live-off` among
+- **`failed` codes** are the agency's (`refused`, `full`, `slow`, or its refusal's, `live-off` among
   them) and the receiver's own: `unheard` and `unkept`, where nothing was kept, and `unread`, `unreachable` and
   `cut`.
 - **A caller that lets go** cuts the answering; what was said stays in the room.
