@@ -1,0 +1,25 @@
+[package]
+name = "federation"
+description = "The rules every server of a federated room must answer alike: names, canonical bytes, keys, signed events, invite tokens and request signatures."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+# One test target, the harness at tests/main.rs, with a module per file of tests (bmo-chat's
+# docs/conventions.md, 「Rust builds」).
+autotests = false
+
+[dependencies]
+base64.workspace = true
+ed25519-dalek.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+# A server's name is read as the web address it is.
+url.workspace = true
+x25519-dalek.workspace = true
+
+[[test]]
+name = "main"
+path = "tests/main.rs"

@@ -2,7 +2,7 @@
 # and the tools bound to it under `tools/`. The root package also holds the checks that span the repository and
 # the service's integration tests in `tests/`. Each crate and tool is named as a member as it stands.
 [workspace]
-members = ["crates/receiver-client", "crates/receiver-codes", "crates/receiver-policy", "crates/receiver-ports", "crates/room-calls", "crates/tool-call", "tools/rooms", "tools/send", "tools/wait"]
+members = ["crates/federation", "crates/receiver-client", "crates/receiver-codes", "crates/receiver-policy", "crates/receiver-ports", "crates/room-calls", "crates/tool-call", "tools/rooms", "tools/send", "tools/wait"]
 resolver = "3"
 
 [workspace.package]
@@ -13,6 +13,8 @@ license = "MIT"
 [workspace.dependencies]
 async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
+# The bytes of keys, signatures and ids written as text.
+base64 = "0.22.1"
 # A moment written as the room's transcript shows it, in UTC.
 chrono = "0.4.45"
 # The base library the road between units of one machine is taken by: the socket beside a port.
@@ -39,6 +41,10 @@ receiver-client = { path = "crates/receiver-client" }
 receiver-codes = { path = "crates/receiver-codes" }
 receiver-policy = { path = "crates/receiver-policy" }
 receiver-ports = { path = "crates/receiver-ports" }
+# A server's signing key: what its events, tokens and requests are signed with.
+ed25519-dalek = "2.2.0"
+# A server's sealing key, which another server seals a room's keys to.
+x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
 # The env file a placed tool reads the receiver's address and token from.
 dotenvy = "0.15.7"
 room-calls = { path = "crates/room-calls" }
