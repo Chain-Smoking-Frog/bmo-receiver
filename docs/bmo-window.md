@@ -400,8 +400,9 @@ read from the brain itself.
     window and batch stay its own room's.
   - **Which sends take it.** The round's own send takes the lane's waiting words and the working room's quiet
     instructions, and so do the keepalive touch, the situation note's send and the consolidation before a fold,
-    each carried as a quiet round of its room: nothing of its own goes into the room until a push puts words in, the
-    agent's `say` calls are answered, and what it took is settled as a round's is. A send of a room whose round is
+    each carried as a quiet round of its room: until a push puts words in, nothing goes into the room and a `say`
+    into it is refused (「Quiet instruction」); from then on the agent's `say` calls are answered, and what the send
+    took is settled as a round's is. A send of a room whose round is
     already pushing into a run opens nothing of its own (`docs/instruction.md`, 「What came in meanwhile」).
   - **Only while the send works.** Words and quiet instructions are pushed as they arrive, and the round looks at
     its working send every `look_ms` (`chat-round.toml`, `[pushing]`) besides, offering again what the send did not

@@ -1203,8 +1203,10 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   supervisor carries a round at the same time; a round the receiver carries into the same program must be that
   account's own as well. A typist the agency names no account for opens nothing, and an agency that does not
   answer reads as no typed line.
-- **A round the receiver does not carry answers false:** a handoff, a consolidation, the warmer's touch, a voice
-  briefing, a situation note written on its own and a line read aloud. A supervisor carrying no round now, typed or
+- **The session's own sends are recorded only from the words pushed into them:** a consolidation, the warmer's
+  touch and a situation note's send answer false until a push puts words in, and from then on hold the record those
+  words make in their room, judged as a round's is.
+- **A round the receiver does not carry answers false:** a handoff, a voice briefing and a line read aloud. A supervisor carrying no round now, typed or
   carried, answers false, and so does the same supervisor to another receiver process than the one carrying the
   round, which holds no record of it.
 - **Every answer carries `personalRound`,** and every supervisor is judged the same way for the account it acts

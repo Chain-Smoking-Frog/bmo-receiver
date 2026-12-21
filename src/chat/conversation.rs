@@ -2900,7 +2900,9 @@ impl Conversations {
       let follower = Follower::new(self, chat_id);
       let carried = self.0.carrying.carry(asking, held, &follower).await;
 
-      follower.finish();
+      // What is pushed here stays the pushing round's to close: only this send's own picture goes.
+      follower.offered().take();
+      self.0.receiver.news().clear_standing(follower.slot);
 
       return carried;
     };

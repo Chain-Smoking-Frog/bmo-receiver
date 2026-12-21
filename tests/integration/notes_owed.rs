@@ -5,17 +5,23 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::cache::force_reset;
-use bmo_receiver::chat::conversation::{Saying, Timings};
+use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::situation::{owe, owed, update_of, written};
 use bmo_receiver::chat::touch::{TouchOutcome, touch};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
+use bmo_receiver::routes::routes;
 use receiver_codes::SessionReason;
 use receiver_policy::keepalive::KEEPALIVE;
 use receiver_ports::agency::Said;
+use room_calls::sends::{Act, Asked, Asker, SayInput};
+use serde_json::Value;
+use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::session::{StandInSession, handoff_path, session_words, writing_handoff};
@@ -149,6 +155,31 @@ impl Two {
     .await;
     // The round's last writes land after its send ends.
     tokio::time::sleep(Duration::from_millis(100)).await;
+  }
+
+  // A `say` into the owner's chat as the agent's session asks it, and what the receiver answered.
+  async fn say(&self, text: &str) -> Value {
+    let asker = Asker {
+      room: Some(OWNER),
+      via: Some("road-a".to_owned()),
+      agent_name: Some(AGENT.to_owned()),
+      by: Some(format!("chat:{OWNER}")),
+      ..Asker::default()
+    };
+    let act = Act::Say(SayInput {
+      chat: None,
+      via: None,
+      text: text.to_owned(),
+      reply: false,
+      reply_to: None,
+    });
+    let request = Request::post("/sends")
+      .header("authorization", "Bearer the-token")
+      .body(Body::from(serde_json::to_string(&Asked { asker, act }).unwrap()))
+      .unwrap();
+    let answer = routes(self.standing.receiver.clone(), "the-token").oneshot(request).await.unwrap();
+
+    serde_json::from_slice(&to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap()
   }
 
   async fn note_of(&self, chat_id: i64) -> Vec<String> {
@@ -415,6 +446,10 @@ async fn words_that_come_while_the_touch_works_go_into_it_and_open_no_round() {
 
   until("the touch's send", || two.session.prompts().len() == 3 && two.session.working()).await;
 
+  let early = two.say("too early").await;
+
+  assert!(early["refusal"].is_string(), "a quiet send says nothing into its room: {early}");
+
   let room = Room {
     identity: Some(IDENTITY),
     private_to: Some(OWNER),
@@ -438,16 +473,15 @@ async fn words_that_come_while_the_touch_works_go_into_it_and_open_no_round() {
   })
   .await;
 
-  // The agent's own words go out of the send the person's words went into.
-  let line = Saying {
-    words: "answered in the touch".to_owned(),
-    send: None,
-    reply_to: None,
-    via: None,
-    spoken: None,
-  };
+  // The agent's own words go out of the send the person's words went into, once the agency's answer is settled.
+  tokio::time::timeout(Duration::from_secs(20), async {
+    while two.say("answered in the touch").await["refusal"].is_string() {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await
+  .expect("the agent's words never went out");
 
-  receiver.runner().unwrap().say(AGENT, OWNER, OWNER, line).await.unwrap();
   two.session.let_go();
 
   assert_eq!(touching.await.unwrap().outcome, TouchOutcome::Warmed);

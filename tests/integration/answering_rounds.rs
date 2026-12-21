@@ -3,7 +3,8 @@
 //! all, what its working round took in since it began, and that nothing of the record stands once the round has
 //! ended, however it ended. The route naming the account an agent's verbs act as reads this record; what it makes
 //! of it is `tests/integration/acting_accounts.rs`. A send the receiver carries outside a round and outside a
-//! console talk writes no record at all, which is why a handoff, a consolidation, a touch and a note answer false.
+//! console talk writes no record of its own, which is why a handoff answers false, and a consolidation, a touch
+//! and a note do until words are pushed into them.
 
 use std::sync::Arc;
 use std::time::Duration;

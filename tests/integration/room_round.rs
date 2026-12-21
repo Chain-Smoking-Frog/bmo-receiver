@@ -1818,9 +1818,20 @@ async fn a_refused_consolidation_send_never_holds_the_fold() {
 #[tokio::test]
 async fn words_that_come_while_the_consolidation_works_go_into_it_or_wait_for_the_fold() {
   for (said_of_push, sends) in [(Said::Delivered, 2), (Said::Refused, 4)] {
+    let folds_at_round = Arc::new(std::sync::Mutex::new(None));
+    let agency =
+      Arc::new(std::sync::OnceLock::<Arc<crate::integration::common::units::StandInAgency>>::new());
+    let (seen, asked) = (folds_at_round.clone(), agency.clone());
+    let session = StandInSession::new(SESSION, ANSWER).full(false).holding_send(2).acting(move |send| {
+      if send.prompt.contains(LATER)
+        && let Some(agency) = asked.get()
+      {
+        seen.lock().unwrap().get_or_insert(agency.folds.lock().unwrap().len());
+      }
+    });
     let round = Round::stood_reopening(
       timings(),
-      StandInSession::new(SESSION, ANSWER).full(false).holding_send(2),
+      session,
       None,
       StandInChat::new("road-a").owners(OWNER),
       registration(AGENT, "Agent A", vec![ADDRESS], None),
@@ -1829,6 +1840,7 @@ async fn words_that_come_while_the_consolidation_works_go_into_it_or_wait_for_th
     )
     .await;
 
+    let _ = agency.set(round.standing.agency.clone());
     *round.standing.agency.saying.lock().unwrap() = Some(said_of_push);
     round.hear(1, FIRST).await;
     until("the consolidation send", || {
@@ -1846,7 +1858,16 @@ async fn words_that_come_while_the_consolidation_works_go_into_it_or_wait_for_th
     })
     .await;
 
+    let prompts = round.session.prompts();
+
     assert_eq!(round.standing.agency.folds.lock().unwrap().first().map(String::as_str), Some(SESSION));
+    assert_eq!(prompts[1], bmo_receiver::chat::consolidation::instruction(), "{prompts:#?}");
+
+    // The words the push did not take open their round once the fold was asked.
+    if said_of_push == Said::Refused {
+      assert!(prompts[2].contains(LATER), "{prompts:#?}");
+      assert_eq!(folds_at_round.lock().unwrap().unwrap(), 1, "{prompts:#?}");
+    }
   }
 }
 
