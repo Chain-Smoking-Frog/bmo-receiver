@@ -56,21 +56,24 @@ fn a_code_reads_back_and_lists_at_most_three_servers() {
 #[test]
 fn a_live_invite_is_countersigned_and_an_expired_or_forged_one_is_not() {
   let issuer = secret(1).public().signing;
+  let origin = secret(2).public().signing;
   let me = server("c.example");
   let mine = secret(3);
 
   let mut taken = join(ROOM);
-  accept(&mut taken, &issuer, NOW, me.clone(), &mine).unwrap();
+  accept(&mut taken, &origin, &issuer, NOW, me.clone(), &mine).unwrap();
   assert_eq!(taken.verify_acceptance(&mine.public().signing), Ok(()));
 
   let mut late = join(ROOM);
-  assert_eq!(accept(&mut late, &issuer, NOW + 10, me.clone(), &mine), Err(Error::Expired));
+  assert_eq!(accept(&mut late, &origin, &issuer, NOW + 10, me.clone(), &mine), Err(Error::Expired));
   assert_eq!(late.accepted_by, None);
   let mut forged = join(ROOM);
   let other = secret(7).public().signing;
-  assert_eq!(accept(&mut forged, &other, NOW, me.clone(), &mine), Err(Error::Signature));
+  assert_eq!(accept(&mut forged, &origin, &other, NOW, me.clone(), &mine), Err(Error::Signature));
   let mut elsewhere = join(RoomId([4; 32]));
-  assert_eq!(accept(&mut elsewhere, &issuer, NOW, me.clone(), &mine), Err(Error::Room));
+  assert_eq!(accept(&mut elsewhere, &origin, &issuer, NOW, me.clone(), &mine), Err(Error::Room));
+  let mut posing = join(ROOM);
+  assert_eq!(accept(&mut posing, &other, &issuer, NOW, me.clone(), &mine), Err(Error::Key));
   let mut widened = token();
   widened.claims.expires_at += 1;
   assert_eq!(widened.verify(&issuer), Err(Error::Signature));

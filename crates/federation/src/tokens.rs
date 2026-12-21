@@ -58,10 +58,12 @@ impl InviteToken {
   }
 }
 
-/// Takes a join in: checks its signature, its token's signature under `issuer_key` and the token's expiry at
-/// `now`, then countersigns it as `server`. Whether that server and the issuer may do so is the room's judgement.
+/// Takes a join in: holds the key it carries to `origin_key`, the one the joining server's request was verified
+/// under, checks its signature, its token's signature under `issuer_key` and the token's expiry at `now`, then
+/// countersigns it as `server`. Whether that server and the issuer may do so is the room's judgement.
 pub fn accept(
   join: &mut Event,
+  origin_key: &PublicKey,
   issuer_key: &PublicKey,
   now: i64,
   server: ServerName,
@@ -72,7 +74,10 @@ pub fn accept(
   }
   let content: JoinContent =
     serde_json::from_value(join.body.content.clone()).map_err(|_| Error::Malformed("join"))?;
-  join.verify(&content.keys.signing)?;
+  if content.keys.signing != *origin_key {
+    return Err(Error::Key);
+  }
+  join.verify(origin_key)?;
   if *join.body.sender.server() != join.body.origin {
     return Err(Error::Server);
   }
