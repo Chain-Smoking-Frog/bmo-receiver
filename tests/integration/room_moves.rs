@@ -156,6 +156,8 @@ async fn bench() -> Bench {
     INSERT INTO room_deliveries (chat_id, message_id, provider, provider_message_id, delivered_at) VALUES
       ({OLD}, -1, 'road-a', -988, 2000), ({OLD}, -2, 'road-a', -987, 3000), ({OLD}, -2, 'road-a', -986, 3000),
       ({OLD}, -3, 'road-a', NULL, 4000);
+    INSERT INTO answer_watches (agent, chat_id, person, asked, awaited, why, "then", made_at)
+      VALUES ('agent-a', {OLD}, '55', 'which day', 'a day', 'to book', 'book it', 2600);
     INSERT INTO message_reactions (chat_id, message_id, by, emoji, at) VALUES ({OLD}, -1, '55', '👍', 2500);
     INSERT INTO chat_titles (chat_id, title) VALUES ({OLD}, 'Mina at work'), ({NEW}, 'Mina K');
     INSERT INTO added_rooms (chat_id, added_at) VALUES ({OLD}, 900);
@@ -237,6 +239,7 @@ async fn two_rooms_of_one_chat_become_one_and_an_undoing_puts_them_back() {
   assert!(of("added_rooms").contains(&NEW.to_string()));
   assert!(of("chat_reads").contains(r#""last_read_message_id": 30"#));
   assert!(of("message_reactions").contains(r#""message_id": 12"#));
+  assert!(of("answer_watches").contains("which day"));
   assert!(of("messages").contains(&format!(r#""forwarded_room": {NEW}"#)));
   assert!(of("messages").contains(r#""forwarded_message": 10"#));
   assert!(of("room_situations").contains("a note"));

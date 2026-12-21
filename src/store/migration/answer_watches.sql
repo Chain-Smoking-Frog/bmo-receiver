@@ -10,7 +10,8 @@ CREATE TABLE answer_watches (
     awaited text NOT NULL,
     why text NOT NULL,
     "then" text NOT NULL,
-    made_at bigint NOT NULL
+    made_at bigint NOT NULL,
+    rowid bigint GENERATED ALWAYS AS (id) STORED
 );
 
 CREATE INDEX answer_watches_room ON answer_watches (chat_id, agent);
