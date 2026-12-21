@@ -676,6 +676,18 @@ async fn owing(scratch: &Scratch) {
   force_reset(scratch.db(), AGENT, SessionReason::Asked).await.unwrap();
 }
 
+// How many lines of a session handed over the owner's room keeps.
+async fn handover_lines(scratch: &Scratch) -> usize {
+  let sql = format!(r#"SELECT "line" FROM "messages" WHERE "chat_id" = {OWNER} AND "kind" = 'fixed-line'"#);
+
+  scratch
+    .texts(&sql)
+    .await
+    .iter()
+    .filter(|line| line.contains("session-handed-over"))
+    .count()
+}
+
 async fn assert_nothing_owed(scratch: &Scratch) {
   assert_eq!(owed_replacement(scratch.db(), AGENT).await.unwrap(), None);
   assert_eq!(settings::get(scratch.db(), &force_key(AGENT)).await.unwrap(), None);
@@ -698,6 +710,7 @@ async fn the_agencys_asking_stands_in_for_the_replacement_the_receiver_owes() {
   assert_eq!(status, StatusCode::OK, "{body}");
   assert!(!runner.settle_owed(&standing.receiver, AGENT).await, "nothing is left to replace");
   assert_eq!(session.prompts().len(), 1, "one handoff: {:#?}", session.prompts());
+  assert_eq!(handover_lines(&scratch).await, 1, "one line in the room");
   assert_nothing_owed(&scratch).await;
 }
 
@@ -751,5 +764,6 @@ async fn the_fresh_session_the_agency_opens_is_not_judged_against_the_head_the_o
 
   assert!(!runner.settle_owed(&standing.receiver, AGENT).await, "nothing is left to replace");
   assert_eq!(session.prompts().len(), 2, "one handoff, one round: {:#?}", session.prompts());
+  assert_eq!(handover_lines(&scratch).await, 1, "one line in the room");
   assert_eq!(owed_replacement(scratch.db(), AGENT).await.unwrap(), None);
 }
