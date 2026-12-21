@@ -48,6 +48,8 @@ pub struct StandInSession {
   prefix_change: Mutex<Option<String>>,
   // Whether its state says the agency opened it without the handoff it was owed.
   handoff_lost: Mutex<bool>,
+  // Why the agency owes a replacement of its own, as its state names it, where a test sets it.
+  replacement_owed: Mutex<Option<String>>,
   // The generation its state names: none until a test sets one.
   generation: Mutex<serde_json::Value>,
   // The provider its state names.
@@ -101,6 +103,7 @@ impl StandInSession {
       working_for: Mutex::new(Duration::ZERO),
       prefix_change: Mutex::default(),
       handoff_lost: Mutex::default(),
+      replacement_owed: Mutex::default(),
       generation: Mutex::new(json!(null)),
       logged: Mutex::default(),
       provider: Mutex::new("provider-a".to_owned()),
@@ -195,6 +198,11 @@ impl StandInSession {
   /// Its state says, from now on, whether the agency opened it without the handoff it was owed.
   pub fn handoff_lost(&self, lost: bool) {
     *self.handoff_lost.lock().unwrap() = lost;
+  }
+
+  /// Its state names this reason for a replacement the agency owes from now on.
+  pub fn replacement_owed(&self, why: &str) {
+    *self.replacement_owed.lock().unwrap() = Some(why.to_owned());
   }
 
   /// Its state says it is past every fold share from now on, and whether its program carries its own fold.
@@ -358,6 +366,7 @@ impl StandInSession {
       role: None,
       prefix_change_reason: self.prefix_change.lock().unwrap().clone(),
       handoff_lost: *self.handoff_lost.lock().unwrap(),
+      replacement_owed: self.replacement_owed.lock().unwrap().clone(),
     };
 
     Box::pin(async move { Ok(state) })

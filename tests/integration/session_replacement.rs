@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use bmo_chat_client::ChatSend;
 use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::cache::owed_replacement;
 use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
@@ -208,6 +209,24 @@ async fn a_head_the_agency_says_moved_replaces_the_session_once_the_round_that_f
   unified.round(3, "the third words").await;
   assert_eq!(unified.standing.agency.ended(), ended, "the reason kept moves nothing more");
   assert!(unified.session.prompts().len() > count);
+}
+
+#[tokio::test]
+async fn a_replacement_the_agency_says_it_owes_is_left_to_the_agency() {
+  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+
+  unified.round(1, "the first words").await;
+  unified.session.prefix_changed("reload: a prompt document");
+  unified.session.replacement_owed("reload: a prompt document");
+  unified.round(2, "the second words").await;
+
+  assert!(unified.standing.agency.ended().is_empty(), "the agency makes the replacement");
+
+  let prompts = unified.session.prompts();
+
+  assert_eq!(prompts.len(), 2, "no handoff is asked: {prompts:?}");
+  assert!(unified.fixed_lines_said().is_empty(), "no handover is told");
+  assert_eq!(owed_replacement(unified.scratch.db(), AGENT).await.unwrap(), None);
 }
 
 #[tokio::test]

@@ -198,6 +198,8 @@ struct SessionMember {
   prefix_change_reason: Option<String>,
   #[serde(default)]
   handoff_lost: bool,
+  #[serde(default)]
+  replacement_owed: Option<String>,
 }
 
 impl SessionMember {
@@ -223,6 +225,7 @@ impl SessionMember {
       role: self.role.filter(|role| !role.is_empty()),
       prefix_change_reason: self.prefix_change_reason.filter(|why| !why.trim().is_empty()),
       handoff_lost: self.handoff_lost,
+      replacement_owed: self.replacement_owed.filter(|why| !why.trim().is_empty()),
     }
   }
 }
@@ -323,6 +326,9 @@ pub struct SessionState {
   /// then opens on the receiver's transcript.
   #[serde(default, rename = "handoffLost")]
   pub handoff_lost: bool,
+  /// Why the agency owes a replacement of the session that it makes itself, where it owes one.
+  #[serde(default, rename = "replacementOwed")]
+  pub replacement_owed: Option<String>,
 }
 
 /// A supervisor the console registers: the name it is registered by, what it is called in the room, the

@@ -143,6 +143,25 @@ pub async fn replace_owed(receiver: &Receiver, agent: &str, behind: Option<i64>)
     }
   };
 
+  // A replacement the agency owes is its own to make: its handoff request stands in for the receiver's.
+  if let Ok(state) = agency.state(&old).await
+    && let Some(owed) = state.replacement_owed
+  {
+    if let Err(why) = spend_force(db, agent).await {
+      eprintln!("{agent}: the word to start afresh was not spent: {}", why.detail);
+    }
+
+    if let Err(why) = settle_replacement(db, agent).await {
+      eprintln!("{agent}: the replacement owed was not settled: {}", why.detail);
+    }
+
+    println!(
+      "{agent}: session {old} owed a replacement ({reason}) and the agency owes its own ({owed}), which it makes"
+    );
+
+    return false;
+  }
+
   // A session no send of the receiver's went on holds nothing to hand over: the debt is settled as it stands.
   let went_on = active_route(db, agent)
     .await

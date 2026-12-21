@@ -176,7 +176,8 @@
   is started as the replacement ends, so no question waits for its start.
   A handoff the agency asks for ahead of a fresh session it opens, of whatever kind, settles the replacement owed
   and the owner's word to start afresh, and lets go of the head recorded for the old session: that fresh session
-  stands on the head as it now is.
+  stands on the head as it now is. A replacement the receiver owes on a session whose agency state names one the
+  agency owes (`replacementOwed`) is left to the agency, whose handoff request settles it.
 - **A room whose words arrive while the session is replaced is told so, once.** The replacement holds the agent's
   send, so the words wait for the fresh session; the room hears the fixed line `memory-tidying` (`docs/codes.md`,
   「Fixed lines」) as the agent, once for the one replacement, however many messages arrive, and the fresh session
