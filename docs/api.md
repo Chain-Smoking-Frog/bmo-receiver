@@ -1025,7 +1025,7 @@ it for every server; the owner cannot be taken out.
 | `PUT /grants/{user}` | `permissions` | the member holds those from now on |
 | `POST /kicks` | `user` | puts the member out |
 | `POST /leave` | | leaves |
-| `DELETE /invites/{tokenId}` | | takes the code back |
+| `DELETE /invites/{tokenId}` | | takes the code back, for its issuer, the owner or an admin |
 | `POST /ownership` | `to` | offers the ownership |
 | `POST /ownership/accept` | | takes it up |
 | `POST /votes` | `candidate` | votes in an open succession |

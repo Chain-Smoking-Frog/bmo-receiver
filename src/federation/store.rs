@@ -4,8 +4,9 @@ use std::collections::BTreeMap;
 
 use ::federation::crypto::RoomKey;
 use ::federation::events::Event;
-use ::federation::ids::{EventId, RoomId, ServerName};
+use ::federation::ids::{EventId, RoomId, ServerName, UserId};
 use ::federation::keys::KeyDocument;
+use ::federation::tokens::TokenId;
 use sea_orm::{ConnectionTrait, Value};
 use sha2::{Digest, Sha256};
 
@@ -235,6 +236,44 @@ pub async fn drop_room<C: ConnectionTrait>(db: &C, room: RoomId) -> Result<(), F
   run(db, sql, vec![room.to_string().into()]).await?;
 
   Ok(())
+}
+
+pub async fn keep_invite<C: ConnectionTrait>(
+  db: &C,
+  room: RoomId,
+  token: TokenId,
+  issuer: &UserId,
+) -> Result<(), Fault> {
+  let sql = r#"INSERT INTO "federation_invites" ("room_id", "token_id", "issuer") VALUES ($1, $2, $3)"#;
+  run(
+    db,
+    sql,
+    vec![room.to_string().into(), token_name(token)?.into(), issuer.to_string().into()],
+  )
+  .await?;
+
+  Ok(())
+}
+
+/// Whether this server issued the invite for `issuer`.
+pub async fn issued<C: ConnectionTrait>(
+  db: &C,
+  room: RoomId,
+  token: TokenId,
+  issuer: &UserId,
+) -> Result<bool, Fault> {
+  let sql = r#"SELECT 1 AS "n" FROM "federation_invites"
+    WHERE "room_id" = $1 AND "token_id" = $2 AND "issuer" = $3"#;
+  let values = vec![room.to_string().into(), token_name(token)?.into(), issuer.to_string().into()];
+
+  Ok(one(db, sql, values).await?.is_some())
+}
+
+fn token_name(token: TokenId) -> Result<String, Fault> {
+  match serde_json::to_value(token) {
+    Ok(serde_json::Value::String(name)) => Ok(name),
+    _ => Err(unread("token id")),
+  }
 }
 
 /// The federated room kept under a number, where it is one.

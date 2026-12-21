@@ -220,7 +220,8 @@ impl State {
     }
   }
 
-  fn moderates(&self, user: &UserId) -> bool {
+  /// Whether `user` is the owner or an admin.
+  pub fn moderates(&self, user: &UserId) -> bool {
     self.rank(user) <= 1
   }
 

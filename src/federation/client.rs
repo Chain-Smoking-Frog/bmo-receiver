@@ -97,8 +97,8 @@ impl Client {
     if !private_peers {
       builder = builder.dns_resolver(Arc::new(Public));
     }
-    // It fails only where the machine has no TLS roots or resolver, which leaves the receiver no road out.
-    let http = builder.build().unwrap_or_default();
+    // It fails only where the machine has no TLS roots or resolver; a default client would refuse no address.
+    let http = builder.build().expect("the federation client is built");
 
     Self {
       me,

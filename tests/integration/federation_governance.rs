@@ -148,8 +148,14 @@ async fn a_change_is_made_by_those_who_may_and_reaches_both_sides() {
   let (hosts, guests) = (host.account(HOSTS).to_string(), guest.account(GUESTS).to_string());
   let admin = format!("/admins/{guests}");
 
+  let invites = format!("/rooms/{room}/federation/invites?by={HOSTS}");
+  let body = json!({ "by": HOSTS }).to_string();
+  let (_, unspent) = asked(&host, "POST", &invites, "application/json", body).await;
+  let unspent = format!("/invites/{}", unspent["tokenId"].as_str().unwrap());
+
   // A member changes nothing of the room.
   for change in [
+    (("DELETE", unspent.as_str()), json!({})),
     (("PUT", "/settings"), json!({ "title": "Mine" })),
     (("PUT", admin.as_str()), json!({})),
     (("DELETE", admin.as_str()), json!({})),
@@ -221,6 +227,37 @@ async fn a_change_is_made_by_those_who_may_and_reaches_both_sides() {
   assert_eq!(counted(&host, standing).await, 0);
   let named = format!(r#"SELECT count(*) AS "n" FROM "room_supervisors" WHERE "chat_id" = {room}"#);
   assert_eq!(counted(&host, named).await, 0);
+}
+
+#[tokio::test]
+async fn a_member_takes_back_the_invite_it_issued() {
+  let (host, guest, room, there) = pair().await;
+  let guests = guest.account(GUESTS).to_string();
+  let grants = format!("/grants/{guests}");
+  let permissions = json!({ "permissions": ["read", "write", "invite"] });
+  assert_eq!(changed(&host, room, HOSTS, ("PUT", &grants), permissions).await, made_it());
+  settled(&host, &guest).await;
+
+  let path = format!("/rooms/{there}/federation/invites?by={GUESTS}");
+  let body = json!({ "by": GUESTS, "grants": ["read"] }).to_string();
+  let (status, invite) = asked(&guest, "POST", &path, "application/json", body).await;
+  assert!(status.is_success(), "{status} {invite}");
+  let token = format!("/invites/{}", invite["tokenId"].as_str().unwrap());
+
+  assert_eq!(changed(&guest, there, GUESTS, ("DELETE", &token), json!({})).await, made_it());
+}
+
+#[tokio::test]
+async fn a_member_who_leaves_is_gone_from_both_sides() {
+  let (host, guest, room, there) = pair().await;
+  let guests = guest.account(GUESTS).to_string();
+
+  assert_eq!(changed(&guest, there, GUESTS, ("POST", "/leave"), json!({})).await, made_it());
+  settled(&host, &guest).await;
+
+  let seen = view(&host, room).await;
+  assert!(member(&seen, &guests).is_none(), "{seen}");
+  assert_eq!(seen["servers"], json!([host.name]));
 }
 
 #[tokio::test]

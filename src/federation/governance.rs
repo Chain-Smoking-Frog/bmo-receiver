@@ -92,6 +92,13 @@ pub async fn change(receiver: &Receiver, chat: i64, account: i64, change: Change
   if !known.state.members.contains_key(&sender) {
     return Err(NotTaken::Denied);
   }
+  // A revocation by anyone else would stand in the room and take nothing back.
+  if let Change::RevokeInvite(token) = change
+    && !known.state.moderates(&sender)
+    && !store::issued(receiver.db(), room, token, &sender).await?
+  {
+    return Err(NotTaken::Denied);
+  }
   for (kind, content) in written(&known, change)? {
     intake::emit(receiver.db(), federation, room, sender.clone(), kind, content).await?;
   }

@@ -1,6 +1,6 @@
 -- The federated rooms this server holds (`docs/federation.md`): each room's events as they arrived, what waits to
 -- be sent to another server and how long that server is left alone, the key document last read from it, the keys
--- of the rooms' epochs and the encrypted files the server serves.
+-- of the rooms' epochs, who of this server issued each invite and the encrypted files the server serves.
 
 CREATE TABLE federation_rooms (
     room_id text PRIMARY KEY,
@@ -51,6 +51,14 @@ CREATE TABLE federation_messages (
     message_id bigint NOT NULL,
     rowid bigint GENERATED ALWAYS AS IDENTITY,
     PRIMARY KEY (room_id, event_id)
+);
+
+CREATE TABLE federation_invites (
+    room_id text NOT NULL,
+    token_id text NOT NULL,
+    issuer text NOT NULL,
+    rowid bigint GENERATED ALWAYS AS IDENTITY,
+    PRIMARY KEY (room_id, token_id)
 );
 
 CREATE TABLE federation_media (

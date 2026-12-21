@@ -26,7 +26,7 @@ const INDEXES: &str = "SELECT indexname::text FROM pg_indexes
   ORDER BY indexname";
 
 // Every table of the schema, the migrator's own record among them.
-const MADE: [&str; 69] = [
+const MADE: [&str; 70] = [
   "account_keeping",
   "added_rooms",
   "agent_avatar_sets",
@@ -44,6 +44,7 @@ const MADE: [&str; 69] = [
   "denied_chats",
   "federation_epochs",
   "federation_events",
+  "federation_invites",
   "federation_media",
   "federation_messages",
   "federation_outbox",

@@ -150,6 +150,7 @@ pub async fn invite(
   let servers = std::iter::once(federation.name.clone()).chain(others).take(CODE_SERVERS).collect();
 
   let token_id = token.claims.token_id;
+  store::keep_invite(receiver.db(), room, token_id, &token.claims.issuer).await?;
   let code = InviteCode {
     room,
     token,
