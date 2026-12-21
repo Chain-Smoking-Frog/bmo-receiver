@@ -186,7 +186,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `POST /pinned-rooms` | `room`, one room stood last; `account?` | `roomIds` |
 | `DELETE /pinned-rooms/{roomId}` | `account?` | `roomIds` |
 | `PUT /room-holders/{holderName}` | `address`, `holdings` (each `name` and `effect`: `kept` or `warns`) | 204 |
-| `DELETE /rooms/{roomId}` | `by` (a platform administrator, in a room they govern), `dryRun` | what the removal would do, or what it took |
+| `DELETE /rooms/{roomId}` | `by` (a platform administrator, in a room they govern; needed without `holder`), `holder` (the unit that holds the room, removing it as itself; names no account), `dryRun` | what the removal would do, or what it took |
 
 - **A change of a room's supervisors cuts no round running in it.** A round of a supervisor the room named before
   the change, or names after it, finishes as it started, and the list holds from the room's next round. So the
