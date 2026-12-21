@@ -43,6 +43,9 @@ pub struct Heard {
   pub text: String,
   #[serde(default)]
   pub seconds: Option<f64>,
+  /// What the hearing took, as the engine says it.
+  #[serde(default)]
+  pub timings: serde_json::Value,
   /// Who spoke, where the hearing named a talk and the engine could tell.
   #[serde(default)]
   pub speaker: Option<Speaker>,

@@ -506,7 +506,7 @@ as a call that did not reach.
 
 Its `docs/boundary-api.md` and `docs/openapi.json`, in camelCase and behind its token, at the `voice` the
 configuration names: `POST /hearings` with a WAV body, answering the `text` and `seconds` of a live turn's
-recording, heard under the `talk` it names, with `speaker` (`key`, `unknown`, `voices`, `score`, `utterance`) where
+recording, heard in the `language` and under the `talk` it names, with its `timings` (`device`, `nodeMs`) and `speaker` (`key`, `unknown`, `voices`, `score`, `utterance`) where
 the engine could tell who spoke; `POST /voiceprints/{key}/learnings` with `talk`, `utterances` and, for a claim,
 `consent`, which takes what the talk heard into the key's print; `GET /voiceprints/{key}`, of which the receiver reads
 `seconds` and `consentedAt` (404 where none is kept), and `DELETE /voiceprints/{key}` (a 404 is no failure); `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,

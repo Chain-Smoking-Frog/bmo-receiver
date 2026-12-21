@@ -61,6 +61,7 @@ pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Resul
     _ => return Err(bad("a live turn carries one sound file")),
   };
   let speaking = speaker(&receiver, account, &name).await?;
+  let language = form.language.take().unwrap_or_else(|| receiver.deployment().language.clone());
   let (tell, told) = mpsc::channel(32);
   let turn = Utterance {
     receiver,
@@ -69,7 +70,7 @@ pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Resul
     since,
     account,
     speaking,
-    language: form.language.take(),
+    language,
     passing: std::mem::take(&mut form.passing),
   };
 
@@ -150,7 +151,7 @@ struct Utterance {
   // The account that sent the recording.
   account: i64,
   speaking: Speaking,
-  language: Option<String>,
+  language: String,
   passing: Vec<String>,
 }
 
@@ -167,15 +168,37 @@ struct Answer {
   failed: Option<String>,
 }
 
+impl Answer {
+  // An answer that neither ended nor failed was let go by its caller.
+  fn outcome(&self) -> String {
+    match &self.failed {
+      Some(code) => format!("failed {code}"),
+      None if !self.ended => "cut by the caller".to_owned(),
+      None if self.passed => "passed".to_owned(),
+      None if self.claimed.is_some() => "claimed".to_owned(),
+      None if self.handed => "handed".to_owned(),
+      None => "answered".to_owned(),
+    }
+  }
+}
+
 impl Utterance {
-  // The turn to its end. A caller that lets go cuts the answering alone: what was said stays in the room, and what
-  // was handed on is handed on.
+  // The turn to its end, and the one line it leaves in the log.
   async fn run(self, file: Incoming, tell: Told) {
+    let mut line = json!({});
+
+    line["outcome"] = json!(self.taken(file, tell, &mut line).await);
+    eprintln!("chat {}: live turn {line}", self.room);
+  }
+
+  // A caller that lets go cuts the answering alone: what was said stays in the room, and what was handed on is handed
+  // on. What the turn came to is answered.
+  async fn taken(&self, file: Incoming, tell: Told, line: &mut Value) -> String {
     let started = Instant::now();
     let heard = match self.receiver.units().voice.clone() {
       Some(voice) => match file.bytes().await {
         Ok(wav) => voice
-          .hear(wav, self.language.as_deref(), Some(&self.talk()))
+          .hear(wav, Some(&self.language), Some(&self.talk()))
           .await
           .map_err(|why| why.to_string()),
         Err(why) => Err(why.to_string()),
@@ -188,11 +211,24 @@ impl Utterance {
         eprintln!("chat {}: a live turn was not heard: {why}", self.room);
         let _ = tell.send(("failed", json!({ "code": "unheard" }))).await;
 
-        return;
+        return "failed unheard".to_owned();
       }
     };
     let text = heard.text.trim().to_owned();
     let hear_ms = started.elapsed().as_millis() as i64;
+
+    line["hearMs"] = json!(hear_ms);
+    line["device"] = heard.timings["device"].clone();
+    line["nodeMs"] = heard.timings["nodeMs"].clone();
+
+    if let Some(speaker) = &heard.speaker {
+      line["speaker"] = json!({
+        "key": speaker.key,
+        "unknown": speaker.unknown,
+        "score": speaker.score,
+        "voices": speaker.voices,
+      });
+    }
 
     if text.is_empty() || only_passing(&text, &self.passing) {
       let _ = tell
@@ -200,7 +236,7 @@ impl Utterance {
         .await;
       let _ = tell.send(("ended", json!({ "answerId": null, "firstWordMs": null }))).await;
 
-      return;
+      return "no words".to_owned();
     }
 
     let (kept, context) = match self.kept(&file, &text, heard.seconds).await {
@@ -209,9 +245,12 @@ impl Utterance {
         eprintln!("chat {}: what was said in a live turn was not kept: {why}", self.room);
         let _ = tell.send(("failed", json!({ "code": "unkept" }))).await;
 
-        return;
+        return "failed unkept".to_owned();
       }
     };
+
+    line["messageId"] = json!(kept.message_id);
+
     let (named, unknown) = self.shown(heard.speaker.as_ref()).await;
 
     if named.is_some() || unknown.is_some() {
@@ -255,6 +294,7 @@ impl Utterance {
     let said_to_it = answer.ended
       && !answer.passed
       && (!answer.words.trim().is_empty() || answer.handed || answer.claimed.is_some());
+    let outcome = answer.outcome();
     let last = match answer.failed {
       Some(code) => ("failed", json!({ "code": code })),
       None => ("ended", json!({ "answerId": answer_id, "firstWordMs": answer.first_word_ms })),
@@ -277,6 +317,8 @@ impl Utterance {
 
       voices::heard(&self.receiver, said).await;
     }
+
+    outcome
   }
 
   // What names a talk to the voice engine: the room and the moment the talk began.

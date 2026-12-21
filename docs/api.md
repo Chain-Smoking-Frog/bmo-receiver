@@ -728,7 +728,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body | Answers |
 |---|---|---|
-| `POST /rooms/{roomId}/live-turns` | a form: `account`, `name`, `since` (the moment the talk was switched on, epoch milliseconds), `language?` (the code of the language spoken, else detected), `passing?` (words separated by commas) and one `file` that is a WAV | server-sent events, below |
+| `POST /rooms/{roomId}/live-turns` | a form: `account`, `name`, `since` (the moment the talk was switched on, epoch milliseconds), `language?` (the code of the language spoken, else the rooms' language), `passing?` (words separated by commas) and one `file` that is a WAV | server-sent events, below |
 | `PUT /rooms/{roomId}/live-turns/{messageId}/said` | `account`, `text` (the answer as far as it was heard) | `answerId`, the message the answer stands under, or null where none does |
 
 - **A turn is taken in a supervisor's own room, answered by that supervisor, or in the speaker's own private room or

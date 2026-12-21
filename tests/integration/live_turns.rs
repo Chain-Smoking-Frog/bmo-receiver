@@ -71,6 +71,7 @@ fn hearing(front: &Front, text: &str) {
   *front.standing.voice.hearing.lock().unwrap() = Some(Heard {
     text: text.to_owned(),
     seconds: Some(1.5),
+    timings: Value::Null,
     speaker: None,
   });
 }
@@ -104,16 +105,27 @@ async fn turn(front: &Front, room: i64, since: i64) -> (StatusCode, Frames) {
 }
 
 async fn turn_passing(front: &Front, room: i64, since: i64, passing: Option<&str>) -> (StatusCode, Frames) {
+  turn_formed(front, room, since, passing, Some("en")).await
+}
+
+async fn turn_formed(
+  front: &Front,
+  room: i64,
+  since: i64,
+  passing: Option<&str>,
+  language: Option<&str>,
+) -> (StatusCode, Frames) {
   let part = |name: &str, value: &str| {
     format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
   };
   let passing = passing.map(|words| part("passing", words)).unwrap_or_default();
+  let language = language.map(|code| part("language", code)).unwrap_or_default();
   let body = format!(
-    "{passing}{}{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"turn.wav\"\r\n\
+    "{passing}{language}{}{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"turn.wav\"\r\n\
      content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",
     part("account", &OWNERS_ACCOUNT.to_string()),
     part("name", "Someone"),
-    part("since", &since.to_string()) + &part("language", "en"),
+    part("since", &since.to_string()),
   );
   let answer = front
     .routes
@@ -204,6 +216,18 @@ async fn a_turn_is_heard_once_told_as_it_is_written_and_kept_without_opening_a_r
   assert_eq!(recordings[0].1.as_deref(), Some("en"));
   assert!(front.standing.hearing.asked.lock().unwrap().is_empty(), "a turn is heard once");
   assert!(front.standing.waking.woken().is_empty());
+}
+
+#[tokio::test]
+async fn a_turn_naming_no_language_is_heard_in_the_rooms_language() {
+  let (_scratch, front) = front("what time is it").await;
+
+  answering(&front, &[words("Noon."), LiveEvent::Ended]);
+  told(turn_formed(&front, ROOM, 0, None, None).await.1).await;
+
+  let recordings = front.standing.voice.recordings.lock().unwrap().clone();
+
+  assert_eq!(recordings[0].1.as_deref(), Some(front.receiver().deployment().language.as_str()));
 }
 
 #[tokio::test]
@@ -466,6 +490,7 @@ fn speaking(front: &Front, key: Option<&str>, unknown: Option<i64>, voices: i64)
   *front.standing.voice.hearing.lock().unwrap() = Some(Heard {
     text: "who is this".to_owned(),
     seconds: Some(1.5),
+    timings: Value::Null,
     speaker: Some(Speaker {
       key: key.map(str::to_owned),
       unknown,
@@ -598,6 +623,7 @@ fn voiced(front: &Front, key: Option<&str>, unknown: Option<i64>, utterance: u64
   *front.standing.voice.hearing.lock().unwrap() = Some(Heard {
     text: "something said".to_owned(),
     seconds: Some(1.5),
+    timings: Value::Null,
     speaker: Some(Speaker {
       key: key.map(str::to_owned),
       unknown,
