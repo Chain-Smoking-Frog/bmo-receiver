@@ -55,6 +55,11 @@ impl DataRoot {
     &self.root
   }
 
+  /// The server's federation keys and the encrypted files it serves to other servers.
+  pub fn federation(&self) -> PathBuf {
+    self.root.join("federation")
+  }
+
   /// The message-file store: the folder `BMO_COLLECT_DIR` names, the data root's own otherwise.
   pub fn collected(&self) -> PathBuf {
     moved(std::env::var_os("BMO_COLLECT_DIR")).unwrap_or_else(|| self.root.join("collected"))

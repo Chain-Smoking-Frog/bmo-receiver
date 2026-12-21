@@ -340,6 +340,7 @@ dependencies = [
  "bmo-chat-client",
  "chrono",
  "clap",
+ "federation",
  "futures-util",
  "headers",
  "image",

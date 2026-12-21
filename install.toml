@@ -87,6 +87,9 @@ token = "{{file.prefix:bmo-cache-warmer/data/token}}"
 base = "http://127.0.0.1:{{port.brain.server}}"
 token = "{{token.brain.service}}"
 
+[federation]
+address = "{{input.web.public-address}}"
+
 [roads]
 '''
 

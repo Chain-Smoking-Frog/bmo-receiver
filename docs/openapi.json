@@ -6077,6 +6077,245 @@
         ]
       }
     },
+    "/federation/v1/events": {
+      "put": {
+        "operationId": "federationEvents",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: federation-off, federation-unsigned, federation-rate, bad-request, federation-denied, failed"
+          }
+        },
+        "summary": "Events of federated rooms another server sends, signed by its key.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "federation-off",
+          "federation-unsigned",
+          "federation-rate",
+          "bad-request",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
+    "/federation/v1/media/{hash}": {
+      "get": {
+        "operationId": "federationMedia",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hash",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: federation-off, federation-unsigned, federation-rate, federation-unknown, failed"
+          }
+        },
+        "summary": "An encrypted file of a room the asking server is in.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "federation-off",
+          "federation-unsigned",
+          "federation-rate",
+          "federation-unknown",
+          "failed"
+        ]
+      }
+    },
+    "/federation/v1/rooms/{room}/join": {
+      "post": {
+        "operationId": "federationJoin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: federation-off, federation-unsigned, federation-rate, bad-request, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "Where a join on an invite follows, or the join taken in and the room's events.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "federation-off",
+          "federation-unsigned",
+          "federation-rate",
+          "bad-request",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
+    "/federation/v1/rooms/{room}/missing": {
+      "post": {
+        "operationId": "federationMissing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: federation-off, federation-unsigned, federation-rate, bad-request, federation-unknown, federation-not-member, failed"
+          }
+        },
+        "summary": "The events of a room not among or before those another server has.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "federation-off",
+          "federation-unsigned",
+          "federation-rate",
+          "bad-request",
+          "federation-unknown",
+          "federation-not-member",
+          "failed"
+        ]
+      }
+    },
+    "/federation/v1/server": {
+      "get": {
+        "operationId": "federationServer",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: federation-off, failed"
+          }
+        },
+        "summary": "This server's key document, for another server of a federated room.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "federation-off",
+          "failed"
+        ]
+      }
+    },
     "/handoffs/{sessionId}": {
       "post": {
         "operationId": "handOff",

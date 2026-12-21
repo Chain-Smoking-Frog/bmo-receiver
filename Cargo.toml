@@ -40,6 +40,7 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 # Unicode classes stand on because a digit class is read over any script's words.
 regex = { version = "1.13.1", default-features = false, features = ["std", "unicode"] }
 receiver-client = { path = "crates/receiver-client" }
+federation = { path = "crates/federation" }
 receiver-codes = { path = "crates/receiver-codes" }
 receiver-policy = { path = "crates/receiver-policy" }
 receiver-ports = { path = "crates/receiver-ports" }
@@ -120,6 +121,8 @@ inventory.workspace = true
 headers.workspace = true
 # The shapes a text is cut by.
 regex.workspace = true
+# The rules every server of a federated room answers alike.
+federation.workspace = true
 receiver-client.workspace = true
 receiver-codes.workspace = true
 receiver-policy.workspace = true

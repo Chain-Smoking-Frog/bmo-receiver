@@ -510,6 +510,8 @@ pub struct Receiver {
   typing: Arc<OnceLock<Arc<dyn Typing>>>,
   touching: Arc<OnceLock<Arc<dyn Touching>>>,
   place: Arc<OnceLock<Arc<str>>>,
+  // This server's part among the servers of a federated room, where it has an address for them.
+  federation: Option<Arc<crate::federation::Federation>>,
   // The rooms this receiver has launched for and the moment the last first launch was given, by which a room's
   // first launch is spaced from another room's (docs/bmo-window.md, 「Quiet instruction」).
   launches: Arc<tokio::sync::Mutex<Launches>>,
@@ -657,6 +659,7 @@ impl Receiver {
       typing: Arc::default(),
       touching: Arc::default(),
       place: Arc::default(),
+      federation: None,
       launches: Arc::default(),
       replacing: Arc::default(),
       handovers: Arc::default(),
@@ -794,6 +797,16 @@ impl Receiver {
     self.platform_mode = mode;
     self.admin_senders = Arc::new(crate::relations::AdminSenders::new(mode));
     self
+  }
+
+  /// The same receiver, reaching and answering other servers as `federation` sets out.
+  pub fn in_federation(mut self, federation: crate::federation::Federation) -> Self {
+    self.federation = Some(Arc::new(federation));
+    self
+  }
+
+  pub fn federation(&self) -> Option<&Arc<crate::federation::Federation>> {
+    self.federation.as_ref()
   }
 
   /// How the receiver judges permissions.

@@ -34,7 +34,7 @@ of its own.
   (`POST /rooms/{roomId}/messages/{messageId}/forwards`) and the two of 「The live talk」. Those take the console's token, or the key of a unit that
   holds `receiver/words:*`, and a call under the receiver's own is refused 403 `forbidden` before anything is read or written, so no shell holding the receiver's
   token speaks in a room as a person; a deployment naming no console token refuses them to every caller. The cache
-  warmer's ping is the one route outside the bearer check: its URL carries the receiver's token as `token`, since
+  warmer's ping is one of the routes outside the bearer check, with the federation's: its URL carries the receiver's token as `token`, since
   the warmer sends no header. A unit calling under a key of its own sends it as the bearer, and the receiver asks the
   web unit whether the unit holds the relation the route needs (`docs/receiver.md`, 「Who may call the
   receiver」): 403 `forbidden` where it does not, 503 `not-ready` where the service does not answer.
@@ -984,9 +984,23 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 - **The points** are `room-title` (the room's title, or null), `typed-line` (the context a typed line goes on
   with, or null) and `road-verbs` (the verbs the road performs).
-- **The warmer's ping** is the one route outside the bearer check; the token stands in the URL the receiver
+- **The warmer's ping** is one of the routes outside the bearer check, with the federation's; the token stands in the URL the receiver
   registered. Its body is the warmer's own published body, `kind` among it optional, and a `skipped` answer
   carries its code (`docs/codes.md`, 「SkipReason」), which the warmer requires of every skip.
+
+## Federation
+
+What another server of a federated room reaches (`docs/federation.md`). These stand outside the bearer check: each
+but the first is answered only to a request signed with the asking server's key, and a server with no address
+answers `federation-off`.
+
+| Route | Takes | Answers |
+|---|---|---|
+| `GET /federation/v1/server` | | this server's signed key document |
+| `PUT /federation/v1/events` | `events` | `kept`, how many were new and truly signed |
+| `POST /federation/v1/rooms/{room}/missing` | `have`, the newest events the asker holds | `events` not among or before them, oldest first, and `more` |
+| `POST /federation/v1/rooms/{room}/join` | `token`, or `join`, the signed join event | `prev` and `depth` the join follows, or the room's `events` |
+| `GET /federation/v1/media/{hash}` | | the encrypted file's bytes |
 
 ## The voice briefing
 

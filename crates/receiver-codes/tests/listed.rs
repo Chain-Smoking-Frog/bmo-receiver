@@ -8,8 +8,8 @@ use http::StatusCode;
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 use receiver_codes::draws::{DrawAsked, DrawLine, DrawResult};
 use receiver_codes::{
-  AvatarRefusal, Code, Fact, FileFillRefusal, FileUnsent, FixedLine, HandoverCause, HealthFact,
-  MessageActRefusal, OwnerSendRefusal, ReceiverError, Refused, RemovalLeft, RoomAccountRefusal,
+  AvatarRefusal, Code, Fact, FederationRefusal, FileFillRefusal, FileUnsent, FixedLine, HandoverCause,
+  HealthFact, MessageActRefusal, OwnerSendRefusal, ReceiverError, Refused, RemovalLeft, RoomAccountRefusal,
   RoomAdditionRefusal, RoomMembersRefusal, RoomReadRefusal, RoomRemovalRefusal, RoomRemovalWarning,
   RoundOpening, RunTitle, SendRefusal, SessionReason, SettingFact, SkipReason, SupervisorFact,
   SupervisorRefusal, TalkRefusal, VoiceFact, VoiceRefusal,
@@ -32,6 +32,7 @@ fn enums() -> Vec<(&'static str, Names, &'static [&'static str])> {
   vec![
     ("AvatarRefusal", Codes, AvatarRefusal::VARIANTS),
     ("MessageActRefusal", Codes, MessageActRefusal::VARIANTS),
+    ("FederationRefusal", Codes, FederationRefusal::VARIANTS),
     ("FileFillRefusal", Codes, FileFillRefusal::VARIANTS),
     ("OwnerSendRefusal", Codes, OwnerSendRefusal::VARIANTS),
     ("TalkRefusal", Codes, TalkRefusal::VARIANTS),

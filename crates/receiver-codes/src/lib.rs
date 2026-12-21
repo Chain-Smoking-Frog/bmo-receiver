@@ -37,6 +37,7 @@ macro_rules! refused {
 
 pub mod avatars;
 pub mod draws;
+pub mod federation;
 pub mod file_fills;
 pub mod fixed_lines;
 pub mod health;
@@ -56,6 +57,7 @@ pub mod voice;
 
 pub use avatars::AvatarRefusal;
 pub use draws::{DrawAsked, DrawLine, DrawResult};
+pub use federation::FederationRefusal;
 pub use file_fills::FileFillRefusal;
 pub use fixed_lines::FixedLine;
 pub use health::HealthFact;
@@ -87,6 +89,8 @@ pub trait Refused: Code + Display {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ReceiverError {
   #[error(transparent)]
+  Federation(#[from] FederationRefusal),
+  #[error(transparent)]
   FileFill(#[from] FileFillRefusal),
   #[error(transparent)]
   Supervisor(#[from] SupervisorRefusal),
@@ -113,6 +117,7 @@ pub enum ReceiverError {
 impl ReceiverError {
   fn inner(&self) -> &dyn Refused {
     match self {
+      Self::Federation(refusal) => refusal,
       Self::FileFill(refusal) => refusal,
       Self::Supervisor(refusal) => refusal,
       Self::OwnerSend(refusal) => refusal,

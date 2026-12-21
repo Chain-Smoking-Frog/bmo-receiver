@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use crate::Error;
 use crate::events::{Event, Kind, RedactContent};
-use crate::ids::{EventId, RoomId, UserId};
+use crate::ids::{EventId, RoomId, ServerName, UserId};
 use crate::keys::PublicKey;
 use crate::state::{Content, Deed, State};
 use crate::tokens::TokenId;
@@ -31,9 +31,17 @@ pub struct Resolution {
   /// The messages that count and were not redacted, in the room's order.
   pub messages: Vec<EventId>,
   valid: BTreeSet<EventId>,
+  authentic: BTreeSet<EventId>,
 }
 
 impl Resolution {
+  /// Whether a server keeps an event, counting or not: it and every event before it are signed under a key the
+  /// room has held for their server, a join also countersigned under one. This only widens as events arrive, so
+  /// servers that hold different views still come to hold the same events.
+  pub fn is_authentic(&self, id: &EventId) -> bool {
+    self.authentic.contains(id)
+  }
+
   /// Whether an event counts.
   pub fn is_valid(&self, id: &EventId) -> bool {
     self.valid.contains(id)
@@ -232,6 +240,50 @@ impl<'a> Graph<'a> {
     if valid && let Some(bit) = node.power {
       pass.power.insert(bit);
     }
+  }
+
+  fn authentic(&self) -> BTreeSet<EventId> {
+    let mut keys: BTreeMap<&ServerName, BTreeSet<PublicKey>> = BTreeMap::new();
+    let mut held = vec![false; self.nodes.len()];
+    for (place, node) in self.nodes.iter().enumerate() {
+      let server = node.sender().server();
+      let signed = |keys: &BTreeMap<&ServerName, BTreeSet<PublicKey>>| {
+        keys.get(server).is_some_and(|known| known.iter().any(|key| node.signed_by(key)))
+      };
+      if !node.prev.iter().all(|at| held[*at]) {
+        continue;
+      }
+      held[place] = match &node.content {
+        Content::Create(created) => {
+          keys.entry(server).or_default().insert(created.signing);
+          true
+        }
+        Content::Join(join) => {
+          let countersigned = node.copies.iter().any(|copy| {
+            copy.accepted_by.as_ref().is_some_and(|accepted| {
+              keys
+                .get(&accepted.server)
+                .is_some_and(|known| known.iter().any(|key| copy.verify_acceptance(key).is_ok()))
+            })
+          });
+          let held = countersigned && node.signed_by(&join.keys.signing);
+          if held {
+            keys.entry(server).or_default().insert(join.keys.signing);
+          }
+          held
+        }
+        Content::ServerKey(rotation) => {
+          let held = signed(&keys);
+          let known = keys.entry(server).or_default();
+          if held && known.iter().any(|key| rotation.verify(server, key).is_ok()) {
+            known.insert(rotation.keys.signing);
+          }
+          held
+        }
+        _ => signed(&keys),
+      };
+    }
+    self.nodes.iter().zip(held).filter(|(_, held)| *held).map(|(node, _)| node.id).collect()
   }
 
   fn ancestors(&self, place: usize) -> Vec<bool> {
@@ -524,5 +576,6 @@ pub fn resolve(room: RoomId, events: &[Event]) -> Result<Resolution, Error> {
     order: graph.nodes.iter().map(|node| node.id).collect(),
     messages,
     valid: valid.collect(),
+    authentic: graph.authentic(),
   })
 }

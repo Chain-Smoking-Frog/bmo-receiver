@@ -34,6 +34,13 @@ keyed = ["agency", "gate"]
 [console]
 token = "console-token"
 
+# Federated rooms (docs/federation.md): the console's public address, by which other servers reach this one; empty
+# or left out, this server joins none. `private_peers` lets peers stand at private addresses over plain HTTP, for
+# tests alone.
+[federation]
+address = "https://console.example/bmo/"
+private_peers = false
+
 # Each unit the receiver calls, with its base address and the token it takes. Every unit takes one, the cache
 # warmer included: its token stands in its data root's `token` file.
 [agency]

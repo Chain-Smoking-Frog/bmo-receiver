@@ -1948,6 +1948,90 @@ pub fn openapi() -> Value {
     vec!["unauthorized", "bad-request", "failed"]
   );
   add!(
+    "GET",
+    "/federation/v1/server",
+    "federationServer",
+    "Federation",
+    "This server's key document, for another server of a federated room.",
+    vec![],
+    None,
+    vec![(200, json_answer::<Value>(&mut generator))],
+    vec!["federation-off", "failed"]
+  );
+  add!(
+    "PUT",
+    "/federation/v1/events",
+    "federationEvents",
+    "Federation",
+    "Events of federated rooms another server sends, signed by its key.",
+    vec![],
+    Some(generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut generator))],
+    vec![
+      "federation-off",
+      "federation-unsigned",
+      "federation-rate",
+      "bad-request",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "POST",
+    "/federation/v1/rooms/{room}/missing",
+    "federationMissing",
+    "Federation",
+    "The events of a room not among or before those another server has.",
+    vec![name_parameter("room")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut generator))],
+    vec![
+      "federation-off",
+      "federation-unsigned",
+      "federation-rate",
+      "bad-request",
+      "federation-unknown",
+      "federation-not-member",
+      "failed"
+    ]
+  );
+  add!(
+    "POST",
+    "/federation/v1/rooms/{room}/join",
+    "federationJoin",
+    "Federation",
+    "Where a join on an invite follows, or the join taken in and the room's events.",
+    vec![name_parameter("room")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut generator))],
+    vec![
+      "federation-off",
+      "federation-unsigned",
+      "federation-rate",
+      "bad-request",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "GET",
+    "/federation/v1/media/{hash}",
+    "federationMedia",
+    "Federation",
+    "An encrypted file of a room the asking server is in.",
+    vec![name_parameter("hash")],
+    None,
+    vec![(200, bytes_answer())],
+    vec![
+      "federation-off",
+      "federation-unsigned",
+      "federation-rate",
+      "federation-unknown",
+      "failed"
+    ]
+  );
+  add!(
     "DELETE",
     "/rooms/{roomId}",
     "removeRoom",

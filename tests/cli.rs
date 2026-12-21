@@ -13,7 +13,7 @@ use serde_json::json;
 use crate::tool_env::configuration;
 
 // The commands the binary declares, as its subcommands' names come to.
-const COMMANDS: [&str; 23] = [
+const COMMANDS: [&str; 24] = [
   "serve",
   "routes",
   "deliver-waiting",
@@ -37,10 +37,11 @@ const COMMANDS: [&str; 23] = [
   "notice-switch",
   "default-answerer",
   "message",
+  "federation",
 ];
 
 // What the help lists: the commands, and the built-in `help` beside them.
-const LISTED: [&str; 24] = [
+const LISTED: [&str; 25] = [
   "serve",
   "routes",
   "deliver-waiting",
@@ -64,6 +65,7 @@ const LISTED: [&str; 24] = [
   "notice-switch",
   "default-answerer",
   "message",
+  "federation",
   "help",
 ];
 

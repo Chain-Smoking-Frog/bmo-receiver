@@ -24,6 +24,10 @@ Beside its own listen address, its token and its database it names, for each uni
 address and the token that unit takes. A chat service's base address names the receiver's `/chat` prefix, where
 the protocol's receiving-side routes stand.
 
+`[federation]` names the console's public address under `address`, by which the other servers of a federated room
+reach this one (`docs/federation.md`); left out or empty, this server joins none, and an address that names no
+server is refused at load. `private_peers` lets peers stand at private addresses over plain HTTP, for tests alone.
+
 How permissions are judged is no setting of this file: the platform mode is read once at start from
 `env/platform-mode` under the data root it names (`docs/receiver.md`, 「Who may do what」).
 

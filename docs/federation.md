@@ -25,3 +25,10 @@ room from the same events.
   room; a server draws the next one when the servers change, and hands earlier keys to a server without them
   where the room shows its history. A message is bound to its room, sender and epoch, and each file has its
   own key.
+- Servers reach each other at `https://<server name>/api/federation/v1/…`, which the console passes on to the
+  receiver's `/federation/v1/…`, the path a request is signed over. Only public addresses are called.
+- A server keeps every truly signed event, whether or not it counts now, so that servers come to hold the same
+  events. It sends the events it writes to each other server of the room, waiting twice as long after each
+  failure, to an hour, and asks for what follows its newest events once a server answers again.
+- Its keys are files under the data root's `federation` folder. `bmo-receiver federation rotate-key` makes new
+  ones; each room is told under the key it knows, and the replaced keys are kept.

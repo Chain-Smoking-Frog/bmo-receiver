@@ -11,6 +11,7 @@ mod brain;
 mod briefing;
 mod console;
 mod events;
+mod federation;
 mod figures;
 mod file_fills;
 mod grants;
@@ -459,6 +460,11 @@ pub fn served() -> Vec<String> {
         "POST /chat/presence-changes",
         "POST /chat/read-changes",
         "POST /warmer/ping",
+        "GET /federation/v1/server",
+        "PUT /federation/v1/events",
+        "POST /federation/v1/rooms/{room}/missing",
+        "POST /federation/v1/rooms/{room}/join",
+        "GET /federation/v1/media/{hash}",
       ]
       .into_iter()
       .map(|name| name.to_owned()),
@@ -491,7 +497,10 @@ pub fn routes(receiver: Receiver, bearers: impl Into<Bearers>) -> Router {
   // this route alone reads it, outside the bearer check every other route answers behind.
   let hook = Router::new().route("/warmer/ping", post(hooks::ping)).with_state(served);
 
-  let led = from_fn_with_state(receiver, room_moves::lead).layer(served_routes.merge(hook));
+  // Other servers of a federated room sign each request with their key in place of a bearer.
+  let others = federation::routes(receiver.clone());
+
+  let led = from_fn_with_state(receiver, room_moves::lead).layer(served_routes.merge(hook).merge(others));
 
   // The number a request names its room by is read before its route is found, so an old one finds the new room's.
   Router::new().fallback_service(led)

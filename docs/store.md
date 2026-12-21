@@ -58,6 +58,12 @@ takes it outright: the table holds no default agent.
 | `people_reads` | a message an agent's book of a room has read, and when the mark was made | agent, room and message |
 | `room_windows` | when a room's window for an agent closes, in epoch milliseconds (`docs/wake.md`, 「The names and the window」) | room and agent |
 | `run_records` | what one of a room's runs wrote down beside it: the run it was written under, the kind of record, its words, the number of the row it wrote, whether it woke the agent and when (`docs/answer-checks.md`) | its number |
+| `federation_rooms` | a federated room this server holds, under the hash of its create event, with the number the receiver keeps it under where it has one (`docs/federation.md`) | room |
+| `federation_events` | one copy of a federated room's signed event, as it arrived | room, event and copy |
+| `federation_peers` | another server: the key document last read from it, and how long it is left alone after a failed send | server |
+| `federation_outbox` | an event waiting to be sent to another server | server, room and event |
+| `federation_epochs` | the key of an epoch of a federated room | room and epoch |
+| `federation_media` | an encrypted file the server serves to a room's other servers | file and room |
 | `bmo_rooms` | a room a supervisor's one shared session has answered in (`docs/unified-bmo.md`) | room |
 | `bmo_session_rooms` | a room a chat session has been given the context of | session and room |
 | `collected_items` | a file a message carried, kept in the message-file store (`docs/room-files.md`) | its number; one per room, message and the file's id among its message's files, `file_unique_id` |

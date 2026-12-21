@@ -22,6 +22,7 @@ mod double_slots;
 mod avatar_switch;
 mod expiry;
 mod failure_orders;
+mod federation_routes;
 mod handed_sends;
 mod handoff_lines;
 mod handoffs;

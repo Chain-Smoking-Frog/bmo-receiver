@@ -326,3 +326,18 @@ fn a_deployment_leaves_a_keyed_list_that_holds_every_unit() {
 
   assert_eq!(after, before);
 }
+
+#[test]
+fn the_federation_address_names_the_server_and_an_empty_one_turns_it_off() {
+  let data = tempfile::tempdir().unwrap();
+  let named = |address: &str| {
+    let table = format!("[federation]\naddress = \"{address}\"");
+
+    configured(data.path(), &table).server_name().unwrap().map(|name| name.to_string())
+  };
+
+  assert_eq!(configured(data.path(), "").server_name(), Ok(None));
+  assert_eq!(named(""), None);
+  assert_eq!(named("https://console.example/bmo/").as_deref(), Some("console.example/bmo"));
+  assert_eq!(named("http://console.example:8080/").as_deref(), Some("console.example:8080"));
+}

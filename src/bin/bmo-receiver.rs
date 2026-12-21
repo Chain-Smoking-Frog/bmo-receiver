@@ -143,6 +143,17 @@ enum Command {
   DefaultAnswerer(VerbArgs),
   /// A room's messages: list, show or remove, the step first.
   Message(VerbArgs),
+  /// This server's part in federated rooms.
+  Federation {
+    #[command(subcommand)]
+    word: FederationWord,
+  },
+}
+
+#[derive(Subcommand)]
+enum FederationWord {
+  /// New signing and sealing keys, told to every federated room.
+  RotateKey,
 }
 
 #[derive(Subcommand)]
@@ -197,6 +208,17 @@ async fn stopped() {
   }
 }
 
+// The new keys are written and told to every federated room; the running service sends the word on.
+async fn rotate_key(config: &Config) -> Result<u8, String> {
+  let receiver = config.receiver(config.connect().await?, Vec::new());
+  let told = bmo_receiver::federation::intake::rotate_keys(&receiver)
+    .await
+    .map_err(|why| why.to_string())?;
+  println!("bmo-receiver: new federation keys; {told} room(s) told");
+
+  Ok(0)
+}
+
 #[derive(Deserialize)]
 struct Up {
   ready: bool,
@@ -247,6 +269,12 @@ async fn serve(config: &Config) -> Result<(), String> {
   };
 
   keep(&standing, left);
+
+  // The keys are written at the first start, and what waits for other servers is sent beside the serve.
+  if let Some(federation) = standing.receiver.federation() {
+    federation.keys().map_err(|why| why.detail)?;
+    bmo_receiver::federation::outbox::keep(standing.receiver.clone());
+  }
 
   // Every private room the agency and the web unit name now is kept on its record, beside the serve: what they do
   // not answer now is asked again by the reads that need it (docs/receiver.md, 「Console rooms and accounts」).
@@ -607,6 +635,9 @@ async fn main() -> ExitCode {
     Command::NoticeSwitch(args) => Ok(answered(stepped(&config, Noun::NoticeSwitch, args).await)),
     Command::DefaultAnswerer(args) => Ok(answered(stepped(&config, Noun::DefaultAnswerer, args).await)),
     Command::Message(args) => Ok(answered(stepped(&config, Noun::Message, args).await)),
+    Command::Federation {
+      word: FederationWord::RotateKey,
+    } => rotate_key(&config).await,
     Command::Talk(args) => Ok(answered(command::talk(&config, cli.via.clone(), args).await)),
     Command::Photo(args) => Ok(answered(command::photo(&config, cli.via.clone(), args).await)),
     Command::React(args) => Ok(answered(command::react(&config, cli.via.clone(), args).await)),

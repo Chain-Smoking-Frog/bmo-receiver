@@ -275,3 +275,16 @@ fn an_event_without_its_ancestors_waits_and_a_room_needs_its_create() {
   assert!(!came.order.contains(&missing) && !came.order.contains(&waiting));
   assert_eq!(resolve(room.id, &room.events[1..]).err(), Some(Error::Room));
 }
+
+#[test]
+fn a_server_keeps_what_was_truly_signed_though_it_does_not_count() {
+  let mut room = gathered(&[], &[cat()]);
+  room.then(&owner(), Kind::Kick, user(&cat()));
+  let outside = room.say(&cat(), "after removal");
+  let forged = room.body(&cat(), Kind::Message, json!({ "text": "forged" }), &[room.head]);
+  let forged = room.push(forged.sign(&secret(77)).unwrap());
+  let on_forged = room.say_after(&[forged], &owner(), "built on a forgery");
+  let came = room.resolve();
+  assert!(!came.is_valid(&outside) && came.is_authentic(&outside));
+  assert!(!came.is_authentic(&forged) && !came.is_authentic(&on_forged));
+}

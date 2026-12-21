@@ -144,6 +144,17 @@ family. No code carries a sentence in a room's language.
 | `members-unlisted` | 409 | `label` | the room's chat service does not declare that it lists the members of a room, or serves no route for them |
 | `members-unheld` | 409 | `label`, `detail` | the room's chat service holds no members of the room, or refused them, for its own reason |
 
+### FederationRefusal
+
+| Code | Status | Fields | When |
+|---|---|---|---|
+| `federation-off` | 404 | | this server has no address for other servers |
+| `federation-unsigned` | 401 | `why` | the request carries no signature of its server's key for this server |
+| `federation-rate` | 429 | `server` | the server asked too often in a minute |
+| `federation-unknown` | 404 | | this server holds no such room or file |
+| `federation-not-member` | 403 | `server` | the server has no member in the room |
+| `federation-denied` | 403 | `why` | the room's rules do not take what was sent |
+
 ### FileFillRefusal
 
 | Code | Status | Fields | When |

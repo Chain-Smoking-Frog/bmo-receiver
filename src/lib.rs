@@ -12,6 +12,7 @@ pub mod dashes;
 pub mod data_root;
 pub mod designed;
 pub mod events;
+pub mod federation;
 pub mod form;
 pub mod ground;
 pub mod hearing;
