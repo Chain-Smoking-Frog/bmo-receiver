@@ -165,6 +165,8 @@ struct Answer {
   ended: bool,
   passed: bool,
   claimed: Option<Option<String>>,
+  // The words the speaker corrected, each as heard and as meant.
+  misheard: Vec<(String, String)>,
   failed: Option<String>,
 }
 
@@ -295,12 +297,23 @@ impl Utterance {
     let said_to_it = answer.ended
       && !answer.passed
       && (!answer.words.trim().is_empty() || answer.handed || answer.claimed.is_some());
+    // A correction rewrites every later hearing, so another person's recognised voice teaches none.
+    let own_or_unknown = heard
+      .speaker
+      .as_ref()
+      .and_then(|speaker| speaker.key.as_deref())
+      .is_none_or(|key| key == self.account.to_string());
+    let corrects = answer.ended && !answer.passed && own_or_unknown;
     let outcome = answer.outcome();
     let last = match answer.failed {
       Some(code) => ("failed", json!({ "code": code })),
       None => ("ended", json!({ "answerId": answer_id, "firstWordMs": answer.first_word_ms })),
     };
     let _ = tell.send(last).await;
+
+    if corrects && !answer.misheard.is_empty() {
+      line["corrected"] = json!(self.corrected(&answer.misheard).await);
+    }
 
     if hand_on {
       self.handed_on(&kept, &context).await;
@@ -320,6 +333,23 @@ impl Utterance {
     }
 
     outcome
+  }
+
+  // Each correction recorded with the voice engine, answered with how many it took.
+  async fn corrected(&self, misheard: &[(String, String)]) -> usize {
+    let Some(voice) = self.receiver.units().voice.clone() else {
+      return 0;
+    };
+    let mut taken = 0;
+
+    for (heard, meant) in misheard {
+      match voice.correct_hearing(heard, meant).await {
+        Ok(()) => taken += 1,
+        Err(why) => eprintln!("chat {}: a corrected mishearing was not recorded: {why}", self.room),
+      }
+    }
+
+    taken
   }
 
   // What names a talk to the voice engine: the room and the moment the talk began.
@@ -437,6 +467,7 @@ impl Utterance {
         }
         LiveEvent::Passed => answer.passed = true,
         LiveEvent::Claimed(name) => answer.claimed = Some(name),
+        LiveEvent::Misheard { heard, meant } => answer.misheard.push((heard, meant)),
         LiveEvent::Ended => {
           answer.ended = true;
 

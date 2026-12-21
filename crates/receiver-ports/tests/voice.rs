@@ -164,6 +164,24 @@ async fn a_learning_names_the_talk_and_utterances_with_a_consent_only_where_one_
 }
 
 #[tokio::test]
+async fn a_correction_goes_out_under_the_misheard_words_with_what_was_meant() {
+  let unit = StandIn::start().await;
+  let voice = HttpVoice::new(&unit.peer("t"));
+
+  unit.answer(
+    "PUT /hearing-corrections/ice%20cream",
+    200,
+    json!({ "heard": "ice cream", "meant": "I scream" }),
+  );
+
+  assert_eq!(voice.correct_hearing("ice cream", "I scream").await, Ok(()));
+  assert_eq!(
+    unit.took(),
+    [call("PUT /hearing-corrections/ice%20cream", "", Some(json!({ "meant": "I scream" })))]
+  );
+}
+
+#[tokio::test]
 async fn a_print_is_read_and_deleted_and_one_the_engine_keeps_none_of_is_no_failure() {
   let unit = StandIn::start().await;
   let voice = HttpVoice::new(&unit.peer("t"));

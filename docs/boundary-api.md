@@ -255,7 +255,7 @@ room's matter.
 | the repositories | `GET /repositories` | | `items`, each its `name` and `label`, which a supervisor added on the console is checked against |
 | an account's own folders | `GET /person-ground/{ownerAccount}` | | `account` and `folders`: the folders of that account's own ground the agency keeps, the home its isolation node runs as and the work folder of every agent whose owner account it is. Asked afresh, never kept, when the acting-account route answers what a caller may open (`docs/api.md`, 「Supervisors」) |
 | a supervisor's road | `GET /supervisors/{supervisorName}/road` | | `supervisor`, `provider`, `model`, `effort`, `thinking`, `answers` and `reason`, of which the receiver reads `answers`, whether a send would go out on the supervisor's one road now; asked afresh, never kept, by a round the rest's gate closed, which it takes where `answers` is true. 404 where no supervisor has the name, read as not answering |
-| a live answer | `POST /supervisors/{supervisorName}/live-answers` | `talk` and `recent`, each a list of `own` and `text`, and `said` | server-sent events `words`, `handed`, then `ended` or `failed` with its `code`; a refusal's code is told to the caller of the turn |
+| a live answer | `POST /supervisors/{supervisorName}/live-answers` | `talk` and `recent`, each a list of `own` and `text`, and `said` | server-sent events `words`, `handed`, `misheard` (`heard`, `meant`), then `ended` or `failed` with its `code`; a refusal's code is told to the caller of the turn |
 | the rest | `GET /rest` | | `resting`, `until`, `kind` |
 | a rest passed | `PATCH /rest` | `clearPassed` | `kind` |
 | start a session | `POST /sessions` | `agentName`, `scope`, `agent`, `room` or `own-room`, and `roomId` for a room's and for a room keeping a program of its own (`docs/unified-bmo.md`, 「A room with a program of its own」) | the session's `id`, `agentName`, `scope`, `roomId`; the id of an `own-room` session is `<supervisor>@own-<room>` |
@@ -513,7 +513,7 @@ configuration names: `POST /hearings` with a WAV body, answering the `text` and 
 recording, heard in the `language` and under the `talk` it names, with its `timings` (`device`, `nodeMs`) and `speaker` (`key`, `unknown`, `voices`, `score`, `utterance`) where
 the engine could tell who spoke; `POST /voiceprints/{key}/learnings` with `talk`, `utterances` and, for a claim,
 `consent`, which takes what the talk heard into the key's print; `GET /voiceprints/{key}`, of which the receiver reads
-`seconds` and `consentedAt` (404 where none is kept), and `DELETE /voiceprints/{key}` (a 404 is no failure); `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
+`seconds` and `consentedAt` (404 where none is kept), and `DELETE /voiceprints/{key}` (a 404 is no failure); `PUT /hearing-corrections/{heard}` with `meant`, a word corrected in a live talk (`docs/messages.md`, 「Correcting a mishearing」); `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
 `emotion?`, `plays`, `key?` and `askedBy`, a notice round's summary, a line's full reading or an answer said aloud
 (`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and its `spoken`
 only an answer said aloud's, the words its caller wrote and had checked, so the engine converts the words of any

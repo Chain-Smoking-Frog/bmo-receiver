@@ -1,9 +1,11 @@
 //! The voice engine's port: a briefing taken in and read, its sound fetched and its line named, the briefings a line
-//! holds looked up, and the briefings of one kind stopped, in every room or in one, and a voice print learned, read and deleted (`docs/boundary-api.md`,
-//! 「The voice engine」; the voice's `docs/boundary-api.md`, 「Briefings」). Bodies are camelCase, behind the bearer
-//! token the configuration holds for it.
+//! holds looked up, and the briefings of one kind stopped, in every room or in one, a voice print learned, read and
+//! deleted, and a misheard word's correction recorded (`docs/boundary-api.md`, 「The voice engine」; the voice's
+//! `docs/boundary-api.md`, 「Briefings」). Bodies are camelCase, behind the bearer token the configuration holds for
+//! it.
 
 use futures_util::future::BoxFuture;
+use reqwest::Method;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
@@ -117,6 +119,11 @@ struct Learning<'a> {
   consent: Option<&'a str>,
 }
 
+#[derive(Serialize)]
+struct Correction<'a> {
+  meant: &'a str,
+}
+
 /// A briefing's line, named or let go.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -164,6 +171,9 @@ pub trait VoiceEngine: Send + Sync {
 
   /// The print under `key` deleted; a key with none is left as it is.
   fn delete_print<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Answer<()>>;
+
+  /// The words `heard` kept as a mishearing of `meant`, which every later hearing writes instead.
+  fn correct_hearing<'a>(&'a self, heard: &'a str, meant: &'a str) -> BoxFuture<'a, Answer<()>>;
 
   /// A line's spoken words put to the engine's check, answered 422 `unconverted-run` where they fail it. The engine
   /// asks no model and keeps nothing.
@@ -260,6 +270,14 @@ impl VoiceEngine for HttpVoice {
         Err(failure) if failure.status() == Some(404) => Ok(()),
         deleted => deleted,
       }
+    })
+  }
+
+  fn correct_hearing<'a>(&'a self, heard: &'a str, meant: &'a str) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async move {
+      let correction = Correction { meant };
+
+      self.caller.done(Method::PUT, &["hearing-corrections", heard], &correction).await
     })
   }
 

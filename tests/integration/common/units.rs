@@ -2986,6 +2986,8 @@ pub struct StandInVoice {
   pub learnings: Mutex<Vec<Learned>>,
   /// The prints it keeps, each by its key as the seconds it holds and when its person consented.
   pub prints: Mutex<BTreeMap<String, (f64, i64)>>,
+  /// Every correction asked, in order, as the words heard and those meant.
+  pub corrections: Mutex<Vec<(String, String)>>,
   /// Set by a test, a learning of more than one utterance is refused as one the talk let go.
   pub letting_go: AtomicBool,
   pub briefed: Mutex<Vec<NewBriefing>>,
@@ -3020,6 +3022,7 @@ impl StandInVoice {
       recordings: Mutex::default(),
       talks: Mutex::default(),
       learnings: Mutex::default(),
+      corrections: Mutex::default(),
       letting_go: AtomicBool::default(),
       prints: Mutex::default(),
       briefed: Mutex::default(),
@@ -3256,6 +3259,12 @@ impl Hearing for StandInHearing {
 }
 
 impl VoiceEngine for StandInVoice {
+  fn correct_hearing<'a>(&'a self, heard: &'a str, meant: &'a str) -> BoxFuture<'a, Answer<()>> {
+    self.corrections.lock().unwrap().push((heard.to_owned(), meant.to_owned()));
+
+    Box::pin(async { Ok(()) })
+  }
+
   fn hear<'a>(
     &'a self,
     wav: Vec<u8>,

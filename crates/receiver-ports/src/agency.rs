@@ -502,6 +502,11 @@ pub enum LiveEvent {
   Passed,
   /// The speaker said the voice is theirs, under the name they gave where they are not the talk's account.
   Claimed(Option<String>),
+  /// The speaker corrected a misheard word: the word as it was heard and what was meant.
+  Misheard {
+    heard: String,
+    meant: String,
+  },
   Ended,
   /// The turn ended without an answer, under the agency's code.
   Failed(String),
@@ -518,6 +523,7 @@ impl LiveEvent {
       "handed" => text("request").map(Self::Handed),
       "passed" => Some(Self::Passed),
       "claimed" => Some(Self::Claimed(text("name"))),
+      "misheard" => text("heard").zip(text("meant")).map(|(heard, meant)| Self::Misheard { heard, meant }),
       "ended" => Some(Self::Ended),
       "failed" => text("code").map(Self::Failed),
       _ => None,

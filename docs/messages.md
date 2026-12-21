@@ -247,6 +247,13 @@ A voice print is made from a live talk alone, out of what a person said to the a
   delete ends the brain's link, deletes the print and removes the record.
 - **None of this grants anything:** a voice only recognised holds no right.
 
+## Correcting a mishearing
+
+- **The live answer says which word was misheard:** `misheard` with the word as `heard` and what was `meant`.
+- **The pair is recorded with the voice engine** as a hearing correction, which applies to every later hearing.
+- **Only an answered turn corrects:** not a passed one, one whose answer did not come to its end, or one in a voice
+  recognised as another account's or person's.
+
 ## Every kind of message
 
 - **What a message is, the chat service says.** A message arrives as the chat protocol's `ChatMessage`: its words,

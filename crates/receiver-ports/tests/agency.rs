@@ -859,6 +859,8 @@ async fn a_live_answer_reads_a_passed_turn_and_a_claim_with_or_without_a_name() 
       "event: passed\ndata: {}\n\n",
       "event: claimed\ndata: {\"name\":null}\n\n",
       "event: claimed\ndata: {\"name\":\"Mina\"}\n\n",
+      "event: misheard\ndata: {\"heard\":\"ice cream\",\"meant\":\"I scream\"}\n\n",
+      "event: misheard\ndata: {\"heard\":\"ice cream\"}\n\n",
       "event: ended\ndata: {}\n\n",
     ),
   );
@@ -873,6 +875,10 @@ async fn a_live_answer_reads_a_passed_turn_and_a_claim_with_or_without_a_name() 
       LiveEvent::Passed,
       LiveEvent::Claimed(None),
       LiveEvent::Claimed(Some("Mina".to_owned())),
+      LiveEvent::Misheard {
+        heard: "ice cream".to_owned(),
+        meant: "I scream".to_owned()
+      },
       LiveEvent::Ended
     ]
   );

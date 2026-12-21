@@ -709,6 +709,44 @@ async fn side_talk_is_neither_answered_nor_handed_on_nor_learned() {
 }
 
 #[tokio::test]
+async fn a_corrected_mishearing_is_recorded_only_from_an_answered_turn_of_no_other_account() {
+  let (_scratch, front) = front("something said").await;
+  let owner = OWNERS_ACCOUNT.to_string();
+  let misheard = |heard: &str| LiveEvent::Misheard {
+    heard: heard.to_owned(),
+    meant: "I scream".to_owned(),
+  };
+  let corrected = |heard: &str| [words("Right."), misheard(heard), LiveEvent::Ended];
+
+  spoken(&front, Some(&owner), None, 1, &corrected("ice cream")).await;
+  spoken(&front, None, Some(1), 2, &[misheard("eye scream"), LiveEvent::Ended]).await;
+  spoken(&front, Some("7"), None, 3, &corrected("another account")).await;
+  spoken(
+    &front,
+    Some(&owner),
+    None,
+    4,
+    &[misheard("passed"), LiveEvent::Passed, LiveEvent::Ended],
+  )
+  .await;
+  spoken(
+    &front,
+    Some(&owner),
+    None,
+    5,
+    &[misheard("failed"), LiveEvent::Failed("full".to_owned())],
+  )
+  .await;
+
+  let pair = |heard: &str| (heard.to_owned(), "I scream".to_owned());
+
+  assert_eq!(
+    *front.standing.voice.corrections.lock().unwrap(),
+    [pair("ice cream"), pair("eye scream")]
+  );
+}
+
+#[tokio::test]
 async fn the_accounts_claim_learns_all_its_voice_said_to_the_agent_and_links_it() {
   let (scratch, front) = front("something said").await;
   let owner = OWNERS_ACCOUNT.to_string();
