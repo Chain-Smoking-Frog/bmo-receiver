@@ -280,7 +280,7 @@ A voice print is made from a live talk alone, out of what a person said to the a
 - **Words go into a room only as a `say` of the agent's own round,** a live talk's answer alone excepted
   (「The live talk」). The round's send text goes out as no message: it stands in the round log alone, and
   every round ends as a silent one does, its read mark kept and its room answered. A `say` of the working
-  round puts its words into the room it names, its own or another the agent answers, through the round's own
+  round puts its words into the room it names, its own or another the agent answers, through that room's
   gates, and everything that follows the room's answer going out follows that send: the room's window, its
   situation note, the sent event, the hand to the receiver and the relays waiting on the round's orders. The
   summary of a notice round is no part of a `say`: the round keeps the last line it sent into its own room

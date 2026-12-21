@@ -38,4 +38,4 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | any other sentence (no supervisor answers that room, a road that does not reach it) | Correct `chat` or `via` and call again, or tell the room plainly what could not be sent. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
-| `ERROR: ...` (the receiver did not answer, or its time passed) | It may still have been handed. Do not call again in this round; say what you tried. |
+| `ERROR: ...` (the receiver did not answer, or its time passed) | It may still have gone out or been handed. Do not call again in this round; say what you tried. |

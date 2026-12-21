@@ -38,9 +38,9 @@ Plain text lines:
   draw again for the same thing; a person who asks whether it was fair can be told it is checked with
   `bmo draw verify <id>`.
 
-Outside your own round in that room (a job, a worker, another room's round) the draw is handed to the room's
-supervisor instead, and the answer is `Handed to <agent> to say in chat <room> in its own round (order <id>)`.
-Nothing was drawn on that call; do not call again.
+Outside your own round (a job, a worker) the draw is handed to the room's supervisor instead, and the answer is
+`Handed to <agent>, the supervisor of chat <room> (order <id>); nothing went out on this call, so do not send it
+again.` Nothing was drawn on that call.
 
 ## Refusals
 

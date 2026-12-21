@@ -18,9 +18,9 @@ Pin a message quietly, with no notice to the room, or unpin it.
 ## The answer
 
 - `pinned message <message>`, or `unpinned message <message>`.
-- Outside your own round in that room (a job, a worker, another room's round) the pin is handed to the room's
-  supervisor instead, and the answer is `Handed to <agent> to say in chat <room> in its own round (order <id>)`.
-  Nothing went out on that call; do not send it again.
+- Outside your own round (a job, a worker) the pin is handed to the room's supervisor instead, and the
+  answer is `Handed to <agent>, the supervisor of chat <room> (order <id>); nothing went out on this call,
+  so do not send it again.`
 
 ## Refusals
 

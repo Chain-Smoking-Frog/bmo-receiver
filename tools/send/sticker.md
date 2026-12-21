@@ -19,9 +19,9 @@ on.
 ## The answer
 
 - `sent the <emoji> sticker to chat <chat>`.
-- Outside your own round in that room (a job, a worker, another room's round) the sticker is handed to the room's
-  supervisor instead, and the answer is `Handed to <agent> to say in chat <room> in its own round (order <id>)`.
-  Nothing went out on that call; do not send it again.
+- Outside your own round (a job, a worker) the sticker is handed to the room's supervisor instead, and the
+  answer is `Handed to <agent>, the supervisor of chat <room> (order <id>); nothing went out on this call,
+  so do not send it again.`
 
 ## Refusals
 
