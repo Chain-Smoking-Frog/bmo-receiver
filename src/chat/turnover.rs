@@ -8,7 +8,7 @@ use receiver_policy::providers::Handover;
 use receiver_ports::gate::Judgement;
 use serde_json::json;
 
-use super::conversation::{BoxFuture, Held, Noting, Reply, unified_session};
+use super::conversation::{BoxFuture, Conversations, Held, Noting, Reply, unified_session};
 use super::fold::{compact, hand_off, handover_of};
 use crate::receiver::Receiver;
 use crate::rounds;
@@ -147,6 +147,7 @@ impl Noting for Noter {
     agent: &'a str,
     chat_id: i64,
     held: &'a Held,
+    conversations: &'a Conversations,
   ) -> BoxFuture<'a, ()> {
     Box::pin(async move {
       // A full session its provider hands over by its own note is replaced at its next round, not folded.
@@ -169,7 +170,7 @@ impl Noting for Noter {
         }
       }
 
-      compact(receiver, agent, chat_id, held.session.as_deref()).await;
+      compact(receiver, conversations, agent, chat_id, held.session.as_deref()).await;
     })
   }
 }

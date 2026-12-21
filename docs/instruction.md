@@ -106,7 +106,8 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   `[situation]`, `tag`, `line`) and carries neither the note nor the room's messages; the session reads the room for
   itself. Its answer is the note, and the row of the last message the note has read to is kept with it, where the room
   has no note yet at the newest of the latest messages the policy names (`recent_messages`). A send that answers
-  nothing leaves the note's words as they stood but takes its position forward. Where more messages stand between the
+  nothing leaves the note's words as they stood but takes its position forward. The send is carried as a quiet round
+  of the room: words that come while it works are pushed into it (「What came in meanwhile」). Where more messages stand between the
   note's mark and the newest than `gap_messages`, the position is taken over the newest `gap_messages` alone instead
   of the whole gap. The note stays under `ceiling_chars`.
 - **The console reads the note beside each judgement.** The note as it stood when a round opened stands on every

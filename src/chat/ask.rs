@@ -711,7 +711,7 @@ impl Carry {
             // The session is in another run, a handoff's, a replacement's or one the agency runs of its own: the
             // round waits for that run's end and sends its own again, counting nothing (docs/bmo-window.md,
             // 「Rounds」). The stream is opened anew past that end, so it is never read as the round's own.
-            Ok(Err(why)) if handoff::busy(&why) => {
+            Ok(Err(why)) if handoff::busy(&why) && !asking.once => {
               eprintln!(
                 "session {}: its send was refused, the session being in another run; the round waits for that \
                  run to end and sends its own again: {why}",
@@ -733,7 +733,8 @@ impl Carry {
               sending = tokio::spawn(async move { port.send(&sent).await });
               sent_done = false;
             }
-            Ok(Err(why)) if super::attach::unreachable(&why) => {
+            // A send tried once that no run was ever named for never went in, so it is not waited for.
+            Ok(Err(why)) if super::attach::unreachable(&why) && !(asking.once && followed.run().is_none()) => {
               eprintln!("session {}: the send was cut: {why}", session.id);
               ended = early.take();
               followed.severed();

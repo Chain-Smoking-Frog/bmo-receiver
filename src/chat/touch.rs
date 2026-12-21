@@ -11,9 +11,8 @@ use receiver_codes::SkipReason;
 use receiver_policy::keepalive::KEEPALIVE;
 use receiver_policy::providers::PROVIDERS;
 
-use super::ask::Carry;
 use super::cache::active_route;
-use super::conversation::{Asking, BoxFuture, Carrying, Conversations, Follower, Held, unified_session};
+use super::conversation::{Asking, BoxFuture, Conversations, Held, unified_session};
 use super::turnover::last_launch_key;
 use crate::now_ms;
 use crate::receiver::Receiver;
@@ -240,6 +239,7 @@ pub async fn touch(
     began: now,
     context: vec![],
     standing: false,
+    once: false,
   };
   let held = Held {
     lane: agent.to_owned(),
@@ -250,10 +250,7 @@ pub async fn touch(
     replaced: vec![],
     last_consumed_id: None,
   };
-  let follower = Follower::new(conversations, chat_id);
-  let carrying = Carry::new(receiver.clone());
-
-  match carrying.carry(&asking, &held, &follower).await {
+  match conversations.carry_quietly(&asking, &held).await {
     Ok(_) => TouchAnswer {
       outcome: TouchOutcome::Warmed,
       code: None,

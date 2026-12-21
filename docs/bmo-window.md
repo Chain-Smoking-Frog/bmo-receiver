@@ -399,8 +399,10 @@ read from the brain itself.
     its words wait for its own round. A word the send is shown leaves its own conversation's buffer; its read mark,
     window and batch stay its own room's.
   - **Which sends take it.** The round's own send takes the lane's waiting words and the working room's quiet
-    instructions; the sends of the session's own work take no push, and words that come while they work wait
-    (`docs/instruction.md`, 「What came in meanwhile」).
+    instructions, and so do the keepalive touch, the situation note's send and the consolidation before a fold,
+    each carried as a quiet round of its room: nothing of its own goes into the room until a push puts words in, the
+    agent's `say` calls are answered, and what it took is settled as a round's is. A send of a room whose round is
+    already pushing into a run opens nothing of its own (`docs/instruction.md`, 「What came in meanwhile」).
   - **Only while the send works.** Words and quiet instructions are pushed as they arrive, and the round looks at
     its working send every `look_ms` (`chat-round.toml`, `[pushing]`) besides, offering again what the send did not
     take. A push awaiting its answer stops neither the send's events nor the look, and the round settles only once

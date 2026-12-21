@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::cache::force_reset;
-use bmo_receiver::chat::conversation::Timings;
+use bmo_receiver::chat::conversation::{Saying, Timings};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::situation::{owe, owed, update_of, written};
 use bmo_receiver::chat::touch::{TouchOutcome, touch};
@@ -15,6 +15,7 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use receiver_codes::SessionReason;
 use receiver_policy::keepalive::KEEPALIVE;
+use receiver_ports::agency::Said;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::session::{StandInSession, handoff_path, session_words, writing_handoff};
@@ -387,4 +388,73 @@ async fn a_note_far_behind_its_room_reads_the_newest_messages_and_moves_its_mark
     update_of(&two.standing.receiver, OWNER).await.unwrap().is_none(),
     "nothing is left to read"
   );
+}
+
+#[tokio::test]
+async fn words_that_come_while_the_touch_works_go_into_it_and_open_no_round() {
+  let two = Two::on(
+    StandInSession::new(SESSION, "unused")
+      .on_provider("claude-code")
+      .answering(&["answer one", OWNERS_NOTE, "nothing"])
+      .holding_send(3),
+  )
+  .await;
+  let receiver = two.standing.receiver.clone();
+
+  two.owner(1, "what does the plan hold", 1).await;
+  touch(&receiver, &two.runner.of(AGENT), AGENT, Some(0)).await;
+  *two.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+
+  let conversations = two.runner.of(AGENT);
+  let touching = tokio::spawn({
+    let receiver = receiver.clone();
+    let conversations = conversations.clone();
+
+    async move { touch(&receiver, &conversations, AGENT, Some(0)).await }
+  });
+
+  until("the touch's send", || two.session.prompts().len() == 3 && two.session.working()).await;
+
+  let room = Room {
+    identity: Some(IDENTITY),
+    private_to: Some(OWNER),
+    sealed: false,
+  };
+
+  receiver
+    .message(&said(OWNER, OWNER, 2, "said during the touch"), &Context::default(), room)
+    .await
+    .unwrap();
+  until("the words pushed into the touch", || {
+    two
+      .standing
+      .agency
+      .pushes
+      .lock()
+      .unwrap()
+      .iter()
+      .any(|(_, words)| words.contains("said during the touch"))
+      && conversations.buffered(OWNER).is_empty()
+  })
+  .await;
+
+  // The agent's own words go out of the send the person's words went into.
+  let line = Saying {
+    words: "answered in the touch".to_owned(),
+    send: None,
+    reply_to: None,
+    via: None,
+    spoken: None,
+  };
+
+  receiver.runner().unwrap().say(AGENT, OWNER, OWNER, line).await.unwrap();
+  two.session.let_go();
+
+  assert_eq!(touching.await.unwrap().outcome, TouchOutcome::Warmed);
+  until("the lane at rest", || conversations.idle()).await;
+
+  assert_eq!(two.session.prompts().len(), 3, "the words open no round: {:#?}", two.session.prompts());
+  let read = format!(r#"SELECT "last_read_message_id"::text FROM "chat_reads" WHERE "chat_id" = {OWNER}"#);
+
+  assert_eq!(two.scratch.texts(&read).await, ["2"], "the words the touch took stand read");
 }

@@ -9,6 +9,7 @@ use receiver_policy::providers::{Handover, PROVIDERS};
 use receiver_policy::resident_run::RESIDENT_RUN;
 
 use super::cache::{active_route, force_reset};
+use super::conversation::Conversations;
 use crate::receiver::Receiver;
 use crate::store::Fault;
 
@@ -20,11 +21,17 @@ pub fn past_fold(session: Option<&str>, context_ratio: Option<f64>, fold_ratio: 
 }
 
 /// The fold of one room's session; whether it folded.
-pub async fn compact(receiver: &Receiver, agent: &str, chat_id: i64, session: Option<&str>) -> bool {
+pub async fn compact(
+  receiver: &Receiver,
+  conversations: &Conversations,
+  agent: &str,
+  chat_id: i64,
+  session: Option<&str>,
+) -> bool {
   // The session consolidates its brain first, a fold being one of the brain's two triggers; the fold goes ahead
   // whatever became of that round (docs/unified-bmo.md, 「The brain's consolidation」).
   if let Some(session) = session {
-    super::consolidation::before_fold(receiver, agent, session, chat_id).await;
+    conversations.consolidate(session, chat_id).await;
   }
 
   let held_session = session.unwrap_or_default();

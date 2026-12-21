@@ -208,6 +208,9 @@ pub struct Asking {
   /// The round goes on the session as it stands, and no replacement is judged for it: a situation note is written
   /// by the session that answered in the room, whatever is about to become of that session.
   pub standing: bool,
+  /// The send is tried once: one the agency does not take fails at once rather than being sent again, since a fold
+  /// waits on it.
+  pub once: bool,
 }
 
 /// What carries a composed round into the agent's session and answers with what the session said. The agency
@@ -248,6 +251,7 @@ pub trait Noting: Send + Sync {
     agent: &'a str,
     chat_id: i64,
     held: &'a Held,
+    conversations: &'a Conversations,
   ) -> BoxFuture<'a, ()>;
 }
 
@@ -660,6 +664,15 @@ impl Conv {
       working: None,
     }
   }
+}
+
+// How a room's conversation stood before a quiet round was opened in it.
+struct Stood {
+  opened: bool,
+  in_flight: bool,
+  said: bool,
+  working: Option<Working>,
+  carried: Option<Carried>,
 }
 
 // A round under way, counted until it is dropped.
@@ -1866,14 +1879,13 @@ impl Conversations {
   /// built from them reaches the round: their speakers, any word they give no sender to, and any brought in from
   /// elsewhere. Nothing leaves the record before its round ends, so a round that once held another's words is nobody's
   /// own to its end.
-  pub fn join_answering(&self, lines: &Lines, relayed: bool) {
+  pub fn join_answering(&self, room: i64, lines: &Lines, relayed: bool) {
     let mut state = self.state();
+    let answering = state.answering.get_or_insert_with(|| Answering::of(room));
 
-    if let Some(answering) = state.answering.as_mut() {
-      answering.peoples.extend(lines.peoples.iter().copied());
-      answering.brought_in |= lines.brought_in || relayed;
-      answering.unattributed |= lines.unattributed;
-    }
+    answering.peoples.extend(lines.peoples.iter().copied());
+    answering.brought_in |= lines.brought_in || relayed;
+    answering.unattributed |= lines.unattributed;
   }
 
   /// The round the agent carries now, where one stands: whose words it answers, and in which room.
@@ -2170,7 +2182,7 @@ impl Conversations {
       return;
     }
 
-    let round_lock = self.0.round.lock().await;
+    let round_lock = self.round_clear_of(|state| state.folding.contains(&chat_id)).await;
     let (messages, instructions, read, empty) = {
       let mut state = self.state();
       let Some(conv) = state.active.get_mut(&chat_id) else {
@@ -2518,10 +2530,6 @@ impl Conversations {
   async fn round(&self, chat_id: i64, round: &str, record: &mut Record) -> Result<(), Failure> {
     let receiver = self.receiver();
 
-    while self.state().folding.contains(&chat_id) {
-      tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-
     // The round begins here: every judgement the gate writes of it comes after.
     let began = now_ms();
 
@@ -2647,6 +2655,7 @@ impl Conversations {
       began: started,
       context: composed.context.clone(),
       standing: false,
+      once: false,
     };
 
     let mut log = super::round_log::Log::new(&receiver, round, chat_id, self.agent());
@@ -2711,54 +2720,9 @@ impl Conversations {
 
     self.keep_session(chat_id, &held);
 
-    // The words pushed into the working round were shown to it, so they are read now and wait no longer. The working
-    // room's own words join its batch; each other room's words are marked read and answered in that room alone.
+    // The words pushed into the working round were shown to it, so they are read now and wait no longer.
     if !pushed.is_empty() {
-      let mut own: Vec<Inbound> = vec![];
-      let mut others: Vec<(i64, Vec<Inbound>)> = vec![];
-
-      for message in pushed {
-        if message.chat_id == chat_id {
-          own.push(message);
-        } else if let Some((_, waiting)) = others.iter_mut().find(|(room, _)| *room == message.chat_id) {
-          waiting.push(message);
-        } else {
-          others.push((message.chat_id, vec![message]));
-        }
-      }
-
-      if !own.is_empty() {
-        batch.extend(own);
-        self.consume(chat_id, &batch).await;
-        held.last_consumed_id =
-          self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
-      }
-
-      for (room, words) in others {
-        read_elsewhere = true;
-        self.consume(room, &words).await;
-        let mark = self.state().active.get(&room).map(|conv| conv.held.clone());
-
-        if let Some(mark) = mark {
-          self.persist(&mark).await;
-        }
-
-        let waiting = {
-          let mut state = self.state();
-
-          if let Some(conv) = state.active.get_mut(&room) {
-            conv.answered = true;
-            conv.asked_at = None;
-          }
-
-          state.queue.contains_key(&room)
-            || state.active.get(&room).is_some_and(|conv| !conv.buffer.is_empty())
-        };
-
-        if !waiting {
-          self.0.receiver.news().drop_queued(room);
-        }
-      }
+      read_elsewhere = self.settle_pushed(chat_id, pushed, &mut batch, &mut held).await;
     }
 
     // An agent-only notice alone in a round is a quiet round: the agent reads it, and nothing goes into the room.
@@ -2824,6 +2788,260 @@ impl Conversations {
     self.pump_pending(chat_id);
 
     Ok(())
+  }
+
+  // The words a send took while it worked, read where they belong: the working room's own join `batch`, and each
+  // other room's are marked read and answered in that room alone. Whether any other room's were among them.
+  async fn settle_pushed(
+    &self,
+    chat_id: i64,
+    pushed: Vec<Inbound>,
+    batch: &mut Vec<Inbound>,
+    held: &mut Held,
+  ) -> bool {
+    let mut own: Vec<Inbound> = vec![];
+    let mut others: Vec<(i64, Vec<Inbound>)> = vec![];
+    let mut read_elsewhere = false;
+
+    for message in pushed {
+      if message.chat_id == chat_id {
+        own.push(message);
+      } else if let Some((_, waiting)) = others.iter_mut().find(|(room, _)| *room == message.chat_id) {
+        waiting.push(message);
+      } else {
+        others.push((message.chat_id, vec![message]));
+      }
+    }
+
+    if !own.is_empty() {
+      batch.extend(own);
+      self.consume(chat_id, batch).await;
+      held.last_consumed_id = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
+    }
+
+    for (room, words) in others {
+      read_elsewhere = true;
+      self.consume(room, &words).await;
+      self.answered_elsewhere(room).await;
+    }
+
+    read_elsewhere
+  }
+
+  // A room whose words a send of another room's, or of the session's own work, has taken: its read mark written,
+  // the room answered, and its queued mark cleared where nothing more waits.
+  async fn answered_elsewhere(&self, room: i64) {
+    let mark = self.state().active.get(&room).map(|conv| conv.held.clone());
+
+    if let Some(mark) = mark {
+      self.persist(&mark).await;
+    }
+
+    let waiting = {
+      let mut state = self.state();
+
+      if let Some(conv) = state.active.get_mut(&room) {
+        conv.answered = true;
+        conv.asked_at = None;
+      }
+
+      state.queue.contains_key(&room) || state.active.get(&room).is_some_and(|conv| !conv.buffer.is_empty())
+    };
+
+    if !waiting {
+      self.0.receiver.news().drop_queued(room);
+    }
+  }
+
+  /// A send of the session's own work in the room `asking` names, carried as a quiet round of it: the words and
+  /// quiet instructions that come while it works are pushed into it, the agent's `say` calls are answered, and what
+  /// it took is settled in the rooms that own it. Nothing is opened where a round of the room already pushes into a
+  /// run. The caller holds the agent's round.
+  pub async fn carry_quietly(&self, asking: &Asking, held: &Held) -> Result<Reply, Failure> {
+    let chat_id = asking.chat_id;
+    let round = rounds::current().unwrap_or_else(|| rounds::new_name(chat_id));
+    let standing_held = self.held_session(chat_id).await;
+    let stood = {
+      let mut state = self.state();
+      let pushing = state
+        .active
+        .get(&chat_id)
+        .and_then(|conv| conv.carried.as_ref())
+        .is_some_and(|carried| carried.session.is_some());
+
+      (!pushing).then(|| {
+        let opened = !state.active.contains_key(&chat_id);
+        let conv = state
+          .active
+          .entry(chat_id)
+          .or_insert_with(|| Conv::new(chat_id, Room::default(), standing_held));
+        let stood = Stood {
+          opened,
+          in_flight: conv.in_flight,
+          said: conv.said,
+          working: conv.working.take(),
+          carried: conv.carried.take(),
+        };
+
+        conv.in_flight = true;
+        conv.said = false;
+        conv.working = Some(Working {
+          round: round.clone(),
+          began: asking.began,
+          via: String::new(),
+          notice: false,
+        });
+        conv.carried = Some(Carried::open(true, vec![]).quiet(true));
+
+        stood
+      })
+    };
+    let Some(stood) = stood else {
+      let follower = Follower::new(self, chat_id);
+      let carried = self.0.carrying.carry(asking, held, &follower).await;
+
+      follower.finish();
+
+      return carried;
+    };
+    // The record of whose words the send answers is opened by the words pushed into it, and goes with the send.
+    let _answering = self.state().answering.is_none().then(|| AnsweringRound(self.clone()));
+    let follower = Follower::new(self, chat_id);
+    let asked = rounds::within(round.clone(), self.0.carrying.carry(asking, held, &follower)).await;
+    let carried = follower.finish();
+
+    if let Some(carried) = carried {
+      self.settle_quiet(chat_id, &round, carried, asked.as_ref().err()).await;
+    }
+
+    self.stand_again(chat_id, stood).await;
+
+    asked
+  }
+
+  // What a quiet round took, settled by how its send ended: read where its words belong and its rows done, or,
+  // where the send failed, the words back in their rooms and the rows back in the queue.
+  async fn settle_quiet(&self, chat_id: i64, round: &str, carried: Carried, failure: Option<&Failure>) {
+    let ids = carried.settling.clone();
+    let pushed = carried.into_shown();
+    let db = self.0.receiver.db();
+    let ending = match failure {
+      None => {
+        let own = pushed.iter().any(|message| message.chat_id == chat_id);
+        let held = self.state().active.get(&chat_id).map(|conv| conv.held.clone());
+
+        if let Some(mut held) = held {
+          self.settle_pushed(chat_id, pushed, &mut vec![], &mut held).await;
+
+          if own {
+            self.answered_elsewhere(chat_id).await;
+          }
+        }
+
+        super::instructions::settle(db, round, &ids).await
+      }
+      Some(failure) => {
+        self.give_back_words(chat_id, pushed);
+
+        if matches!(failure, Failure::Stopped) {
+          super::instructions::let_go(db, &ids, super::instructions::why::STOPPED, Some(round))
+            .await
+            .map(|()| vec![])
+        } else {
+          super::instructions::give_back(db, round, &ids, failure.counted(), &failure.said()).await
+        }
+      }
+    };
+
+    match ending {
+      Ok(given) if !given.is_empty() => {
+        if let Some(pass) = self.0.receiver.pass() {
+          pass.kick();
+        }
+      }
+      Ok(_) => {}
+      Err(why) => eprintln!("chat {chat_id}: the rows of round {round} were not settled: {}", why.detail),
+    }
+  }
+
+  // The room's conversation as it stood before its quiet round: one the round opened closes unless something was
+  // said or read in it, and what still waits opens the room's next round.
+  async fn stand_again(&self, chat_id: i64, stood: Stood) {
+    let window = self.window_ms().await;
+    let closes = {
+      let mut state = self.state();
+      let Some(conv) = state.active.get_mut(&chat_id) else { return };
+      let said = conv.said;
+
+      conv.in_flight = stood.in_flight;
+      conv.said = stood.said || (stood.in_flight && said);
+      conv.working = stood.working;
+      conv.carried = stood.carried;
+
+      let waits = !conv.buffer.is_empty() || !conv.instructions.is_empty();
+      let kept = conv.answered || said || waits;
+
+      if stood.opened && kept {
+        self.set_deadline(conv, chat_id, window);
+      }
+
+      stood.opened && !kept
+    };
+
+    if closes {
+      self.close(chat_id).await;
+    }
+
+    self.pump_pending(chat_id);
+  }
+
+  // The agent's round lock, taken while no fold `blocked` names is under way: a fold consolidates its session under
+  // this lock, so nobody waits for a fold while holding it.
+  async fn round_clear_of(&self, blocked: impl Fn(&State) -> bool) -> tokio::sync::MutexGuard<'_, ()> {
+    loop {
+      let lock = self.0.round.lock().await;
+
+      if !blocked(&self.state()) {
+        return lock;
+      }
+
+      drop(lock);
+      tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+  }
+
+  /// The session about to be folded asked to consolidate its brain, as a quiet round of the room it is folded in,
+  /// behind whatever round is running.
+  pub async fn consolidate(&self, session: &str, chat_id: i64) {
+    let _lock = self.0.round.lock().await;
+    let asking = Asking {
+      chat_id,
+      session: session.to_owned(),
+      prompt: super::consolidation::instruction(),
+      via: None,
+      answers: vec![],
+      began: now_ms(),
+      context: vec![],
+      standing: true,
+      once: true,
+    };
+    let held = Held {
+      lane: self.lane().to_owned(),
+      chat_id,
+      session: Some(session.to_owned()),
+      account: None,
+      context_tokens: None,
+      replaced: vec![],
+      last_consumed_id: None,
+    };
+
+    if let Err(why) = self.carry_quietly(&asking, &held).await {
+      eprintln!(
+        "bmo-receiver: {}'s consolidation before the fold of session {session} was skipped: {}",
+        self.lane(),
+        why.said()
+      );
+    }
   }
 
   // A round that ends in silence: its session kept, its read mark written and its room answered, the round over;
@@ -2914,7 +3132,7 @@ impl Conversations {
     let mut written = 0;
 
     for room in left {
-      match update_note(&receiver, self, self.0.carrying.as_ref(), agent, room, session).await {
+      match update_note(&receiver, self, agent, room, session).await {
         Err(Failure::Stopped) => return Err(Failure::Stopped),
         Err(why) => eprintln!("chat {room}: the situation note was not updated: {why:?}"),
         Ok(went) => written += usize::from(went),
@@ -3299,7 +3517,7 @@ impl Conversations {
       let held = this.state().active.get(&chat_id).map(|conv| conv.held.clone());
 
       match held {
-        Some(held) => this.0.noting.fold(&receiver, this.lane(), chat_id, &held).await,
+        Some(held) => this.0.noting.fold(&receiver, this.lane(), chat_id, &held, &this).await,
         None => eprintln!("chat {chat_id}: no fold: the room's conversation ended before its fold began"),
       }
 
@@ -3380,11 +3598,7 @@ impl Conversations {
   /// waiting its place behind whatever round is running or fold under way — whose answer is handed back rather
   /// than sent: no output gate reads it, no room sees it, and no room's window, read mark or typing moves for it.
   pub async fn talk(&self, request: &TalkRequest) -> Result<Option<String>, TalkFailure> {
-    let _lock = self.0.round.lock().await;
-
-    while !self.state().folding.is_empty() {
-      tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let _lock = self.round_clear_of(|state| !state.folding.is_empty()).await;
 
     // The talk is one person's words, his own, in his own room, so it is carried as his round: the speaker is the
     // one the room's words are his under, and his tools stand open to it for as long as it runs.
@@ -3491,7 +3705,7 @@ impl Follower {
     let lines = conversations.lines_of_any(&messages).await;
     let relayed = super::instructions::relayed(conversations.0.receiver.db(), &ids).await;
 
-    conversations.join_answering(&lines, relayed);
+    conversations.join_answering(chat_id, &lines, relayed);
 
     let mut rooms = vec![chat_id];
 
@@ -3864,7 +4078,6 @@ async fn return_instructions(db: &DatabaseConnection, ids: Vec<i64>) {
 async fn update_note(
   receiver: &Receiver,
   conversations: &Conversations,
-  carrying: &dyn Carrying,
   agent: &str,
   chat_id: i64,
   session: Option<&str>,
@@ -3887,6 +4100,7 @@ async fn update_note(
     began: now_ms(),
     context: vec![],
     standing: true,
+    once: false,
   };
   let held = Held {
     lane: agent.to_owned(),
@@ -3897,12 +4111,7 @@ async fn update_note(
     replaced: vec![],
     last_consumed_id: None,
   };
-  let follower = Follower::new(conversations, chat_id);
-  let carried = carrying.carry(&asking, &held, &follower).await;
-
-  follower.finish();
-
-  let reply = carried?;
+  let reply = conversations.carry_quietly(&asking, &held).await?;
 
   if let Err(why) = super::situation::written(db, &update, &reply.text).await {
     eprintln!("chat {chat_id}: the situation note was not kept: {}", why.detail);

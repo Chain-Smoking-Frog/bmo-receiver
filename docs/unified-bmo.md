@@ -390,9 +390,11 @@ at those moments and tells the brain of a fold it asks of the session itself.
   never all,
   calls no `brain_fold`, says nothing in any room; then the fold, the agency's
   command; then, once the agency answers it, the fold reported to the brain by the receiver itself
-  (`docs/wake.md`, 「The room's queue and the round」). The fold never waits on the consolidation: where the
-  session cannot take the send or the send fails, the journal says the consolidation was skipped and the fold
-  goes ahead. A session whose program carries its own fold is asked none of this.
+  (`docs/wake.md`, 「The room's queue and the round」). The consolidation is carried as a quiet round of the
+  room, so words that come while it works are pushed into it (`docs/bmo-window.md`, 「The openings」, `push`). It
+  takes the lane's round lock for as long as it works and the fold's command does not; a round of the folding room,
+  and a console talk, wait for the fold without holding the lock. Where the send fails, the journal says the
+  consolidation was skipped and the fold goes ahead. A session whose program carries its own fold is asked none of this.
 
 ## Default access
 

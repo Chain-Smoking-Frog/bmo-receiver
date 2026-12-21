@@ -1813,6 +1813,43 @@ async fn a_refused_consolidation_send_never_holds_the_fold() {
   assert_eq!(folded.reported, vec![(BRAIN, SESSION.to_owned())]);
 }
 
+// Words that come while the consolidation before a fold works are pushed into it; where the agency takes none, they
+// wait for the fold and then open their round, which holds no lock the consolidation needs.
+#[tokio::test]
+async fn words_that_come_while_the_consolidation_works_go_into_it_or_wait_for_the_fold() {
+  for (said_of_push, sends) in [(Said::Delivered, 2), (Said::Refused, 4)] {
+    let round = Round::stood_reopening(
+      timings(),
+      StandInSession::new(SESSION, ANSWER).full(false).holding_send(2),
+      None,
+      StandInChat::new("road-a").owners(OWNER),
+      registration(AGENT, "Agent A", vec![ADDRESS], None),
+      None,
+      false,
+    )
+    .await;
+
+    *round.standing.agency.saying.lock().unwrap() = Some(said_of_push);
+    round.hear(1, FIRST).await;
+    until("the consolidation send", || {
+      round.session.prompts().len() == 2 && round.session.working()
+    })
+    .await;
+    round.hear(2, LATER).await;
+    until("the words pushed at the consolidation", || {
+      round.pushes().iter().any(|(_, words)| words.contains(LATER))
+    })
+    .await;
+    round.session.let_go();
+    until("the rounds' end", || {
+      round.session.prompts().len() == sends && round.runner.idle() && !round.session.working()
+    })
+    .await;
+
+    assert_eq!(round.standing.agency.folds.lock().unwrap().first().map(String::as_str), Some(SESSION));
+  }
+}
+
 // The first prompt of a round of the owner's words.
 async fn first_prompt() -> String {
   let scratch = Scratch::new().await;
