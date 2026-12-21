@@ -132,6 +132,15 @@ impl Unified {
       .collect()
   }
 
+  // How many lines of a session handed over the owner's room keeps.
+  async fn handover_lines(&self) -> usize {
+    let sql = format!(r#"SELECT "line" FROM "messages" WHERE "chat_id" = {OWNER} AND "kind" = 'fixed-line'"#);
+
+    let lines = self.scratch.texts(&sql).await;
+
+    lines.iter().filter(|line| line.contains("session-handed-over")).count()
+  }
+
   // The notices the owner's chat was queued of a handoff lost.
   async fn lost_notices(&self) -> Vec<String> {
     self
@@ -220,12 +229,12 @@ async fn a_replacement_the_agency_says_it_owes_is_left_to_the_agency() {
   unified.session.replacement_owed("reload: a prompt document");
   unified.round(2, "the second words").await;
 
+  assert_eq!(unified.handover_lines().await, 0, "no handover is told");
   assert!(unified.standing.agency.ended().is_empty(), "the agency makes the replacement");
 
   let prompts = unified.session.prompts();
 
   assert_eq!(prompts.len(), 2, "no handoff is asked: {prompts:?}");
-  assert!(unified.fixed_lines_said().is_empty(), "no handover is told");
   assert_eq!(owed_replacement(unified.scratch.db(), AGENT).await.unwrap(), None);
 }
 
