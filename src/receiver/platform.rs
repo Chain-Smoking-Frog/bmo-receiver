@@ -94,7 +94,7 @@ pub async fn deleted(
 }
 
 /// How many people other than its sender have read a message, as `provider` tells it now — a chat service's key,
-/// or the record's own where the receiver marks a private room's message read itself: the newest count of that
+/// or the record's own where the receiver marks the message of a room of one person and one supervisor read itself: the newest count of that
 /// teller stands over the one it told before (docs/messages.md, 「Read counts」). Whether the count changed; a
 /// message the room does not hold keeps nothing and reads as unchanged.
 pub async fn read_count(

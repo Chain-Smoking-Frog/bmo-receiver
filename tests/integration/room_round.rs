@@ -561,7 +561,7 @@ async fn words_a_refused_push_returned_stay_unread_while_that_round_works() {
 }
 
 #[tokio::test]
-async fn a_pushed_message_of_a_room_that_is_nobody_s_private_room_keeps_no_mark() {
+async fn a_pushed_message_of_a_group_room_keeps_no_mark() {
   const OTHER: i64 = OWNER + 1;
   const ELSEWHERE: &str = "words of the other room";
 
@@ -583,7 +583,7 @@ async fn a_pushed_message_of_a_room_that_is_nobody_s_private_room_keeps_no_mark(
   assert_eq!(
     marked_read(&round, OTHER).await,
     Vec::<String>::new(),
-    "a room that is no account's private room keeps no mark of its own"
+    "a room that is not one person and one supervisor keeps no mark of its own"
   );
   assert_eq!(marked_read(&round, OWNER).await, ["1"], "the working room's own message stands read");
 }

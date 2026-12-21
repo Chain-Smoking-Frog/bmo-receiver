@@ -192,7 +192,7 @@ placeholder that never moves; the package is never taken from a registry, and no
   and `stop`, the three branches a change may take for running work.
 - **A `Room`** is `id`, `title` (or null), `messageCount`, `lastMessageAt` (or null), `pinned`, `senders`, the
   people that have stood as a sender, `supervisors`, the names of the supervisors the room names to answer it, in
-  name order, empty where it names none, `privateOf`, `registered`, `listened`, whether the receiver
+  name order, empty where it names none, `privateOf`, `personAndSupervisor`, `registered`, `listened`, whether the receiver
   listens to the room: it stands on the console's room list, being an added room, a room
   naming supervisors, a pinned room, or a room on the listen list (`allowed_chats`, `docs/store.md`), one the owner
   allowed with his allow command and has not denied since, and the owner has not denied it (`denied_chats`). Every room's messages are kept whether it is
@@ -537,8 +537,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   and `changed`, which is false since no round writes the note, the owner's private chat's messages included — or
   null on a message no round judged under a note; `docs/instruction.md`, 「The situation note」), and `files`, each a `KeptFile` (`kind`, `source`,
   `storedPath`, `summary`, `collectedAt`). `readCount` is how many people other than its sender have read the message, every read teller of
-  its room counted together — the chat services that tell reads, or the receiver's own mark where the room is one
-  account's private room (`docs/messages.md`, 「Read counts」) — or null where none of them tells one.
+  its room counted together — the chat services that tell reads, or the receiver's own mark where the room holds
+  one person and one supervisor (`docs/messages.md`, 「Read counts」) — or null where none of them tells one.
   `undelivered` is the chat services a message said on this side did not go
   to, empty on any other message: each entry its `provider` key, empty where no road of the room carries words; its
   `reason` (`refused` where the service turned it down or did not answer, `no-voice` where it has no voice to say the

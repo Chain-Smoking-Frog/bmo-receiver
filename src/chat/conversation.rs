@@ -3639,7 +3639,7 @@ impl Follower {
     conversations.took_meanwhile(chat_id, &took);
 
     // The agency answered that the send took these words: each message the round accepted stands read in its own
-    // room, where that room is one account's private room (docs/messages.md, 「Read counts」).
+    // room, where that room holds one person and one supervisor (docs/messages.md, 「Read counts」).
     let marks: Vec<(i64, i64)> = took.iter().map(|message| (message.chat_id, message.message_id)).collect();
 
     super::read_mark::mark(&conversations.receiver(), &marks).await;
