@@ -411,11 +411,11 @@ async fn watched(receiver: &Receiver, line: &Line, name: &str, arguments: Value)
         Ok(input) => input,
         Err(answer) => return answer,
       };
-      let Some(room) = line.room(input.chat) else {
+      let Some(chat) = input.chat.or(line.chat) else {
         return Answer::failure(NO_ROOM);
       };
       let body = AnswerWatchRequest {
-        chat: room.chat,
+        chat,
         person: input.person,
         asked: input.asked,
         awaited: input.awaited,
