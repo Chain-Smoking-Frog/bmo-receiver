@@ -15,6 +15,8 @@ use futures_util::future::BoxFuture;
 use receiver_policy::wake::WAKE;
 
 use super::{How, Inbound, NotReceived, Receiver, Room, Wake, rows};
+use crate::answer_watches;
+use crate::chat::shape::line_sender;
 use crate::roads::{Road, providers};
 use agents::{Designated, group_room, holds_own, owned_by, room_designated, window_until};
 use rest::{resting, road_answers};
@@ -26,13 +28,15 @@ pub struct Basis<'a> {
   by_agent: bool,
 }
 
-/// Why a message wakes one designated agent: it is called, answered, alone in the room, or inside its window.
+/// Why a message wakes one designated agent: it is called, answered, alone in the room, inside its window, or
+/// from a sender it keeps an answer watch on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ground {
   Called,
   Answered,
   Alone,
   Window,
+  Watched,
 }
 
 impl Ground {
@@ -154,7 +158,10 @@ pub async fn woken_on(
         continue;
       }
       Weighed::Unwoken => {
-        kept_out.say(&agent.name, "no call, no reply to its words and its window closed");
+        kept_out.say(
+          &agent.name,
+          "no call, no reply to its words, its window closed and no answer watch on its sender",
+        );
         continue;
       }
       Weighed::Barred(why) => {
@@ -473,6 +480,16 @@ async fn grounded(
 
   if window_until(archive, inbound.chat_id, &agent.name).await? > now {
     return Ok(Weighed::Woken(Ground::Window));
+  }
+
+  let watches = answer_watches::on(archive, inbound.chat_id, &agent.name).await?;
+
+  if !watches.is_empty() {
+    let sender = line_sender(receiver, inbound).await;
+
+    if watches.iter().any(|watch| watch.person == sender) {
+      return Ok(Weighed::Woken(Ground::Watched));
+    }
   }
 
   Ok(Weighed::Unwoken)

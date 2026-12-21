@@ -3,7 +3,7 @@
 //! same pooled connection (`docs/store.md`).
 
 use bmo_receiver::store::migration::{
-  ADDED_BY, ADDED_ROOMS, AVATAR_ROOMS, BASELINE, BEFORE, FEDERATION, HEARD_SPEAKER, HELD_ROOMS,
+  ADDED_BY, ADDED_ROOMS, AVATAR_ROOMS, BASELINE, BEFORE, FEDERATION, HEARD_SPEAKER, HELD_ROOMS, ANSWER_WATCHES,
   INSTRUCTION_ATTEMPTS, INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED,
   LISTINGS, MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE, MESSAGE_READER, Migrator, NO_ROOM_TONES,
   PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS,
@@ -26,11 +26,12 @@ const INDEXES: &str = "SELECT indexname::text FROM pg_indexes
   ORDER BY indexname";
 
 // Every table of the schema, the migrator's own record among them.
-const MADE: [&str; 70] = [
+const MADE: [&str; 71] = [
   "account_keeping",
   "added_rooms",
   "agent_avatar_sets",
   "allowed_chats",
+  "answer_watches",
   "avatar_rooms",
   "avatar_sets",
   "avatars",
@@ -141,7 +142,8 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
       HEARD_SPEAKER,
       VOICE_LINKS,
       HELD_ROOMS,
-      FEDERATION
+      FEDERATION,
+      ANSWER_WATCHES
     ]
   );
 
@@ -299,7 +301,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 31);
+  assert_eq!(migrate(db).await.unwrap(), 32);
   assert_eq!(
     database.texts(RECORDED).await,
     [
@@ -334,7 +336,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       HEARD_SPEAKER,
       VOICE_LINKS,
       HELD_ROOMS,
-      FEDERATION
+      FEDERATION,
+      ANSWER_WATCHES
     ]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
@@ -376,7 +379,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       HEARD_SPEAKER,
       VOICE_LINKS,
       HELD_ROOMS,
-      FEDERATION
+      FEDERATION,
+      ANSWER_WATCHES
     ]
   );
 }
@@ -428,6 +432,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/voice_links.sql"),
     include_str!("../../src/store/migration/held_rooms.sql"),
     include_str!("../../src/store/migration/federation.sql"),
+    include_str!("../../src/store/migration/answer_watches.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }
@@ -442,6 +447,7 @@ async fn the_tables_carry_their_indexes_and_an_instruction_names_its_agent() {
   assert_eq!(
     database.texts(INDEXES).await,
     [
+      "answer_watches_room",
       "instruction_rounds_room",
       "instruction_rounds_round",
       "instruction_rounds_session",

@@ -232,34 +232,34 @@ fn present(path: &str) -> bool {
   Path::new(path).exists()
 }
 
+/// Who a message's line stands under: its sender's number; where it names none, the agent whose words it keeps,
+/// under the number the room gave that agent, else the number its newest words there are archived under, else its
+/// registration name.
+pub async fn line_sender(receiver: &Receiver, message: &Inbound) -> String {
+  if let Some(sender) = message.sender_id {
+    return sender.to_string();
+  }
+
+  let kept = rows::kept_agent(receiver.db(), message.chat_id, message.message_id)
+    .await
+    .ok()
+    .flatten();
+
+  match kept {
+    Some(agent) => match agents::number_in(receiver, message.chat_id, &agent).await {
+      Ok(Some(number)) => number.to_string(),
+      _ => agent,
+    },
+    None => String::new(),
+  }
+}
+
 /// What reading a room's words needs beyond the archive.
 pub struct Reading<'a> {
   pub receiver: &'a Receiver,
 }
 
 impl Reading<'_> {
-  // Who a message stands under: its sender's number; where it names none, the agent whose words it keeps, under
-  // the number the room gave that agent, else the number its newest words there are archived under, else its
-  // registration name.
-  async fn sender_of(&self, message: &Inbound) -> String {
-    if let Some(sender) = message.sender_id {
-      return sender.to_string();
-    }
-
-    let kept = rows::kept_agent(self.receiver.db(), message.chat_id, message.message_id)
-      .await
-      .ok()
-      .flatten();
-
-    match kept {
-      Some(agent) => match agents::number_in(self.receiver, message.chat_id, &agent).await {
-        Ok(Some(number)) => number.to_string(),
-        _ => agent,
-      },
-      None => String::new(),
-    }
-  }
-
   /// One send as its line.
   pub async fn send_line(&self, send: &Send<'_>) -> Result<String, Fault> {
     let shape = &CHAT_ROUND.shape;
@@ -365,7 +365,7 @@ impl Reading<'_> {
       None => send_words(send),
     };
     let seconds = heard.as_ref().map(|(seconds, _)| seconds.as_str());
-    let sender = self.sender_of(message).await;
+    let sender = line_sender(self.receiver, message).await;
 
     Ok(shape_line(&ShapeLine {
       sent_at: message.sent_at,

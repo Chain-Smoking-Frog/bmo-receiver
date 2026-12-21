@@ -140,14 +140,15 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   any other.
 - **A file is held to the same grounds as words** (`docs/wake.md`, 「Who reaches the session」), its caption
   read as its words: a caption that calls the agent by name, a reply to a message of the agent's own, the room's
-  open window, or a private chat that needs no name, the owner's file in the owner's own chat among them. What
+  open window, a private chat that needs no name, the owner's file in the owner's own chat among them, or an
+  answer watch on the sender. What
   passes is routed once the file is kept, and the session is never woken ahead of the bytes. A file gathered
   later is judged by the caption its row keeps, and a sentence the chat service writes for it (a sticker set's
   name, a file's name) is no call.
 - **A file that woke nobody rides the request that follows it.** When somebody other than the owner posts a file
   and then, within two minutes of it (the wake policy's `file_lead_seconds`, looked for among the room's latest
-  `file_lead_messages`), says something of their own that wakes the agent (a call, a reply to the agent, or
-  words inside its open window), the receiver hands the agent that person's files from those two minutes first,
+  `file_lead_messages`), says something of their own that wakes the agent (a call, a reply to the agent,
+  words inside its open window or a watched sender's words), the receiver hands the agent that person's files from those two minutes first,
   in their order, so the round that reads the request reads the files beside it, each with its note. A file still
   being fetched when the request arrives goes in without a note, and a file a round already read is not read
   again by the same conversation.

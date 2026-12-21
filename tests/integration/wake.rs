@@ -9,6 +9,7 @@ mod sent_lines;
 use std::sync::Arc;
 
 use bmo_chat_client::MessageFile;
+use bmo_receiver::answer_watches::{self, Opening};
 use bmo_receiver::chat::health;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::rows;
@@ -850,6 +851,64 @@ async fn the_chat_agents_own_words_filed_in_a_room_wake_nobody_and_a_later_word_
 
   assert_eq!(woken.len(), 1);
   assert_eq!(woken[0].message_id, 2);
+}
+
+#[tokio::test]
+async fn an_answer_watch_wakes_its_agent_on_the_watched_senders_lines_alone_until_it_is_closed() {
+  let (scratch, _data, standing) = stood(&[-135]).await;
+  let watching = |person: &str| Opening {
+    agent: AGENT.into(),
+    chat_id: -135,
+    person: person.into(),
+    asked: "which day".into(),
+    awaited: "a day".into(),
+    why: "to book".into(),
+    then: "book it".into(),
+  };
+
+  named(&scratch, &[-135]).await;
+  standing
+    .agency
+    .registering([registration(AGENT, "Agent A", vec![ADDRESS], None)].to_vec());
+  everyone_heard(&scratch).await;
+
+  let member = answer_watches::open(scratch.db(), &watching(&MEMBER.to_string())).await.unwrap();
+  let other_agent = answer_watches::open(scratch.db(), &watching("88")).await.unwrap();
+  let message = |id, sender| inbound(-135, id, sender, "friday, I think");
+
+  standing.receiver.message(&message(1, 55), &Context::default(), room()).await.unwrap();
+  assert!(standing.taken.handed().is_empty(), "{:?}", standing.taken.handed());
+
+  standing
+    .receiver
+    .message(&message(2, MEMBER), &Context::default(), room())
+    .await
+    .unwrap();
+
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name")
+         VALUES (-135, 3, 88, 'Agent B', 1760000001, 'saturday', 'road-a', 'agent-b')"#,
+      vec![],
+    )
+    .await;
+  standing.receiver.filed(-135, 3, "road-a", room()).await.unwrap();
+
+  let woken = standing.taken.handed();
+
+  assert_eq!(woken.iter().map(|one| one.message_id).collect::<Vec<_>>(), [2, 3]);
+  assert!(woken.iter().all(|one| one.agent == AGENT && !one.opens_window), "{woken:?}");
+
+  for id in [member, other_agent] {
+    assert!(answer_watches::close(scratch.db(), AGENT, id).await.unwrap());
+  }
+  standing
+    .receiver
+    .message(&message(4, MEMBER), &Context::default(), room())
+    .await
+    .unwrap();
+
+  assert_eq!(standing.taken.handed().len(), 2);
 }
 
 #[tokio::test]

@@ -61,8 +61,8 @@ its rounds.
   registration cannot be read is kept out of both as the chain would keep it. A supervisor of no account is the
   platform's own and is not judged, and words on the record alone come through no chat service.
 - **A chat service's group room is never answered alone.** Whoever it names, one supervisor or several, a person's
-  words there wake on the three grounds below alone: a call, a reply to the agent's own words, or the room's open
-  window. A room on the record alone that names one supervisor, and that no other agent answers, is answered by it
+  words there wake on the four grounds below alone: a call, a reply to the agent's own words, the room's open
+  window, or an answer watch on the sender. A room on the record alone that names one supervisor, and that no other agent answers, is answered by it
   alone as a private chat is, every person's words reaching its session with no name.
 - **A group room is answered by its leader's BMO where it names one.** The console makes a group room naming the
   supervisor of the person who made it, so that supervisor alone answers the room and no other member's does; a
@@ -91,12 +91,12 @@ its rounds.
     one-to-one with the supervisor's owner account by that account's record identity (`docs/receiver.md`,
     「Console rooms and accounts」), so that account's words wake it with no name and no open window.
   - A room its chat service answers as a group with no `privateTo` is no one's private chat, whoever is in it, a
-    room only the owner's own account is in among them: words there reach the session on the three grounds below
+    room only the owner's own account is in among them: words there reach the session on the four grounds below
     alone.
   - The round tells the agent which of the two a room is (a user's own chat or a group)
     since in a group most words are not for it.
 - **A private chat needs no name for a person's words alone.** An agent's words filed there, another agent's
-  answer in the owner's private chat among them, wake an agent on the three grounds below and not because the chat
+  answer in the owner's private chat among them, wake an agent on the four grounds below and not because the chat
   is private, so two agents answering one private chat do not wake each other on every answer.
 - **A room that names supervisors never reaches the default answerer** unless it names it among them.
 - **A supervisor of an account that has left is woken nowhere; its machine decides nothing.** Every supervisor's
@@ -130,14 +130,18 @@ its rounds.
   room's messages are kept and stand in the archive, and nothing past that is decided for them: no ground below
   is weighed, no session starts, and the start-up backlog passes the room by. The owner's answer to a job's
   open question in his private chat is still handed to bmo-job.
-- **Three grounds, decided before any gate or session.** In any other chat the receiver itself decides, and a
-  message reaches the agent's session on exactly three grounds: it calls the agent by name, it replies to a
-  message of the agent's own, or that room's window is open.
+- **Four grounds, decided before any gate or session.** In any other chat the receiver itself decides, and a
+  message reaches the agent's session on exactly four grounds: it calls the agent by name, it replies to a
+  message of the agent's own, that room's window is open, or the agent keeps an answer watch on its sender there.
+- **An answer watch is a supervisor's wait on one person in one room** (`docs/store.md`, `answer_watches`). Every
+  message there whose line stands under that sender wakes it, a filed agent's line among them, whether or not the
+  window is open. It opens no window, and only the supervisor closes it: no message, reset or time does. It wakes
+  only a supervisor among the room's answerers.
 - **A message of the agent's own is one the room's record holds as its words:** the row names the agent whose
   words it keeps, set there by the one decision that settles whose every line is (`docs/messages.md`, 「The
   archive」), on its answers, every message its tools put in the room and the lines the receiver says itself in
   the room's voice alike (`docs/messages.md`, 「What an agent can send back」). No ground is weighed off a
-  sender's number: in a room read through a person's own account the agent's lines and that person's share one
+  sender's number, the answer watch excepted, which is matched by the sender a line stands under: in a room read through a person's own account the agent's lines and that person's share one
   number, and the row alone tells them apart. A line sent on a messenger is kept under the
   number the messenger gave it, which is the number a reply there names (`docs/unified-bmo.md`, 「The cases」), and
   a reply a messenger hands over to its copy of a message the record numbered answers that message
@@ -146,8 +150,9 @@ its rounds.
   the person whose account carries the agent's lines is no reply to the agent.
 - **A file is held to the same grounds as words,** read off its caption (`docs/room-files.md`, 「Who a file
   wakes」): its caption calls the agent, it replies to a message of the agent's own, the room's window is open,
-  or it stands in a private chat that needs no name, the owner's file in the owner's own chat among them. A
-  picture with no caption in a group whose window is closed wakes nobody, whoever sent it.
+  it stands in a private chat that needs no name, the owner's file in the owner's own chat among them, or an
+  answer watch is kept on its sender. A picture with no caption in a group whose window is closed wakes only an
+  agent watching its sender.
 - **Everything else is cut at the receiver** (no queue, no gate, no round) whoever sent it, files and words
   alike: nothing outside the grounds above wakes an agent. A rule the brain holds for a situation is no ground
   either — what it asks done with a person's pictures is read within a round the grounds above opened. A quiet
@@ -157,7 +162,7 @@ its rounds.
 - **A person's message the room keeps and no agent takes says why in the journal, once for that message.** The
   line names the room and the message and the one stop that held it before every agent: a room not listened
   to, archived or read-only, a message at or before the room's read position, a muted sender. Where the room was weighed agent by agent, it names each
-  designated agent with what kept it out: no call, no reply to its words and its window closed, its road closed
+  designated agent with what kept it out: no call, no reply to its words, its window closed and no answer watch on its sender, its road closed
   by the rest, its account left, no conversations standing. A message an agent filed, or one the room's record
   keeps as an agent's line, is no word owed an answer and says nothing; the owner's
   answer to a job's question, handed to bmo-job, says nothing either.
