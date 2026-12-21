@@ -69,8 +69,9 @@ fn number_schema(_: &mut SchemaGenerator) -> Schema {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SayInput {
-  /// The room, by chat id, where it is not this round's own.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  /// The room, by chat id: always named, this round's own included.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
   pub chat: Option<i64>,
   /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,8 +106,9 @@ pub struct Picture {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PhotoInput {
-  /// The room, by chat id, where it is not this round's own.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  /// The room, by chat id: always named, this round's own included.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
   pub chat: Option<i64>,
   /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -141,8 +143,9 @@ pub struct FileToSend {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FileInput {
-  /// The room, by chat id, where it is not this round's own.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  /// The room, by chat id: always named, this round's own included.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
   pub chat: Option<i64>,
   /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -166,8 +169,9 @@ pub struct FileInput {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VoiceInput {
-  /// The room, by chat id, where it is not this round's own.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  /// The room, by chat id: always named, this round's own included.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
   pub chat: Option<i64>,
   /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -224,12 +228,13 @@ pub struct TalkInput {
 }
 
 /// The agent's own words said aloud as a voice note in its own voice: the words it says, the emotion it says them
-/// with, the room it says them in where that is not its round's own, and the message it answers where it names one.
+/// with, the room it says them in, and the message it answers where it names one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SpeakInput {
-  /// The room, by chat id, where it is not this round's own.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  /// The room, by chat id: always named, this round's own included.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
   pub chat: Option<i64>,
   /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -268,8 +273,9 @@ pub enum BriefKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BriefInput {
-  /// The room, by chat id, where it is not this turn's own.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  /// The room, by chat id: always named, this round's own included.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
   pub chat: Option<i64>,
   /// The kind of briefing: `summary` of a notice turn's line, or `full` reading of a line.
   pub kind: BriefKind,
@@ -290,8 +296,9 @@ pub struct BriefInput {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReactInput {
-  /// The room, by chat id, where it is not this round's own.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  /// The room, by chat id: always named, this round's own included.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
   pub chat: Option<i64>,
   /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -307,8 +314,9 @@ pub struct ReactInput {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PinInput {
-  /// The room, by chat id, where it is not this round's own.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  /// The room, by chat id: always named, this round's own included.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
   pub chat: Option<i64>,
   /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -325,8 +333,9 @@ pub struct PinInput {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StickerInput {
-  /// The room, by chat id, where it is not this round's own.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  /// The room, by chat id: always named, this round's own included.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
   pub chat: Option<i64>,
   /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -358,8 +367,9 @@ pub enum DrawShape {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RandomDrawInput {
-  /// The room, by chat id, where it is not this round's own.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  /// The room, by chat id: always named, this round's own included.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
   pub chat: Option<i64>,
   /// The road to send on, where it is not the one this round answers on.
   #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -301,7 +301,7 @@ fn the_asker_of_a_line_sets_the_send_off_from_the_lines_own_chat() {
   };
 
   assert_eq!(
-    Asker::of_line(&line, line.room(Some(-200)).as_ref()),
+    Asker::of_line(&line, Some(&line.room(-200))),
     Asker {
       room: Some(-200),
       via: None,
@@ -312,14 +312,13 @@ fn the_asker_of_a_line_sets_the_send_off_from_the_lines_own_chat() {
       from: None,
     },
   );
-  assert_eq!(line.room(None).unwrap().via.as_deref(), Some("road-a"));
-  assert_eq!(Line::default().room(None), None);
+  assert_eq!(Line::default().room(ROOM).via, None);
   assert_eq!(
-    line.room(Some(ROOM)).as_ref(),
-    Some(&Room {
+    line.room(ROOM),
+    Room {
       chat: ROOM,
       via: Some("road-a".to_owned())
-    }),
+    },
   );
 }
 

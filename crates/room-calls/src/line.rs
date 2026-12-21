@@ -32,6 +32,10 @@ pub const JOB_VARIABLE: &str = "BMO_TASK_LOCKED";
 pub const NO_ROOM: &str =
   "this call was made outside any round, so it has no room to act in: name one with chat";
 
+/// What a send naming no room is refused with.
+pub const UNNAMED_ROOM: &str =
+  "name the room with chat: a send goes to no room by default, not even this round's own";
+
 /// Where an agent's reset point is kept among the receiver's settings: the moment its last reset cut it off
 /// at, in unix milliseconds.
 pub fn reset_point_key(agent: &str) -> String {
@@ -96,15 +100,14 @@ impl Line {
     }
   }
 
-  /// The room a call acts in: the one it named, or the round's own. The round's road goes with the round's own room
-  /// alone; a call addressed to another room goes out on that room's own road.
-  pub fn room(&self, named: Option<i64>) -> Option<Room> {
-    let chat = named.or(self.chat)?;
-    let own = named.is_none() || named == self.chat;
+  /// The room a call acts in, the one it named. The round's road goes with the round's own room alone; a call
+  /// addressed to another room goes out on that room's own road.
+  pub fn room(&self, named: i64) -> Room {
+    let own = Some(named) == self.chat;
 
-    Some(Room {
-      chat,
+    Room {
+      chat: named,
       via: if own { self.via.clone() } else { None },
-    })
+    }
   }
 }

@@ -32,12 +32,9 @@
       ]
     },
     "chat": {
-      "description": "The room, by chat id, where it is not this round's own.",
+      "description": "The room, by chat id: always named, this round's own included.",
       "format": "int64",
-      "type": [
-        "integer",
-        "null"
-      ]
+      "type": "integer"
     },
     "pictures": {
       "description": "The pictures, in order.",
@@ -60,6 +57,7 @@
     }
   },
   "required": [
+    "chat",
     "pictures"
   ],
   "type": "object"

@@ -2,12 +2,9 @@
   "additionalProperties": false,
   "properties": {
     "chat": {
-      "description": "The room, by chat id, where it is not this round's own.",
+      "description": "The room, by chat id: always named, this round's own included.",
       "format": "int64",
-      "type": [
-        "integer",
-        "null"
-      ]
+      "type": "integer"
     },
     "message": {
       "description": "The message, by its number in the room, as a string of digits.",
@@ -27,6 +24,7 @@
     }
   },
   "required": [
+    "chat",
     "message"
   ],
   "type": "object"

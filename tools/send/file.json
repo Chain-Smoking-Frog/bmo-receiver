@@ -32,12 +32,9 @@
       ]
     },
     "chat": {
-      "description": "The room, by chat id, where it is not this round's own.",
+      "description": "The room, by chat id: always named, this round's own included.",
       "format": "int64",
-      "type": [
-        "integer",
-        "null"
-      ]
+      "type": "integer"
     },
     "files": {
       "description": "The files, in order: one goes as a document, several as one album.",
@@ -60,6 +57,7 @@
     }
   },
   "required": [
+    "chat",
     "files"
   ],
   "type": "object"

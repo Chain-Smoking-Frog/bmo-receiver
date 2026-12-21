@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use room_calls::{
   bot::Service,
-  line::{Line, NO_ROOM},
+  line::{Line, UNNAMED_ROOM},
   sends::{
     Act, Asker, BriefInput, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput,
     SpeakInput, StickerInput, Unsent, VoiceInput, ask,
@@ -123,10 +123,11 @@ fn said(answered: Result<Vec<String>, Unsent>) -> Answer {
   }
 }
 
-/// One send asked of the running receiver as the call's line, in the room the call names or the round's own, on
+/// One send asked of the running receiver as the call's line, in the room the call names, on
 /// the road the round names for that room alone.
 async fn send(receiver: &Service, line: &Line, chat: Option<i64>, via: Option<String>, act: Act) -> Answer {
-  let Some(room) = line.room(chat) else { return Answer::refusal(NO_ROOM) };
+  let Some(chat) = chat else { return Answer::refusal(UNNAMED_ROOM) };
+  let room = line.room(chat);
   let mut asker = Asker::of_line(line, Some(&room));
 
   if via.is_some() {
