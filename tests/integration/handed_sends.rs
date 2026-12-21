@@ -1,9 +1,8 @@
 //! Words handed to the room's supervisor (docs/messages.md, 「Words handed to the room's supervisor」): a send
-//! holding words asked in its agent's own round goes straight into the room its round works in only; words for any
-//! other room — even one the same agent answers — are handed to that room's supervisor, and a send holding no
-//! words goes out in the round; every other — a command at a shell outside any round, an agent outside its round,
-//! a job, a spoken talk — is queued as an order for the room's supervisor, and nothing reaches the room on that
-//! call.
+//! holding words asked in its agent's own round goes straight into the room its round works in or any other room
+//! the agent answers, and a send holding no words goes out in the round; every other — words for another
+//! supervisor's room, a command at a shell outside any round, an agent outside its round, a job, a spoken talk —
+//! is queued as an order for the room's supervisor, and nothing reaches the room on that call.
 
 use std::sync::Arc;
 
@@ -201,33 +200,22 @@ async fn words_asked_in_a_round_into_another_room_are_handed_to_that_rooms_super
 }
 
 #[tokio::test]
-async fn words_asked_in_a_round_for_another_room_the_same_agent_answers_are_handed_to_its_own_session() {
-  let (scratch, port, road, standing, _data) = stood_answering(&[OTHER]).await;
+async fn words_asked_in_a_round_for_another_room_the_same_agent_answers_go_straight_there() {
+  let (scratch, port, _road, standing, _data) = stood_answering(&[OTHER]).await;
   let round = json!({ "room": OTHER, "agentName": AGENT, "by": format!("chat:{ROOM}") });
 
-  let (status, answer) = asked(&port, "/sends", say(round, "Take the Saturday plan and tell him.")).await;
+  let (status, answer) = asked(&port, "/sends", say(round, "The plan for Saturday stands.")).await;
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
+  assert_eq!(answer["handed"], Value::Null, "{answer:?}");
   assert_eq!(answer["refusal"], Value::Null, "{answer:?}");
-  assert!(
-    answer["handed"].as_i64().is_some(),
-    "the same agent answering both rooms sends nothing straight: {answer:?}"
-  );
-  assert!(road.sent().is_empty(), "nothing went out on the road");
-  assert!(standing.taken.says().is_empty(), "the words did not go straight into the other room");
+  assert!(orders(&scratch).await.is_empty(), "nothing was handed");
 
-  let orders = orders(&scratch).await;
+  let says = standing.taken.says();
 
-  assert_eq!(orders.len(), 1, "{orders:?}");
-
-  let (agent, room, sort, text) = &orders[0];
-
-  assert_eq!((agent.as_str(), *room, sort.as_str()), (AGENT, OTHER, "handed"), "{orders:?}");
-  assert!(
-    text.contains(&format!("{AGENT}, from its round in chat {ROOM}")),
-    "the order names the room the round worked in: {text}"
-  );
-  assert!(text.contains("a line: Take the Saturday plan and tell him."), "{text}");
+  assert_eq!(says.len(), 1, "{says:?}");
+  assert_eq!((says[0].agent.as_str(), says[0].round_chat, says[0].chat_id), (AGENT, ROOM, OTHER));
+  assert_eq!(says[0].words, "The plan for Saturday stands.", "{says:?}");
 }
 
 #[tokio::test]
