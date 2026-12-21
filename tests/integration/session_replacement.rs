@@ -134,7 +134,8 @@ impl Unified {
 
   // How many lines of a session handed over the owner's room keeps.
   async fn handover_lines(&self) -> usize {
-    let sql = format!(r#"SELECT "line" FROM "messages" WHERE "chat_id" = {OWNER} AND "kind" = 'fixed-line'"#);
+    let sql =
+      format!(r#"SELECT "line" FROM "messages" WHERE "chat_id" = {OWNER} AND "kind" = 'fixed-line'"#);
 
     let lines = self.scratch.texts(&sql).await;
 
