@@ -2310,6 +2310,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supervisors/{supervisorName}/watches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A supervisor's standing answer watches, those of one room where one is named, oldest first. */
+        get: operations["answerWatches"];
+        put?: never;
+        /** An answer watch opened on a person in a room the receiver holds. */
+        post: operations["openAnswerWatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/supervisors/{supervisorName}/watches/{watchId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** One of a supervisor's answer watches closed. */
+        delete: operations["closeAnswerWatch"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/talks": {
         parameters: {
             query?: never;
@@ -2586,6 +2621,38 @@ export interface components {
             openedBy?: number | null;
             supervisors: string[];
             title: string;
+        };
+        /** @description An answer watch that stands, `made_at` in epoch milliseconds. */
+        AnswerWatch: {
+            agent: string;
+            asked: string;
+            awaited: string;
+            /** Format: int64 */
+            chat: number;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            madeAt: number;
+            person: string;
+            then: string;
+            why: string;
+        };
+        /** @description What closing an answer watch answers. */
+        AnswerWatchClosed: {
+            closed: boolean;
+        };
+        /**
+         * @description An answer watch as it is opened: the room, the sender the awaited person's lines stand under, what was asked,
+         *     the answer awaited, why it waits and what the supervisor does then.
+         */
+        AnswerWatchRequest: {
+            asked: string;
+            awaited: string;
+            /** Format: int64 */
+            chat: number;
+            person: string;
+            then: string;
+            why: string;
         };
         /** @description One agent answering a room. */
         Answerer: {
@@ -3509,6 +3576,11 @@ export interface components {
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page13: {
+            items: components["schemas"]["AnswerWatch"][];
+            more: boolean;
+        };
+        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
+        Page14: {
             items: components["schemas"]["RoomMoved"][];
             more: boolean;
         };
@@ -6209,7 +6281,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page13"];
+                    "application/json": components["schemas"]["Page14"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -9867,6 +9939,106 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, not-a-group, not-a-member, not-found, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    answerWatches: {
+        parameters: {
+            query?: {
+                chat?: number;
+            };
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page13"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    openAnswerWatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerWatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerWatch"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    closeAnswerWatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+                watchId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerWatchClosed"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, not-found, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

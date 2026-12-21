@@ -862,6 +862,27 @@ impl ReceiverClient {
     self.answered(self.request(Method::GET, &["supervisors", name, "rooms"])).await
   }
 
+  /// `GET /supervisors/{supervisorName}/watches`: every room's, or one room's where one is named.
+  pub async fn answer_watches(&self, name: &str, chat: Option<i64>) -> Answer<Page<AnswerWatch>> {
+    let query: Vec<(&str, String)> = chat.map(|chat| ("chat", chat.to_string())).into_iter().collect();
+
+    self.answered(self.get(&["supervisors", name, "watches"], &query)).await
+  }
+
+  /// `POST /supervisors/{supervisorName}/watches`.
+  pub async fn open_answer_watch(&self, name: &str, watch: &AnswerWatchRequest) -> Answer<AnswerWatch> {
+    self.answered(self.send(Method::POST, &["supervisors", name, "watches"], watch)).await
+  }
+
+  /// `DELETE /supervisors/{supervisorName}/watches/{watchId}`.
+  pub async fn close_answer_watch(&self, name: &str, id: i64) -> Answer<AnswerWatchClosed> {
+    let id = id.to_string();
+
+    self
+      .answered(self.request(Method::DELETE, &["supervisors", name, "watches", &id]))
+      .await
+  }
+
   /// `GET /acting-account`: the named agent's own owner account; a call naming none is refused `no-agent`.
   pub async fn acting_account(&self, supervisor: Option<&str>) -> Answer<ActingAccount> {
     let query: Vec<(&str, String)> =

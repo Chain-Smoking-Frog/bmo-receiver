@@ -12,6 +12,9 @@ type Schemas = components["schemas"];
 export type Health = Schemas["Health"];
 export type Holder = Schemas["Holder"];
 export type Owner = Schemas["Owner"];
+export type AnswerWatch = Schemas["AnswerWatch"];
+export type AnswerWatchRequest = Schemas["AnswerWatchRequest"];
+export type AnswerWatchClosed = Schemas["AnswerWatchClosed"];
 export type PrivateRoom = Schemas["PrivateRoom"];
 export type RemovalCounts = Schemas["RemovalCounts"];
 export type RemovalTaken = Schemas["RemovalTaken"];
@@ -700,6 +703,31 @@ export function receiverClient(options: ReceiverOptions) {
     async supervisorRooms(supervisorName: string): Promise<Page<SupervisorRoom>> {
       return answered(
         await client.GET("/supervisors/{supervisorName}/rooms", { params: { path: { supervisorName } } }),
+      );
+    },
+
+    /** `GET /supervisors/{supervisorName}/watches`: every room's, or one room's where one is named. */
+    async answerWatches(supervisorName: string, chat?: number): Promise<Page<AnswerWatch>> {
+      return answered(
+        await client.GET("/supervisors/{supervisorName}/watches", {
+          params: { path: { supervisorName }, query: { chat } },
+        }),
+      );
+    },
+
+    /** `POST /supervisors/{supervisorName}/watches`. */
+    async openAnswerWatch(supervisorName: string, body: AnswerWatchRequest): Promise<AnswerWatch> {
+      return answered(
+        await client.POST("/supervisors/{supervisorName}/watches", { params: { path: { supervisorName } }, body }),
+      );
+    },
+
+    /** `DELETE /supervisors/{supervisorName}/watches/{watchId}`. */
+    async closeAnswerWatch(supervisorName: string, watchId: number): Promise<AnswerWatchClosed> {
+      return answered(
+        await client.DELETE("/supervisors/{supervisorName}/watches/{watchId}", {
+          params: { path: { supervisorName, watchId } },
+        }),
       );
     },
 
