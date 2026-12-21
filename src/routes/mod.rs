@@ -38,6 +38,7 @@ mod sends;
 mod speakers;
 mod supervisors;
 mod talks;
+mod voices;
 mod writable;
 
 use std::sync::Arc;
@@ -338,6 +339,8 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("GET", "/org-units/{unit}/removal", get(account_removal::unit_counted)),
     ("DELETE", "/org-units/{unit}", delete(account_removal::unit_remove)),
     ("PUT", "/accounts/{account}/presence", put(presence::account_presence)),
+    ("GET", "/accounts/{account}/voices", get(voices::list)),
+    ("DELETE", "/accounts/{account}/voices/{key}", delete(voices::delete)),
     ("POST", "/rooms/{roomId}/typing", post(presence::account_typing)),
     ("GET", "/rooms/{roomId}/roads", get(brain::roads)),
     ("GET", "/rooms/{roomId}/own-number", get(brain::own_number)),

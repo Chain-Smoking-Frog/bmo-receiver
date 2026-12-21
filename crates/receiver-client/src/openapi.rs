@@ -1371,6 +1371,28 @@ pub fn openapi() -> Value {
   );
   add!(
     "GET",
+    "/accounts/{account}/voices",
+    "accountVoices",
+    "Rooms",
+    "The voices saved for an account: those claimed in its live talks and the print under its own number, each with its person's name, the speech it holds and when the person consented.",
+    vec![path_parameter("account")],
+    None,
+    vec![(200, json_answer::<AccountVoices>(&mut generator))],
+    vec!["unauthorized", "bad-request", "upstream-failed", "failed"]
+  );
+  add!(
+    "DELETE",
+    "/accounts/{account}/voices/{key}",
+    "deleteAccountVoice",
+    "Rooms",
+    "A saved voice of the account deleted: its print at the voice engine, its link in each agent's brain and its record.",
+    vec![path_parameter("account"), name_parameter("key")],
+    None,
+    vec![(204, empty_answer())],
+    vec!["unauthorized", "bad-request", "not-found", "upstream-failed", "failed"]
+  );
+  add!(
+    "GET",
     "/accounts/{account}/removal",
     "accountRemoval",
     "Rooms",

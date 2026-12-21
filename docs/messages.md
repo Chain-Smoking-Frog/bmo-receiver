@@ -239,6 +239,8 @@ A voice print is made from a live talk alone, out of what a person said to the a
   made for them with their name. What the voice said to the agent in the talk is learned with the policy's
   `spoken_claim_consent`. A voice recognised as another person's, or too short to be judged, is saved as nobody's.
 - **A saved voice is linked to the person** in the agent's brain as a fact about them, and recorded in `voice_links`.
+- **A saved voice is listed and deleted by its account** (`docs/api.md`, `GET /accounts/{account}/voices`): the
+  delete ends the brain's link, deletes the print and removes the record.
 - **None of this grants anything:** a voice only recognised holds no right.
 
 ## Every kind of message

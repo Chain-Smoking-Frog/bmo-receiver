@@ -22,7 +22,7 @@ use receiver_ports::agency::{LiveEvent, LiveLine};
 use receiver_ports::http::{PortFailure, WireError};
 use receiver_ports::voice::{Heard, Speaker};
 
-use crate::integration::common::queue::{Front, TOKEN, stood_on};
+use crate::integration::common::queue::{Front, TOKEN, get, remove, stood_on};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, StandInChat, Woken, registration};
 use crate::integration::common::{Scratch, kept_private_to};
@@ -752,4 +752,56 @@ async fn a_named_claim_makes_a_person_of_their_own_and_another_persons_voice_is_
 
   assert_eq!(next(&mut frames, "heard").await["heardSpeaker"], "Jun");
   told(frames).await;
+}
+
+#[tokio::test]
+async fn an_accounts_saved_voices_are_listed_and_deleted_with_their_brain_links() {
+  let (scratch, front) = front("something said").await;
+  let owner = OWNERS_ACCOUNT.to_string();
+  let claim =
+    |name: Option<&str>| [words("Got it."), LiveEvent::Claimed(name.map(str::to_owned)), LiveEvent::Ended];
+
+  spoken(&front, None, Some(1), 1, &claim(Some("Jun"))).await;
+
+  let guest = learned(&front)[0].0.clone();
+  let keeping = |key: &str, seconds: f64| {
+    front.standing.voice.prints.lock().unwrap().insert(key.to_owned(), (seconds, 7));
+  };
+  let listed = format!("/accounts/{owner}/voices");
+  let named = |answer: Value| -> Vec<(String, String)> {
+    answer["voices"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|voice| (voice["key"].as_str().unwrap().to_owned(), voice["name"].as_str().unwrap().to_owned()))
+      .collect()
+  };
+
+  keeping(&guest, 2.5);
+  // The account's own print stands in the list with no claim of it on record.
+  keeping(&owner, 30.0);
+  keeping("7", 9.0);
+
+  let (status, answer) = get(&front, &listed).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert_eq!(
+    answer["voices"][1],
+    json!({ "key": guest, "name": "Jun", "seconds": 2.5, "consentedAt": 7 })
+  );
+  assert_eq!(named(answer).iter().map(|(key, _)| key).collect::<Vec<_>>(), [&owner, &guest]);
+
+  // Another account's voice is neither listed nor deleted here.
+  for path in [format!("{listed}/7"), format!("/accounts/7/voices/{guest}")] {
+    assert_eq!(remove(&front, &path).await.0, StatusCode::NOT_FOUND, "{path}");
+  }
+
+  assert!(front.standing.brain.voice_unlinks.lock().unwrap().is_empty());
+  assert_eq!(remove(&front, &format!("{listed}/{guest}")).await.0, StatusCode::NO_CONTENT);
+  assert_eq!(*front.standing.brain.voice_unlinks.lock().unwrap(), [(AGENT.to_owned(), guest.clone())]);
+  assert!(links(&scratch).await.is_empty());
+  assert_eq!(remove(&front, &format!("{listed}/{owner}")).await.0, StatusCode::NO_CONTENT);
+  assert!(named(get(&front, &listed).await.1).is_empty());
+  assert_eq!(remove(&front, &format!("{listed}/{owner}")).await.0, StatusCode::NOT_FOUND);
+  assert_eq!(front.standing.voice.prints.lock().unwrap().keys().collect::<Vec<_>>(), ["7"]);
 }

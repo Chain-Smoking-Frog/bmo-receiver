@@ -1,7 +1,9 @@
 //! The voice engine's port against a stand-in of the engine's published routes (the voice's `docs/boundary-api.md`,
 //! 「Briefings」).
 
-use receiver_ports::voice::{Briefing, Conversion, HttpVoice, NewBriefing, NewConversion, VoiceEngine};
+use receiver_ports::voice::{
+  Briefing, Conversion, HttpVoice, NewBriefing, NewConversion, Print, VoiceEngine,
+};
 use serde_json::json;
 
 use crate::stand_in::{StandIn, call};
@@ -158,5 +160,39 @@ async fn a_learning_names_the_talk_and_utterances_with_a_consent_only_where_one_
         Some(json!({ "talk": "-600-0", "utterances": [8] }))
       ),
     ]
+  );
+}
+
+#[tokio::test]
+async fn a_print_is_read_and_deleted_and_one_the_engine_keeps_none_of_is_no_failure() {
+  let unit = StandIn::start().await;
+  let voice = HttpVoice::new(&unit.peer("t"));
+
+  unit.answer(
+    "GET /voiceprints/3",
+    200,
+    json!({ "key": "3", "model": "m", "seconds": 4.5, "consentedAt": 7 }),
+  );
+  unit.answer_empty("DELETE /voiceprints/3", 204);
+
+  assert_eq!(
+    voice.print("3").await,
+    Ok(Some(Print {
+      seconds: 4.5,
+      consented_at: 7
+    }))
+  );
+  assert_eq!(voice.delete_print("3").await, Ok(()));
+
+  let gone = json!({ "code": "not-found", "error": "no voice print" });
+
+  unit.answer("GET /voiceprints/3", 404, gone.clone());
+  unit.answer("DELETE /voiceprints/3", 404, gone);
+
+  assert_eq!(voice.print("3").await, Ok(None));
+  assert_eq!(voice.delete_print("3").await, Ok(()));
+  assert_eq!(
+    unit.took()[..2],
+    [call("GET /voiceprints/3", "", None), call("DELETE /voiceprints/3", "", None)]
   );
 }

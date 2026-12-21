@@ -44,7 +44,7 @@ use receiver_ports::holders::{Holders, Holding};
 use receiver_ports::http::{Answer, PortFailure, WireError};
 use receiver_ports::job::{Chosen, ItemRow, Job, Moved, OpenQuestion, RoomHolding, Talked};
 use receiver_ports::room_moves::{Followers, MovedRoom, MovedRows};
-use receiver_ports::voice::{Briefing, Conversion, NewBriefing, NewConversion, VoiceEngine};
+use receiver_ports::voice::{Briefing, Conversion, NewBriefing, NewConversion, Print, VoiceEngine};
 use receiver_ports::warmer::{Target, Used, Warmer};
 use receiver_ports::web::{
   Declined, Designed, EntryCheck, Offered, OrganisationUnit, Relation, Render, User, UserNode, Verdict, Web,
@@ -2984,6 +2984,8 @@ pub struct StandInVoice {
   pub talks: Mutex<Vec<Option<String>>>,
   /// Every learning asked, in order.
   pub learnings: Mutex<Vec<Learned>>,
+  /// The prints it keeps, each by its key as the seconds it holds and when its person consented.
+  pub prints: Mutex<BTreeMap<String, (f64, i64)>>,
   /// Set by a test, a learning of more than one utterance is refused as one the talk let go.
   pub letting_go: AtomicBool,
   pub briefed: Mutex<Vec<NewBriefing>>,
@@ -3019,6 +3021,7 @@ impl StandInVoice {
       talks: Mutex::default(),
       learnings: Mutex::default(),
       letting_go: AtomicBool::default(),
+      prints: Mutex::default(),
       briefed: Mutex::default(),
       converted: Mutex::default(),
       refusing: Mutex::default(),
@@ -3074,6 +3077,8 @@ pub struct StandInBrain {
   pub joins: Mutex<Vec<Vec<String>>>,
   /// Every voice link written: the agent, the person's key, the print's key and the fact.
   pub voice_links: Mutex<Vec<(String, String, String, String)>>,
+  /// Every voice link ended: the agent and the print's key.
+  pub voice_unlinks: Mutex<Vec<(String, String)>>,
   /// Every name written for a person first heard by voice: the person's key and the name.
   pub voice_names: Mutex<Vec<(String, String)>>,
 }
@@ -3088,6 +3093,7 @@ impl StandInBrain {
       joins: Mutex::default(),
       voice_links: Mutex::default(),
       voice_names: Mutex::default(),
+      voice_unlinks: Mutex::default(),
     }
   }
 
@@ -3126,6 +3132,12 @@ impl BrainUnit for StandInBrain {
       print_key.to_owned(),
       text.to_owned(),
     ));
+
+    Box::pin(async { Ok(()) })
+  }
+
+  fn unlink_voice<'a>(&'a self, agent: &'a str, print_key: &'a str) -> BoxFuture<'a, Answer<()>> {
+    self.voice_unlinks.lock().unwrap().push((agent.to_owned(), print_key.to_owned()));
 
     Box::pin(async { Ok(()) })
   }
@@ -3293,6 +3305,21 @@ impl VoiceEngine for StandInVoice {
         }),
       })
     })
+  }
+
+  fn print<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Answer<Option<Print>>> {
+    let print = self.prints.lock().unwrap().get(key).map(|&(seconds, consented_at)| Print {
+      seconds,
+      consented_at,
+    });
+
+    Box::pin(async move { Ok(print) })
+  }
+
+  fn delete_print<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Answer<()>> {
+    self.prints.lock().unwrap().remove(key);
+
+    Box::pin(async { Ok(()) })
   }
 
   fn convert<'a>(&'a self, conversion: &'a NewConversion) -> BoxFuture<'a, Answer<Conversion>> {

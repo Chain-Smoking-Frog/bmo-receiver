@@ -1118,6 +1118,26 @@ pub struct AccountLinkedRooms {
   pub senders: Vec<i64>,
 }
 
+/// One voice saved for an account.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountVoice {
+  /// The key the voice engine keeps its print under.
+  pub key: String,
+  /// The name of the person whose voice it is.
+  pub name: String,
+  /// How much speech the print holds.
+  pub seconds: f64,
+  /// When the person consented, in epoch milliseconds.
+  pub consented_at: i64,
+}
+
+/// `GET /accounts/{account}/voices`: the voices claimed in the account's talks and the account's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AccountVoices {
+  pub voices: Vec<AccountVoice>,
+}
+
 /// `GET /accounts/{account}/removal` and `GET /org-units/{unit}/removal`: what the removal would take now, by
 /// kind, every kind named; an organisation unit's names none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

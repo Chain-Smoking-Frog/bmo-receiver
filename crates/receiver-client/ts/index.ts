@@ -56,6 +56,8 @@ export type AccountMemberships = Schemas["AccountMemberships"];
 export type AccountLinkedRooms = Schemas["AccountLinkedRooms"];
 export type AccountWords = Schemas["AccountWords"];
 export type AccountPresence = Schemas["AccountPresence"];
+export type AccountVoice = Schemas["AccountVoice"];
+export type AccountVoices = Schemas["AccountVoices"];
 export type AccountTyping = Schemas["AccountTyping"];
 export type ChooseProviders = Schemas["ChooseProviders"];
 export type RoomRegistration = Schemas["RoomRegistration"];
@@ -492,6 +494,16 @@ export function receiverClient(options: ReceiverOptions) {
     /** `GET /accounts/{account}/linked-rooms`. */
     async accountLinkedRooms(account: number): Promise<AccountLinkedRooms> {
       return answered(await client.GET("/accounts/{account}/linked-rooms", { params: { path: { account } } }));
+    },
+
+    /** `GET /accounts/{account}/voices`. */
+    async accountVoices(account: number): Promise<AccountVoices> {
+      return answered(await client.GET("/accounts/{account}/voices", { params: { path: { account } } }));
+    },
+
+    /** `DELETE /accounts/{account}/voices/{key}`. */
+    async deleteAccountVoice(account: number, key: string): Promise<void> {
+      answered(await client.DELETE("/accounts/{account}/voices/{key}", { params: { path: { account, key } } }));
     },
 
     /** `GET /accounts/{account}/removal`, asked as the administrator. */

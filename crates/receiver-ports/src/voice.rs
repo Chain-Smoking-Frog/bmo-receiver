@@ -1,5 +1,5 @@
 //! The voice engine's port: a briefing taken in and read, its sound fetched and its line named, the briefings a line
-//! holds looked up, and the briefings of one kind stopped, in every room or in one, and a voice print learned (`docs/boundary-api.md`,
+//! holds looked up, and the briefings of one kind stopped, in every room or in one, and a voice print learned, read and deleted (`docs/boundary-api.md`,
 //! 「The voice engine」; the voice's `docs/boundary-api.md`, 「Briefings」). Bodies are camelCase, behind the bearer
 //! token the configuration holds for it.
 
@@ -96,6 +96,16 @@ pub struct Briefing {
   pub synthesis_id: Option<i64>,
 }
 
+/// What the engine says of a voice print it keeps.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Print {
+  /// How much speech the print holds.
+  pub seconds: f64,
+  /// When its person consented, in epoch milliseconds.
+  pub consented_at: i64,
+}
+
 #[derive(Serialize)]
 struct Learning<'a> {
   talk: &'a str,
@@ -145,6 +155,12 @@ pub trait VoiceEngine: Send + Sync {
     utterances: &'a [u64],
     consent: Option<&'a str>,
   ) -> BoxFuture<'a, Answer<()>>;
+
+  /// The print kept under `key`; none where the engine keeps none it can use.
+  fn print<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Answer<Option<Print>>>;
+
+  /// The print under `key` deleted; a key with none is left as it is.
+  fn delete_print<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Answer<()>>;
 
   /// A line's spoken words put to the engine's check, answered 422 `unconverted-run` where they fail it. The engine
   /// asks no model and keeps nothing.
@@ -228,6 +244,19 @@ impl VoiceEngine for HttpVoice {
       let _: IgnoredAny = self.caller.post(&["voiceprints", key, "learnings"], &learning).await?;
 
       Ok(())
+    })
+  }
+
+  fn print<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Answer<Option<Print>>> {
+    Box::pin(async move { self.caller.found(&["voiceprints", key], &[]).await })
+  }
+
+  fn delete_print<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async move {
+      match self.caller.emptied(&["voiceprints", key], &[]).await {
+        Err(failure) if failure.status() == Some(404) => Ok(()),
+        deleted => deleted,
+      }
     })
   }
 

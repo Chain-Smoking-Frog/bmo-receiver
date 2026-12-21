@@ -123,6 +123,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account}/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The voices saved for an account: those claimed in its live talks and the print under its own number, each with its person's name, the speech it holds and when the person consented. */
+        get: operations["accountVoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account}/voices/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** A saved voice of the account deleted: its print at the voice engine, its link in each agent's brain and its record. */
+        delete: operations["deleteAccountVoice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/acting-account": {
         parameters: {
             query?: never;
@@ -2088,6 +2122,27 @@ export interface components {
             /** Format: int64 */
             account: number;
             on: boolean;
+        };
+        /** @description One voice saved for an account. */
+        AccountVoice: {
+            /**
+             * Format: int64
+             * @description When the person consented, in epoch milliseconds.
+             */
+            consentedAt: number;
+            /** @description The key the voice engine keeps its print under. */
+            key: string;
+            /** @description The name of the person whose voice it is. */
+            name: string;
+            /**
+             * Format: double
+             * @description How much speech the print holds.
+             */
+            seconds: number;
+        };
+        /** @description `GET /accounts/{account}/voices`: the voices claimed in the account's talks and the account's own. */
+        AccountVoices: {
+            voices: components["schemas"]["AccountVoice"][];
         };
         /** @description `POST /rooms/{roomId}/words`: words an account said in the console, with the name it is shown by. */
         AccountWords: {
@@ -4258,6 +4313,67 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    accountVoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountVoices"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    deleteAccountVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: number;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done; no content. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
