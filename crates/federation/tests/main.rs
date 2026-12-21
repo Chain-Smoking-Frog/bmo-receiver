@@ -6,4 +6,7 @@ mod canonical;
 mod events;
 mod ids;
 mod keys;
+mod resolve;
+mod room;
+mod succession;
 mod tokens;

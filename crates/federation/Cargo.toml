@@ -1,6 +1,6 @@
 [package]
 name = "federation"
-description = "The rules every server of a federated room must answer alike: names, canonical bytes, keys, signed events, invite tokens and request signatures."
+description = "The rules every server of a federated room must answer alike: names, canonical bytes, keys, signed events, invite tokens, request signatures and what a set of events comes to."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,13 +1,16 @@
 //! The signed events a room is made of. An event's id is the hash of its body, and its signature is over the
 //! same canonical bytes; the accepting server's countersignature stands outside both.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::ids::{EventId, RoomId, ServerName, UserId};
 use crate::keys::{PublicKey, Purpose, ServerKeys, ServerSecret, Signature};
-use crate::tokens::InviteToken;
+use crate::permissions::Permission;
+use crate::tokens::{InviteToken, TokenId};
 use crate::{Error, canonical};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -39,6 +42,15 @@ impl Kind {
   /// Whether an event of this kind can change what another event is allowed.
   pub fn is_power(self) -> bool {
     !matches!(self, Self::Message | Self::Redact | Self::ProfileOffer)
+  }
+
+  /// Whether a concurrent removal of its sender leaves an event of this kind standing: a removal, or a
+  /// server's own change of keys.
+  pub(crate) fn outlives_removal(self) -> bool {
+    matches!(
+      self,
+      Self::Kick | Self::Revoke | Self::DismissAdmin | Self::RevokeInvite | Self::Leave | Self::ServerKey
+    )
   }
 }
 
@@ -153,4 +165,47 @@ pub struct JoinContent {
   pub token: Option<InviteToken>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub owner: Option<UserId>,
+}
+
+/// The content of a kick, an appointment and a dismissal.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TargetContent {
+  pub user: UserId,
+}
+
+/// The content of a grant and a revoke.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PermissionsContent {
+  pub user: UserId,
+  pub permissions: BTreeSet<Permission>,
+}
+
+/// The content of a revoke_invite event.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevokeInviteContent {
+  pub token_id: TokenId,
+}
+
+/// The content of a redact event.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedactContent {
+  pub event: EventId,
+}
+
+/// The content of a transfer_ownership event.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransferContent {
+  pub to: UserId,
+}
+
+/// The content of an accept_ownership event: the transfer it takes up.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AcceptContent {
+  pub transfer: EventId,
+}
+
+/// The content of a succession_vote event.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoteContent {
+  pub candidate: UserId,
 }

@@ -15,3 +15,9 @@ room from the same events.
 - An invite token is signed by the issuer's server, travels in a code with member server addresses, and is
   taken in by a member server's countersignature on the join.
 - A request between servers is signed over its method, path, origin, destination and body.
+- A room's state comes out of its set of events alone: they stand in `prev` order, concurrent ones by power
+  event, role and id, and each counts where the state of the counting events before it permits it.
+- Removal is strong: a removal takes back its target's concurrent events that rest on what it takes, and a
+  removal does not take back another.
+- The owner stands above the admins. Ownership moves by a transfer its receiver accepts, or by a succession
+  that a majority of the voters claims and that any unseen event of the owner cancels.
