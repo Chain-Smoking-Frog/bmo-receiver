@@ -1,9 +1,9 @@
 # bmo/voice
 
-Send a voice note, an OGG/Opus file on this machine, into a room. In the room this round answers it goes out at once
-as your message. In any other room, even one you answer yourself, it reaches that room's own session as a handed
-order, which acts on it in its own round, and nothing goes out on this call. That is how work is handed to another
-room's session. To say words aloud in the room this round answers, call `bmo/speak`.
+Send a voice note, an OGG/Opus file on this machine, into a room. In the room this round answers, or any
+other room you answer, it goes out at once as your message. Only a room another supervisor answers gets it
+as a handed order for that supervisor, and nothing goes out on this call. To say words aloud in the room
+this round answers, call `bmo/speak`.
 
 ## Arguments
 
@@ -23,9 +23,9 @@ room's session. To say words aloud in the room this round answers, call `bmo/spe
 
 ## The answer
 
-In the room this round answers: `Said to chat <room> as message <id>.` In another room: `Handed to <agent> in chat
-<room> (order <id>); that room's own session takes it up in its own round, nothing went out on this call, so do not
-send it again.`
+In a room you answer: `Said to chat <room> as message <id>.` In a room another supervisor answers: `Handed
+to <agent>, the supervisor of chat <room> (order <id>); nothing went out on this call, so do not send it
+again.`
 
 ## Refusals
 

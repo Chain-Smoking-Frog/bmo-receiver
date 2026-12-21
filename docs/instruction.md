@@ -29,8 +29,8 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   session's program wrote past its text is cut out before anything reads it, and a text left with nothing is no
   text.
 - **Every tool the round has is open in it:** reading and writing memories, searching, filing a job and every send.
-  A send of a round's own room goes straight into it, and one asked for another room is handed to that room's
-  supervisor (`docs/messages.md`, 「Words handed to the room's supervisor」).
+  A send of words into a room the agent answers goes straight into it, and one for another supervisor's room is
+  handed to that supervisor (`docs/messages.md`, 「Words handed to the room's supervisor」).
 - **A round runs every supervisor's alike.** No agent's rounds are exempt, and no step stands between the agent and a
   room: what a round says is what it sends. A console talk, a typed line, the touch and the line before a fold are
   no rounds of a room.

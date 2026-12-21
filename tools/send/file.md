@@ -32,9 +32,9 @@ Plain text lines:
 - `sent <name> to chat <chat>` for one file.
 - `sent N of M files as an album to chat <chat>` for several, after `not sent as files (N):` with each file and why
   when some did not go.
-- Outside your own round in that room (a job, a worker, another room's round) the files are handed to the room's
-  supervisor instead, and the answer is `Handed to <agent> to say in chat <room> in its own round (order <id>)`.
-  Nothing went out on that call; do not send it again.
+- Outside your own round (a job, a worker), or with a `caption` for a room another supervisor answers, the files
+  are handed to the room's supervisor instead, and the answer is `Handed to <agent>, the supervisor of chat <room>
+  (order <id>); nothing went out on this call, so do not send it again.`
 
 ## Refusals
 

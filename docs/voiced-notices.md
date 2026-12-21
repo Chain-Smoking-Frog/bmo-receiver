@@ -327,8 +327,8 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   optionally the `spoken` words. It goes out
   at once, as every `say` of the round does (`docs/messages.md`, 「What an agent can send back」), and is answered
   with the line saying the note went out and under which message number.
-- **Only the agent's own round, in the room that round works in, says it.** `speak` asked for any other room — even
-  one the same agent answers — or from a shell, a job or outside a round, is handed as any words are; one naming an emotion outside the set is
+- **Only the agent's own round says it, into its room or another the agent answers.** `speak` asked for another
+  supervisor's room, or from a shell, a job or outside a round, is handed as any words are; one naming an emotion outside the set is
   refused `speak-emotion`; one of an agent whose registration names no voice is refused `speak-voiceless`; and one
   where no voice engine is named is refused `speak-no-engine` (`docs/codes.md`, 「SendRefusal」).
 - **The caller refines the reading, once, before it sends.** `text` is the written words, and the engine's

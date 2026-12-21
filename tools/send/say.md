@@ -1,15 +1,15 @@
 # bmo/say
 
-Say words in a room. In the room this round answers they go out at once as your message. In any other room, even one
-you answer yourself, they reach that room's own session as a handed order, which acts on them in its own round, and
-nothing goes out on this call. That is how work is handed to another room's session. What you do not say is not
-sent: a round's closing words reach no room.
+Say words in a room. In the room this round answers, or any other room you answer, they go out at once as your
+message. Only a room another supervisor answers gets them as a handed order for that supervisor, and nothing goes
+out on this call. What you do not say is not sent: a round's closing words reach no room.
 
 ## Arguments
 
 - `text` (required): the words.
 - `chat` (required): the room, by chat id, this round's own included.
-- `reply`: `true` asks that room for an answer back; it comes to you as a wake in the room you asked from;
+- `reply`: `true` asks a room another supervisor answers for an answer back; it comes to you as a wake in the
+  room you asked from. It does nothing for a room you answer, whose answer reaches you as that room's words;
   default: `false`.
 - `replyTo`: the message the words reply to, by its number in the target room, written as a string of
   digits; default: none.
@@ -22,9 +22,9 @@ sent: a round's closing words reach no room.
 
 ## The answer
 
-In the room this round answers: `Said to chat <room> as message <id>.` In another room: `Handed to <agent> in chat
-<room> (order <id>); that room's own session takes it up in its own round, nothing went out on this call, so do not
-send it again.` With `reply: true` a second line may say the answer will not be brought back, because this room has
+In a room you answer: `Said to chat <room> as message <id>.` In a room another supervisor answers: `Handed
+to <agent>, the supervisor of chat <room> (order <id>); nothing went out on this call, so do not send it
+again.` With `reply: true` a second line may say the answer will not be brought back, because this room has
 asked other rooms for several answers in a short stretch; the words were still handed.
 
 ## Refusals

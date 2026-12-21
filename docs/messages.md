@@ -277,15 +277,16 @@ A voice print is made from a live talk alone, out of what a person said to the a
 
 ## What an agent can send back
 
-- **Words go into a room only as a `say` of the agent's own round,** a live talk's answer alone excepted (「The live
-  talk」). The round's send text goes out as no
-  message: it stands in the round log alone, and every round ends as a silent one does, its read mark kept and
-  its room answered. A `say` of the working round puts its words into the room its round works in, through the
-  round's own gates, and everything that follows the room's answer going out follows that send: the room's
-  window, its situation note, the sent event, the hand to the receiver and the relays waiting on the round's
-  orders. The summary of a notice round is no part of a `say`: the round keeps the last line it sent into its own
-  room and asks the session for the summary at its end, before it lets the room go. A line is pinned to the message the call names and, where it names none, to
-  no message; an answer folded where its road's dialect folds (`docs/wake.md`, 「Folds」).
+- **Words go into a room only as a `say` of the agent's own round,** a live talk's answer alone excepted
+  (「The live talk」). The round's send text goes out as no message: it stands in the round log alone, and
+  every round ends as a silent one does, its read mark kept and its room answered. A `say` of the working
+  round puts its words into the room it names, its own or another the agent answers, through the round's own
+  gates, and everything that follows the room's answer going out follows that send: the room's window, its
+  situation note, the sent event, the hand to the receiver and the relays waiting on the round's orders. The
+  summary of a notice round is no part of a `say`: the round keeps the last line it sent into its own room
+  and asks the session for the summary at its end, before it lets the room go. A line is pinned to the
+  message the call names and, where it names none, to no message; an answer folded where its road's dialect
+  folds (`docs/wake.md`, 「Folds」).
 - **Each send is an entry of the send tool** (`docs/chat-mcp.md`), and some are a noun of the receiver's command
   line (docs/boundary-api.md, 「The unit command」). A send holding no words is carried in the agent's own round,
   into any room the agent answers, and anything asked from outside that round is handed to the room's supervisor
@@ -298,10 +299,10 @@ A voice print is made from a live talk alone, out of what a person said to the a
   - a pinned message (`pin`; `bmo pin`, the owner's alone by the session's judgement);
   - a fair draw and its room line (`random_draw`; `bmo draw draw`, `docs/random-draw.md`).
 - **A line, a spoken talk, a voice note, words said aloud and a caption are words.** `say` (`bmo room say`),
-  `voice`, `speak`, and a `photo` or `file` naming a `caption` go straight into the room the agent's own round
-  works in; asked for any other room, even one the same agent answers, they are handed to that room's supervisor
-  (「Words handed to the room's supervisor」). A spoken talk (`bmo talk --voice`, the act `talk`) is asked by its
-  words alone and is handed.
+  `voice`, `speak`, and a `photo` or `file` naming a `caption` go straight into the room the agent's own
+  round works in or any other room the agent answers; asked for another supervisor's room, they are handed
+  to that supervisor (「Words handed to the room's supervisor」). A spoken talk (`bmo talk --voice`, the act
+  `talk`) is asked by its words alone and is handed.
 - **`speak` says the agent's own words aloud.** In the agent's own round its words go out as a voice note in the
   agent's own voice, the same send every other `say` makes (`docs/voiced-notices.md`, 「An answer said
   aloud」); asked outside its round it is handed like any other words.
@@ -361,9 +362,9 @@ A voice print is made from a live talk alone, out of what a person said to the a
 ## Words handed to the room's supervisor
 
 Every message a room receives comes from that room's supervisor, the one that answers it. The agent's own round
-says its words straight into the room its round works in; anything else that wants something said there — words for
-any other room, even one the same agent answers — hands them to that room's supervisor, whose round there takes
-them up in its own round, or lets them go.
+says its words straight into the room its round works in or any other room the agent answers; anything else that
+wants something said in a room — words for another supervisor's room, or a send from outside a round — hands them to
+that room's supervisor, whose round there takes them up, or lets them go.
 
 - **A send is carried only in its supervisor's own round, and only where it holds no words.** `POST /sends`
   carries an act as asked where its asker names an agent, no job asks it, that agent has a round working at that
@@ -375,9 +376,9 @@ them up in its own round, or lets them go.
   words said aloud, or a picture or a file with a caption, asked in the agent's own round for the room its round
   works in, goes out through the round's own gates and carries the round's name, its road and the message it
   answers.
-- **Words for any other room are handed to that room's session.** The same acts asked for any other room — even
-  one the same agent answers — are handed to that room's supervisor as below, so a round that wants words in
-  another room asks that room's own session to take them up.
+- **Words for a room the same agent answers go straight there.** The same acts asked in the agent's own round for
+  another room it answers go out at once through that room's own gates. A `reply` asked with them does nothing: that
+  room's answer reaches the agent as the room's words. Only another supervisor's room is handed, as below.
 - **Nor is a quiet round.** A round no room's words opened that holds only agent-only rows refuses a send its agent
   asks into that room, `quiet` (`docs/bmo-window.md`, 「Quiet instruction」).
 - **Every other send is handed over, and nothing reaches the room on that call.** A command at a shell, a job's
@@ -388,10 +389,10 @@ them up in its own round, or lets them go.
   talk, the reaction, the pin, the sticker or the draw) and the road it named. The rule the marker stands for
   stands in the room's block. The asker is answered with one line naming the agent it was handed to, and the
   instruction's number as `handed`.
-- **Who it is handed to:** the asker's own agent where that agent answers the room (a round of its own in another
-  room, its shell outside its round, a process of its own past its round), and the room's voice otherwise — words
-  handed to a room the same agent answers therefore reach that agent's own session there, which takes them up in
-  its own round (`docs/voiced-notices.md`, 「The rule」).
+- **Who it is handed to:** the asker's own agent where that agent answers the room (its shell outside its
+  round, a process of its own past its round), and the room's voice otherwise — words handed to a room the
+  same agent answers therefore reach that agent's own session there, which takes them up in its own round
+  (`docs/voiced-notices.md`, 「The rule」).
 - **The supervisor says it in its own round.** The instruction is an order of the sort `handed`, queued for
   the room the words are for and on the road the asker named; it opens a round there and never rides. The
   supervisor says the handed words with its own `say`, in its own words and voice, as its rule for handed

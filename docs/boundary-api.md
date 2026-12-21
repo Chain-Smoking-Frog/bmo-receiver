@@ -182,8 +182,8 @@ the operations machine's:
   it off (the round's own room where `--by` names none), whether a job asks and the noun it came through are read
   from the environment and the words, and the running receiver carries it on its own lines.
 - **A noun's words go out only from the supervisor's own round.** Run in a shell of the supervisor's working round,
-  a noun carries what holds no words as that supervisor, and says words into the room that round works in; words
-  for any other room — even one the same supervisor answers —, and anything run anywhere else (the operator's
+  a noun carries what holds no words as that supervisor, and says words into the room that round works in or any
+  other room that supervisor answers; words for another supervisor's room, and anything run anywhere else (the operator's
   shell, a job, a worker, a script, a round whose tool call failed over to the shell), are handed to the room's
   supervisor, whose session there takes them up in its own round, and nothing is sent (`docs/messages.md`,
   「Words handed to the room's supervisor」). It

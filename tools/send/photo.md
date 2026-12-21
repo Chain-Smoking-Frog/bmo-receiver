@@ -30,9 +30,9 @@ Plain text lines:
 - `sent` for one picture, `sent N of M pictures as an album` for several.
 - `not sent as pictures (N):` with each address and why, when some did not go.
 - `sent without the label drawn in (N):` with each address, when a label could not be drawn.
-- Outside your own round in that room (a job, a worker, another room's round) the pictures are handed to the room's
-  supervisor instead, and the answer is `Handed to <agent> to say in chat <room> in its own round (order <id>)`.
-  Nothing went out on that call; do not send it again.
+- Outside your own round (a job, a worker), or with a `caption` for a room another supervisor answers, the pictures
+  are handed to the room's supervisor instead, and the answer is `Handed to <agent>, the supervisor of chat <room>
+  (order <id>); nothing went out on this call, so do not send it again.`
 
 ## Refusals
 
