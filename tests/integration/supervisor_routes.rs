@@ -3,7 +3,8 @@
 //! that name the supervisor, and a seeded supervisor, the default answerer and one a round holds are refused; a
 //! field the agency refuses comes back as the receiver's code with nothing written; a reset is handed the rooms
 //! that name the supervisor alone and beside another; a room's list and the default answerer setting are read
-//! and written; and one supervisor is named in a room or taken off it, the others left as they are.
+//! and written; one supervisor is named in a room or taken off it, the others left as they are; and a
+//! supervisor's answer watches are opened, listed and closed.
 
 use std::sync::Arc;
 

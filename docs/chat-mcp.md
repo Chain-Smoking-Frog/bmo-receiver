@@ -128,7 +128,7 @@ round whose tool call failed it hands the words to the room's supervisor, who sa
 ## The rooms tool
 
 - **`rooms`, under `tools/rooms/`, holds `room_open`, `room_list`, `room_supervisor_add`,
-  `room_supervisor_remove` and `room_add`,** every call asking the running receiver as the `bmo` commands doing
+  `room_supervisor_remove`, `room_add`, `answer_watch_open`, `answer_watch_list` and `answer_watch_close`,** every call asking the running receiver as the `bmo` commands doing
   the same ask ask it. The first four open an agent room on the record alone, read the rooms a supervisor
   answers, and name one more supervisor to answer a room or take one off, each leaving the other names as they
   are (`docs/api.md`, 「Supervisors」). No entry writes a room's whole list of supervisors: that is the console's.

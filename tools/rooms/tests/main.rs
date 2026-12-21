@@ -1,6 +1,6 @@
 //! The rooms tool: its entries and the schemas its manifest names, one supervisor added to a room or taken off
 //! it, the room added on the owner's word through the receiver's own route, the receiver's own refusals passed back,
-//! and the rooms and contacts listed by name so the owner picks.
+//! the rooms and contacts listed by name so the owner picks, and an answer watch opened for the round's agent.
 
 use std::collections::BTreeMap;
 use std::path::Path;
