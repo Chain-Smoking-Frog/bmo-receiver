@@ -1163,7 +1163,15 @@ pub fn openapi() -> Value {
     vec![path_parameter("roomId"), path_parameter("account"), parameter("by", "integer", true)],
     None,
     vec![(204, empty_answer())],
-    vec!["unauthorized", "bad-request", "not-found", "private-room", "upstream-failed", "failed"]
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-found",
+      "private-room",
+      "federation-denied",
+      "upstream-failed",
+      "failed"
+    ]
   );
   add!(
     "GET",

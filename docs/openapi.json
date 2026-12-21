@@ -8354,7 +8354,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, not-found, private-room, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, private-room, federation-denied, upstream-failed, failed"
           }
         },
         "summary": "A member taken out of a room, or leaving it where by is itself, with a line saying so.",
@@ -8366,6 +8366,7 @@
           "bad-request",
           "not-found",
           "private-room",
+          "federation-denied",
           "upstream-failed",
           "failed"
         ]

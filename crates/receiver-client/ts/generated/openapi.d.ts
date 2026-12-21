@@ -6535,7 +6535,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, federation-denied, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

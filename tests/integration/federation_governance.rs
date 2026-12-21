@@ -236,4 +236,6 @@ async fn an_account_taken_out_of_the_room_leaves_it_for_every_server() {
   let seen = view(&host, room).await;
   assert!(member(&seen, &guests).is_none(), "{seen}");
   assert_eq!(seen["servers"], json!([host.name]));
+  let named = format!(r#"SELECT count(*) AS "n" FROM "room_supervisors" WHERE "chat_id" = {there}"#);
+  assert_eq!(counted(&guest, named).await, 0);
 }

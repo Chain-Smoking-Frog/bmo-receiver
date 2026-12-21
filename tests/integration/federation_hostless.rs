@@ -141,3 +141,30 @@ async fn a_silent_owner_is_succeeded_and_one_that_speaks_again_is_not() {
   assert_eq!(view(&second, on_second).await["owner"], json!(thirds));
   assert_eq!(view(&third, on_third).await["owner"], json!(thirds));
 }
+
+#[tokio::test]
+async fn by_join_order_the_earliest_voter_takes_over_once_the_period_has_stood() {
+  let (first, second, third) = (server().await, server().await, server().await);
+  let room = made(&first).await;
+  let on_second = comes_in(&second, GUESTS, &code(&first, room, HOSTS, &["read", "write"]).await).await;
+  comes_in(&third, THIRDS, &code(&first, room, HOSTS, &["read", "write"]).await).await;
+  let settings = json!({
+    "succession_mode": "join_order",
+    "succession_wait_secs": 3600,
+    "succession_period_secs": 3600,
+  });
+  changed(&first, room, HOSTS, "PUT", "/settings", settings).await;
+  settled(&[&first, &second, &third]).await;
+
+  first.away.store(true, Ordering::SeqCst);
+  for claimer in [&second, &third] {
+    succession::tick(&claimer.receiver, now_ms() + 2 * HOUR_MS).await;
+    settled(&[&second, &third]).await;
+  }
+  let seen = view(&second, on_second).await;
+  assert_eq!(seen["succession"]["open"], json!(true), "{seen}");
+  assert_eq!(seen["owner"], json!(first.account(HOSTS)));
+
+  succession::tick(&second.receiver, now_ms() + 4 * HOUR_MS).await;
+  assert_eq!(view(&second, on_second).await["owner"], json!(second.account(GUESTS)));
+}

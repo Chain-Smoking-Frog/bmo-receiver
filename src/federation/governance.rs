@@ -108,6 +108,7 @@ pub async fn departing(receiver: &Receiver, chat: i64, account: i64) -> Result<(
   let user = UserId::account(account, federation.name.clone())?;
   if known.state.members.contains_key(&user) {
     intake::emit(receiver.db(), federation, room, user, Kind::Leave, json!({})).await?;
+    incoming::apply(receiver, room).await?;
   }
 
   Ok(())
