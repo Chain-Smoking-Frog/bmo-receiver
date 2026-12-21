@@ -206,7 +206,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   own account where that is in the room, and in its owner's account where it is not (`docs/receiver.md`, 「A room's
   chat providers」). It also carries `ownProgram`, whether the room keeps a program of its own, `listed`, whether it
   stands on the console's room list, `avatarMode`, whether an agent's words may go out in a person's own messenger
-  account there (`docs/receiver.md`, 「A room's avatar switch」), `brief`, the room's brief or null (below), and `pair`
+  account there (`docs/receiver.md`, 「A room's avatar switch」), `federated`, whether it is shared with other
+  servers (`docs/federation.md`), `brief`, the room's brief or null (below), and `pair`
   (below).
 - **`pair`** is the two sender numbers a room's last kept member list holds, in the order its chat service listed
   them, where it holds exactly two people and each has a number; null for a room of any other count, one whose

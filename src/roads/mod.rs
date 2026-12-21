@@ -471,6 +471,13 @@ impl Roads {
     Ok(numbered.is_some())
   }
 
+  /// Whether the room is shared with other servers.
+  pub async fn federated(&self, chat_id: i64) -> Result<bool, String> {
+    let chosen = self.chosen(chat_id).await?;
+
+    Ok(chosen.iter().flatten().any(|key| key == Road::Federation.key()))
+  }
+
   /// The providers a room's list names, in order, where its list was chosen; none where it was never set
   /// (docs/receiver.md, 「A room's chat providers」). A list that cannot be read is an error naming the room, never a
   /// list not chosen.

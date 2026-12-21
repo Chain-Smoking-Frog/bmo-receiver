@@ -58,6 +58,11 @@ async fn a_guest_comes_in_with_a_code_and_reads_what_was_said_before() {
   assert_eq!((status, &answer["code"]), (StatusCode::FORBIDDEN, &json!("federation-denied")));
   let (status, _) = post(&guest, "/federation/joins", json!({ "account": GUESTS, "code": "none" })).await;
   assert_eq!(status, StatusCode::BAD_REQUEST);
+  for (server, id, federated) in [(&host, room, true), (&guest, there, true)] {
+    let (status, read) =
+      asked(server, "GET", &format!("/rooms/{id}"), "application/json", String::new()).await;
+    assert_eq!((status, read["federated"].as_bool()), (StatusCode::OK, Some(federated)), "{read}");
+  }
   let path = format!("/rooms/{there}/providers");
   let body = json!({ "providers": ["record"] }).to_string();
   let (status, answer) = asked(&guest, "PUT", &path, "application/json", body).await;

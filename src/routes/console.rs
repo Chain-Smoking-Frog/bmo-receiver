@@ -169,6 +169,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     let on_list = crate::roads::listed::listed(db, room.chat_id).await.map_err(store)?;
     let avatar_mode = receiver.roads().avatar_on(room.chat_id).await;
     let brief = crate::roads::brief::brief(db, room.chat_id).await.map_err(store)?;
+    let federated = receiver.roads().federated(room.chat_id).await.map_err(room_unread)?;
     let pair = crate::receiver::wake::agents::kept_pair(&receiver, room.chat_id)
       .await
       .map_err(room_unread)?;
@@ -201,6 +202,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
       "avatarMode": avatar_mode,
       "brief": brief,
       "pair": pair,
+      "federated": federated,
     }));
   }
 

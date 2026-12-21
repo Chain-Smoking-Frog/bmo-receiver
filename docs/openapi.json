@@ -3710,6 +3710,11 @@
               "null"
             ]
           },
+          "federated": {
+            "default": false,
+            "description": "Whether the room is one shared with other servers, which no server hosts.",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -3826,7 +3831,8 @@
           "listed",
           "avatarMode",
           "brief",
-          "pair"
+          "pair",
+          "federated"
         ],
         "type": "object"
       },

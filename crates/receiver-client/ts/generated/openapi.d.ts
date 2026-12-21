@@ -3875,6 +3875,11 @@ export interface components {
              * @default null
              */
             brief: string | null;
+            /**
+             * @description Whether the room is one shared with other servers, which no server hosts.
+             * @default false
+             */
+            federated: boolean;
             /** Format: int64 */
             id: number;
             /**

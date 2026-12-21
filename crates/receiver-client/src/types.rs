@@ -87,6 +87,9 @@ pub struct Room {
   /// so it names who a one-to-one is between and never asks the chat service.
   #[serde(default)]
   pub pair: Option<[i64; 2]>,
+  /// Whether the room is one shared with other servers, which no server hosts.
+  #[serde(default)]
+  pub federated: bool,
 }
 
 // A room in an answer that predates the field is listed.

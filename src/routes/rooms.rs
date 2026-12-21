@@ -116,6 +116,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let on_list = listed::listed(db, room).await.map_err(store)?;
   let avatar_mode = receiver.roads().avatar_on(room).await;
   let brief = brief::brief(db, room).await.map_err(store)?;
+  let federated = receiver.roads().federated(room).await.map_err(room_unread)?;
   let pair = crate::receiver::wake::agents::kept_pair(receiver, room).await.map_err(room_unread)?;
 
   Ok(json!({
@@ -138,6 +139,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
     "avatarMode": avatar_mode,
     "brief": brief,
     "pair": pair,
+    "federated": federated,
   }))
 }
 
