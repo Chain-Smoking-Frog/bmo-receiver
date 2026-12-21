@@ -310,6 +310,44 @@ async fn silence_leaves_nothing_and_a_room_that_is_not_the_speakers_takes_no_tur
 }
 
 #[tokio::test]
+async fn a_room_of_the_speaker_and_one_supervisor_takes_a_turn_until_a_second_person_is_in_it() {
+  const SHARED: i64 = -602;
+
+  let (scratch, front) = front("hello").await;
+
+  rows::allow_chat(scratch.db(), SHARED).await.unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "provider_rooms" ("provider", "room_id", "chat_id", "title") VALUES ('record', $1, $2, 'project')"#,
+      vec![SHARED.to_string().into(), SHARED.into()],
+    )
+    .await;
+
+  scratch
+    .run(
+      r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES ($1, 'project')"#,
+      vec![SHARED.into()],
+    )
+    .await;
+
+  let join =
+    r#"INSERT INTO "room_accounts" ("chat_id", "account", "added_by", "added_at") VALUES ($1, $2, $2, 1)"#;
+
+  scratch.run(join, vec![SHARED.into(), OWNERS_ACCOUNT.into()]).await;
+  answering(&front, &[words("Hello."), LiveEvent::Ended]);
+
+  let (status, frames) = turn(&front, SHARED, 0).await;
+
+  told(frames).await;
+  assert_eq!(status, StatusCode::OK);
+  assert_eq!(front.standing.agency.live_asked.lock().unwrap()[0].0, AGENT);
+
+  scratch.run(join, vec![SHARED.into(), (OWNERS_ACCOUNT + 1).into()]).await;
+
+  assert_eq!(turn(&front, SHARED, 0).await.0, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn a_recording_of_passing_words_alone_leaves_nothing() {
   let (scratch, front) = front("Uh-huh, yeah.").await;
   let passing = Some("yeah, uh-huh, mm");

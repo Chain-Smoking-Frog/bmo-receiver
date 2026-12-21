@@ -23,6 +23,7 @@ use super::accounts::speaker;
 use super::say::{Speaking, carried_after_keeping, files_form, sendable};
 use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, read, refused, store};
+use crate::Fault;
 use crate::accounts::{self, Privacy};
 use crate::chat::live;
 use crate::listings::Asked;
@@ -85,7 +86,7 @@ pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Resul
 }
 
 // Who a live talk in the room is held with: the supervisor whose own room it is, else, in the speaker's own private
-// room, the agent that speaks there.
+// room or a room of the speaker and one supervisor alone, the agent that speaks there.
 async fn talked_to(receiver: &Receiver, room: i64, account: i64) -> Result<String, Refusal> {
   let unread = |why: String| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why);
   let own = crate::private_rooms::default_room_of(receiver, room).await;
@@ -96,17 +97,34 @@ async fn talked_to(receiver: &Receiver, room: i64, account: i64) -> Result<Strin
 
   let privacy = accounts::privacy(receiver, room).await.map_err(|why| unread(why.to_string()))?;
 
-  if privacy != Privacy::Of(account) {
+  let alone = match privacy {
+    Privacy::Of(owner) => owner == account,
+    Privacy::Sealed => false,
+    Privacy::Shared => sole_person(receiver, room, account).await.map_err(|why| unread(why.detail))?,
+  };
+
+  if !alone {
     return Err(refused(
       StatusCode::FORBIDDEN,
       "not-own-room",
-      "A live talk is held in a supervisor's own room or the speaker's private room",
+      "A live talk is held in a supervisor's own room, the speaker's private room or their one-to-one",
     ));
   }
 
   agents::voice_of(receiver, room, Asked::Wake)
     .await
     .map_err(|why| unread(why.to_string()))
+}
+
+// Whether a shared room is the account's one-to-one with a supervisor.
+async fn sole_person(receiver: &Receiver, room: i64, account: i64) -> Result<bool, Fault> {
+  Ok(
+    accounts::person_and_supervisor(receiver, room, Privacy::Shared).await?
+      && accounts::members(receiver.db(), room)
+        .await?
+        .iter()
+        .any(|member| member.account == account),
+  )
 }
 
 // Whether every word of what was heard is one of the passing words, each side cut at whatever is no letter or
