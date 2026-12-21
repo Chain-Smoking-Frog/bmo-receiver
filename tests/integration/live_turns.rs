@@ -215,7 +215,11 @@ async fn a_turn_is_heard_once_told_as_it_is_written_and_kept_without_opening_a_r
   assert_eq!(recordings.len(), 1, "a turn is heard once");
   assert_eq!(recordings[0].1.as_deref(), Some("en"));
   assert!(front.standing.hearing.asked.lock().unwrap().is_empty(), "a turn is heard once");
-  assert!(front.standing.waking.woken().is_empty());
+  assert_eq!(
+    front.standing.waking.woken().len(),
+    1,
+    "an answered turn is told to the room's round too"
+  );
 }
 
 #[tokio::test]
@@ -240,13 +244,21 @@ async fn a_turn_asks_with_the_talk_since_it_was_switched_on_and_the_other_lines_
       r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "kind", "agent_name")
          VALUES ($1, -1, 5, 'p', $2, 'an earlier talk', 'record', 'live', NULL),
                 ($1, -2, 5, 'p', $3, 'typed words', 'record', NULL, NULL),
-                ($1, -3, -91, 'a', $4, 'said aloud before', 'record', 'live', $5)"#,
-      vec![ROOM.into(), (now - 60_000).into(), (now - 3_000).into(), (now - 2_000).into(), AGENT.into()],
+                ($1, -3, -91, 'a', $4, 'said aloud before', 'record', 'live', $5),
+                ($1, -4, -91, 'a', $6, 'a typed line of its own', 'record', NULL, $5)"#,
+      vec![
+        ROOM.into(),
+        (now - 60_000).into(),
+        (now - 3_000).into(),
+        (now - 2_000).into(),
+        AGENT.into(),
+        (now - 1_000).into(),
+      ],
     )
     .await;
   scratch
     .run(
-      r#"INSERT INTO "message_number_marks" ("chat_id", "lowest") VALUES ($1, -3)"#,
+      r#"INSERT INTO "message_number_marks" ("chat_id", "lowest") VALUES ($1, -4)"#,
       vec![ROOM.into()],
     )
     .await;
@@ -262,8 +274,15 @@ async fn a_turn_asks_with_the_talk_since_it_was_switched_on_and_the_other_lines_
 
   assert_eq!(asked[0].0, AGENT);
   assert_eq!(asked[0].1.said, "and now");
-  assert_eq!(asked[0].1.talk, [line(true, "said aloud before")]);
-  assert_eq!(asked[0].1.recent, [line(false, "an earlier talk"), line(false, "typed words")]);
+  assert_eq!(
+    asked[0].1.talk,
+    [
+      line(false, "typed words"),
+      line(true, "said aloud before"),
+      line(true, "a typed line of its own")
+    ]
+  );
+  assert_eq!(asked[0].1.recent, [line(false, "an earlier talk")]);
 }
 
 #[tokio::test]
@@ -470,19 +489,15 @@ async fn a_round_reads_what_the_live_talk_said_as_its_agent_and_marks_it() {
   )
   .await
   .unwrap();
-  let own = composed
-    .prompt
-    .lines()
-    .find(|line| line.contains("I will look."))
-    .expect("its live line");
   let theirs = composed
     .prompt
     .lines()
     .find(|line| line.contains("look it up"))
     .expect("the handed line");
 
-  assert!(own.contains("[aloud][time:"), "{own}");
-  assert!(theirs.contains("[aloud][time:"), "{theirs}");
+  assert!(theirs.contains("[aloud:handed][time:"), "{theirs}");
+  assert!(composed.prompt.contains("said aloud: I will look."), "{}", composed.prompt);
+  assert_eq!(composed.prompt.matches("I will look.").count(), 1, "the answer stands as a note alone");
   assert!(!composed.prompt.contains("a typed answer of its own"), "{}", composed.prompt);
 }
 

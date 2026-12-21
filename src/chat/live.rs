@@ -124,15 +124,60 @@ async fn kinds(
     .collect()
 }
 
-/// Whether a line was said in a live talk.
-pub async fn spoken_aloud(db: &DatabaseConnection, message: &Inbound) -> Result<bool, Fault> {
-  one(
+/// How a line was said in a live talk: the kind it stands under and, for a person's line, the words the live answer
+/// to it said aloud.
+pub struct Aloud {
+  pub kind: String,
+  pub answer: Option<String>,
+}
+
+/// How a line was said in a live talk, none for a line said elsewhere. A person's line is answered by the first live
+/// line after it, when that one is an agent's own.
+pub async fn spoken_aloud(db: &DatabaseConnection, message: &Inbound) -> Result<Option<Aloud>, Fault> {
+  let Some(row) = one(
     db,
-    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 AND "kind" IN ($3, $4)"#,
+    r#"SELECT "kind", "agent_name" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 AND "kind" IN ($3, $4)"#,
     vec![message.chat_id.into(), message.message_id.into(), LIVE.into(), LIVE_HANDED.into()],
   )
-  .await
-  .map(|row| row.is_some())
+  .await?
+  else {
+    return Ok(None);
+  };
+  let kind: String = row.try_get("", "kind")?;
+  let agent: Option<String> = row.try_get("", "agent_name")?;
+  let answer = match agent {
+    Some(_) => None,
+    None => answer_to(db, message).await?,
+  };
+
+  Ok(Some(Aloud { kind, answer }))
+}
+
+// The words of the agent's live line that follows a person's, before any other live line.
+async fn answer_to(db: &DatabaseConnection, message: &Inbound) -> Result<Option<String>, Fault> {
+  let next = one(
+    db,
+    r#"SELECT n."agent_name", n."kind", n."text" FROM "messages" n
+       JOIN "messages" me ON me."chat_id" = n."chat_id" AND me."message_id" = $2
+       WHERE n."chat_id" = $1 AND n."deleted_at" IS NULL AND n."kind" IN ($3, $4)
+         AND (n."sent_at" > me."sent_at" OR (n."sent_at" = me."sent_at" AND n."message_id" < me."message_id"))
+       ORDER BY n."sent_at", n."message_id" DESC LIMIT 1"#,
+    vec![message.chat_id.into(), message.message_id.into(), LIVE.into(), LIVE_HANDED.into()],
+  )
+  .await?;
+  let Some(next) = next else {
+    return Ok(None);
+  };
+  let agent: Option<String> = next.try_get("", "agent_name")?;
+  let kind: String = next.try_get("", "kind")?;
+
+  if agent.is_none() || kind != LIVE {
+    return Ok(None);
+  }
+
+  let text: String = next.try_get("", "text")?;
+
+  Ok(Some(text).filter(|text| !text.trim().is_empty()))
 }
 
 /// The lines among `messages` that stayed in the live talk: an agent's own among them is one its rounds read, and a
@@ -152,7 +197,8 @@ pub async fn stayed_live(
   )
 }
 
-/// What a turn is asked with: the live talk since `since` as its own, and the room's other latest lines beside it.
+/// What a turn is asked with: every line of the room since `since` as the talk, whoever said it and however, and the
+/// latest lines before it beside it.
 pub async fn ask(
   receiver: &Receiver,
   supervisor: &str,
@@ -163,7 +209,6 @@ pub async fn ask(
   let db = receiver.db();
   let chat_id = utterance.chat_id;
   let latest = rows::recent_messages(db, chat_id, CHAT_ROUND.recent_messages, "").await?;
-  let kinds = kinds(db, chat_id, &latest).await?;
   let agents = rows::agent_lines(db, chat_id, &latest).await?;
   let voices = voice_phrases(db, chat_id, &latest).await?;
   let mut ask = LiveAsk {
@@ -186,7 +231,7 @@ pub async fn ask(
       text: voiced(voices.get(&message.message_id), text),
     };
 
-    if kinds.contains_key(&message.message_id) && message.sent_at >= since {
+    if message.sent_at >= since {
       ask.talk.push(line);
     } else {
       ask.recent.push(line);

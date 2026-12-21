@@ -67,6 +67,10 @@ pub struct Shape {
   pub audio: String,
   /// The field of a line said in a live talk.
   pub aloud: String,
+  /// The field of a live talk's line that was handed on or could not be answered there.
+  pub aloud_handed: String,
+  /// The note holding what a live talk's answer said aloud to a person's line.
+  pub aloud_answer: String,
   /// The sender a line names where neither the message nor the agent's record names one.
   pub unknown: String,
   pub album: String,

@@ -48,6 +48,10 @@ reply = "[reply:{id}]"
 audio = "[audio:{seconds}s]"
 # A line said in a live talk, which the agent's own live answer already answered aloud.
 aloud = "[aloud]"
+# A line of a live talk the live answer handed on or could not answer, which the round answers.
+aloud_handed = "[aloud:handed]"
+# The note under a live talk's line holding what the live answer said aloud to it.
+aloud_answer = "said aloud: {text}"
 unknown = "unknown"
 album = "album: sent together with {ids}"
 album_pictures = "album: {count} pictures"

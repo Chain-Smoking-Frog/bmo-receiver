@@ -3,7 +3,6 @@
 //! in the order they arrived (docs/messages.md, 「The line grammar」). A round carries no head, scope, count or
 //! closing line of its own.
 
-use super::live;
 use std::collections::HashSet;
 
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -141,9 +140,7 @@ async fn archived(
   };
   let batch: HashSet<i64> = round.batch.iter().map(|message| message.message_id).collect();
   let agents = rows::agent_lines(db, round.chat_id, &context).await?;
-  // What the live talk said as the agent is the one of its own lines a session has not seen.
-  let aloud = live::stayed_live(db, round.chat_id, &context).await?;
-  let is_own = |id: i64| !aloud.contains(&id) && agents.get(&id).is_some_and(|agent| agent == round.agent);
+  let is_own = |id: i64| agents.get(&id).is_some_and(|agent| agent == round.agent);
 
   Ok(
     context
@@ -175,10 +172,7 @@ async fn never_handed(
     return Ok(after);
   }
 
-  let mut own: HashSet<i64> = rows::agent_message_ids(db, round.chat_id, &after).await?;
-  let aloud = live::stayed_live(db, round.chat_id, &after).await?;
-
-  own.retain(|id| !aloud.contains(id));
+  let own: HashSet<i64> = rows::agent_message_ids(db, round.chat_id, &after).await?;
 
   Ok(after.into_iter().filter(|message| !own.contains(&message.message_id)).collect())
 }

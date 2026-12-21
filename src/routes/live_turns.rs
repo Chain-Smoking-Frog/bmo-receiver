@@ -313,8 +313,8 @@ impl Utterance {
       line["corrected"] = json!(self.corrected(&answer.misheard).await);
     }
 
-    if hand_on {
-      self.handed_on(&kept, &context).await;
+    if !answer.passed {
+      self.woken(&kept, &context, hand_on).await;
     }
 
     if let Some(speaker) = heard.speaker.as_ref().filter(|_| said_to_it) {
@@ -482,13 +482,16 @@ impl Utterance {
     answer.failed = Some("cut".to_owned());
   }
 
-  // What was said handed to the supervisor's own round, once the live answer stands before it.
-  async fn handed_on(&self, kept: &Inbound, context: &Context) {
+  // What was said told to the room's agents, once the live answer stands before them; marked handed first where the
+  // live answer gave it on or could not answer it.
+  async fn woken(&self, kept: &Inbound, context: &Context, handed_on: bool) {
     let receiver = &self.receiver;
     let handed = async {
-      live::mark(receiver.db(), self.room, kept.message_id, live::LIVE_HANDED)
-        .await
-        .map_err(|why| why.detail)?;
+      if handed_on {
+        live::mark(receiver.db(), self.room, kept.message_id, live::LIVE_HANDED)
+          .await
+          .map_err(|why| why.detail)?;
+      }
 
       let room = receiver.roads().room_facts(self.room).await?;
 
@@ -496,7 +499,7 @@ impl Utterance {
     };
 
     if let Err(why) = handed.await {
-      eprintln!("chat {}: live turn {} was not handed on: {why}", self.room, kept.message_id);
+      eprintln!("chat {}: live turn {} did not wake the room: {why}", self.room, kept.message_id);
     }
   }
 }

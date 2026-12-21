@@ -203,14 +203,19 @@ A live voice talk is held in a supervisor's own room or the speaker's private ro
 talk」).
 
 - **A turn's recording is heard by the voice engine** and kept as the person's voice message with its transcript,
-  so it is not heard again. It wakes nobody. A recording of nothing but the
-  caller's `passing` words is kept no more than silence is.
+  so it is not heard again. A recording of nothing but the caller's `passing` words is kept no more than
+  silence is.
 - **The answer is the agency's live answer** (agency's `docs/supervisors.md`, 「The live talk」), kept as the
   supervisor's message with no round: the one exception to words going into a room only as a round's `say`.
 - **Both lines are of the kind `live`.** A person's line that was handed on, or could not be answered, is
-  `live-handed` instead and wakes the room's agents once the answer is kept.
-- **A round's line of either kind carries `[aloud]`,** and a round reads the supervisor's own `live` lines, which
-  its session never wrote. A restart's backlog passes over `live` lines.
+  `live-handed` instead.
+- **Every turn but side talk wakes the room's agents once the answer is kept,** so the supervisor hears the whole
+  talk and may step in; side talk the agent let pass wakes nobody. The live answer's own ask carries every line of the
+  room since the talk began as the talk, whoever said it and however.
+- **A round reads a person's live line as `[aloud]`, or `[aloud:handed]` where it was handed on or could not be
+  answered, which the round answers.** What the live answer said aloud stands under that line as a `said aloud:` note
+  and as no line of its own, so a session that never wrote it still reads it, and one read of a send that rode into a
+  working round carries it. A restart's backlog passes over `live` lines.
 - **The answer is cut down to what was heard** by `said`: nothing heard leaves no answer. The room's other chat
   providers keep the answer as it was first carried to them.
 

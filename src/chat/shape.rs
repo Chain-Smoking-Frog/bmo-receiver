@@ -175,8 +175,8 @@ pub struct ShapeLine<'a> {
   pub sender: &'a str,
   pub reply_to: Option<i64>,
   pub audio_seconds: Option<&'a str>,
-  /// Whether it was said in a live talk.
-  pub aloud: bool,
+  /// How it was said in a live talk, where it was.
+  pub aloud: Option<&'a live::Aloud>,
   pub text: &'a str,
   pub notes: &'a [String],
 }
@@ -201,11 +201,17 @@ pub fn shape_line(line: &ShapeLine<'_>) -> String {
     fields.push_str(&fill_marks(&shape.audio, &[("seconds", seconds)]));
   }
 
-  if line.aloud {
-    fields.push_str(&shape.aloud);
+  if let Some(aloud) = line.aloud {
+    fields.push_str(if aloud.kind == live::LIVE_HANDED { &shape.aloud_handed } else { &shape.aloud });
   }
 
-  self::line(&fields, line.sent_at, line.text, line.notes)
+  let answer = line
+    .aloud
+    .and_then(|aloud| aloud.answer.as_deref())
+    .map(|text| fill_marks(&shape.aloud_answer, &[("text", text)]));
+  let notes: Vec<String> = line.notes.iter().cloned().chain(answer).collect();
+
+  self::line(&fields, line.sent_at, line.text, &notes)
 }
 
 /// Whether the agent looks at the pictures of a room: the room's own switch, the deployment's otherwise.
@@ -372,6 +378,7 @@ impl Reading<'_> {
     };
     let seconds = heard.as_ref().map(|(seconds, _)| seconds.as_str());
     let sender = line_sender(self.receiver, message).await;
+    let aloud = live::spoken_aloud(self.receiver.db(), message).await?;
 
     Ok(shape_line(&ShapeLine {
       sent_at: message.sent_at,
@@ -380,7 +387,7 @@ impl Reading<'_> {
       sender: &sender,
       reply_to: message.reply_to_message_id,
       audio_seconds: seconds,
-      aloud: live::spoken_aloud(self.receiver.db(), message).await?,
+      aloud: aloud.as_ref(),
       text: &text,
       notes: &notes,
     }))
