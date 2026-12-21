@@ -83,6 +83,7 @@ family. No code carries a sentence in a room's language.
 | `seeded-room` | 409 | | a room the agent room seeds declare |
 | `infrastructure` | 409 | | the infrastructure room the configuration names |
 | `own-room` | 409 | | the default one-to-one room of a supervisor the agency lists now |
+| `held-room` | 409 | | a room a unit holds, asked by anyone but that unit |
 | `not-administrator` | 403 | | anyone the relation store names no platform administrator asked |
 | `chat` | 400 | | the room's number is not a room's number |
 

@@ -771,7 +771,7 @@ export interface paths {
         get: operations["room"];
         put?: never;
         post?: never;
-        /** A room's registration removed, or with dryRun what the removal would do, by the administrator in a room he governs and never in another account's private room. */
+        /** A room's registration removed, or with dryRun what the removal would do, by the administrator in a room he governs and never in another account's private room, or with holder by the unit that holds it, naming no account. */
         delete: operations["removeRoom"];
         options?: never;
         head?: never;
@@ -1017,6 +1017,23 @@ export interface paths {
         put?: never;
         /** A bounded pass over a room's placeholder rows that kept no file, asking its chat service for their files again, each row asked once. */
         post: operations["fillFiles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rooms/{roomId}/holder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets the unit that holds a room, which alone removes it from then on; a unit's own call, naming no account. */
+        put: operations["setHolder"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2579,6 +2596,10 @@ export interface components {
             ready: boolean;
             reason: string | null;
             version: string;
+        };
+        /** @description The unit that holds a room. */
+        Holder: {
+            holder: string;
         };
         /** @description One thing a unit holds of a room. */
         Holding: {
@@ -5822,9 +5843,10 @@ export interface operations {
     };
     removeRoom: {
         parameters: {
-            query: {
-                by: string;
+            query?: {
+                by?: string;
                 dryRun?: boolean;
+                holder?: string;
             };
             header?: never;
             path: {
@@ -5843,7 +5865,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, private-room, not-administrator, not-room-leader, seeded-room, infrastructure, upstream-failed, not-ready, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, private-room, not-administrator, not-room-leader, seeded-room, infrastructure, held-room, not-found, upstream-failed, not-ready, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -6562,6 +6584,41 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, room-fetches-no-files, room-files-filling, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    setHolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Holder"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Holder"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

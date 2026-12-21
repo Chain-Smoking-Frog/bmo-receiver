@@ -21,7 +21,9 @@ use bmo_receiver::routes::routes;
 use receiver_ports::holders::Holding;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, Kicked, TOKEN, added_room, get, led_by, put, remove};
+use crate::integration::common::queue::{
+  Front, Kicked, TOKEN, added_room, get, keyed, led_by, put, remove,
+};
 use crate::integration::common::units::{
   AGENT, OWNERS_ACCOUNT, StandInChat, default_registration, deployment, standing_on,
 };
@@ -625,6 +627,83 @@ async fn a_supervisors_default_room_is_refused_untouched_until_the_supervisor_is
 
   assert_eq!(status, StatusCode::OK, "{taken}");
   assert_eq!(rows_of(&scratch, ROOM).await.values().sum::<i64>(), 0);
+}
+
+#[tokio::test]
+async fn a_held_room_is_refused_to_the_administrator_and_removed_by_its_holder_alone() {
+  let (scratch, front, _news) = bench().await;
+  let data = front.data.path().to_path_buf();
+
+  fill(&scratch, &data, ROOM).await;
+
+  let holding = format!("/rooms/{ROOM}/holder");
+
+  for body in [json!({ "holder": " " }), json!({}), json!({ "holder": "unit-a", "by": ADMIN })] {
+    let (status, refused) = put(&front, &holding, body).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+  }
+
+  let (status, refused) =
+    keyed(&front, ADMIN.parse().unwrap(), "PUT", &holding, Some(json!({ "holder": "unit-a" }))).await;
+
+  assert_eq!(status, StatusCode::BAD_REQUEST, "no account holds a room: {refused}");
+
+  let (status, held) = put(&front, &holding, json!({ "holder": "unit-a" })).await;
+
+  assert_eq!((status, held), (StatusCode::OK, json!({ "holder": "unit-a" })));
+
+  let before = rows_of(&scratch, ROOM).await;
+  let (status, shown) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}&dryRun=true")).await;
+
+  assert_eq!(status, StatusCode::OK, "{shown}");
+  assert_eq!(shown["refused"], "held-room", "{shown}");
+
+  let (status, refused) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}")).await;
+
+  assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+  assert_eq!(refused["code"], "held-room");
+
+  let (status, refused) = remove(&front, &format!("/rooms/{ROOM}?holder=unit-a&by={ADMIN}")).await;
+
+  assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+
+  let (status, refused) =
+    keyed(&front, ADMIN.parse().unwrap(), "DELETE", &format!("/rooms/{ROOM}?holder=unit-a"), None).await;
+
+  assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+
+  let (status, refused) = remove(&front, &format!("/rooms/{ROOM}?holder=unit-b")).await;
+
+  assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+  assert_eq!(rows_of(&scratch, ROOM).await, before, "every refusal writes nothing");
+
+  let (status, taken) = remove(&front, &format!("/rooms/{ROOM}?holder=unit-a")).await;
+
+  assert_eq!(status, StatusCode::OK, "{taken}");
+  assert_eq!(rows_of(&scratch, ROOM).await.values().sum::<i64>(), 0);
+
+  let (status, gone) = remove(&front, &format!("/rooms/{ROOM}?holder=unit-a")).await;
+
+  assert_eq!(status, StatusCode::NOT_FOUND, "{gone}");
+}
+
+#[tokio::test]
+async fn a_holder_meets_every_refusal_but_its_own_hold() {
+  let (scratch, front, _news) = bench().await;
+  let data = front.data.path().to_path_buf();
+
+  fill(&scratch, &data, ROOM).await;
+  stand_own_room(&scratch, ROOM, AGENT).await;
+
+  let (status, _) = put(&front, &format!("/rooms/{ROOM}/holder"), json!({ "holder": "unit-a" })).await;
+
+  assert_eq!(status, StatusCode::OK);
+
+  let (status, refused) = remove(&front, &format!("/rooms/{ROOM}?holder=unit-a")).await;
+
+  assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+  assert_eq!(refused["code"], "own-room");
 }
 
 #[tokio::test]

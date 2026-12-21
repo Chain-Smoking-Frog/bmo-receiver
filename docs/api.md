@@ -149,6 +149,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `PUT /rooms/{roomId}/own-program` | `ownProgram`, true or false | `ownProgram`, as it now stands; `bad-request` (400) for a body without a boolean `ownProgram`, `private-room` (403) in another account's private room |
 | `PUT /rooms/{roomId}/avatar-mode` | `by` (an account that governs the room, by the relation store's rules); `avatarMode`, true or false | `avatarMode`, as it now stands; `bad-request` (400) for a body without a boolean `avatarMode`, `not-room-leader` (403) for anyone else, `not-found` (404) for a room the receiver does not hold (`docs/receiver.md`, 「A room's avatar switch」) |
 | `PUT /rooms/{roomId}/listed` | `listed`, true or false | `listed`, as it now stands; `bad-request` (400) for a body without a boolean `listed`, `private-room` (403) in another account's private room |
+| `PUT /rooms/{roomId}/holder` | `holder`, the unit that holds the room; names no account | `holder`, as it now stands; `bad-request` (400) for a blank or missing `holder`, or a call that names an account |
 | `PUT /rooms/{roomId}/brief` | `brief`, the room's brief, or null to take it away | `brief`, as it now stands, null where the room has none; `bad-request` (400) for a `brief` that is neither text nor null, `private-room` (403) in another account's private room |
 | `GET /providers/{key}/contacts` | `after` (a contact number), `limit`, `accountId` (the account whose contacts are listed) | a page of `AccountContact` (`id`, `name`, `kind`, `roomId`, `held`, `added`), `more`, and `listedAt`, the moment the provider last listed that page: the contacts of the provider's account, or of the account `accountId` names, answered off the last listing the same way the rooms of it are, per the messenger account the page was read through and by the provider's own refusal in place of a page it listed before |
 | `GET /providers/{key}/people` | `name` (the name searched for, not blank), `accountId` (the account the search is for) | a page of `AccountContact` (`id`, `name`, `kind`, `roomId`, `held`, `added`) with `more` false: the people the provider finds on its platform under the name beyond the contacts, asked now in that account through the messenger account its person set, waited on within the search's bound and kept nowhere; each is a contact `POST /rooms` starts a one-to-one with, and an empty page found nobody |
@@ -238,6 +239,8 @@ placeholder that never moves; the package is never taken from a registry, and no
 - **A room may stand off the console's room list.** `PUT /rooms/{roomId}/listed` sets it, true where it was never
   set; a room off the list belongs to another unit's screen, which shows it in a page of its own. Every room answer,
   the room list's among them, still carries the room, with `listed` false, and the console leaves it out.
+- **A unit may hold a room.** `PUT /rooms/{roomId}/holder` sets the holder, a unit's own call naming no account. A
+  held room's removal is refused 409 `held-room`, and `DELETE /rooms/{roomId}?holder=` is the holder's own removal.
 - **A room's brief** is a text the service that holds the room sets for it with `PUT /rooms/{roomId}/brief`: what
   the room is for. It is the room's record the console and the brain read; no round carries it. A blank brief is
   none.
@@ -415,7 +418,11 @@ placeholder that never moves; the package is never taken from a registry, and no
   `docs/receiver.md`, 「Who governs a room」). In another account's private room or a sealed one every caller is
   refused 403 `private-room` first, as every write is; then anyone the relation store names no platform
   administrator 403 `not-administrator`, and one in a room they do not govern 403 `not-room-leader`. The refusals
-  of `docs/codes.md` (`RoomRemovalRefusal`) stand for them too, a supervisor's default room among them (409 `own-room`). `dryRun=true` answers the preview and writes nothing; the answer names
+  of `docs/codes.md` (`RoomRemovalRefusal`) stand for them too, a supervisor's default room among them (409
+  `own-room`) and a room a unit holds (409 `held-room`). The holding unit removes its own room with `holder`, naming
+  no account (400 `bad-request` where one is named): neither the administrator nor a leader is asked for, the hold
+  refuses nothing and every other refusal stands, and a room that unit does not hold is 404 `not-found`.
+  `dryRun=true` answers the preview and writes nothing; the answer names
   `goes`, `stays`, `pictures`, `settings`, `folders`, `warned` (each a `RoomRemovalWarning` of `docs/codes.md`, its
   `code` beside its fields), `warns` (each declared holder's answer), `units` and, for the removal itself, `taken`,
   `cleared`, `holders` and `couldNot` (each a `RemovalLeft` of `docs/codes.md`). No field of either answer carries a

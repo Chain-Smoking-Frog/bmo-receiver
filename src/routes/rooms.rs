@@ -30,7 +30,7 @@ use crate::listings::Read;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, reads, rows};
 use crate::roads::{Road, providers};
-use crate::roads::{added, avatar, brief, keeping, listed, own_program};
+use crate::roads::{added, avatar, brief, held, keeping, listed, own_program};
 use crate::routes::say::known;
 use crate::routes::writable::{WritableRoom, queried_account};
 
@@ -1296,6 +1296,12 @@ struct ListedBody {
   listed: bool,
 }
 
+/// The unit that holds a room, as a write carries it.
+#[derive(Deserialize)]
+struct HolderBody {
+  holder: String,
+}
+
 /// A room's avatar switch as a write carries it.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1395,6 +1401,32 @@ pub async fn set_listed(State(served): State<Served>, writable: WritableRoom) ->
   listed::set(receiver.db(), room, asked.listed, crate::now_ms()).await.map_err(store)?;
 
   answered(json!({ "listed": asked.listed }))
+}
+
+/// `PUT /rooms/{roomId}/holder`: the unit that holds the room, which alone removes it from then on (docs/api.md,
+/// 「Rooms」). A unit's own call: one that names an account is refused.
+pub async fn set_holder(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let room = writable.room;
+
+  if writable.writer.account().is_some() {
+    return Err(refused(
+      StatusCode::BAD_REQUEST,
+      "bad-request",
+      "a unit holds a room as itself, for no account",
+    ));
+  }
+
+  let asked = read::<HolderBody>(writable.writer.body())?;
+  let holder = asked.holder.trim();
+  let receiver: Receiver = (*served.receiver).clone();
+
+  if holder.is_empty() {
+    return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "a holder is named"));
+  }
+
+  held::set(receiver.db(), room, holder, crate::now_ms()).await.map_err(store)?;
+
+  answered(json!({ "holder": holder }))
 }
 
 /// `PUT /rooms/{roomId}/avatar-mode?by=`: a room's avatar switch, whether an agent's words may go out in a

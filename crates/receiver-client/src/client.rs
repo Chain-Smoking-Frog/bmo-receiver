@@ -471,6 +471,13 @@ impl ReceiverClient {
       .await
   }
 
+  /// `PUT /rooms/{roomId}/holder`.
+  pub async fn set_holder(&self, room_id: i64, holder: &Holder) -> Answer<Holder> {
+    self
+      .answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "holder"], holder))
+      .await
+  }
+
   /// `PUT /rooms/{roomId}/avatar-mode`, by an account that governs the room.
   pub async fn set_avatar_mode(&self, room_id: i64, by: &str, avatar_mode: bool) -> Answer<AvatarMode> {
     #[derive(Serialize)]

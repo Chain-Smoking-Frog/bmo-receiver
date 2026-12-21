@@ -22,6 +22,7 @@ const KEPT: &[&str] = &[
   "room_supervisors",
   "photo_chats",
   "unlisted_rooms",
+  "held_rooms",
   "random_draw_rooms",
   "instructions",
   "instruction_rounds",
@@ -37,6 +38,10 @@ const GROUP: i64 = -4_310;
 // `chat_id`.
 async fn fill_kept(scratch: &Scratch, room: i64) {
   for (sql, values) in [
+    (
+      r#"INSERT INTO "held_rooms" ("chat_id", "holder", "held_at") VALUES ($1, 'unit-a', 1)"#,
+      vec![room.into()],
+    ),
     (
       r#"INSERT INTO "instruction_rounds" ("round", "chat_id", "agent", "number", "question", "kind", "answer_chars", "changed", "outcome", "ms", "at")
          VALUES ('r1', $1, $2, 1, 'q', 'draft', 1, false, 'done', 1, 1)"#,

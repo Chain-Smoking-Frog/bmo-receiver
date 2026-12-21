@@ -9,6 +9,7 @@ pub mod archived;
 pub mod avatar;
 pub mod brief;
 pub mod declared;
+pub mod held;
 pub mod keeping;
 pub mod listed;
 pub mod own_program;

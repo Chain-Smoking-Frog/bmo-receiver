@@ -18,6 +18,7 @@ use receiver_ports::http::PortFailure;
 use sqlx::{AnyConnection, Connection};
 
 use crate::receiver::Receiver;
+use crate::roads::held;
 use crate::room_record::forget::forget;
 use crate::room_record::{
   Act, Counted, Facing, Held, count, files, folders, record, refusals, take, warnings,
@@ -36,6 +37,10 @@ pub struct RemovalQuery {
   /// What the removal would do, nothing written.
   #[serde(default)]
   dry_run: bool,
+
+  /// The unit that holds the room, removing it as itself.
+  #[serde(default)]
+  holder: Option<String>,
 }
 
 // A declared holder, as its declaration is kept: the base its unit is reached at.
@@ -152,10 +157,12 @@ async fn holders(receiver: &Receiver, room: i64) -> Vec<Value> {
 }
 
 /// What the removal would take and leave, every count read the way the removal takes it.
-async fn shown_removal(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
+async fn shown_removal(
+  receiver: &Receiver,
+  room: i64,
+  refused: Option<RoomRemovalRefusal>,
+) -> Result<Value, Refusal> {
   let facing = Facing { receiver, room };
-  let said = refusals(&facing).await.map_err(store)?;
-  let refused = said.first();
   let warnings = warnings(&facing).await.unwrap_or_default();
   let folders = folders(&facing).await.unwrap_or_default();
   let mut archive = open(receiver).await?;
@@ -175,7 +182,7 @@ async fn shown_removal(receiver: &Receiver, room: i64) -> Result<Value, Refusal>
 
   Ok(json!({
     "room": room,
-    "refused": refused.map(|why| code(why).code),
+    "refused": refused.map(|why| code(&why).code),
     "warned": warnings,
     "warns": units,
     "goes": goes,
@@ -323,9 +330,40 @@ fn failed(why: sqlx::Error) -> Refusal {
   store(Fault::new(why.to_string()))
 }
 
+// The first refusal that stands against the holder's own removal: every one but the hold itself.
+async fn refusal_to_holder(receiver: &Receiver, room: i64) -> Result<Option<RoomRemovalRefusal>, Refusal> {
+  let said = refusals(&Facing { receiver, room }).await.map_err(store)?;
+
+  Ok(said.into_iter().find(|why| *why != RoomRemovalRefusal::HeldRoom))
+}
+
+// The holder's own removal: no account's, so neither the administrator nor the room's leaders are asked for.
+async fn remove_held(receiver: &Receiver, room: i64, holder: &str, dry_run: bool) -> Answered {
+  if held::holder(receiver.db(), room).await.map_err(store)?.as_deref() != Some(holder) {
+    return Err(refused(
+      StatusCode::NOT_FOUND,
+      "not-found",
+      "no room of that number is held by that unit",
+    ));
+  }
+
+  let refusal = refusal_to_holder(receiver, room).await?;
+
+  if dry_run {
+    return answered(shown_removal(receiver, room, refusal).await?);
+  }
+
+  if let Some(refusal) = refusal {
+    return Err(code(&refusal));
+  }
+
+  answered(carry(receiver, room, holder).await?.answer)
+}
+
 /// A room's registration removed, its whole record with it; with `dryRun`, what the removal would do and nothing
 /// written. Every caller meets first the guard every write in a private room meets; past it, the removal is the
-/// administrator's in a room he governs (docs/receiver.md, 「Removing a room's registration」).
+/// administrator's in a room he governs, or, with `holder`, the holding unit's own, which names no account
+/// (docs/receiver.md, 「Removing a room's registration」).
 pub async fn remove(
   State(served): State<Served>,
   RoomPath(room): RoomPath<String>,
@@ -342,6 +380,18 @@ pub async fn remove(
 
   writer.room(&receiver, room).await?;
 
+  if let Some(holder) = asked.holder.as_deref() {
+    if writer.account().is_some() {
+      return Err(refused(
+        StatusCode::BAD_REQUEST,
+        "bad-request",
+        "a holder removes its room for no account",
+      ));
+    }
+
+    return remove_held(&receiver, room, holder.trim(), asked.dry_run).await;
+  }
+
   if !super::is_administrator(&receiver, by).await? {
     return Err(code(&RoomRemovalRefusal::NotAdministrator));
   }
@@ -351,7 +401,7 @@ pub async fn remove(
   }
 
   if asked.dry_run {
-    return answered(shown_removal(&receiver, room).await?);
+    return answered(shown_removal(&receiver, room, refusal(&receiver, room).await?).await?);
   }
 
   if let Some(refusal) = refusal(&receiver, room).await? {

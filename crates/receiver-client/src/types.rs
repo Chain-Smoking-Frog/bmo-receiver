@@ -199,6 +199,13 @@ pub struct Listed {
   pub listed: bool,
 }
 
+/// The unit that holds a room.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Holder {
+  pub holder: String,
+}
+
 /// A room's avatar switch: whether an agent's words may go out in a person's own messenger account there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

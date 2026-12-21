@@ -766,6 +766,17 @@ pub fn openapi() -> Value {
   );
   add!(
     "PUT",
+    "/rooms/{roomId}/holder",
+    "setHolder",
+    "Rooms",
+    "Sets the unit that holds a room, which alone removes it from then on; a unit's own call, naming no account.",
+    vec![path_parameter("roomId")],
+    Some(generator.subschema_for::<Holder>()),
+    vec![(200, json_answer::<Holder>(&mut generator))],
+    vec!["unauthorized", "bad-request", "failed"]
+  );
+  add!(
+    "PUT",
     "/rooms/{roomId}/avatar-mode",
     "setAvatarMode",
     "Rooms",
@@ -1941,11 +1952,12 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}",
     "removeRoom",
     "Rooms",
-    "A room's registration removed, or with dryRun what the removal would do, by the administrator in a room he governs and never in another account's private room.",
+    "A room's registration removed, or with dryRun what the removal would do, by the administrator in a room he governs and never in another account's private room, or with holder by the unit that holds it, naming no account.",
     vec![
       path_parameter("roomId"),
-      parameter("by", "string", true),
-      parameter("dryRun", "boolean", false)
+      parameter("by", "string", false),
+      parameter("dryRun", "boolean", false),
+      parameter("holder", "string", false)
     ],
     None,
     vec![(200, json_answer::<Value>(&mut generator))],
@@ -1957,6 +1969,8 @@ pub fn openapi() -> Value {
       "not-room-leader",
       "seeded-room",
       "infrastructure",
+      "held-room",
+      "not-found",
       "upstream-failed",
       "not-ready",
       "failed"

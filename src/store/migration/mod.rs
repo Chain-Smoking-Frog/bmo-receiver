@@ -37,6 +37,7 @@ pub mod m20261217_000086_instruction_attempts;
 pub mod m20261217_000087_instruction_whisper_dropped;
 pub mod m20261218_000088_heard_speaker;
 pub mod m20261221_000089_voice_links;
+pub mod m20261221_000090_held_rooms;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -100,6 +101,8 @@ pub const INSTRUCTION_WHISPER_DROPPED: &str = m20261217_000087_instruction_whisp
 /// The migration that keeps who a live talk's voice recognised as the speaker of a voice message.
 pub const HEARD_SPEAKER: &str = m20261218_000088_heard_speaker::NAME;
 pub const VOICE_LINKS: &str = m20261221_000089_voice_links::NAME;
+/// The migration that keeps which unit holds a room.
+pub const HELD_ROOMS: &str = m20261221_000090_held_rooms::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema
 /// is the baseline's.
@@ -201,6 +204,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261217_000087_instruction_whisper_dropped::Migration),
       Box::new(m20261218_000088_heard_speaker::Migration),
       Box::new(m20261221_000089_voice_links::Migration),
+      Box::new(m20261221_000090_held_rooms::Migration),
     ]
   }
 }

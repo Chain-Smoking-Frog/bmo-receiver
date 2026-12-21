@@ -1396,6 +1396,18 @@
         ],
         "type": "object"
       },
+      "Holder": {
+        "description": "The unit that holds a room.",
+        "properties": {
+          "holder": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "holder"
+        ],
+        "type": "object"
+      },
       "Holding": {
         "description": "One thing a unit holds of a room.",
         "properties": {
@@ -7755,7 +7767,7 @@
           {
             "in": "query",
             "name": "by",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -7766,6 +7778,14 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "holder",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -7786,10 +7806,10 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, private-room, not-administrator, not-room-leader, seeded-room, infrastructure, upstream-failed, not-ready, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, private-room, not-administrator, not-room-leader, seeded-room, infrastructure, held-room, not-found, upstream-failed, not-ready, failed"
           }
         },
-        "summary": "A room's registration removed, or with dryRun what the removal would do, by the administrator in a room he governs and never in another account's private room.",
+        "summary": "A room's registration removed, or with dryRun what the removal would do, by the administrator in a room he governs and never in another account's private room, or with holder by the unit that holds it, naming no account.",
         "tags": [
           "Rooms"
         ],
@@ -7801,6 +7821,8 @@
           "not-room-leader",
           "seeded-room",
           "infrastructure",
+          "held-room",
+          "not-found",
           "upstream-failed",
           "not-ready",
           "failed"
@@ -9155,6 +9177,63 @@
           "room-files-filling",
           "private-room",
           "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/holder": {
+      "put": {
+        "operationId": "setHolder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Holder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Holder"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, failed"
+          }
+        },
+        "summary": "Sets the unit that holds a room, which alone removes it from then on; a unit's own call, naming no account.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
           "failed"
         ]
       }

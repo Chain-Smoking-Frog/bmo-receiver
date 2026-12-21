@@ -10,6 +10,7 @@ import type { components, paths } from "./generated/openapi";
 type Schemas = components["schemas"];
 
 export type Health = Schemas["Health"];
+export type Holder = Schemas["Holder"];
 export type Owner = Schemas["Owner"];
 export type PrivateRoom = Schemas["PrivateRoom"];
 export type RemovalCounts = Schemas["RemovalCounts"];
@@ -411,6 +412,11 @@ export function receiverClient(options: ReceiverOptions) {
     /** `PUT /rooms/{roomId}/listed`. */
     async setListed(roomId: number, body: Listed): Promise<Listed> {
       return answered(await client.PUT("/rooms/{roomId}/listed", { params: { path: { roomId } }, body }));
+    },
+
+    /** `PUT /rooms/{roomId}/holder`. */
+    async setHolder(roomId: number, body: Holder): Promise<Holder> {
+      return answered(await client.PUT("/rooms/{roomId}/holder", { params: { path: { roomId } }, body }));
     },
 
     /** `PUT /rooms/{roomId}/avatar-mode`, as an account that governs the room. */

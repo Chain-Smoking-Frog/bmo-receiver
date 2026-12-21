@@ -583,6 +583,22 @@ crate::room_holding!(RoomHolding::Refuses {
   refuses: own_room_refusal,
 });
 
+// A room a unit holds, which that unit alone removes.
+fn held_room_refusal<'a>(facing: &'a Facing<'a>) -> Says<'a, RoomRemovalRefusal> {
+  Box::pin(async move {
+    Ok(
+      crate::roads::held::holder(facing.receiver.db(), facing.room)
+        .await?
+        .map(|_| RoomRemovalRefusal::HeldRoom),
+    )
+  })
+}
+
+crate::room_holding!(RoomHolding::Refuses {
+  what: "a room a unit holds",
+  refuses: held_room_refusal,
+});
+
 /// The mark of a round waiting on the agency, taken away as it is dropped.
 pub struct AtAgency {
   waiting: Arc<tokio::sync::watch::Sender<std::collections::HashMap<String, usize>>>,
