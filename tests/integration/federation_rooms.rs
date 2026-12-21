@@ -4,110 +4,14 @@
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::http::StatusCode;
-use bmo_receiver::federation::{intake, store};
 use bmo_receiver::routes::routes;
-use federation::events::{JoinContent, Kind};
-use federation::ids::UserId;
 use room_calls::sends::{Act, Asked, Asker, StickerInput};
-use sea_orm::ConnectionTrait;
-use serde_json::{Value, json};
+use serde_json::json;
 use tower::ServiceExt;
 
-use crate::integration::common::federation::{Server, server};
+use crate::integration::common::federation::*;
 use crate::integration::common::queue::{TOKEN, as_console};
-use crate::integration::common::units::{AGENT, Woken, registration};
-
-const HOSTS: i64 = 2;
-const GUESTS: i64 = 3;
-
-// One request to a server's routes under the console relay's credential, for the account `by` where one is named.
-async fn asked(on: &Server, method: &str, path: &str, kind: &str, body: String) -> (StatusCode, Value) {
-  let by = path.split_once("?by=").map(|(_, by)| by).unwrap_or_default();
-  let request = Request::builder()
-    .method(method)
-    .uri(path)
-    .header("authorization", format!("Bearer {TOKEN}"))
-    .header("content-type", kind)
-    .header("owner-key", by)
-    .body(Body::from(body))
-    .unwrap();
-  let answer = routes(on.receiver.clone(), as_console(TOKEN)).oneshot(request).await.unwrap();
-  let status = answer.status();
-  let bytes = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
-
-  (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
-}
-
-// Acting for the account the body names, as the relay's `Owner-Key` says.
-async fn post(on: &Server, path: &str, body: Value) -> (StatusCode, Value) {
-  let by = body["account"].as_i64().or_else(|| body["by"].as_i64());
-  let path = by.map_or_else(|| path.to_owned(), |by| format!("{path}?by={by}"));
-
-  asked(on, "POST", &path, "application/json", body.to_string()).await
-}
-
-async fn made(host: &Server) -> i64 {
-  let (status, answer) =
-    post(host, "/federation/rooms", json!({ "account": HOSTS, "title": "Shared" })).await;
-  assert_eq!(status, StatusCode::CREATED, "{answer}");
-
-  answer["room"].as_i64().unwrap()
-}
-
-async fn invited(host: &Server, room: i64) -> String {
-  let path = format!("/rooms/{room}/federation/invites");
-  let (status, answer) = post(host, &path, json!({ "by": HOSTS })).await;
-  assert_eq!(status, StatusCode::CREATED, "{answer}");
-
-  answer["code"].as_str().unwrap().to_owned()
-}
-
-async fn joined(guest: &Server, code: &str) -> i64 {
-  let (status, answer) = post(guest, "/federation/joins", json!({ "account": GUESTS, "code": code })).await;
-  assert_eq!(status, StatusCode::CREATED, "{answer}");
-
-  answer["room"].as_i64().unwrap()
-}
-
-async fn says(on: &Server, room: i64, account: i64, text: &str) -> i64 {
-  let path = format!("/rooms/{room}/words");
-  let body = json!({ "account": account, "name": format!("Person {account}"), "text": text });
-  let (status, answer) = post(on, &path, body).await;
-  assert_eq!(status, StatusCode::CREATED, "{answer}");
-  on.delivers().await;
-
-  answer["id"].as_i64().unwrap()
-}
-
-// The room's standing messages, oldest first: each its number, its sender's number and its words.
-async fn lines(on: &Server, room: i64) -> Vec<(i64, i64, String)> {
-  let sql = format!(
-    r#"SELECT "message_id", "sender_id", "text" FROM "messages"
-       WHERE "chat_id" = {room} AND "deleted_at" IS NULL ORDER BY "rowid""#
-  );
-  bmo_receiver::store::all(on.receiver.db(), &sql, vec![])
-    .await
-    .unwrap()
-    .into_iter()
-    .map(|row| {
-      (
-        row.try_get("", "message_id").unwrap(),
-        row.try_get("", "sender_id").unwrap(),
-        row.try_get("", "text").unwrap(),
-      )
-    })
-    .collect()
-}
-
-async fn texts(on: &Server, room: i64) -> Vec<String> {
-  lines(on, room).await.into_iter().map(|line| line.2).collect()
-}
-
-async fn counted(on: &Server, sql: String) -> i64 {
-  let row = bmo_receiver::store::one(on.receiver.db(), &sql, vec![]).await.unwrap();
-
-  row.unwrap().try_get("", "n").unwrap()
-}
+use crate::integration::common::units::{AGENT, Woken, owned_by, registration};
 
 #[tokio::test]
 async fn a_guest_comes_in_with_a_code_and_reads_what_was_said_before() {
@@ -163,25 +67,11 @@ async fn a_guest_comes_in_with_a_code_and_reads_what_was_said_before() {
 #[tokio::test]
 async fn words_wake_the_hosts_supervisor_and_its_answer_reaches_the_guest() {
   let (host, guest) = (server().await, server().await);
-  host.standing.agency.registering(vec![registration(AGENT, "Agent A", vec![], None)]);
+  let own = owned_by(registration(AGENT, "Agent A", vec![], None), HOSTS);
+  host.standing.agency.registering(vec![own]);
   let room = made(&host).await;
   let there = joined(&guest, &invited(&host, room).await).await;
 
-  // The supervisor's own coming in is put in by hand: the room has it as its person's.
-  let federated = store::room_of(host.receiver.db(), room).await.unwrap().unwrap();
-  let supervisor = UserId::supervisor(AGENT, host.name.clone()).unwrap();
-  let content = JoinContent {
-    keys: host.federation().keys().unwrap().current().public(),
-    token: None,
-    owner: Some(host.account(HOSTS)),
-  };
-  let content = serde_json::to_value(content).unwrap();
-  intake::emit(host.receiver.db(), host.federation(), federated, supervisor, Kind::Join, content)
-    .await
-    .unwrap();
-  let designated =
-    format!(r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ({room}, '{AGENT}')"#);
-  host.receiver.db().execute_unprepared(&designated).await.unwrap();
   host.delivers().await;
 
   says(&guest, there, GUESTS, "are you there").await;

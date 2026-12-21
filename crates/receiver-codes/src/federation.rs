@@ -27,6 +27,9 @@ pub enum FederationRefusal {
   /// The room's rules do not take what was sent.
   #[error("the room does not take it: {why}")]
   FederationDenied { why: String },
+  /// A supervisor has written the messages the room allows it in ten minutes.
+  #[error("its supervisor has sent its {limit} messages of these ten minutes")]
+  FederationSupervisorLimit { limit: u32 },
 }
 
 impl FederationRefusal {
@@ -34,7 +37,7 @@ impl FederationRefusal {
     match self {
       Self::FederationOff | Self::FederationUnknown => StatusCode::NOT_FOUND,
       Self::FederationUnsigned { .. } => StatusCode::UNAUTHORIZED,
-      Self::FederationRate { .. } => StatusCode::TOO_MANY_REQUESTS,
+      Self::FederationRate { .. } | Self::FederationSupervisorLimit { .. } => StatusCode::TOO_MANY_REQUESTS,
       Self::FederationNotMember { .. } | Self::FederationDenied { .. } => StatusCode::FORBIDDEN,
       Self::FederationUnreached { .. } => StatusCode::BAD_GATEWAY,
     }

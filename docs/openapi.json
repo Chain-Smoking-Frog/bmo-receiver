@@ -9387,6 +9387,225 @@
         ]
       }
     },
+    "/rooms/{roomId}/federation": {
+      "get": {
+        "operationId": "getFederatedRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, federation-unknown, failed"
+          }
+        },
+        "summary": "A federated room's owner, admins, members, settings and succession.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "federation-unknown",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/federation/admins/{user}": {
+      "delete": {
+        "operationId": "dismissFederatedAdmin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; no content."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "An admin dismissed by the owner.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      },
+      "put": {
+        "operationId": "appointFederatedAdmin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done; no content."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "A member appointed an admin by the owner.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/federation/grants/{user}": {
+      "put": {
+        "operationId": "setFederatedGrants",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done; no content."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "The permissions a member holds from now on.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
     "/rooms/{roomId}/federation/invites": {
       "post": {
         "operationId": "inviteToFederatedRoom",
@@ -9438,6 +9657,371 @@
           "forbidden",
           "bad-request",
           "federation-off",
+          "private-room",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/federation/invites/{tokenId}": {
+      "delete": {
+        "operationId": "revokeFederatedInvite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tokenId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; no content."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "An invite code taken back.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/federation/kicks": {
+      "post": {
+        "operationId": "kickFederatedMember",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done; no content."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "A member put out of a federated room.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/federation/leave": {
+      "post": {
+        "operationId": "leaveFederatedRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done; no content."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "An account's own leaving.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/federation/ownership": {
+      "post": {
+        "operationId": "transferFederatedRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done; no content."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "The ownership offered to a member.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/federation/ownership/accept": {
+      "post": {
+        "operationId": "acceptFederatedRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done; no content."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "The offered ownership taken up.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/federation/settings": {
+      "put": {
+        "operationId": "setFederatedSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done; no content."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "A federated room's settings changed.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/federation/votes": {
+      "post": {
+        "operationId": "voteFederatedOwner",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done; no content."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "A voter's candidate in an open succession.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
           "private-room",
           "federation-unknown",
           "federation-denied",

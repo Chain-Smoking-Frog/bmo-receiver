@@ -39,3 +39,11 @@ room from the same events.
 - A server that takes a join in draws the next key at once, so the newcomer reads what the room shows it.
 - A code names the room, the token and up to three of its servers; any of them takes the join.
 - The console passes on `/api/federation/v1/…` alone; a person's own `/federation/…` routes are the relay's.
+- An account that makes or comes into a room brings the supervisor it owns where the room's settings and its
+  grants allow, and the room here names it. Another server's supervisor wakes nobody unless the room's
+  supervisors answer each other. Past the room's count of ten minutes a supervisor's words stay on its server,
+  and without `supervisor_tools` it sends nothing but its own line to the room its round works in.
+- A change to the room is an event judged by the same rules before it is signed. What it leaves to do on a
+  server, a title, an account or a supervisor to take out of the kept room, is done from the events.
+- A server's voters claim where the owner sent no event for the room's wait, and close a succession that has
+  stood its period.

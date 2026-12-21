@@ -7,7 +7,7 @@ use ::federation::resolve::resolve;
 use serde_json::json;
 
 use super::intake::{self, BATCH, NotTaken};
-use super::store;
+use super::{store, succession};
 use crate::now_ms;
 use crate::receiver::Receiver;
 use crate::store::Fault;
@@ -16,6 +16,8 @@ const FIRST_DELAY_MS: i64 = 1_000;
 const LONGEST_DELAY_MS: i64 = 60 * 60 * 1000;
 // How often the waiting events are looked at.
 const TICK: Duration = Duration::from_secs(2);
+// How many of those ticks pass between looks at the rooms' successions.
+const SUCCESSION_TICKS: u32 = 30;
 
 /// The wait after a failure that followed a wait of `delay`: twice as long, to an hour.
 pub fn next_delay(delay: i64) -> i64 {
@@ -129,8 +131,13 @@ pub fn keep(receiver: Receiver) {
   tokio::spawn(async move {
     catch_up(&receiver, None).await;
     let mut ticks = tokio::time::interval(TICK);
+    let mut passed = 0;
     loop {
       ticks.tick().await;
+      passed = (passed + 1) % SUCCESSION_TICKS;
+      if passed == 0 {
+        succession::tick(&receiver, now_ms()).await;
+      }
       if let Err(why) = tick(&receiver, now_ms()).await {
         eprintln!("bmo-receiver: federation: {}", why.detail);
       }

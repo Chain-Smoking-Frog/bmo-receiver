@@ -13,7 +13,7 @@ use serde_json::json;
 
 use super::intake::{self, Events, NotTaken};
 use super::keys::drawn;
-use super::{Federation, incoming, profiles, store};
+use super::{Federation, incoming, profiles, store, supervisors};
 use crate::now_ms;
 use crate::receiver::Receiver;
 use crate::roads::{Road, providers};
@@ -112,6 +112,7 @@ pub async fn create(receiver: &Receiver, account: i64, title: &str) -> Result<i6
   intake::emit(receiver.db(), federation, room, owner, Kind::Settings, settings).await?;
   let chat = open(receiver, room, account).await?;
   profiles::offer(receiver, room, account).await?;
+  supervisors::bring(receiver, room, chat, account).await?;
 
   Ok(chat)
 }
@@ -123,7 +124,7 @@ pub async fn invite(
   account: i64,
   grants: Option<BTreeSet<Permission>>,
   hours: u32,
-) -> Result<(String, i64), Unmade> {
+) -> Result<(String, TokenId, i64), Unmade> {
   let federation = federation(receiver)?;
   let room = store::room_of(receiver.db(), chat).await?.ok_or(NotTaken::NoRoom)?;
   let known = known(receiver, room).await?;
@@ -148,15 +149,14 @@ pub async fn invite(
   let others = servers_of(&known).into_iter().filter(|server| *server != federation.name);
   let servers = std::iter::once(federation.name.clone()).chain(others).take(CODE_SERVERS).collect();
 
-  Ok((
-    InviteCode {
-      room,
-      token,
-      servers,
-    }
-    .encode()?,
-    expires_at,
-  ))
+  let token_id = token.claims.token_id;
+  let code = InviteCode {
+    room,
+    token,
+    servers,
+  };
+
+  Ok((code.encode()?, token_id, expires_at))
 }
 
 fn servers_of(known: &Resolution) -> Vec<ServerName> {
@@ -284,6 +284,7 @@ pub async fn join(receiver: &Receiver, account: i64, code: &str) -> Result<i64, 
   }
   let chat = open(receiver, room, account).await?;
   profiles::offer(receiver, room, account).await?;
+  supervisors::bring(receiver, room, chat, account).await?;
   incoming::apply(receiver, room).await?;
 
   Ok(chat)

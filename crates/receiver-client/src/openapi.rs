@@ -2083,6 +2083,207 @@ pub fn openapi() -> Value {
     ]
   );
   add!(
+    "GET",
+    "/rooms/{roomId}/federation",
+    "getFederatedRoom",
+    "Federation",
+    "A federated room's owner, admins, members, settings and succession.",
+    vec![path_parameter("roomId")],
+    None,
+    vec![(200, json_answer::<Value>(&mut generator))],
+    vec!["unauthorized", "forbidden", "federation-unknown", "failed"]
+  );
+  add!(
+    "PUT",
+    "/rooms/{roomId}/federation/settings",
+    "setFederatedSettings",
+    "Federation",
+    "A federated room's settings changed.",
+    vec![path_parameter("roomId")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(204, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "PUT",
+    "/rooms/{roomId}/federation/admins/{user}",
+    "appointFederatedAdmin",
+    "Federation",
+    "A member appointed an admin by the owner.",
+    vec![path_parameter("roomId"), path_parameter("user")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(204, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "DELETE",
+    "/rooms/{roomId}/federation/admins/{user}",
+    "dismissFederatedAdmin",
+    "Federation",
+    "An admin dismissed by the owner.",
+    vec![path_parameter("roomId"), path_parameter("user")],
+    None,
+    vec![(204, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "PUT",
+    "/rooms/{roomId}/federation/grants/{user}",
+    "setFederatedGrants",
+    "Federation",
+    "The permissions a member holds from now on.",
+    vec![path_parameter("roomId"), path_parameter("user")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(204, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "POST",
+    "/rooms/{roomId}/federation/kicks",
+    "kickFederatedMember",
+    "Federation",
+    "A member put out of a federated room.",
+    vec![path_parameter("roomId")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(204, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "POST",
+    "/rooms/{roomId}/federation/leave",
+    "leaveFederatedRoom",
+    "Federation",
+    "An account's own leaving.",
+    vec![path_parameter("roomId")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(204, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "DELETE",
+    "/rooms/{roomId}/federation/invites/{tokenId}",
+    "revokeFederatedInvite",
+    "Federation",
+    "An invite code taken back.",
+    vec![path_parameter("roomId"), path_parameter("tokenId")],
+    None,
+    vec![(204, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "POST",
+    "/rooms/{roomId}/federation/ownership",
+    "transferFederatedRoom",
+    "Federation",
+    "The ownership offered to a member.",
+    vec![path_parameter("roomId")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(204, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "POST",
+    "/rooms/{roomId}/federation/ownership/accept",
+    "acceptFederatedRoom",
+    "Federation",
+    "The offered ownership taken up.",
+    vec![path_parameter("roomId")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(204, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "POST",
+    "/rooms/{roomId}/federation/votes",
+    "voteFederatedOwner",
+    "Federation",
+    "A voter's candidate in an open succession.",
+    vec![path_parameter("roomId")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(204, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
     "DELETE",
     "/rooms/{roomId}",
     "removeRoom",

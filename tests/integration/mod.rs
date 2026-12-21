@@ -22,6 +22,8 @@ mod double_slots;
 mod avatar_switch;
 mod expiry;
 mod failure_orders;
+mod federation_governance;
+mod federation_hostless;
 mod federation_rooms;
 mod federation_routes;
 mod handed_sends;

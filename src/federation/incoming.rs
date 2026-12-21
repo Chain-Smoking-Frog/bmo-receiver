@@ -15,7 +15,7 @@ use bmo_chat_client::ChatFileKind;
 use receiver_policy::roads::ROADS;
 
 use super::intake::NotTaken;
-use super::{Federation, profiles, store};
+use super::{Federation, governance, profiles, store};
 use crate::accounts;
 use crate::now_ms;
 use crate::receiver::files::Handed;
@@ -233,7 +233,10 @@ async fn arrived(
     crate::receiver::files::keep(receiver.db(), receiver.data_root(), &inbound, &[file]).await?;
   }
   receiver.news().message(chat, message);
-  if woken {
+  // Another server's supervisor wakes nobody where the room's supervisors do not answer each other.
+  let silent = matches!(event.body.sender.local(), Local::Supervisor(_))
+    && !known.state.settings.supervisors_answer_each_other;
+  if woken && !silent {
     // As the row now stands, its picture with it.
     let kept = rows::message(receiver.db(), chat, message, &inbound.via).await?;
     receiver.message_woken(&kept.unwrap_or(inbound), facts).await.map_err(shown)?;
@@ -257,6 +260,7 @@ pub async fn apply(receiver: &Receiver, room: RoomId) -> Result<(), NotTaken> {
   for event in &all {
     events.insert(event.id()?, event);
   }
+  governance::settle(receiver, federation, chat, &all, &known).await?;
   open_epochs(receiver, federation, room, &events, &known).await?;
   profiles::apply(receiver, federation, room, &events, &known).await?;
 

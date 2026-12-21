@@ -372,6 +372,45 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
       "/rooms/{roomId}/federation/invites",
       persons_words(post(federated_rooms::invite)),
     ),
+    ("GET", "/rooms/{roomId}/federation", get(federated_rooms::view)),
+    (
+      "PUT",
+      "/rooms/{roomId}/federation/settings",
+      persons_words(put(federated_rooms::settings)),
+    ),
+    (
+      "PUT",
+      "/rooms/{roomId}/federation/admins/{user}",
+      persons_words(put(federated_rooms::appoint)),
+    ),
+    (
+      "DELETE",
+      "/rooms/{roomId}/federation/admins/{user}",
+      persons_words(delete(federated_rooms::dismiss)),
+    ),
+    (
+      "PUT",
+      "/rooms/{roomId}/federation/grants/{user}",
+      persons_words(put(federated_rooms::grants)),
+    ),
+    ("POST", "/rooms/{roomId}/federation/kicks", persons_words(post(federated_rooms::kick))),
+    ("POST", "/rooms/{roomId}/federation/leave", persons_words(post(federated_rooms::leave))),
+    (
+      "DELETE",
+      "/rooms/{roomId}/federation/invites/{tokenId}",
+      persons_words(delete(federated_rooms::revoke_invite)),
+    ),
+    (
+      "POST",
+      "/rooms/{roomId}/federation/ownership",
+      persons_words(post(federated_rooms::transfer)),
+    ),
+    (
+      "POST",
+      "/rooms/{roomId}/federation/ownership/accept",
+      persons_words(post(federated_rooms::accept)),
+    ),
+    ("POST", "/rooms/{roomId}/federation/votes", persons_words(post(federated_rooms::vote))),
     (
       "POST",
       "/rooms/{roomId}/word-files",

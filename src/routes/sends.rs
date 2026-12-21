@@ -308,6 +308,20 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
 
   let own_round = handed::own_round(&receiver, &asked.asker);
 
+  // A supervisor's own line to its room is its answer; anything else it sends there is sent with its tools.
+  if own_round
+    && !matches!(asked.act, Act::Say(_))
+    && (!asked.act.holds_words() || goes_direct(&receiver, &asked).await)
+    && let Some(room) = asked.asker.room
+    && let Some(agent) = asked.asker.agent_name.as_deref()
+  {
+    match crate::federation::supervisors::tools_barred(&receiver, room, agent).await {
+      Ok(None) => {}
+      Ok(Some(refusal)) => return answered(json!({ "lines": [], "refusal": refusal })),
+      Err(why) => return answered(json!({ "lines": [], "refusal": why.to_string() })),
+    }
+  }
+
   if own_round && asked.act.holds_words() && goes_direct(&receiver, &asked).await {
     return answered(match said(&receiver, &asked).await {
       Ok(lines) => json!({ "lines": lines }),

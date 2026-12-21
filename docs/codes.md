@@ -155,6 +155,7 @@ family. No code carries a sentence in a room's language.
 | `federation-not-member` | 403 | `server` | the server has no member in the room |
 | `federation-unreached` | 502 | `why` | no server of an invite code took the join |
 | `federation-denied` | 403 | `why` | the room's rules do not take what was sent |
+| `federation-supervisor-limit` | 429 | `limit` | a supervisor has written what the room allows it in ten minutes |
 
 ### FileFillRefusal
 

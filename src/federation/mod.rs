@@ -3,6 +3,7 @@
 //! `federation` crate's.
 
 pub mod client;
+pub mod governance;
 pub mod incoming;
 pub mod intake;
 pub mod keys;
@@ -12,6 +13,8 @@ pub mod profiles;
 pub mod rate;
 pub mod room;
 pub mod store;
+pub mod succession;
+pub mod supervisors;
 
 use std::path::PathBuf;
 

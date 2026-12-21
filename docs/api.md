@@ -1009,7 +1009,25 @@ a key that holds a person's words, the `account` named being the one `Owner-Key`
 |---|---|---|
 | `POST /federation/rooms` | `account`, `title` | `room`, the new room with the account its owner |
 | `POST /federation/joins` | `account`, `code` | `room`, the room the code names, joined |
-| `POST /rooms/{roomId}/federation/invites` | `by`, and `grants`, `hours` (24, at most 720) where given | `code` and `expiresAt` |
+| `POST /rooms/{roomId}/federation/invites` | `by`, and `grants`, `hours` (24, at most 720) where given | `code`, `tokenId` and `expiresAt` |
+
+A federated room's members and rights are read and changed under `/rooms/{roomId}/federation`. A change names
+who makes it, as `by` or `Owner-Key`, is judged by the room's rules before it is signed and answers 204; a member
+is named by its user id. An account taken out of the room (`DELETE /rooms/{roomId}/accounts/{account}`) leaves
+it for every server; the owner cannot be taken out.
+
+| Route under `/rooms/{roomId}/federation` | Takes | Does or answers |
+|---|---|---|
+| `GET` | | `room`, `server`, `owner`, `admins`, `members` (`user`, `name`, `server`, `sponsor`, `grants`, `permissions`), `settings`, `transfer`, `succession` (`claims`, `open`, `votes`, `voters`), `servers`, `behind` |
+| `PUT /settings` | the settings to change | changes them; those of succession and history by the owner alone |
+| `PUT`, `DELETE /admins/{user}` | | appoints or dismisses an admin |
+| `PUT /grants/{user}` | `permissions` | the member holds those from now on |
+| `POST /kicks` | `user` | puts the member out |
+| `POST /leave` | | leaves |
+| `DELETE /invites/{tokenId}` | | takes the code back |
+| `POST /ownership` | `to` | offers the ownership |
+| `POST /ownership/accept` | | takes it up |
+| `POST /votes` | `candidate` | votes in an open succession |
 
 ## The voice briefing
 

@@ -10,13 +10,14 @@ use ::federation::ids::{EventId, RoomId, UserId};
 use ::federation::resolve::{Resolution, resolve};
 use bmo_chat_client::{ChatSend, ChatSticker};
 use futures_util::future::BoxFuture;
+use receiver_codes::{Code, FederationRefusal};
 use receiver_policy::roads::ROADS;
 use sea_orm::DatabaseConnection;
 use serde_json::json;
 
 use super::intake::{self, NotTaken};
 use super::keys::drawn;
-use super::{Federation, store};
+use super::{Federation, store, supervisors};
 use crate::now_ms;
 use crate::roads::Federated;
 use crate::roads::providers::{self, Carriage, Carried, Delivery, SaidBy};
@@ -41,6 +42,8 @@ enum Unwritten {
   NotTaken(#[from] NotTaken),
   #[error("{0}")]
   Other(String),
+  #[error("{0}")]
+  Spent(FederationRefusal),
 }
 
 impl From<Fault> for Unwritten {
@@ -65,7 +68,11 @@ fn carried(written: Result<(), Unwritten>) -> Carriage {
   match written {
     Ok(()) => Carriage::Carried,
     Err(why) => Carriage::Refused {
-      code: "federation-denied".to_owned(),
+      code: match &why {
+        Unwritten::Spent(refusal) => refusal.code(),
+        _ => "federation-denied",
+      }
+      .to_owned(),
       why: why.to_string(),
       files: Vec::new(),
     },
@@ -247,6 +254,9 @@ impl Outgoing {
     let (room, known) = self.room(chat_id).await?;
     if !known.state.members.contains_key(&sender) {
       return Err(Unwritten::Other(format!("{sender} is no member of the federated room")));
+    }
+    if let Some(limit) = supervisors::spent(&self.db, room, &sender).await? {
+      return Err(Unwritten::Spent(FederationRefusal::FederationSupervisorLimit { limit }));
     }
     let (text, files) = self.parts(delivery).await?;
     let held = store::epoch_keys(&self.db, room).await?;

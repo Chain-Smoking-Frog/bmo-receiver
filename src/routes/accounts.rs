@@ -462,6 +462,13 @@ pub async fn take_out(
   let receiver: Receiver = (*served.receiver).clone();
 
   changeable(&receiver, room, by).await?;
+  crate::federation::governance::departing(&receiver, room, account)
+    .await
+    .map_err(|why| {
+      code(&receiver_codes::FederationRefusal::FederationDenied {
+        why: why.to_string(),
+      })
+    })?;
 
   if accounts::take_out(receiver.db(), room, account, by).await.map_err(store)? {
     crate::relations::room_changed(&receiver, room).await;
