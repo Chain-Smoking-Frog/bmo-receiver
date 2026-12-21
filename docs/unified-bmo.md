@@ -174,6 +174,9 @@
   agent's send is held, so words that arrive wait for the fresh session; the note it leaves (the handoff file,
   else the transcript) is kept for the fresh session's first send, which opens on it as below. The fresh session
   is started as the replacement ends, so no question waits for its start.
+  A handoff the agency asks for ahead of a fresh session it opens, of whatever kind, settles the replacement owed
+  and the owner's word to start afresh, and lets go of the head recorded for the old session: that fresh session
+  stands on the head as it now is.
 - **A room whose words arrive while the session is replaced is told so, once.** The replacement holds the agent's
   send, so the words wait for the fresh session; the room hears the fixed line `memory-tidying` (`docs/codes.md`,
   「Fixed lines」) as the agent, once for the one replacement, however many messages arrive, and the fresh session

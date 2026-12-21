@@ -268,6 +268,25 @@ pub async fn forget_state(db: &DatabaseConnection, agent: &str, session: &str) -
   forget_setting(db, &state_key(agent, session)).await
 }
 
+/// The head recorded for the agent's standing session let go as another is to be opened in its place: that one
+/// stands on the head as it is, so nothing is compared until a send records it.
+pub async fn forget_head(db: &DatabaseConnection, agent: &str) -> Result<(), Fault> {
+  let Some(session) = active_route(db, agent).await?.and_then(|route| route.session) else {
+    return Ok(());
+  };
+  let key = state_key(agent, &session);
+  let Some(mut state) = settings::get(db, &key)
+    .await?
+    .and_then(|held| serde_json::from_str::<CacheState>(&held).ok())
+  else {
+    return Ok(());
+  };
+
+  state.head.clear();
+
+  settings::set(db, &key, &serde_json::to_string(&state).unwrap_or_default()).await
+}
+
 /// The transcript the road keeps of what the agent's sessions answered, where it holds any: the note a replaced
 /// session's successor falls back on.
 pub async fn transcript(db: &DatabaseConnection, agent: &str) -> Result<Option<String>, Fault> {

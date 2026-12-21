@@ -11,13 +11,17 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use bmo_receiver::chat::around::Around;
-use bmo_receiver::chat::conversation::Timings;
+use bmo_receiver::chat::cache::{
+  CacheState, Route, force_key, force_reset, owe_replacement, owed_replacement, set_active_route, state_key,
+};
+use bmo_receiver::chat::conversation::{Timings, Touching};
 use bmo_receiver::chat::handoff::{Asking, pending_key};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
+use receiver_codes::SessionReason;
 use receiver_ports::agency::SendAsk;
 use serde_json::json;
 
@@ -664,4 +668,88 @@ async fn a_supervisor_no_handoff_was_asked_for_keeps_the_session_its_next_send_r
     None,
     "no handoff was asked for or kept"
   );
+}
+
+// A replacement of the agent's one session owed, with the owner's word to start it afresh.
+async fn owing(scratch: &Scratch) {
+  owe_replacement(scratch.db(), AGENT, SessionReason::Prefix).await.unwrap();
+  force_reset(scratch.db(), AGENT, SessionReason::Asked).await.unwrap();
+}
+
+async fn assert_nothing_owed(scratch: &Scratch) {
+  assert_eq!(owed_replacement(scratch.db(), AGENT).await.unwrap(), None);
+  assert_eq!(settings::get(scratch.db(), &force_key(AGENT)).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn the_agencys_asking_stands_in_for_the_replacement_the_receiver_owes() {
+  let session = Arc::new(StandInSession::new("agent-a@agent", "unused").acting(writing_handoff(NOTE)));
+  let (scratch, _data, standing, runner) = stood_handing(session.clone()).await;
+  let route = Route {
+    session: Some("agent-a@agent".to_owned()),
+    ..Route::default()
+  };
+
+  set_active_route(scratch.db(), AGENT, &route).await.unwrap();
+  owing(&scratch).await;
+
+  let (status, body) = asked_handoff(&standing).await.unwrap();
+
+  assert_eq!(status, StatusCode::OK, "{body}");
+  assert!(!runner.settle_owed(&standing.receiver, AGENT).await, "nothing is left to replace");
+  assert_eq!(session.prompts().len(), 1, "one handoff: {:#?}", session.prompts());
+  assert_nothing_owed(&scratch).await;
+}
+
+#[tokio::test]
+async fn a_handover_the_agency_only_tells_settles_the_replacement_owed() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  front
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
+  owing(&scratch).await;
+
+  let (status, body) =
+    post(&front, "/handoffs/agent-a", json!({ "reason": "a fresh session", "ask": false })).await;
+
+  assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+  assert_nothing_owed(&scratch).await;
+}
+
+#[tokio::test]
+async fn the_fresh_session_the_agency_opens_is_not_judged_against_the_head_the_old_one_stood_on() {
+  let session = Arc::new(StandInSession::new("agent-a@agent", "the answer").acting(writing_handoff(NOTE)));
+  let (scratch, _data, standing, runner) = stood_handing(session.clone()).await;
+  let route = Route {
+    provider: "provider-a".to_owned(),
+    model: "model-a".to_owned(),
+    session: Some("agent-a@agent".to_owned()),
+    transcript: None,
+  };
+  let held = CacheState {
+    head: "the head of an earlier deployment".to_owned(),
+    ..CacheState::default()
+  };
+  let key = state_key(AGENT, "agent-a@agent");
+
+  set_active_route(scratch.db(), AGENT, &route).await.unwrap();
+  settings::set(scratch.db(), &key, &serde_json::to_string(&held).unwrap()).await.unwrap();
+
+  let (status, body) = asked_handoff(&standing).await.unwrap();
+
+  assert_eq!(status, StatusCode::OK, "{body}");
+
+  standing
+    .receiver
+    .message(&worded(1, "what is new"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+  until_sends(&runner, &session, 2).await;
+
+  assert!(!runner.settle_owed(&standing.receiver, AGENT).await, "nothing is left to replace");
+  assert_eq!(session.prompts().len(), 2, "one handoff, one round: {:#?}", session.prompts());
+  assert_eq!(owed_replacement(scratch.db(), AGENT).await.unwrap(), None);
 }

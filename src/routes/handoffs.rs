@@ -18,6 +18,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::chat::ask::Carry;
+use crate::chat::cache::{forget_head, settle_replacement, spend_force};
 use crate::chat::conversation::unified_session;
 use crate::chat::handed_over;
 use crate::chat::handoff::{self, Asking, Request};
@@ -66,6 +67,20 @@ pub async fn hand_off(
   }
 
   let receiver = served.receiver.as_ref();
+
+  // The fresh session this asking is made ahead of stands in for any replacement the receiver still owes.
+  if let Err(why) = spend_force(receiver.db(), &agent).await {
+    eprintln!("{agent}: the word to start afresh was not spent: {}", why.detail);
+  }
+
+  if let Err(why) = settle_replacement(receiver.db(), &agent).await {
+    eprintln!("{agent}: the replacement owed was not settled: {}", why.detail);
+  }
+
+  if let Err(why) = forget_head(receiver.db(), &agent).await {
+    eprintln!("{agent}: the head the old session stood on was not let go: {}", why.detail);
+  }
+
   let request = Request {
     room: asked.room,
     cause: cause_of(asked.cause.as_deref()),
