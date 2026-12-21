@@ -1,7 +1,7 @@
 # bmo/speak
 
 Say words aloud as a voice note in your own voice, your face speaking it, its words shown with the note. It goes out
-at once, in the room this round answers or in the room `chat` names.
+at once, in the room `chat` names.
 
 ## Arguments
 
@@ -12,7 +12,7 @@ at once, in the room this round answers or in the room `chat` names.
   could not read (see "How the voice reads `text`"); default: none, said as the conversion made them.
 - `emotion`: the one emotion the words are said with, of the set the voice lists; default: none, said plainly. Pass
   it only when the person asks for a feeling.
-- `chat`: the room, by chat id; default: the room this round answers.
+- `chat` (required): the room, by chat id, this round's own included.
 - `replyTo`: the message the note replies to, by its number in the room, written as a string of
   digits; default: none.
 - `via`: the road to send on; default: the one this round answers on.
@@ -42,8 +42,8 @@ never refused for them.
 
 ## How
 
-1. Call it: `bmo use bmo/speak --json '{"text": "<the written words>", "spoken": "<the spoken words>", "emotion":
-   "<one of the set>"}'`; leave `spoken` out where the conversion left nothing.
+1. Call it: `bmo use bmo/speak --json '{"chat": <chat id>, "text": "<the written words>",
+   "spoken": "<the spoken words>", "emotion": "<one of the set>"}'`; leave `spoken` out where the conversion left nothing.
 2. The answer says the note went out, and under which message number.
 
 A sound that is not you speaking (another voice, a sample) is made with `voice/generate` and sent with `bmo/file`.

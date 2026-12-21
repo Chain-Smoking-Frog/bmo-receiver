@@ -6,14 +6,14 @@ Put an emoji reaction on a message, or clear your own reaction.
 
 - `message` (required): the message, by its number in the room, written as a string of digits.
 - `emoji` (required): the emoji. Pass `""` or `none` to clear your reaction.
-- `chat`: the room, by chat id; default: the room this round answers.
+- `chat` (required): the room, by chat id, this round's own included.
 - `via`: the road to send on; default: the road this round answers on. Pass it only when the room is reached on more
   than one road.
 
 ## Examples
 
-    bmo use bmo/react --json '{"message": "<message number>", "emoji": "👍"}'
-    bmo use bmo/react --json '{"message": "<message number>", "emoji": ""}'
+    bmo use bmo/react --json '{"chat": <chat id>, "message": "<message number>", "emoji": "👍"}'
+    bmo use bmo/react --json '{"chat": <chat id>, "message": "<message number>", "emoji": ""}'
 
 ## The answer
 
@@ -29,7 +29,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | Refusal | What to do |
 |---|---|
 | `... was reset after this round began ...` | End the round. Make no other call. |
-| `this call was made outside any round ...` | Call again with `chat`. |
+| `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | `the road <road> does not perform ...` | That road carries no reactions. Pass `via` with another road that reaches the room, or leave the reaction out. |
 | the road's own sentence (an unknown message, an emoji it does not take) | Correct `message` or pick another emoji, and call again. |
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... has its avatar switch off ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Leave the reaction out. |

@@ -12,7 +12,7 @@ to look at goes with `bmo/photo`. What you say of the files goes into your answe
     stand in. A temporary folder your session alone sees stands elsewhere on this machine and is not reached, so
     lay a file you mean to send in your work folder first.
   - `name`: the name the room reads it under; default: the file's own name.
-- `chat`: the room, by chat id; default: the room this round answers.
+- `chat` (required): the room, by chat id, this round's own included.
 - `replyTo`: the message this send replies to, by its number in that room, written as a string of
   digits; default: none.
 - `via`: the road to send on; default: the road this round answers on. Pass it only when the room is reached on more
@@ -22,7 +22,7 @@ to look at goes with `bmo/photo`. What you say of the files goes into your answe
 
 ## Examples
 
-    bmo use bmo/file --json '{"files": [{"path": "/path/to/report.pdf"}]}'
+    bmo use bmo/file --json '{"chat": <chat id>, "files": [{"path": "/path/to/report.pdf"}]}'
     bmo use bmo/file --json '{"chat": <chat id>, "files": [{"path": "/path/to/a.csv", "name": "march.csv"}, {"path": "/path/to/b.csv"}]}'
 
 ## The answer
@@ -43,7 +43,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | Refusal | What to do |
 |---|---|
 | `... was reset after this round began ...` | End the round. Make no other call. |
-| `this call was made outside any round ...` | Call again with `chat`. |
+| `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | `a file to send and the room to send it to` | Pass at least one `path` that is not empty. |
 | `<path> is no file on this machine ...` | Check the path with `ls`, then call again with the right one. |
 | `path-outside: the path is not one of the caller's own` | That path stands beyond your account's own folders, which is answered the same whether a file stands there or not. Lay the file in your work folder or your home, or name one in the room's own folders, and call again; a temporary folder only your session sees is not reached. |

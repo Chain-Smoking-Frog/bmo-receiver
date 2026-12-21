@@ -14,16 +14,16 @@ Speak only of results this tool drew.
   none twice, 1 to the number of items, default: 1.
 - `shuffle`: `items` (required), 2 to 1000 entries, put in a fair order.
 - `label`: what the draw decides, at the head of the room line; default: none.
-- `chat`: the room, by chat id; default: the room this round answers.
+- `chat` (required): the room, by chat id, this round's own included.
 - `via`: the road to send on; default: the road this round answers on. Pass it only when the room is reached on more
   than one road.
 
 ## Examples
 
-    bmo use bmo/random_draw --json '{"shape": "dice", "sides": 6, "count": 2}'
-    bmo use bmo/random_draw --json '{"shape": "range", "min": 1, "max": 100, "label": "the winning number"}'
-    bmo use bmo/random_draw --json '{"shape": "pick", "items": ["Ann", "Ben", "Cho"], "take": 1, "label": "who goes first"}'
-    bmo use bmo/random_draw --async --room <chat id> --agent <your name> --json '{"shape": "shuffle", "items": ["A", "B", "C"]}'
+    bmo use bmo/random_draw --json '{"chat": <chat id>, "shape": "dice", "sides": 6, "count": 2}'
+    bmo use bmo/random_draw --json '{"chat": <chat id>, "shape": "range", "min": 1, "max": 100, "label": "the winning number"}'
+    bmo use bmo/random_draw --json '{"chat": <chat id>, "shape": "pick", "items": ["Ann", "Ben", "Cho"], "take": 1, "label": "who goes first"}'
+    bmo use bmo/random_draw --async --room <chat id> --agent <your name> --json '{"chat": <chat id>, "shape": "shuffle", "items": ["A", "B", "C"]}'
 
 With `--async` the round goes on and the draw's end wakes you in the room with the same answer.
 
@@ -49,7 +49,7 @@ An answer with `isError: true` is a refusal; its text says why.
 | Refusal | What to do |
 |---|---|
 | `... was reset after this round began ...` | End the round. Make no other call. |
-| `this call was made outside any round ...` | Call again with `chat`. |
+| `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | a sentence naming a field (`a dice draw needs sides`, `... not belong to a <shape> draw`, a value out of its limits) | Fix that field and call again. Nothing was drawn. |
 | `draw <id> is recorded, but its line did not go out ...`, or `... no sentence in the rooms' language could be made of its line ...` | The draw is kept: do not draw again. Give the result from the line the refusal shows above it, where it shows one; otherwise say that the draw's line did not go out. |
 | `the road <road> does not perform ...` | That road carries no text line, so nothing was drawn. Pass `via` with another road that reaches the room, or say so in your answer. |

@@ -10,7 +10,7 @@ Send one picture, or several as one album, into a room. What you say of the pict
     such as `data/collected/<file>.png`; it is read against the folder that holds the data root, then the data
     root, then the working folder.
   - `label`: a word drawn on a dark band along the lower edge of that picture; default: none.
-- `chat`: the room, by chat id; default: the room this round answers.
+- `chat` (required): the room, by chat id, this round's own included.
 - `replyTo`: the message this send replies to, by its number in that room, written as a string of
   digits; default: none.
 - `via`: the road to send on; default: the road this round answers on. Pass it only when the room is reached on more
@@ -20,8 +20,8 @@ Send one picture, or several as one album, into a room. What you say of the pict
 
 ## Examples
 
-    bmo use bmo/photo --json '{"pictures": [{"url": "<url>"}]}'
-    bmo use bmo/photo --json '{"pictures": [{"url": "data/collected/<a>.png", "label": "before"}, {"url": "data/collected/<b>.png", "label": "after"}]}'
+    bmo use bmo/photo --json '{"chat": <chat id>, "pictures": [{"url": "<url>"}]}'
+    bmo use bmo/photo --json '{"chat": <chat id>, "pictures": [{"url": "data/collected/<a>.png", "label": "before"}, {"url": "data/collected/<b>.png", "label": "after"}]}'
 
 ## The answer
 
@@ -41,7 +41,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | Refusal | What to do |
 |---|---|
 | `... was reset after this round began ...` | End the round. Make no other call. |
-| `this call was made outside any round ...` | Call again with `chat`. |
+| `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | `a picture to send and the room to send it to` | Pass at least one `url` that is not empty. |
 | `<url> is neither a web address nor a file of the data root`, `... is not a file on this machine`, `... is outside the data root of <agent>` | Pass a web address or a path of a file under the data root. |
 | `path-outside: the path is not one of the caller's own` | That picture stands beyond your account's own folders, which is answered the same whether a file stands there or not. Lay the picture in the room's outbox or pass a web address, and call again. |

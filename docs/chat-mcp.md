@@ -15,10 +15,10 @@ asked for any other room — even one the same agent answers — is handed to th
 number past 2^53 whole, and declares it with no other type, since a caller reads a value of a union as JSON and
 makes it a number.
 
-- **`say`**: words in the room `chat` names, the room the round answers where none is named, on the road `via` names
-  where given, with an optional `replyTo` naming the message there the line is to reply to; `reply` asks for that
-  room's answer back. In the room the round answers it goes out at once; for any other room, even one the agent
-  answers itself, it is handed to that room's supervisor, whose session there takes it up in its own round.
+- **`say`**: words in the room `chat` names, on the road `via` names where given, with an optional
+  `replyTo` naming the message there the line is to reply to; `reply` asks for that room's answer back. In the
+  room the round answers it goes out at once; for any other room, even one the agent answers itself, it is handed
+  to that room's supervisor, whose session there takes it up in its own round.
 - **`photo`**: one picture or an album, each `url` with an optional `label` (`docs/pictures.md`), and an optional
   `replyTo` naming the message it replies to. A `caption` is words, sent as `say` sends.
 - **`file`**: one file from this machine, or several as one album, each a `path` and an optional `name`, with an
@@ -31,9 +31,10 @@ makes it a number.
   other room it is handed. Its verb is `voice`, so a room whose road sends no voice note
   is not shown it.
 - **`brief`**: a voice briefing for one of the agent's own lines, with `kind` (`summary` or `full`), the line's
-  `message` number, `text` as the spoken script and optional `title`, `emotion` and `chat`. It is made only in the
-  agent's own round and is never handed: a notice turn's last line is summarised after `say` with `summary`, and a
-  line whose whole reading the agent writes as its own script is given ahead of its chip with `full`
+  `message` number, `text` as the spoken script, the line's room `chat` and optional `title` and `emotion`. It is
+  made only in the agent's own round and is never handed: a notice turn's last line is summarised after
+  `say` with `summary`, and a line whose whole reading the agent writes as its own script is given ahead of its
+  chip with `full`
   (`docs/voiced-notices.md`, 「The voice briefing」). How to write it is injected through the entry's description,
   its `brief.md` manual and its schema; the tool holds no words and puts no message into a room.
 - **`voice`**: an OGG/Opus voice note at `path`, with its `caption`, what it `said`, the `transcript` read out and
@@ -72,9 +73,9 @@ and an entry that road cannot carry is refused at the call and sends nothing.
   call's `BMO_DATA_DIR`, the variable every session the agency issues carries; the receiver's token is never a
   session variable. Each call goes under the agency's key, `env/identity/agency.token` of that data root, and once
   more under the token where no key stands or the receiver refuses it. The tool reaches no other unit.
-- **A send's room is the one the call names or the round's own,** its road the round's own for the round's own room
-  alone (a call addressed to another room goes out on that room's own road), and its sender the round's agent, who
-  sends only where it answers the room and its role gives sending.
+- **A send's room is the one the call names;** a call naming none is refused. Its road is the round's own
+  for the round's own room alone (a call addressed to another room goes out on that room's own road), and its
+  sender is the round's agent, who sends only where it answers the room and its role gives sending.
 - **Where the receiver cannot be reached,** the call fails saying so; nothing is sent twice, since a call that
   reached a listener is never offered again.
 - **A call waits for the receiver's answer within its act's bound.** Every entry is declared unbounded, so the tool
@@ -91,13 +92,11 @@ and an entry that road cannot carry is refused at the call and sends nothing.
 
 - **What the tool fills.** The run name, the room the round answers, the road it answers on and who set a send off
   are never typed by the agent: each call reads them for itself.
-  - The room is the default for every entry that takes one: an unaddressed entry acts in the round's room, never
-    in the owner's chat by default, and an unaddressed `say` is refused as words in the round's own room. An entry
-    still takes an explicit room for the calls that address another: the owner's private chat, a room a watch
-    reports to.
+  - No send has a default room: every entry names its room with `chat`, the round's own included. The room the
+    round answers is told to the agent and never filled in for it.
 - **When it is read.** Every call reads the context afresh, never once when the tool starts.
 - **Outside a round.** A call made while no run is going (a person typing in the pane, a keepalive touch) reads no
-  room. An entry that needs a room then refuses unless it is handed one; it never falls back to the room that
+  room. A send there is refused unless it names one, as in a round; it never falls back to the room that
   launched last or to the owner's chat.
 
 ## One list in every room

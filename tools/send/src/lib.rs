@@ -50,7 +50,7 @@ const fn entry(
 pub const ENTRIES: &[Entry] = &[
   entry(
     "say",
-    "Say words into a room: straight only into the room this round answers. Any other room, even one you answer yourself, gets them through its own session, which acts on them in its own round; that is how work is handed to another room's session.",
+    "Say words into a room: straight only into the room this round answers. Any other room, even one you answer yourself, gets them through its own session, which acts on them in its own round; that is how work is handed to another room's session. Always name the room with `chat`, this round's own included.",
     "say.json",
     input_schema::<SayInput>,
     None,
@@ -71,7 +71,7 @@ pub const ENTRIES: &[Entry] = &[
   ),
   entry(
     "voice",
-    "Send an OGG/Opus voice note from this machine: straight only into the room this round answers. Any other room, even one you answer yourself, gets it through its own session, which acts on it in its own round; that is how work is handed to another room's session.",
+    "Send an OGG/Opus voice note from this machine: straight only into the room this round answers. Any other room, even one you answer yourself, gets it through its own session, which acts on it in its own round; that is how work is handed to another room's session. Always name the room with `chat`, this round's own included.",
     "voice.json",
     input_schema::<VoiceInput>,
     None,

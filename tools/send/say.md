@@ -8,7 +8,7 @@ sent: a round's closing words reach no room.
 ## Arguments
 
 - `text` (required): the words.
-- `chat`: the room, by chat id; default: the room this round answers.
+- `chat` (required): the room, by chat id, this round's own included.
 - `reply`: `true` asks that room for an answer back; it comes to you as a wake in the room you asked from;
   default: `false`.
 - `replyTo`: the message the words reply to, by its number in the target room, written as a string of
@@ -34,7 +34,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | Refusal | What to do |
 |---|---|
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
-| `this call was made outside any room's turn ...` | Call again with `chat`. |
+| `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | any other sentence (no supervisor answers that room, a road that does not reach it) | Correct `chat` or `via` and call again, or tell the room plainly what could not be sent. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |

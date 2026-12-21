@@ -24,7 +24,7 @@ to another room's supervisor.
 - `title`: for a `summary`, one line saying what the briefing is about, in your own words for this briefing.
 - `emotion`: the one emotion the briefing is said with, one of `neutral`, `happy`, `sad`, `surprised`, `angry`,
   `sleepy`, `laughing`, `worried`, `hurt`, `straining`; omit it to be said plainly.
-- `chat`: the room, by chat id; default: the room this turn answers.
+- `chat` (required): the room, by chat id, this round's own included.
 
 ## How to write
 
@@ -37,8 +37,8 @@ to another room's supervisor.
 
 ## Example
 
-    bmo use bmo/brief --json '{"kind": "summary", "message": "412", "title": "Backup done", "emotion": "happy", "text": "The nightly backup finished."}'
-    bmo use bmo/brief --json '{"kind": "full", "message": "412", "emotion": "neutral", "text": "The nightly backup finished at 3 AM, with nothing else changed."}'
+    bmo use bmo/brief --json '{"chat": <chat id>, "kind": "summary", "message": "412", "title": "Backup done", "emotion": "happy", "text": "The nightly backup finished."}'
+    bmo use bmo/brief --json '{"chat": <chat id>, "kind": "full", "message": "412", "emotion": "neutral", "text": "The nightly backup finished at 3 AM, with nothing else changed."}'
 
 ## The answer
 

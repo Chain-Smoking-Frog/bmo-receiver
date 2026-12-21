@@ -8,7 +8,7 @@ room's session. To say words aloud in the room this round answers, call `bmo/spe
 ## Arguments
 
 - `path` (required): the absolute path of an OGG/Opus file on this machine.
-- `chat`: the room, by chat id; default: the room this round answers.
+- `chat` (required): the room, by chat id, this round's own included.
 - `caption`: the words the room reads under the note; default: none.
 - `said`: what the note says, when the caption is not it; default: none.
 - `transcript`: what was actually read out, when it differs from the caption; default: none.
@@ -34,7 +34,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | Refusal | What to do |
 |---|---|
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
-| `this call was made outside any room's turn ...` | Call again with `chat`. |
+| `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | any other sentence (the room's supervisor could not be found or handed the note) | Read the reason; correct the room in `chat`, or say in your answer that the note could not be handed. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |

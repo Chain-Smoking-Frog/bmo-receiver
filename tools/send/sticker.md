@@ -6,7 +6,7 @@ on.
 ## Arguments
 
 - `emoji` (required): the sticker's emoji.
-- `chat`: the room, by chat id; default: the room this round answers.
+- `chat` (required): the room, by chat id, this round's own included.
 - `replyTo`: the message this sticker replies to, by its number in that room, written as a string of
   digits; default: none.
 - `via`: the road to send on; default: the road this round answers on. Pass it only when the room is reached on more
@@ -14,7 +14,7 @@ on.
 
 ## Example
 
-    bmo use bmo/sticker --json '{"emoji": "😄"}'
+    bmo use bmo/sticker --json '{"chat": <chat id>, "emoji": "😄"}'
 
 ## The answer
 
@@ -30,7 +30,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | Refusal | What to do |
 |---|---|
 | `... was reset after this round began ...` | End the round. Make no other call. |
-| `this call was made outside any round ...` | Call again with `chat`. |
+| `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | the road's sentence that the emoji is no sticker, ending `(--list shows the stickers there are)` | Pick another emoji once, or leave the sticker out. The `--list` it names is the shell command's, not this tool's. |
 | `the road <road> does not perform ...` | That road carries no stickers. Leave the sticker out. |
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... has its avatar switch off ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Leave the sticker out. |
