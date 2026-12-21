@@ -555,6 +555,99 @@
         ],
         "type": "object"
       },
+      "AnswerWatch": {
+        "description": "An answer watch that stands, `made_at` in epoch milliseconds.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "asked": {
+            "type": "string"
+          },
+          "awaited": {
+            "type": "string"
+          },
+          "chat": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "madeAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "person": {
+            "type": "string"
+          },
+          "then": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "agent",
+          "chat",
+          "person",
+          "asked",
+          "awaited",
+          "why",
+          "then",
+          "madeAt"
+        ],
+        "type": "object"
+      },
+      "AnswerWatchClosed": {
+        "description": "What closing an answer watch answers.",
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "closed"
+        ],
+        "type": "object"
+      },
+      "AnswerWatchRequest": {
+        "additionalProperties": false,
+        "description": "An answer watch as it is opened: the room, the sender the awaited person's lines stand under, what was asked,\nthe answer awaited, why it waits and what the supervisor does then.",
+        "properties": {
+          "asked": {
+            "type": "string"
+          },
+          "awaited": {
+            "type": "string"
+          },
+          "chat": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "person": {
+            "type": "string"
+          },
+          "then": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat",
+          "person",
+          "asked",
+          "awaited",
+          "why",
+          "then"
+        ],
+        "type": "object"
+      },
       "Answerer": {
         "description": "One agent answering a room.",
         "properties": {
@@ -2812,6 +2905,25 @@
         "type": "object"
       },
       "Page13": {
+        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerWatch"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
+      "Page14": {
         "description": "A page of a collection: its members, and whether anything stands past the last of them.",
         "properties": {
           "items": {
@@ -7864,7 +7976,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page13"
+                  "$ref": "#/components/schemas/Page14"
                 }
               }
             },
@@ -14425,6 +14537,170 @@
           "unauthorized",
           "not-a-group",
           "not-a-member",
+          "not-found",
+          "failed"
+        ]
+      }
+    },
+    "/supervisors/{supervisorName}/watches": {
+      "get": {
+        "operationId": "answerWatches",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "supervisorName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chat",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page13"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, failed"
+          }
+        },
+        "summary": "A supervisor's standing answer watches, those of one room where one is named, oldest first.",
+        "tags": [
+          "Supervisors"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "failed"
+        ]
+      },
+      "post": {
+        "operationId": "openAnswerWatch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "supervisorName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerWatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerWatch"
+                }
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, failed"
+          }
+        },
+        "summary": "An answer watch opened on a person in a room the receiver holds.",
+        "tags": [
+          "Supervisors"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "failed"
+        ]
+      }
+    },
+    "/supervisors/{supervisorName}/watches/{watchId}": {
+      "delete": {
+        "operationId": "closeAnswerWatch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "supervisorName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "watchId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerWatchClosed"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, not-found, failed"
+          }
+        },
+        "summary": "One of a supervisor's answer watches closed.",
+        "tags": [
+          "Supervisors"
+        ],
+        "x-codes": [
+          "unauthorized",
           "not-found",
           "failed"
         ]

@@ -1,6 +1,6 @@
 # The rooms an agent opens, reads and names its answerers for: a room on the record alone, with no chat
 # service behind it, its supervisors one by one, and the rooms a supervisor answers. The owner reads such a room as any
-# room; its members wake by a call by name or a reply to their words. Beside them, the room and message nouns, each
+# room; its members wake by a call by name or a reply to their words. Beside them, the answer watches an agent keeps on a person's answer (answer_watch.md), and the room and message nouns, each
 # worked through list, show, add, set and remove as the account the round's agent acts as (docs/verbs.md).
 
 [tool]
@@ -45,6 +45,33 @@ name = "room_supervisor_remove"
 description = "Take one supervisor off the supervisors that answer a room, leaving the others as they are."
 manual = "manual.md"
 input = "supervisor.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "answer_watch_open"
+description = "Wait for a person's answer in a room: their words there wake you until you close the watch."
+manual = "answer_watch.md"
+input = "answer_watch_open.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "answer_watch_list"
+description = "Read the answer watches you keep, each with what was asked and what to do once answered."
+manual = "answer_watch.md"
+input = "answer_watch_list.json"
+hints = { read_only = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "answer_watch_close"
+description = "Close an answer watch, once the awaited answer has come or is no longer wanted."
+manual = "answer_watch.md"
+input = "answer_watch_close.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]
 

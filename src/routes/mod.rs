@@ -6,6 +6,7 @@
 
 mod account_removal;
 mod accounts;
+mod answer_watches;
 mod avatars;
 mod brain;
 mod briefing;
@@ -450,6 +451,13 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("DELETE", "/supervisors/{supervisorName}", delete(supervisors::remove)),
     ("POST", "/supervisors/{supervisorName}/resets", post(supervisors::reset)),
     ("GET", "/supervisors/{supervisorName}/rooms", get(supervisors::rooms)),
+    ("GET", "/supervisors/{supervisorName}/watches", get(answer_watches::list)),
+    ("POST", "/supervisors/{supervisorName}/watches", post(answer_watches::open)),
+    (
+      "DELETE",
+      "/supervisors/{supervisorName}/watches/{watchId}",
+      delete(answer_watches::close),
+    ),
     (
       "GET",
       "/supervisors/{supervisorName}/rooms/{roomId}/messages",

@@ -132,6 +132,11 @@ round whose tool call failed it hands the words to the room's supervisor, who sa
   the same ask ask it. The first four open an agent room on the record alone, read the rooms a supervisor
   answers, and name one more supervisor to answer a room or take one off, each leaving the other names as they
   are (`docs/api.md`, 「Supervisors」). No entry writes a room's whole list of supervisors: that is the console's.
+- **`answer_watch_open`, `answer_watch_list` and `answer_watch_close` keep the round's agent's answer watches,** its
+  wait on one person's answer in one room (`docs/wake.md`, 「Who reaches the session」), over the receiver's watch
+  routes (`docs/api.md`, 「Supervisors」). The agent is the call's own, never one it names, and a call standing in no
+  agent's round is refused. A watch is opened in the round's room where the call names none; the list reads every
+  room's where it names none.
 - **`room_add` adds a chat-service room on the owner's word.** Adding a room is the owner's alone by the agent's
   judgment, and the call checks no round. It takes the provider's key and one of `roomId`, `contactId` or
   `contactIds` under `title`; a call naming none answers the rooms and contacts of the acting account's own messenger

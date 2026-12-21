@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "chat": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "description": "The room the answer is awaited in; the round's room where none is given."
+    },
+    "person": {
+      "type": "string",
+      "description": "The awaited person, as the `[user:…]` of their lines names them."
+    },
+    "asked": {
+      "type": "string",
+      "description": "What was asked."
+    },
+    "awaited": {
+      "type": "string",
+      "description": "The answer awaited."
+    },
+    "why": {
+      "type": "string",
+      "description": "Why it waits."
+    },
+    "then": {
+      "type": "string",
+      "description": "What to do once the awaited answer has come."
+    }
+  },
+  "required": [
+    "person",
+    "asked",
+    "awaited",
+    "why",
+    "then"
+  ]
+}

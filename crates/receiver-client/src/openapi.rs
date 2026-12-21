@@ -2405,6 +2405,39 @@ pub fn openapi() -> Value {
   );
   add!(
     "GET",
+    "/supervisors/{supervisorName}/watches",
+    "answerWatches",
+    "Supervisors",
+    "A supervisor's standing answer watches, those of one room where one is named, oldest first.",
+    vec![name_parameter("supervisorName"), parameter("chat", "integer", false)],
+    None,
+    vec![(200, json_answer::<Page<AnswerWatch>>(&mut generator))],
+    vec!["unauthorized", "bad-request", "failed"]
+  );
+  add!(
+    "POST",
+    "/supervisors/{supervisorName}/watches",
+    "openAnswerWatch",
+    "Supervisors",
+    "An answer watch opened on a person in a room the receiver holds.",
+    vec![name_parameter("supervisorName")],
+    Some(generator.subschema_for::<AnswerWatchRequest>()),
+    vec![(201, json_answer::<AnswerWatch>(&mut generator))],
+    vec!["unauthorized", "bad-request", "not-found", "failed"]
+  );
+  add!(
+    "DELETE",
+    "/supervisors/{supervisorName}/watches/{watchId}",
+    "closeAnswerWatch",
+    "Supervisors",
+    "One of a supervisor's answer watches closed.",
+    vec![name_parameter("supervisorName"), path_parameter("watchId")],
+    None,
+    vec![(200, json_answer::<AnswerWatchClosed>(&mut generator))],
+    vec!["unauthorized", "not-found", "failed"]
+  );
+  add!(
+    "GET",
     "/supervisors/{supervisorName}/rooms/{roomId}/messages",
     "supervisorRoomMessages",
     "Supervisors",

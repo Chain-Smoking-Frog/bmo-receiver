@@ -1708,6 +1708,40 @@ pub struct SupervisorReset {
   pub by: Option<String>,
 }
 
+/// An answer watch as it is opened: the room, the sender the awaited person's lines stand under, what was asked,
+/// the answer awaited, why it waits and what the supervisor does then.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AnswerWatchRequest {
+  pub chat: i64,
+  pub person: String,
+  pub asked: String,
+  pub awaited: String,
+  pub why: String,
+  pub then: String,
+}
+
+/// An answer watch that stands, `made_at` in epoch milliseconds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerWatch {
+  pub id: i64,
+  pub agent: String,
+  pub chat: i64,
+  pub person: String,
+  pub asked: String,
+  pub awaited: String,
+  pub why: String,
+  pub then: String,
+  pub made_at: i64,
+}
+
+/// What closing an answer watch answers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AnswerWatchClosed {
+  pub closed: bool,
+}
+
 /// One room a supervisor answers: whether the room names it, or names none and it is the default answerer, and
 /// whether it answers there alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

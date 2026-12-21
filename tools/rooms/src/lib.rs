@@ -1,13 +1,13 @@
 //! The rooms an agent opens, reads and names its answerers for (docs/chat-mcp.md): an agent room on the
 //! record alone, its supervisors added and taken off one at a time, the rooms a supervisor answers, and a
-//! chat-service room added on the owner's word. Every call asks the running receiver for
+//! chat-service room added on the owner's word; and the agent's answer watches. Every call asks the running receiver for
 //! the room, as the `bmo` commands doing the same asks ask it.
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-use receiver_client::{ReceiverClient, sent_under};
+use receiver_client::{AnswerWatchRequest, ReceiverClient, sent_under};
 use room_calls::additions;
 use room_calls::bot::Service;
-use room_calls::line::Line;
+use room_calls::line::{Line, NO_ROOM};
 use room_calls::verbs::{self, Noun, Request};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -69,6 +69,27 @@ pub const ENTRIES: &[Entry] = &[
     "Take one supervisor off the supervisors that answer a room, leaving the others as they are.",
     "supervisor.json",
     input_schema::<SupervisorInput>,
+    REACHES_OUT,
+  ),
+  entry(
+    "answer_watch_open",
+    "Wait for a person's answer in a room: their words there wake you until you close the watch.",
+    "answer_watch_open.json",
+    input_schema::<WatchInput>,
+    REACHES_OUT,
+  ),
+  entry(
+    "answer_watch_list",
+    "Read the answer watches you keep, each with what was asked and what to do once answered.",
+    "answer_watch_list.json",
+    input_schema::<WatchListInput>,
+    READS,
+  ),
+  entry(
+    "answer_watch_close",
+    "Close an answer watch, once the awaited answer has come or is no longer wanted.",
+    "answer_watch_close.json",
+    input_schema::<WatchCloseInput>,
     REACHES_OUT,
   ),
   entry(
@@ -152,6 +173,37 @@ struct SupervisorInput {
   room_id: i64,
   /// The supervisor, by its name.
   supervisor: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WatchInput {
+  /// The room the answer is awaited in; the round's room where none is given.
+  chat: Option<i64>,
+  /// The awaited person, as the `[user:…]` of their lines names them.
+  person: String,
+  /// What was asked.
+  asked: String,
+  /// The answer awaited.
+  awaited: String,
+  /// Why it waits.
+  why: String,
+  /// What to do once the awaited answer has come.
+  then: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WatchListInput {
+  /// The room whose watches are read; every room's where none is given.
+  chat: Option<i64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WatchCloseInput {
+  /// The watch, by its number.
+  id: i64,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -294,6 +346,9 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
 
       receiver.answered(request, &path).await
     }
+    "answer_watch_open" | "answer_watch_list" | "answer_watch_close" => {
+      watched(&receiver, &line, name, arguments).await
+    }
     "room_add" => {
       let input: AddInput = match read(name, arguments) {
         Ok(input) => input,
@@ -338,6 +393,59 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
       None => Answer::failure(format!("this executable holds no entry {other}")),
     },
   }
+}
+
+// One call on the answer watches of the round's agent, which keeps its own alone.
+async fn watched(receiver: &Receiver, line: &Line, name: &str, arguments: Value) -> Answer {
+  let Some(agent) = line.agent.as_deref() else {
+    return Answer::failure(
+      "an answer watch is the round's agent's own, and this call stands in no agent's round",
+    );
+  };
+  let path = format!("/supervisors/{}/watches", utf8_percent_encode(agent, SEGMENT));
+  let url = format!("{}{path}", receiver.base);
+  let client = receiver.client();
+  let (request, path) = match name {
+    "answer_watch_open" => {
+      let input: WatchInput = match read(name, arguments) {
+        Ok(input) => input,
+        Err(answer) => return answer,
+      };
+      let Some(room) = line.room(input.chat) else {
+        return Answer::failure(NO_ROOM);
+      };
+      let body = AnswerWatchRequest {
+        chat: room.chat,
+        person: input.person,
+        asked: input.asked,
+        awaited: input.awaited,
+        why: input.why,
+        then: input.then,
+      };
+
+      (client.post(url).json(&body), path)
+    }
+    "answer_watch_list" => {
+      let input: WatchListInput = match read(name, arguments) {
+        Ok(input) => input,
+        Err(answer) => return answer,
+      };
+      let asked = input.chat.map(|chat| [("chat", chat)]);
+
+      (client.get(url).query(&asked), path)
+    }
+    _ => {
+      let input: WatchCloseInput = match read(name, arguments) {
+        Ok(input) => input,
+        Err(answer) => return answer,
+      };
+      let path = format!("{path}/{}", input.id);
+
+      (client.delete(format!("{}{path}", receiver.base)), path)
+    }
+  };
+
+  receiver.answered(request, &path).await
 }
 
 // One step of a room or message noun, worked as the account the round's agent acts as.

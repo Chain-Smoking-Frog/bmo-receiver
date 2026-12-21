@@ -36,6 +36,8 @@ send tool's (`docs/chat-mcp.md`). A session reaches it through the toolbook and 
   comes or someone stops it, whether the tool host keeps it (the pocket unit's `docs/api.md`, `POST /use`) or the
   caller's own unit does (bmo-cli's `docs/api.md`, 「The caller's own unit」).
 - **A watch** is `bmo use bmo/wait --async` with the `check`, the `note`, and `every` as it needs.
+- **A wait on a person's answer in a room is the answer watch** (`bmo/answer_watch_open`, `docs/chat-mcp.md`,
+  「The rooms tool」), not a `check`.
 - **Either names its room and its agent,** `--room` and `--agent`. A session that spans several rooms carries no
   room of its round in its shell, so a call naming none is kept with no room: the receiver queues its wake in the owner's
   private chat, and the console's list of what waits for a room stands it there rather than under the room it was

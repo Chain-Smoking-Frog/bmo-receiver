@@ -620,3 +620,50 @@ async fn a_room_whose_providers_are_the_record_alone_answers_on_it_and_an_unknow
     "a room the receiver never saw has no road"
   );
 }
+
+#[tokio::test]
+async fn an_answer_watch_is_opened_listed_and_closed_by_its_own_supervisor() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+  let room = -152;
+  scratch.message(room, 1, OWNER).await;
+  let watches = format!("/supervisors/{AGENT}/watches");
+  let mut asked = json!({
+    "chat": room,
+    "person": "500",
+    "asked": "which day",
+    "awaited": "a day",
+    "why": "to book",
+    "then": "book it",
+  });
+
+  let (status, opened) = post(&front, &watches, asked.clone()).await;
+
+  assert_eq!(status, StatusCode::CREATED, "{opened}");
+  assert_eq!(opened["chat"], room, "{opened}");
+  assert_eq!(opened["then"], "book it", "{opened}");
+
+  let (_, listed) = get(&front, &format!("{watches}?chat={room}")).await;
+  assert_eq!(listed["items"], json!([opened]), "{listed}");
+  let (_, elsewhere) = get(&front, &format!("{watches}?chat=-153")).await;
+  assert_eq!(elsewhere["items"], json!([]), "{elsewhere}");
+
+  asked["then"] = json!("  ");
+  let (status, blank) = post(&front, &watches, asked.clone()).await;
+  assert_eq!(status, StatusCode::BAD_REQUEST, "{blank}");
+
+  asked["then"] = json!("book it");
+  asked["chat"] = json!(-153);
+  let (status, unheld) = post(&front, &watches, asked).await;
+  assert_eq!(status, StatusCode::NOT_FOUND, "{unheld}");
+  assert_eq!(unheld["code"], "not-found", "{unheld}");
+
+  let one = format!("{watches}/{}", opened["id"]);
+  let others = format!("/supervisors/agent-b/watches/{}", opened["id"]);
+  let (status, refused) = remove(&front, &others).await;
+  assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+  let (status, closed) = remove(&front, &one).await;
+  assert_eq!((status, closed), (StatusCode::OK, json!({ "closed": true })));
+  let (status, again) = remove(&front, &one).await;
+  assert_eq!(status, StatusCode::NOT_FOUND, "{again}");
+}

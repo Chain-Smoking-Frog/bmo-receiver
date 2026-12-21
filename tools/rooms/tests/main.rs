@@ -14,6 +14,7 @@ use axum::http::{HeaderMap, StatusCode, Uri};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 
+use room_calls::line::NO_ROOM;
 use rooms_tool::{ENTRIES, call};
 use tool_call::{Session, differences};
 
@@ -108,7 +109,16 @@ fn taken(book: &Book) -> Vec<(String, Value)> {
 
 #[test]
 fn the_entries_the_manifest_names_are_answered_and_their_schemas_stand_beside() {
-  for name in ["room_open", "room_list", "room_supervisor_add", "room_supervisor_remove", "room_add"] {
+  for name in [
+    "room_open",
+    "room_list",
+    "room_supervisor_add",
+    "room_supervisor_remove",
+    "room_add",
+    "answer_watch_open",
+    "answer_watch_list",
+    "answer_watch_close",
+  ] {
     assert!(ENTRIES.iter().any(|entry| entry.name == name), "{name} is answered");
   }
 
@@ -361,4 +371,32 @@ async fn a_call_goes_under_the_agencys_key_and_once_more_under_the_token_where_t
       serde_json::to_string(&answer).unwrap_or_default()
     );
   }
+}
+
+#[tokio::test]
+async fn an_answer_watch_is_opened_for_the_rounds_agent_in_its_room() {
+  let book = Book::default();
+  let base = stood(book.clone()).await;
+  let data = tempdir().unwrap();
+  write_env(data.path(), base);
+  let asked = json!({ "person": "500", "asked": "a", "awaited": "b", "why": "c", "then": "d" });
+  let mut session = record(data.path());
+
+  let nobody = call(&session, "answer_watch_open", asked.clone()).await;
+
+  assert!(nobody.is_error, "{}", nobody.plain());
+  assert!(taken(&book).is_empty());
+
+  session.run_variables.insert("BMO_RUN_AGENT".to_owned(), "agent-a".to_owned());
+  let opened = call(&session, "answer_watch_open", asked.clone()).await;
+
+  assert!(!opened.is_error, "{}", opened.plain());
+  let mut sent = asked.clone();
+  sent["chat"] = json!(ROOM);
+  assert_eq!(taken(&book), vec![("/supervisors/agent-a/watches".to_owned(), sent)]);
+
+  session.run_variables.remove("BMO_RUN_CHAT");
+  let nowhere = call(&session, "answer_watch_open", asked).await;
+
+  assert!(nowhere.is_error && nowhere.plain().contains(NO_ROOM), "{}", nowhere.plain());
 }
