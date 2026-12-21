@@ -3,6 +3,7 @@
 
 mod bytes;
 pub mod canonical;
+pub mod crypto;
 pub mod events;
 pub mod ids;
 pub mod keys;
@@ -14,6 +15,8 @@ pub mod tokens;
 
 use thiserror::Error;
 
+pub use bytes::Bytes;
+
 /// Why a name, a document, an event, a token or a request is refused.
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum Error {
@@ -23,6 +26,8 @@ pub enum Error {
   Fraction,
   #[error("the signature does not verify")]
   Signature,
+  #[error("does not decrypt")]
+  Cipher,
   #[error("the server name is not the expected one")]
   Server,
   #[error("the key is not the expected one")]

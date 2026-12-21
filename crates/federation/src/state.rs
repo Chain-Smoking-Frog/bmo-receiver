@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::events::{
-  AcceptContent, JoinContent, Kind, PermissionsContent, RevokeInviteContent, TargetContent,
-  TransferContent, VoteContent,
+  AcceptContent, EpochKeyContent, JoinContent, Kind, PermissionsContent, RevokeInviteContent,
+  TargetContent, TransferContent, VoteContent,
 };
 use crate::ids::{EventId, Local, RoomId, ServerName, UserId};
 use crate::keys::{KeyRotation, ServerKeys};
@@ -56,6 +56,10 @@ pub struct State {
   /// The transfer of ownership waiting to be taken up, and by whom.
   pub transfer: Option<(EventId, UserId)>,
   pub succession: Succession,
+  /// Each epoch, under its event's id, with the servers in the room that were sealed its key.
+  pub epochs: BTreeMap<EventId, BTreeSet<ServerName>>,
+  /// The latest epoch and the servers it was drawn for.
+  pub epoch: Option<(EventId, BTreeSet<ServerName>)>,
   pub used_tokens: BTreeSet<TokenId>,
   pub revoked_tokens: BTreeMap<TokenId, Revocation>,
 }
@@ -80,6 +84,7 @@ pub(crate) enum Content {
   Transfer(UserId),
   Accept(EventId),
   Vote(UserId),
+  EpochKey(Box<EpochKeyContent>),
 }
 
 impl Content {
@@ -107,8 +112,8 @@ impl Content {
       | Kind::Redact
       | Kind::Leave
       | Kind::SuccessionClaim
-      | Kind::SuccessionClose
-      | Kind::EpochKey => Self::Unread,
+      | Kind::SuccessionClose => Self::Unread,
+      Kind::EpochKey => Self::EpochKey(Box::new(read(content)?)),
     })
   }
 }
@@ -144,6 +149,8 @@ impl State {
       servers: BTreeMap::from([(creator.server().clone(), keys)]),
       transfer: None,
       succession: Succession::default(),
+      epochs: BTreeMap::new(),
+      epoch: None,
       used_tokens: BTreeSet::new(),
       revoked_tokens: BTreeMap::new(),
     }
@@ -152,6 +159,28 @@ impl State {
   /// The servers that have a member now.
   pub fn current_servers(&self) -> BTreeSet<&ServerName> {
     self.members.keys().map(UserId::server).collect()
+  }
+
+  /// Whether the servers changed since the latest epoch, so a new one is due before anything more is written.
+  pub fn needs_epoch(&self) -> bool {
+    let current = self.current_servers();
+    self.epoch.as_ref().is_none_or(|(_, servers)| !servers.iter().eq(current))
+  }
+
+  /// The epochs each server is still to be handed: none where the room keeps its history from newcomers.
+  pub fn owed_history(&self) -> BTreeMap<&ServerName, BTreeSet<EventId>> {
+    let mut owed: BTreeMap<&ServerName, BTreeSet<EventId>> = BTreeMap::new();
+    if !self.settings.history_visible {
+      return owed;
+    }
+    for server in self.current_servers() {
+      for (epoch, holders) in &self.epochs {
+        if !holders.contains(server) {
+          owed.entry(server).or_default().insert(*epoch);
+        }
+      }
+    }
+    owed
   }
 
   fn serves(&self, server: &ServerName) -> bool {
@@ -299,7 +328,19 @@ impl State {
           && !self.succession.votes.contains_key(sender)
           && self.is_other_person(candidate)
       }
+      Content::EpochKey(epoch) => self.takes_epoch(epoch),
     }
+  }
+
+  // Drawn for exactly the servers in the room, with history only where newcomers may read it.
+  fn takes_epoch(&self, epoch: &EpochKeyContent) -> bool {
+    let history = &epoch.history;
+    epoch.servers.iter().eq(self.current_servers())
+      && epoch.keys.keys().eq(&epoch.servers)
+      && (history.is_empty() || self.settings.history_visible)
+      && history.iter().all(|(earlier, sealed)| {
+        self.epochs.contains_key(earlier) && sealed.keys().all(|server| epoch.servers.contains(server))
+      })
   }
 
   // A person comes in on a token, a supervisor on its own person's word.
@@ -412,7 +453,20 @@ impl State {
           self.hand_over(candidate.clone());
         }
       }
+      Content::EpochKey(epoch) => self.open_epoch(deed.id, epoch),
     }
+  }
+
+  // A concurrent removal may have taken out a server the key was sealed to, which then holds nothing here.
+  fn open_epoch(&mut self, id: EventId, epoch: &EpochKeyContent) {
+    let current: BTreeSet<ServerName> = self.current_servers().into_iter().cloned().collect();
+    self.epochs.insert(id, &epoch.servers & &current);
+    for (earlier, sealed) in &epoch.history {
+      if let Some(holders) = self.epochs.get_mut(earlier) {
+        holders.extend(sealed.keys().filter(|server| current.contains(server)).cloned());
+      }
+    }
+    self.epoch = Some((id, epoch.servers.clone()));
   }
 
   fn take_in(&mut self, deed: &Deed<'_>, join: &JoinContent) {
@@ -448,6 +502,11 @@ impl State {
       if self.transfer.as_ref().is_some_and(|(_, to)| *to == name) {
         self.transfer = None;
       }
+    }
+    // A server that left is handed the keys anew if it comes back.
+    let current: BTreeSet<ServerName> = self.current_servers().into_iter().cloned().collect();
+    for holders in self.epochs.values_mut() {
+      holders.retain(|server| current.contains(server));
     }
   }
 

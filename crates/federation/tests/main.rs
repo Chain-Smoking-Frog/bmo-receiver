@@ -3,6 +3,7 @@
 mod common;
 
 mod canonical;
+mod crypto;
 mod events;
 mod ids;
 mod keys;

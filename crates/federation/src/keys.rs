@@ -95,6 +95,11 @@ impl ServerSecret {
     }
   }
 
+  /// The secret shared with the holder of `with`, under the sealing key.
+  pub(crate) fn exchange(&self, with: &SealingKey) -> x25519_dalek::SharedSecret {
+    self.sealing.diffie_hellman(&x25519_dalek::PublicKey::from(with.0))
+  }
+
   pub(crate) fn sign(&self, purpose: Purpose, value: &impl Serialize) -> Result<Signature, Error> {
     Ok(Signature(self.signing.sign(&purpose.message(value)?).to_bytes()))
   }

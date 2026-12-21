@@ -4,8 +4,9 @@
 //! then by id, and no clock is read. An event counts where its signature holds and the state folded from the
 //! counting events before it permits it. Removal is strong: a kick takes back every concurrent event of its
 //! target, a revoke or a dismissal those its target could not have sent without what was taken, and a
-//! revoke_invite the concurrent joins on its token. Removals do not take each other back. A claim of succession
-//! is void where the owner it claims against sent an event it had not seen.
+//! revoke_invite the concurrent joins on its token. Removals do not take each other back, and neither is a room
+//! key taken back. A claim of succession is void where the owner it claims against sent an event it had not
+//! seen.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};

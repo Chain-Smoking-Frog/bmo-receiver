@@ -13,6 +13,25 @@ pub(crate) fn decode(text: &str, what: &'static str) -> Result<Vec<u8>, Error> {
   URL_SAFE_NO_PAD.decode(text).map_err(|_| Error::Malformed(what))
 }
 
+/// Bytes of any length that read and write as base64url text.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Bytes(pub Vec<u8>);
+
+impl TryFrom<String> for Bytes {
+  type Error = Error;
+
+  fn try_from(text: String) -> Result<Self, Error> {
+    decode(&text, "base64url text").map(Self)
+  }
+}
+
+impl From<Bytes> for String {
+  fn from(bytes: Bytes) -> String {
+    encode(&bytes.0)
+  }
+}
+
 /// A newtype over `$len` bytes that reads and writes as base64url text.
 macro_rules! byte_text {
   ($(#[$doc:meta])* $name:ident, $len:literal, $what:literal) => {

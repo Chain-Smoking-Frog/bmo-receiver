@@ -15,6 +15,8 @@ async-trait = "0.1.92"
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 # The bytes of keys, signatures and ids written as text.
 base64 = "0.22.1"
+# The cipher a room's keys, messages and files are encrypted under.
+chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }
 # A moment written as the room's transcript shows it, in UTC.
 chrono = "0.4.45"
 # The base library the road between units of one machine is taken by: the socket beside a port.
@@ -41,6 +43,8 @@ receiver-client = { path = "crates/receiver-client" }
 receiver-codes = { path = "crates/receiver-codes" }
 receiver-policy = { path = "crates/receiver-policy" }
 receiver-ports = { path = "crates/receiver-ports" }
+# The key a sealed box is encrypted under, derived from the exchange it was made by.
+hkdf = "0.12.4"
 # A server's signing key: what its events, tokens and requests are signed with.
 ed25519-dalek = "2.2.0"
 # A server's sealing key, which another server seals a room's keys to.

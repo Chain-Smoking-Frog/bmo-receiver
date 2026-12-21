@@ -1,12 +1,13 @@
 //! The signed events a room is made of. An event's id is the hash of its body, and its signature is over the
 //! same canonical bytes; the accepting server's countersignature stands outside both.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::crypto::Sealed;
 use crate::ids::{EventId, RoomId, ServerName, UserId};
 use crate::keys::{PublicKey, Purpose, ServerKeys, ServerSecret, Signature};
 use crate::permissions::Permission;
@@ -44,12 +45,18 @@ impl Kind {
     !matches!(self, Self::Message | Self::Redact | Self::ProfileOffer)
   }
 
-  /// Whether a concurrent removal of its sender leaves an event of this kind standing: a removal, or a
-  /// server's own change of keys.
+  /// Whether a concurrent removal of its sender leaves an event of this kind standing: a removal, a server's
+  /// own change of keys, or a room key that others may already have written under.
   pub(crate) fn outlives_removal(self) -> bool {
     matches!(
       self,
-      Self::Kick | Self::Revoke | Self::DismissAdmin | Self::RevokeInvite | Self::Leave | Self::ServerKey
+      Self::Kick
+        | Self::Revoke
+        | Self::DismissAdmin
+        | Self::RevokeInvite
+        | Self::Leave
+        | Self::ServerKey
+        | Self::EpochKey
     )
   }
 }
@@ -208,4 +215,16 @@ pub struct AcceptContent {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoteContent {
   pub candidate: UserId,
+}
+
+/// The content of an epoch_key event, whose id names the new epoch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EpochKeyContent {
+  /// The servers of the room when the key was drawn.
+  pub servers: BTreeSet<ServerName>,
+  /// The new key, sealed to each of them.
+  pub keys: BTreeMap<ServerName, Sealed>,
+  /// Keys of earlier epochs, sealed to servers that do not hold them.
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+  pub history: BTreeMap<EventId, BTreeMap<ServerName, Sealed>>,
 }

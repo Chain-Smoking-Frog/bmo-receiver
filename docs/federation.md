@@ -21,3 +21,7 @@ room from the same events.
   removal does not take back another.
 - The owner stands above the admins. Ownership moves by a transfer its receiver accepts, or by a succession
   that a majority of the voters claims and that any unseen event of the owner cancels.
+- Messages are end-to-end encrypted. An epoch_key event seals one key to the sealing key of each server in the
+  room; a server draws the next one when the servers change, and hands earlier keys to a server without them
+  where the room shows its history. A message is bound to its room, sender and epoch, and each file has its
+  own key.
