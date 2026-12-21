@@ -38,8 +38,12 @@ async fn asked(on: &Server, method: &str, path: &str, kind: &str, body: String) 
   (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
 }
 
+// Acting for the account the body names, as the relay's `Owner-Key` says.
 async fn post(on: &Server, path: &str, body: Value) -> (StatusCode, Value) {
-  asked(on, "POST", path, "application/json", body.to_string()).await
+  let by = body["account"].as_i64().or_else(|| body["by"].as_i64());
+  let path = by.map_or_else(|| path.to_owned(), |by| format!("{path}?by={by}"));
+
+  asked(on, "POST", &path, "application/json", body.to_string()).await
 }
 
 async fn made(host: &Server) -> i64 {
@@ -130,6 +134,18 @@ async fn a_guest_comes_in_with_a_code_and_reads_what_was_said_before() {
   assert_eq!(texts(&host, room).await, ["before you came", "and this", "hello"]);
   let named = format!(r#"SELECT count(*) AS "n" FROM "people_names" WHERE "sender_id" = {remote}"#);
   assert_eq!(counted(&guest, named).await, 1);
+
+  // An account names no other as the one to make a room for.
+  let body = json!({ "account": HOSTS, "title": "Theirs" }).to_string();
+  let path = format!("/federation/rooms?by={GUESTS}");
+  let (status, _) = asked(&guest, "POST", &path, "application/json", body).await;
+  assert_eq!(status, StatusCode::FORBIDDEN);
+
+  // Removed here, the room stays one this server is in, and a code shows it again.
+  let path = format!("/rooms/{there}?by={HOSTS}");
+  asked(&guest, "DELETE", &path, "application/json", String::new()).await;
+  let kept = r#"SELECT count(*) AS "n" FROM "federation_rooms""#.to_owned();
+  assert_eq!(counted(&guest, kept).await, 1);
 
   // A second join on the same code changes nothing; a member with no right to invite is refused.
   assert_eq!(joined(&guest, &invited(&host, room).await).await, there);

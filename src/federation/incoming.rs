@@ -95,6 +95,13 @@ impl Handed for Opened {
   }
 }
 
+/// The servers a file of the room is asked of: `first`, whose it is, then every other that may keep a copy.
+pub fn holders(known: &Resolution, first: &ServerName) -> Vec<ServerName> {
+  let others = known.state.current_servers().into_iter().filter(|server| *server != first).cloned();
+
+  std::iter::once(first.clone()).chain(others).collect()
+}
+
 // Opens the keys of the epochs this server does not hold yet.
 async fn open_epochs(
   receiver: &Receiver,
@@ -147,7 +154,7 @@ async fn delete(receiver: &Receiver, chat: i64, message: i64) -> Result<(), Faul
 async fn arrived(
   receiver: &Receiver,
   federation: &Federation,
-  room: RoomId,
+  (room, known): (RoomId, &Resolution),
   chat: i64,
   (id, event): (EventId, &Event),
   plaintext: Plaintext,
@@ -155,7 +162,7 @@ async fn arrived(
 ) -> Result<Option<i64>, NotTaken> {
   let file = match &plaintext.file {
     Some(named) => {
-      let servers = [event.body.origin.clone()];
+      let servers = holders(known, &event.body.origin);
       // A file that cannot be had now leaves its name in the message's place.
       Some(match blob(receiver, federation, room, named, &servers).await {
         Ok(bytes) => Ok(Opened {
@@ -214,7 +221,14 @@ async fn arrived(
     ..Context::default()
   };
   let facts = receiver.roads().room_facts(chat).await.map_err(Fault::new)?;
-  let woken = receiver.message_kept(&inbound, &context, facts).await.map_err(shown)?;
+  let woken = match receiver.message_kept(&inbound, &context, facts).await {
+    Ok(woken) => woken,
+    Err(why) => {
+      store::unclaim(receiver.db(), room, id).await?;
+
+      return Err(shown(why));
+    }
+  };
   if let Some(file) = file {
     crate::receiver::files::keep(receiver.db(), receiver.data_root(), &inbound, &[file]).await?;
   }
@@ -262,7 +276,9 @@ pub async fn apply(receiver: &Receiver, room: RoomId) -> Result<(), NotTaken> {
         };
         let reply_to = plaintext.reply_to.and_then(|replied| mapped.get(&replied).copied());
         let said = (*id, *event);
-        if let Some(message) = arrived(receiver, federation, room, chat, said, plaintext, reply_to).await? {
+        if let Some(message) =
+          arrived(receiver, federation, (room, &known), chat, said, plaintext, reply_to).await?
+        {
           mapped.insert(*id, message);
         }
       }

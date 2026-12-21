@@ -6,14 +6,14 @@ use ::federation::permissions::Permission;
 use axum::{
   body::Bytes,
   extract::State,
-  http::StatusCode,
+  http::{HeaderMap, StatusCode},
   response::{IntoResponse, Json, Response},
 };
 use receiver_codes::FederationRefusal;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::writable::WritableRoom;
+use super::writable::{WritableRoom, keyed_account};
 use super::{Refusal, Served, code, read, refused, store};
 use crate::federation::intake::NotTaken;
 use crate::federation::room::{self, CODE_HOURS, Unmade};
@@ -31,14 +31,33 @@ fn unmade(why: Unmade) -> Refusal {
   }
 }
 
+// The account named must be the one the call acts for, which the `Owner-Key` header names and which the call was
+// checked against as it was let in.
+fn acting(headers: &HeaderMap, account: i64) -> Result<(), Refusal> {
+  if keyed_account(headers)? == Some(account) {
+    return Ok(());
+  }
+
+  Err(refused(
+    StatusCode::FORBIDDEN,
+    "forbidden",
+    "The account named is not the one the call acts for.",
+  ))
+}
+
 #[derive(Deserialize)]
 struct Making {
   account: i64,
   title: String,
 }
 
-pub async fn create(State(served): State<Served>, body: Bytes) -> Result<Response, Refusal> {
+pub async fn create(
+  State(served): State<Served>,
+  headers: HeaderMap,
+  body: Bytes,
+) -> Result<Response, Refusal> {
   let asked = read::<Making>(&body)?;
+  acting(&headers, asked.account)?;
   let title = asked.title.trim();
   if title.is_empty() {
     return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "A room needs a title."));
@@ -71,8 +90,13 @@ struct Coming {
   code: String,
 }
 
-pub async fn join(State(served): State<Served>, body: Bytes) -> Result<Response, Refusal> {
+pub async fn join(
+  State(served): State<Served>,
+  headers: HeaderMap,
+  body: Bytes,
+) -> Result<Response, Refusal> {
   let asked = read::<Coming>(&body)?;
+  acting(&headers, asked.account)?;
   let joined = room::join(&served.receiver, asked.account, &asked.code).await.map_err(unmade)?;
 
   Ok((StatusCode::CREATED, Json(json!({ "room": joined }))).into_response())

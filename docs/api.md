@@ -1003,7 +1003,7 @@ answers `federation-off`.
 | `GET /federation/v1/media/{hash}` | | the encrypted file's bytes |
 
 A person's own federated rooms are made and come into behind the bearer, under the console relay's credential or
-a key that holds a person's words.
+a key that holds a person's words, the `account` named being the one `Owner-Key` names.
 
 | Route | Takes | Answers |
 |---|---|---|

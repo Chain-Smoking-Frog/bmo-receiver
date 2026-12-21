@@ -126,7 +126,9 @@ pub async fn apply(
     if federation.folder.join("media").join(avatar.hash.to_string()).exists() {
       continue;
     }
-    match incoming::blob(receiver, federation, room, &avatar, &[user.server().clone()]).await {
+    match incoming::blob(receiver, federation, room, &avatar, &incoming::holders(known, user.server()))
+      .await
+    {
       Ok(bytes) => keep_picture(receiver, sender, bytes).await?,
       Err(why) => eprintln!("bmo-receiver: federated room {room}: the picture of {user}: {why}"),
     }

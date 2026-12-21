@@ -9,7 +9,22 @@ use ::federation::keys::KeyDocument;
 use sea_orm::{ConnectionTrait, Value};
 use sha2::{Digest, Sha256};
 
+use crate::room_record::{As, RoomHolding, Rows};
 use crate::store::{Fault, all, one, run};
+
+// A federated room removed here stays one this server is in: its row outlives the room's number, so its events
+// are still kept and a later code shows them again.
+crate::room_holding!(RoomHolding::Kept {
+  rows: Rows {
+    table: "federation_rooms",
+    condition: "chat_id = $1",
+    room: As::Number,
+    reads: &[],
+  },
+  column: "chat_id",
+  cleared: &["chat_id"],
+  why: "the federated room this server stays in",
+});
 
 fn unread(what: &str) -> Fault {
   Fault::new(format!("a federation row holds no {what}"))
@@ -281,6 +296,14 @@ pub async fn claim<C: ConnectionTrait>(
     vec![room.to_string().into(), event.to_string().into(), chat.into(), message.into()];
 
   Ok(run(db, sql, values).await? > 0)
+}
+
+/// An event whose message was not kept after all.
+pub async fn unclaim<C: ConnectionTrait>(db: &C, room: RoomId, event: EventId) -> Result<(), Fault> {
+  let sql = r#"DELETE FROM "federation_messages" WHERE "room_id" = $1 AND "event_id" = $2"#;
+  run(db, sql, vec![room.to_string().into(), event.to_string().into()]).await?;
+
+  Ok(())
 }
 
 pub async fn epoch_keys<C: ConnectionTrait>(
