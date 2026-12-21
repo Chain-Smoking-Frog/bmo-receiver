@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 
+use super::answer_watch::watch_lines;
 use super::cache::{self, Route};
 use super::conversation::unified_session;
 use super::shape::{Reading, sends};
@@ -275,6 +276,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
       .await?
       .0,
   );
+  lines.extend(watch_lines(receiver, round.agent, round.batch).await?);
 
   Ok(Composed {
     prompt: lines.join("\n"),

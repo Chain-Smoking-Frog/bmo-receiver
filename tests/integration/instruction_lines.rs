@@ -175,6 +175,7 @@ async fn words_pushed_into_a_working_send_are_plain_lines_in_the_order_they_arri
   let instructions = ["#7 done".to_owned()];
   let made = paragraph(&Push {
     receiver: &standing.receiver,
+    agent: AGENT,
     messages: &messages,
     instructions: &instructions,
     instruction_ids: &[row],

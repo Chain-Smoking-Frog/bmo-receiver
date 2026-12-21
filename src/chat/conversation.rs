@@ -3719,6 +3719,7 @@ impl Follower {
 
     let built = super::mid_round::paragraph(&Push {
       receiver: &conversations.0.receiver,
+      agent: conversations.agent(),
       messages: &messages,
       instructions: &instructions,
       instruction_ids: &ids,

@@ -122,8 +122,8 @@ pub fn send_words(send: &Send<'_>) -> String {
   if said.is_empty() { send.message.text.clone() } else { said.join("\n") }
 }
 
-/// A quoted message on its way into a one-line note: its line breaks gone, cut at the limit with a mark.
-pub fn clip_quote(text: &str) -> String {
+/// Words on one line: every run of spaces and line breaks one space, none at either end.
+pub fn flatten(text: &str) -> String {
   let mut flat = String::new();
   let mut spaced = false;
 
@@ -140,6 +140,12 @@ pub fn clip_quote(text: &str) -> String {
     }
   }
 
+  flat
+}
+
+/// A quoted message on its way into a one-line note: its line breaks gone, cut at the limit with a mark.
+pub fn clip_quote(text: &str) -> String {
+  let flat = flatten(text);
   let shape = &CHAT_ROUND.shape;
 
   if js::units(&flat) <= shape.quote_limit {

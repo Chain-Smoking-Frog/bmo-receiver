@@ -366,6 +366,9 @@ read from the brain itself.
 - **The words, in the order they arrived.** One chat line to each message of the batch and one system line to each
   quiet instruction, by the time each carries (`chat-round.toml`, `[line]`); a round of two messages and one
   instruction is three lines.
+- **A watched sender's words bring the watch with them.** Where a message of the batch is from a sender the agent
+  keeps an answer watch on in that room, the watch's `[answer-watch]` line follows the batch's lines, one to a watch,
+  whatever woke the agent: the watch, an open window or a reply.
 - **A round that opens or returns is preceded by what the agent missed.** The room's window opening again, a session
   that holds nothing (a handover, whether the session was replaced or the agency opened it fresh) and the first round
   in a room the agent's one session has not answered in carry every message after the room's read marker, the agent's
@@ -391,7 +394,8 @@ read from the brain itself.
   - **What it carries.** The waiting words of every room on the lane the room queue handed over since the send
     went out, the working room's first, and the quiet instructions delivered meanwhile for the working room, in one
     paragraph: the lines a round's own send is made of, chat lines and system lines in the order they arrived, with
-    no marker, count or scope line of their own. Each chat line keeps its own room's tag, and a stored file the words
+    no marker, count or scope line of their own, then the `[answer-watch]` lines of the watched senders among them
+    (「What every round carries」). Each chat line keeps its own room's tag, and a stored file the words
     name is looked up in every room they came from.
   - **Every room of the lane's words, and the working room's instructions alone.** The push takes its messages from
     every conversation of the lane, the working room's own and the other rooms' buffers alike, and its quiet

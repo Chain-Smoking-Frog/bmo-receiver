@@ -83,6 +83,13 @@ window_seconds = 180
 tag = "relay"
 answer = "chat {chat} answered: {answer}"
 
+# The line a round carries for words of a sender the agent keeps an answer watch on (docs/bmo-window.md, 「What
+# every round carries」), under the tag `tag`: the watch's number ({id}), its room ({room}), the sender it watches
+# ({person}) and what it was opened with.
+[answer_watch]
+tag = "answer-watch"
+line = "answer watch {id} on user {person} in chat {room}, who has written. Asked: {asked} | Awaited answer: {awaited} | Why: {why} | Then: {then} | Close it with bmo/answer_watch_close only if those words are the awaited answer, then do what follows Then; otherwise leave it open."
+
 # A send handed to the room's supervisor as an order instead of going out — anything asked outside its agent's own
 # round, and words asked in it for another supervisor's room (docs/messages.md, 「Words handed to the room's
 # supervisor」): the sort it is queued under; the tag its line stands under; who handed it, as a job's run, as an

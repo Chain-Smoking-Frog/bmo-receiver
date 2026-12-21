@@ -107,6 +107,15 @@ pub struct Relay {
   pub answer: String,
 }
 
+/// The line a round carries for a watched sender's words: its tag and its words, `{id}` the watch, `{room}` and
+/// `{person}` whom it watches, and `{asked}`, `{awaited}`, `{why}` and `{then}` what it was opened with.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnswerWatch {
+  pub tag: String,
+  pub line: String,
+}
+
 /// A send asked outside its agent's own round, handed to the room's supervisor as an order: who handed it, each
 /// act's words, the order around them and what the asker is answered with.
 #[derive(Debug, Deserialize)]
@@ -256,6 +265,7 @@ pub struct ChatRound {
   pub shape: Shape,
   pub conversation: Conversation,
   pub relay: Relay,
+  pub answer_watch: AnswerWatch,
   pub handed: Handed,
   pub said: Said,
   pub cut: Cut,
