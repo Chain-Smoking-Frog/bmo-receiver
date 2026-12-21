@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::keys::KeyFolder;
-use super::{Federation, store};
+use super::{Federation, incoming, outgoing, store};
+use sea_orm::DatabaseConnection;
+
 use crate::now_ms;
 use crate::receiver::Receiver;
 use crate::store::Fault;
@@ -149,6 +151,13 @@ pub async fn take(
     }
   }
 
+  if !kept.is_empty() {
+    // What was kept is shown; a failure there leaves the events standing for the next pass.
+    if let Err(why) = incoming::apply(receiver, room).await {
+      eprintln!("bmo-receiver: federated room {room}: its events were not shown: {why}");
+    }
+  }
+
   Ok(Taken {
     kept,
     room: resolution,
@@ -220,14 +229,14 @@ pub async fn missing_of(
 
 /// Queues an event for every server of `servers` but this one.
 pub async fn pass_on(
-  receiver: &Receiver,
+  db: &DatabaseConnection,
+  federation: &Federation,
   room: RoomId,
   event: EventId,
   servers: BTreeSet<ServerName>,
 ) -> Result<(), NotTaken> {
-  let me = &federation(receiver)?.name;
-  for server in servers.iter().filter(|server| *server != me) {
-    store::queue(receiver.db(), server, room, event, now_ms()).await?;
+  for server in servers.iter().filter(|server| **server != federation.name) {
+    store::queue(db, server, room, event, now_ms()).await?;
   }
 
   Ok(())
@@ -240,17 +249,18 @@ fn servers(room: &Resolution) -> BTreeSet<ServerName> {
 /// Writes an event of this server's `sender` after everything it holds, where the room's rules permit it, and
 /// queues it for the servers that were in the room before it or are after.
 pub async fn emit(
-  receiver: &Receiver,
+  db: &DatabaseConnection,
+  federation: &Federation,
   room: RoomId,
   sender: UserId,
   kind: Kind,
   content: Value,
 ) -> Result<EventId, NotTaken> {
-  let federation = federation(receiver)?;
-  let mut all = store::events(receiver.db(), room).await?;
+  let mut all = store::events(db, room).await?;
   let before = resolve(room, &all)?;
   let (prev, depth) = place(&all, &before)?;
-  let event = Body {
+  let secret = secret_in(federation, &before)?;
+  let mut event = Body {
     room: Some(room),
     kind,
     origin: federation.name.clone(),
@@ -261,17 +271,21 @@ pub async fn emit(
     content,
     origin_ts: now_ms(),
   }
-  .sign(&secret_in(federation, &before)?)?;
+  .sign(&secret)?;
+  // A join counts only with a member server's countersignature, and this one is a member.
+  if kind == Kind::Join {
+    event.countersign(federation.name.clone(), &secret)?;
+  }
   let id = event.id()?;
   all.push(event.clone());
   let after = resolve(room, &all)?;
   if !after.is_valid(&id) {
     return Err(NotTaken::Denied);
   }
-  store::keep_event(receiver.db(), room, &event, now_ms()).await?;
+  store::keep_event(db, room, &event, now_ms()).await?;
   let mut told = servers(&before);
   told.extend(servers(&after));
-  pass_on(receiver, room, id, told).await?;
+  pass_on(db, federation, room, id, told).await?;
 
   Ok(id)
 }
@@ -332,9 +346,28 @@ pub async fn accept_join(
     return Err(NotTaken::Denied);
   }
   store::keep_event(receiver.db(), room, &join, now_ms()).await?;
-  pass_on(receiver, room, id, servers(&known)).await?;
+  pass_on(receiver.db(), federation, room, id, servers(&known)).await?;
+  welcome(receiver.db(), federation, room, &after).await?;
+  let all = store::events(receiver.db(), room).await?;
+  let after = resolve(room, &all)?;
 
   Ok(page(&all, &after, Vec::new()))
+}
+
+// A server that just came in is sealed a new key at once, with the earlier ones where the room shows its
+// history: nobody may speak for a while, and it is to read what was said.
+async fn welcome(
+  db: &DatabaseConnection,
+  federation: &Federation,
+  room: RoomId,
+  known: &Resolution,
+) -> Result<(), NotTaken> {
+  let mine = known.state.members.keys().find(|member| *member.server() == federation.name);
+  if let Some(sender) = mine.filter(|_| known.state.needs_epoch()) {
+    outgoing::epoch(db, federation, room, known, sender.clone()).await?;
+  }
+
+  Ok(())
 }
 
 /// New keys for this server, told to every room it is in under the key each room still knows it by; how many.
@@ -354,7 +387,7 @@ pub async fn rotate_keys(receiver: &Receiver) -> Result<usize, NotTaken> {
     let rotation = KeyRotation::signed(&federation.name, &before, next)?;
     let content =
       serde_json::to_value(rotation).map_err(|why| NotTaken::Store(Fault::new(why.to_string())))?;
-    emit(receiver, room, sender, Kind::ServerKey, content).await?;
+    emit(receiver.db(), federation, room, sender, Kind::ServerKey, content).await?;
     told += 1;
   }
 

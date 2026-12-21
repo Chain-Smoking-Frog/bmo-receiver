@@ -112,6 +112,10 @@ pub async fn identity(State(served): State<Served>, Path(account): Path<String>,
 
   if let Some(name) = name {
     accounts::name_identity(served.receiver.db(), sender, name).await.map_err(store)?;
+    // The federated rooms the account is in hear of its name; the name stands here whether or not they did.
+    if let Err(why) = crate::federation::profiles::renamed(&served.receiver, account).await {
+      eprintln!("bmo-receiver: account {account}'s new name was not offered to its federated rooms: {why}");
+    }
   }
 
   crate::relations::person_owned(&served.receiver, account).await.map_err(super::unit)?;

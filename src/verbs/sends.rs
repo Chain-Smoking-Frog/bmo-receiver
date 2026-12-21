@@ -164,7 +164,7 @@ impl Sends {
   /// message in the room on a chat service's road is kept in the record too, once the road has answered.
   pub async fn send(&self, going: &Going, request: &ChatSendRequest) -> Result<Sent, NotSent> {
     match going.road {
-      Road::Record => self.kept(going, request).await,
+      Road::Record | Road::Federation => self.kept(going, request).await,
       Road::Service(ref key) => {
         let sent = self.carried(key, going, request).await?;
 

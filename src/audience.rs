@@ -10,7 +10,7 @@ use crate::accounts::{self, Privacy};
 use crate::receiver::Receiver;
 use crate::receiver::reads::agent_numbers;
 use crate::receiver::wake::agents;
-use crate::roads::providers;
+use crate::roads::{Road, providers};
 
 /// What could not be read on the way to a room's audience, which reads it external.
 struct Unread(String);
@@ -43,6 +43,12 @@ pub async fn audience(receiver: &Receiver, room: i64, agent: &str) -> Audience {
 }
 
 async fn read(receiver: &Receiver, room: i64, agent: &str) -> Result<Audience, Unread> {
+  // A room shared with other servers holds people no company of this one vouches for.
+  let chosen = receiver.roads().chosen(room).await?;
+  if chosen.iter().flatten().any(|key| key == Road::Federation.key()) {
+    return Ok(Audience::External);
+  }
+
   let Some(company) = owners_company(receiver, agent).await? else {
     return Ok(Audience::External);
   };

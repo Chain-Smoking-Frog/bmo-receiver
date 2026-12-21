@@ -21,6 +21,9 @@ pub enum FederationRefusal {
   /// The server has no part in the room.
   #[error("the server {server} has no member in the room")]
   FederationNotMember { server: String },
+  /// No server of an invite code took the join.
+  #[error("no server of the code took the join: {why}")]
+  FederationUnreached { why: String },
   /// The room's rules do not take what was sent.
   #[error("the room does not take it: {why}")]
   FederationDenied { why: String },
@@ -33,6 +36,7 @@ impl FederationRefusal {
       Self::FederationUnsigned { .. } => StatusCode::UNAUTHORIZED,
       Self::FederationRate { .. } => StatusCode::TOO_MANY_REQUESTS,
       Self::FederationNotMember { .. } | Self::FederationDenied { .. } => StatusCode::FORBIDDEN,
+      Self::FederationUnreached { .. } => StatusCode::BAD_GATEWAY,
     }
   }
 }

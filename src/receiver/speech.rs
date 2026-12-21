@@ -191,7 +191,7 @@ impl Speech {
 
     let road = self.units.roads.unasked(chat_id).await?.ok_or(NotSaid::NoRoad { chat_id })?;
     match road {
-      Road::Record => self.kept_as(chat_id, text, None, line).await.map(Some),
+      Road::Record | Road::Federation => self.kept_as(chat_id, text, None, line).await.map(Some),
       Road::Service(key) => self.sent(&key, chat_id, text, line).await,
     }
   }

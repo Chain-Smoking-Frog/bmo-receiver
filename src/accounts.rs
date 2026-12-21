@@ -24,10 +24,14 @@ pub fn identity_key(account: i64) -> String {
 
 /// An account's record identity, where it stands.
 pub async fn identity_of<C: ConnectionTrait>(db: &C, account: i64) -> Result<Option<i64>, Fault> {
+  numbered_as(db, &identity_key(account)).await
+}
+
+async fn numbered_as<C: ConnectionTrait>(db: &C, key: &str) -> Result<Option<i64>, Fault> {
   one(
     db,
     r#"SELECT "sender_id" FROM "provider_users" WHERE "provider" = $1 AND "user_id" = $2"#,
-    vec![Road::Record.key().into(), identity_key(account).into()],
+    vec![Road::Record.key().into(), key.into()],
   )
   .await?
   .map(|row| row.try_get::<i64>("", "sender_id"))
@@ -37,11 +41,16 @@ pub async fn identity_of<C: ConnectionTrait>(db: &C, account: i64) -> Result<Opt
 
 /// An account's record identity, made where it does not stand, and the same number every time after.
 pub async fn identity(db: &DatabaseConnection, account: i64) -> Result<i64, Fault> {
+  numbered(db, &identity_key(account)).await
+}
+
+/// The record's sender number standing under `key` among its numbered people, made where none does.
+pub async fn numbered(db: &DatabaseConnection, key: &str) -> Result<i64, Fault> {
   let road = Road::Record.key();
   let mut fault = None;
 
   for _ in 0..TRIES {
-    if let Some(held) = identity_of(db, account).await? {
+    if let Some(held) = numbered_as(db, key).await? {
       return Ok(held);
     }
 
@@ -50,7 +59,7 @@ pub async fn identity(db: &DatabaseConnection, account: i64) -> Result<i64, Faul
       db,
       r#"INSERT INTO "provider_users" ("provider", "user_id", "sender_id") VALUES ($1, $2, $3)
          ON CONFLICT ("provider", "user_id") DO NOTHING"#,
-      vec![road.into(), identity_key(account).into(), sender.into()],
+      vec![road.into(), key.into(), sender.into()],
     )
     .await;
 
@@ -59,9 +68,9 @@ pub async fn identity(db: &DatabaseConnection, account: i64) -> Result<i64, Faul
     }
   }
 
-  match identity_of(db, account).await? {
+  match numbered_as(db, key).await? {
     Some(held) => Ok(held),
-    None => Err(fault.unwrap_or_else(|| Fault::new(format!("account {account} was given no identity")))),
+    None => Err(fault.unwrap_or_else(|| Fault::new(format!("{key} was given no number")))),
   }
 }
 

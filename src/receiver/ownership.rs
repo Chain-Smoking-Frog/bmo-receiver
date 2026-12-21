@@ -20,6 +20,9 @@ use crate::store::Fault;
 /// and accounts」).
 const ACCOUNT_KEY: &str = "account:";
 
+/// How the record's numbered people from other servers stand under their user ids.
+pub const REMOTE_PERSON: &str = "federation:account:";
+
 /// Whether a line handed over to the receiver is one of the agent's own, in this order:
 ///
 /// - a line that came in on the record road — put in on the console, or by a program, for a person — is that
@@ -54,7 +57,8 @@ pub async fn is_agents_own(
 ) -> Result<bool, NotReceived> {
   // 1. The record's own road carries a person's words and none else: the agent's lines stand in the record from
   //    its own sends and the receiver's own lines, never from a hand-over here.
-  if matches!(Road::of(&inbound.via), Road::Record) {
+  // A federated room hands over its people's words likewise: this server's own lines never come back.
+  if matches!(Road::of(&inbound.via), Road::Record | Road::Federation) {
     return Ok(false);
   }
 
@@ -155,6 +159,18 @@ pub async fn persons_reading(
   .await?;
 
   if held.is_some() {
+    return Ok(Some(true));
+  }
+
+  // A person of another server of a federated room.
+  let remote = one(
+    db,
+    r#"SELECT 1 AS "one" FROM "provider_users" WHERE "user_id" LIKE $1 AND "sender_id" = $2 LIMIT 1"#,
+    vec![format!("{REMOTE_PERSON}%").into(), number.into()],
+  )
+  .await?;
+
+  if remote.is_some() {
     return Ok(Some(true));
   }
 

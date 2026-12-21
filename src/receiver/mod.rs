@@ -801,7 +801,12 @@ impl Receiver {
 
   /// The same receiver, reaching and answering other servers as `federation` sets out.
   pub fn in_federation(mut self, federation: crate::federation::Federation) -> Self {
-    self.federation = Some(Arc::new(federation));
+    let federation = Arc::new(federation);
+    self.units.roads.with_federation(Arc::new(crate::federation::outgoing::Outgoing {
+      db: self.db.clone(),
+      federation: federation.clone(),
+    }));
+    self.federation = Some(federation);
     self
   }
 

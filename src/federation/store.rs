@@ -1,5 +1,8 @@
 //! The federated rooms' rows (docs/store.md, 「The tables」).
 
+use std::collections::BTreeMap;
+
+use ::federation::crypto::RoomKey;
 use ::federation::events::Event;
 use ::federation::ids::{EventId, RoomId, ServerName};
 use ::federation::keys::KeyDocument;
@@ -207,6 +210,107 @@ pub async fn keep_media<C: ConnectionTrait>(
   let sql = r#"INSERT INTO "federation_media" ("room_id", "hash", "created_at") VALUES ($1, $2, $3)
     ON CONFLICT DO NOTHING"#;
   run(db, sql, vec![room.to_string().into(), hash.into(), now.into()]).await?;
+
+  Ok(())
+}
+
+/// A room given up before this server came into it.
+pub async fn drop_room<C: ConnectionTrait>(db: &C, room: RoomId) -> Result<(), Fault> {
+  let sql = r#"DELETE FROM "federation_rooms" WHERE "room_id" = $1 AND "chat_id" IS NULL"#;
+  run(db, sql, vec![room.to_string().into()]).await?;
+
+  Ok(())
+}
+
+/// The federated room kept under a number, where it is one.
+pub async fn room_of<C: ConnectionTrait>(db: &C, chat: i64) -> Result<Option<RoomId>, Fault> {
+  let sql = r#"SELECT "room_id" FROM "federation_rooms" WHERE "chat_id" = $1"#;
+  let row = one(db, sql, vec![chat.into()]).await?;
+
+  row
+    .map(|row| row.try_get::<String>("", "room_id")?.parse().map_err(|_| unread("room id")))
+    .transpose()
+}
+
+/// The number a federated room is kept under, where it has one.
+pub async fn chat_of<C: ConnectionTrait>(db: &C, room: RoomId) -> Result<Option<i64>, Fault> {
+  let sql = r#"SELECT "chat_id" FROM "federation_rooms" WHERE "room_id" = $1"#;
+  let row = one(db, sql, vec![room.to_string().into()]).await?;
+
+  Ok(row.map(|row| row.try_get::<Option<i64>>("", "chat_id")).transpose()?.flatten())
+}
+
+/// The message each of a room's events is kept as.
+pub async fn mapped<C: ConnectionTrait>(db: &C, room: RoomId) -> Result<BTreeMap<EventId, i64>, Fault> {
+  let sql = r#"SELECT "event_id", "message_id" FROM "federation_messages" WHERE "room_id" = $1"#;
+  let rows = all(db, sql, vec![room.to_string().into()]).await?;
+
+  rows
+    .into_iter()
+    .map(|row| {
+      let event = row.try_get::<String>("", "event_id")?.parse().map_err(|_| unread("event id"))?;
+
+      Ok((event, row.try_get::<i64>("", "message_id")?))
+    })
+    .collect()
+}
+
+/// The events a message was written as, in the order they were.
+pub async fn events_of<C: ConnectionTrait>(db: &C, chat: i64, message: i64) -> Result<Vec<EventId>, Fault> {
+  let sql = r#"SELECT "event_id" FROM "federation_messages" WHERE "chat_id" = $1 AND "message_id" = $2
+    ORDER BY "rowid""#;
+  let rows = all(db, sql, vec![chat.into(), message.into()]).await?;
+
+  rows
+    .into_iter()
+    .map(|row| row.try_get::<String>("", "event_id")?.parse().map_err(|_| unread("event id")))
+    .collect()
+}
+
+/// The event's message from now on: whether no other held it before.
+pub async fn claim<C: ConnectionTrait>(
+  db: &C,
+  room: RoomId,
+  event: EventId,
+  chat: i64,
+  message: i64,
+) -> Result<bool, Fault> {
+  let sql = r#"INSERT INTO "federation_messages" ("room_id", "event_id", "chat_id", "message_id")
+    VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING"#;
+  let values: Vec<Value> =
+    vec![room.to_string().into(), event.to_string().into(), chat.into(), message.into()];
+
+  Ok(run(db, sql, values).await? > 0)
+}
+
+pub async fn epoch_keys<C: ConnectionTrait>(
+  db: &C,
+  room: RoomId,
+) -> Result<BTreeMap<EventId, RoomKey>, Fault> {
+  let sql = r#"SELECT "epoch_id", "key" FROM "federation_epochs" WHERE "room_id" = $1"#;
+  let rows = all(db, sql, vec![room.to_string().into()]).await?;
+
+  rows
+    .into_iter()
+    .map(|row| {
+      let epoch = row.try_get::<String>("", "epoch_id")?.parse().map_err(|_| unread("epoch id"))?;
+      let key = row.try_get::<Vec<u8>>("", "key")?.try_into().map_err(|_| unread("epoch key"))?;
+
+      Ok((epoch, RoomKey(key)))
+    })
+    .collect()
+}
+
+pub async fn keep_epoch<C: ConnectionTrait>(
+  db: &C,
+  room: RoomId,
+  epoch: EventId,
+  key: &RoomKey,
+) -> Result<(), Fault> {
+  let sql = r#"INSERT INTO "federation_epochs" ("room_id", "epoch_id", "key") VALUES ($1, $2, $3)
+    ON CONFLICT DO NOTHING"#;
+  let values: Vec<Value> = vec![room.to_string().into(), epoch.to_string().into(), key.0.to_vec().into()];
+  run(db, sql, values).await?;
 
   Ok(())
 }

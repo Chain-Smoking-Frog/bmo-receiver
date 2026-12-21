@@ -3,10 +3,14 @@
 //! `federation` crate's.
 
 pub mod client;
+pub mod incoming;
 pub mod intake;
 pub mod keys;
 pub mod outbox;
+pub mod outgoing;
+pub mod profiles;
 pub mod rate;
+pub mod room;
 pub mod store;
 
 use std::path::PathBuf;
@@ -59,6 +63,8 @@ pub struct Federation {
   pub rates: Rates,
   /// Held while a join is taken in, so that two on one token are not both told they came in.
   pub accepting: tokio::sync::Mutex<()>,
+  /// Held while a room's events are shown, so that none is shown twice.
+  pub showing: tokio::sync::Mutex<()>,
 }
 
 impl Federation {
@@ -69,6 +75,7 @@ impl Federation {
       folder,
       rates: Rates::default(),
       accepting: tokio::sync::Mutex::default(),
+      showing: tokio::sync::Mutex::default(),
     }
   }
 

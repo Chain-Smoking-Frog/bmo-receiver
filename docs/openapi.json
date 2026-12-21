@@ -6077,6 +6077,97 @@
         ]
       }
     },
+    "/federation/joins": {
+      "post": {
+        "operationId": "joinFederatedRoom",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, federation-off, federation-unreached, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "An account brought into the room an invite code names.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "federation-off",
+          "federation-unreached",
+          "federation-unknown",
+          "federation-denied",
+          "failed"
+        ]
+      }
+    },
+    "/federation/rooms": {
+      "post": {
+        "operationId": "makeFederatedRoom",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, federation-off, failed"
+          }
+        },
+        "summary": "A room shared with other servers made, the account its owner.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "federation-off",
+          "failed"
+        ]
+      }
+    },
     "/federation/v1/events": {
       "put": {
         "operationId": "federationEvents",
@@ -9292,6 +9383,64 @@
         ],
         "x-codes": [
           "unauthorized",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/federation/invites": {
+      "post": {
+        "operationId": "inviteToFederatedRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Created."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, federation-off, private-room, federation-unknown, federation-denied, failed"
+          }
+        },
+        "summary": "An invite code for a federated room, by an account that may invite.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "federation-off",
+          "private-room",
+          "federation-unknown",
+          "federation-denied",
           "failed"
         ]
       }

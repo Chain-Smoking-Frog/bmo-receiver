@@ -63,6 +63,7 @@ takes it outright: the table holds no default agent.
 | `federation_peers` | another server: the key document last read from it, and how long it is left alone after a failed send | server |
 | `federation_outbox` | an event waiting to be sent to another server | server, room and event |
 | `federation_epochs` | the key of an epoch of a federated room | room and epoch |
+| `federation_messages` | the message a room keeps for a federated room's event | room and event |
 | `federation_media` | an encrypted file the server serves to a room's other servers | file and room |
 | `bmo_rooms` | a room a supervisor's one shared session has answered in (`docs/unified-bmo.md`) | room |
 | `bmo_session_rooms` | a room a chat session has been given the context of | session and room |

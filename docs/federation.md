@@ -32,3 +32,10 @@ room from the same events.
   failure, to an hour, and asks for what follows its newest events once a server answers again.
 - Its keys are files under the data root's `federation` folder. `bmo-receiver federation rotate-key` makes new
   ones; each room is told under the key it knows, and the replaced keys are kept.
+- A federated room is a room of the record on the `federation` road alone. A message kept in it is encrypted and
+  written as its author's event; another server's event is opened and kept as words that arrived in the room, its
+  author standing under a number of the record. A deletion here is a redaction there, and a removal that arrives
+  late takes its sender's messages out.
+- A server that takes a join in draws the next key at once, so the newcomer reads what the room shows it.
+- A code names the room, the token and up to three of its servers; any of them takes the join.
+- The console passes on `/api/federation/v1/…` alone; a person's own `/federation/…` routes are the relay's.

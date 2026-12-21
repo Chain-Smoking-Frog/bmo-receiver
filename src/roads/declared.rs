@@ -58,6 +58,20 @@ impl Facts {
     }
   }
 
+  /// A federated room's road: the record's, under its own name and limits.
+  pub fn federation() -> Self {
+    let federation = &ROADS.federation;
+
+    Self {
+      key: federation.key.clone(),
+      label: federation.label.clone(),
+      can: federation.can.clone(),
+      shows: Some(federation.shows.clone()),
+      file_bytes: Some(federation.file_bytes),
+      ..Self::record()
+    }
+  }
+
   /// A chat service's road, as its declaration says it.
   pub fn of(declaration: &ChatDeclaration) -> Self {
     let named = |value: serde_json::Value| value.as_str().map(str::to_owned);

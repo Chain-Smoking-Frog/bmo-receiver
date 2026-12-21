@@ -37,6 +37,15 @@ impl Held {
       .find(|secret| secret.public().signing == *key)
   }
 
+  /// The secrets that open what was sealed to this server, the current one first.
+  pub fn opening(&self) -> Vec<ServerSecret> {
+    self
+      .sealing
+      .iter()
+      .map(|(sealing, _)| ServerSecret::from_bytes(self.signing[0].0, *sealing))
+      .collect()
+  }
+
   pub fn former(&self) -> Vec<FormerKey> {
     self
       .signing
@@ -50,7 +59,8 @@ impl Held {
   }
 }
 
-fn drawn() -> [u8; 32] {
+/// 32 random bytes, as a key or a nonce is made from.
+pub fn drawn() -> [u8; 32] {
   let mut bytes = [0; 32];
   rand::rng().fill_bytes(&mut bytes);
 

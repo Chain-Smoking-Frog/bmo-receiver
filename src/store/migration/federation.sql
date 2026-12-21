@@ -44,6 +44,15 @@ CREATE TABLE federation_epochs (
     PRIMARY KEY (room_id, epoch_id)
 );
 
+CREATE TABLE federation_messages (
+    room_id text NOT NULL,
+    event_id text NOT NULL,
+    chat_id bigint NOT NULL,
+    message_id bigint NOT NULL,
+    rowid bigint GENERATED ALWAYS AS IDENTITY,
+    PRIMARY KEY (room_id, event_id)
+);
+
 CREATE TABLE federation_media (
     room_id text NOT NULL,
     hash text NOT NULL,

@@ -90,12 +90,26 @@ pub async fn every(roads: &Roads) -> Vec<Provider> {
     });
   }
 
+  if roads.federation().is_some() {
+    let facts = Facts::federation();
+
+    providers.push(Provider {
+      key: facts.key,
+      label: facts.label,
+      can: facts.can,
+      file_bytes: facts.file_bytes,
+      ..providers[0].clone()
+    });
+  }
+
   providers
 }
 
 /// Whether a key names a provider a room may be on.
 pub fn stands(roads: &Roads, key: &str) -> bool {
-  key == Road::Record.key() || roads.chats().road(key).is_some()
+  key == Road::Record.key()
+    || (key == Road::Federation.key() && roads.federation().is_some())
+    || roads.chats().road(key).is_some()
 }
 
 /// A room's providers in order, and whether the list was set rather than read off what the room holds.
@@ -202,7 +216,7 @@ pub async fn carries(db: &DatabaseConnection, roads: &Roads, chat_id: i64) -> Re
     listed
       .providers
       .iter()
-      .any(|key| key != Road::Record.key() && roads.chats().road(key).is_some()),
+      .any(|key| key == Road::Federation.key() || roads.chats().road(key).is_some()),
   )
 }
 
@@ -850,7 +864,11 @@ pub struct ActCarriage {
 }
 
 // The agent whose words a kept message is, none for a person's or a message the record does not hold.
-async fn message_agent(db: &DatabaseConnection, chat_id: i64, message_id: i64) -> Option<String> {
+pub(crate) async fn message_agent(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+) -> Option<String> {
   let rows = crate::all(
     db,
     r#"SELECT "agent_name" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 AND "agent_name" IS NOT NULL"#,
@@ -904,6 +922,19 @@ pub async fn carry_act(
 
   for key in listed.providers {
     if key == Road::Record.key() {
+      continue;
+    }
+
+    if key == Road::Federation.key() {
+      let carriage = match (roads.federation(), act, by) {
+        (Some(federation), ChatSend::Delete { .. }, Some(by)) => {
+          federation.delete(chat_id, message_id, by).await
+        }
+        (None, _, _) => Carriage::NoService,
+        _ => Carriage::NoVoice("a federated room carries no such act".to_owned()),
+      };
+      name(&key, carriage);
+
       continue;
     }
 
@@ -1063,6 +1094,15 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
 
   for key in listed.providers {
     if key == Road::Record.key() || delivery.standing.contains(&key) {
+      continue;
+    }
+
+    if key == Road::Federation.key() {
+      match roads.federation() {
+        Some(federation) => name(&key, federation.deliver(delivery).await),
+        None => name(&key, Carriage::NoService),
+      }
+
       continue;
     }
 

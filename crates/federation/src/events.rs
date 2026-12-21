@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::crypto::FileRef;
 use crate::crypto::Sealed;
 use crate::ids::{EventId, RoomId, ServerName, UserId};
 use crate::keys::{PublicKey, Purpose, ServerKeys, ServerSecret, Signature};
@@ -172,6 +173,14 @@ pub struct JoinContent {
   pub token: Option<InviteToken>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub owner: Option<UserId>,
+}
+
+/// The content of a profile_offer: the name the sender goes by and, where they have one, their picture.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileContent {
+  pub name: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub avatar: Option<FileRef>,
 }
 
 /// The content of a kick, an appointment and a dismissal.

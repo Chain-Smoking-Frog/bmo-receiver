@@ -40,6 +40,18 @@ pub struct Record {
   pub dialect: Dialect,
 }
 
+/// The road of a room shared with other servers.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Federation {
+  pub key: String,
+  pub label: String,
+  pub can: Vec<String>,
+  /// The largest file it takes.
+  pub file_bytes: u64,
+  pub shows: String,
+}
+
 /// The marks the receiver matches on.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -102,6 +114,7 @@ pub struct NameTag {
 #[serde(deny_unknown_fields)]
 pub struct Roads {
   pub record: Record,
+  pub federation: Federation,
   pub marks: Marks,
   pub name_tag: NameTag,
   pub pictures: Pictures,

@@ -2032,6 +2032,57 @@ pub fn openapi() -> Value {
     ]
   );
   add!(
+    "POST",
+    "/federation/rooms",
+    "makeFederatedRoom",
+    "Federation",
+    "A room shared with other servers made, the account its owner.",
+    vec![],
+    Some(generator.subschema_for::<Value>()),
+    vec![(201, json_answer::<Value>(&mut generator))],
+    vec!["unauthorized", "forbidden", "bad-request", "federation-off", "failed"]
+  );
+  add!(
+    "POST",
+    "/federation/joins",
+    "joinFederatedRoom",
+    "Federation",
+    "An account brought into the room an invite code names.",
+    vec![],
+    Some(generator.subschema_for::<Value>()),
+    vec![(201, json_answer::<Value>(&mut generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "federation-off",
+      "federation-unreached",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
+    "POST",
+    "/rooms/{roomId}/federation/invites",
+    "inviteToFederatedRoom",
+    "Federation",
+    "An invite code for a federated room, by an account that may invite.",
+    vec![path_parameter("roomId")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(201, json_answer::<Value>(&mut generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "federation-off",
+      "private-room",
+      "federation-unknown",
+      "federation-denied",
+      "failed"
+    ]
+  );
+  add!(
     "DELETE",
     "/rooms/{roomId}",
     "removeRoom",

@@ -1138,6 +1138,13 @@ pub async fn choose_providers(State(served): State<Served>, writable: WritableRo
 
   held(&receiver, room).await?;
 
+  // A federated room's road is its own, and no other room is put on it.
+  let federation = Road::Federation.key();
+  let chosen = receiver.roads().chosen(room).await.map_err(room_unread)?;
+  if chosen.iter().flatten().chain(&asked.providers).any(|key| key == federation) {
+    return Err(code(&RoomAdditionRefusal::ProvidersFixed { room }));
+  }
+
   // An added room's chat service was chosen as it was added, and stays (docs/receiver.md, 「A room's chat
   // providers」).
   if added::is_added(receiver.db(), room).await.map_err(store)? {

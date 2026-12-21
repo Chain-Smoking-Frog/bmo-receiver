@@ -4,85 +4,34 @@
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
-use axum::{
-  Router, extract::Request, http::StatusCode, middleware, middleware::Next, response::IntoResponse,
-};
-use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::federation::client::{Unreached, is_public};
 use bmo_receiver::federation::intake::{self, Events};
 use bmo_receiver::federation::rate::Rates;
-use bmo_receiver::federation::{Federation, outbox, store};
+use bmo_receiver::federation::{outbox, store};
 use bmo_receiver::now_ms;
-use bmo_receiver::receiver::Receiver;
-use bmo_receiver::routes::routes;
 use federation::events::{Body, Event, JoinContent, Kind};
-use federation::ids::{EventId, RoomId, ServerName, UserId};
+use federation::ids::{EventId, RoomId};
 use federation::permissions::INVITED;
 use federation::resolve::{Resolution, resolve};
 use federation::tokens::{InviteClaims, InviteToken, TokenId};
 use serde_json::{Value, json};
-use tempfile::TempDir;
 
-use crate::integration::common::Scratch;
-use crate::integration::common::queue::{TOKEN, as_console};
-use crate::integration::common::units::standing;
+use crate::integration::common::federation::{Server, server};
 
-struct Server {
-  _scratch: Scratch,
-  data: TempDir,
-  receiver: Receiver,
-  name: ServerName,
-  /// While set, every request to it is answered 503.
-  away: Arc<AtomicBool>,
+trait Speaking {
+  async fn events(&self, room: RoomId) -> Vec<Event>;
+  async fn room(&self, room: RoomId) -> Resolution;
+  async fn texts(&self, room: RoomId) -> BTreeSet<String>;
+  async fn say(&self, room: RoomId, text: &str) -> EventId;
+  async fn made(&self) -> RoomId;
+  fn invite(&self, room: RoomId) -> InviteToken;
+  async fn ask(&self, of: &Server, path: &str, content: Value) -> Result<Value, Unreached>;
+  async fn joins(&self, host: &Server, room: RoomId);
 }
 
-async fn server() -> Server {
-  let scratch = Scratch::unseeded().await;
-  let data = tempfile::tempdir().unwrap();
-  let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-  let name: ServerName = listener.local_addr().unwrap().to_string().parse().unwrap();
-  let federation = Federation::new(name.clone(), true, data.path().join("federation"));
-  let receiver = standing(scratch.db(), DataRoot::new(data.path()), vec![])
-    .receiver
-    .clone()
-    .in_federation(federation);
-  let away = Arc::new(AtomicBool::new(false));
-  let switch = away.clone();
-  let gate = move |request: Request, next: Next| {
-    let away = switch.load(Ordering::SeqCst);
-    async move {
-      match away {
-        true => StatusCode::SERVICE_UNAVAILABLE.into_response(),
-        false => next.run(request).await,
-      }
-    }
-  };
-  let app = Router::new()
-    .nest("/api", routes(receiver.clone(), as_console(TOKEN)))
-    .layer(middleware::from_fn(gate));
-  tokio::spawn(async move { axum::serve(listener, app).await });
-
-  Server {
-    _scratch: scratch,
-    data,
-    receiver,
-    name,
-    away,
-  }
-}
-
-impl Server {
-  fn federation(&self) -> &Federation {
-    self.receiver.federation().unwrap()
-  }
-
-  fn person(&self) -> UserId {
-    UserId::account(1, self.name.clone()).unwrap()
-  }
-
+impl Speaking for Server {
   async fn events(&self, room: RoomId) -> Vec<Event> {
     store::events(self.receiver.db(), room).await.unwrap()
   }
@@ -105,7 +54,9 @@ impl Server {
   async fn say(&self, room: RoomId, text: &str) -> EventId {
     let content = json!({ "text": text });
 
-    intake::emit(&self.receiver, room, self.person(), Kind::Message, content).await.unwrap()
+    intake::emit(self.receiver.db(), self.federation(), room, self.account(1), Kind::Message, content)
+      .await
+      .unwrap()
   }
 
   /// A room made on this server, its person the owner.
@@ -114,7 +65,7 @@ impl Server {
     let create = Body {
       room: None,
       kind: Kind::Create,
-      sender: self.person(),
+      sender: self.account(1),
       origin: self.name.clone(),
       prev: Vec::new(),
       auth: Vec::new(),
@@ -135,7 +86,7 @@ impl Server {
     let claims = InviteClaims {
       token_id: TokenId([7; 16]),
       room,
-      issuer: self.person(),
+      issuer: self.account(1),
       issuer_server: self.name.clone(),
       grants: INVITED.into(),
       expires_at: now_ms() + 60_000,
@@ -168,7 +119,7 @@ impl Server {
     let join = Body {
       room: Some(room),
       kind: Kind::Join,
-      sender: self.person(),
+      sender: self.account(1),
       origin: self.name.clone(),
       prev: serde_json::from_value(place["prev"].clone()).unwrap(),
       auth: Vec::new(),
@@ -182,14 +133,6 @@ impl Server {
     let answer: Events = serde_json::from_value(answer).unwrap();
     store::keep_room(self.receiver.db(), room, None, now_ms()).await.unwrap();
     intake::take(&self.receiver, room, answer.events, Some(&host.name)).await.unwrap();
-  }
-
-  async fn sends(&self, now: i64) {
-    outbox::tick(&self.receiver, now).await.unwrap();
-  }
-
-  async fn waiting(&self, to: &Server) -> usize {
-    store::waiting(self.receiver.db(), &to.name, 100).await.unwrap().len()
   }
 }
 

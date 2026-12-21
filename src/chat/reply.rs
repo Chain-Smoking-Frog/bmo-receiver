@@ -231,7 +231,7 @@ async fn carry(
   };
   // The number the answer went out as, and the number the room keeps it under.
   let numbers = match road {
-    Road::Record => receiver
+    Road::Record | Road::Federation => receiver
       .speech()
       .kept_carrying(&line, Carried::Send(send.clone()))
       .await

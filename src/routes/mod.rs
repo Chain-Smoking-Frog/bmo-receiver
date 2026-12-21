@@ -11,6 +11,7 @@ mod brain;
 mod briefing;
 mod console;
 mod events;
+mod federated_rooms;
 mod federation;
 mod figures;
 mod file_fills;
@@ -364,6 +365,13 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("PUT", "/room-holders/{holderName}", put(instructions::declare)),
     ("POST", "/sends", post(sends)),
     ("POST", "/rooms/{roomId}/words", persons_words(post(accounts::words))),
+    ("POST", "/federation/rooms", persons_words(post(federated_rooms::create))),
+    ("POST", "/federation/joins", persons_words(post(federated_rooms::join))),
+    (
+      "POST",
+      "/rooms/{roomId}/federation/invites",
+      persons_words(post(federated_rooms::invite)),
+    ),
     (
       "POST",
       "/rooms/{roomId}/word-files",

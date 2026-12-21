@@ -438,12 +438,13 @@ async fn every_column_the_move_must_know_is_declared() {
   // The columns whose name says one of them and which hold another thing: a room's number on the road or its
   // name among servers, the note a
   // message wore, a picture set's file and what is read of a setting.
-  const APART: [(&str, &str); 11] = [
+  const APART: [(&str, &str); 12] = [
     ("federation_rooms", "room_id"),
     ("federation_events", "room_id"),
     ("federation_outbox", "room_id"),
     ("federation_epochs", "room_id"),
     ("federation_media", "room_id"),
+    ("federation_messages", "room_id"),
     ("agent_avatar_sets", "path"),
     ("avatar_sets", "path"),
     ("reload_pending", "path"),

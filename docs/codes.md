@@ -153,6 +153,7 @@ family. No code carries a sentence in a room's language.
 | `federation-rate` | 429 | `server` | the server asked too often in a minute |
 | `federation-unknown` | 404 | | this server holds no such room or file |
 | `federation-not-member` | 403 | `server` | the server has no member in the room |
+| `federation-unreached` | 502 | `why` | no server of an invite code took the join |
 | `federation-denied` | 403 | `why` | the room's rules do not take what was sent |
 
 ### FileFillRefusal

@@ -34,6 +34,16 @@ audio_source = "agent:audio"
 text_limit = 4096
 writing = "This room shows your markdown as you wrote it: the marks stand as marks, and nothing converts or escapes them."
 
+# A room shared with other servers (docs/federation.md): its words are kept in the room's record and carried,
+# encrypted, to the room's other servers. The key, the label, the verbs a send answering into it performs, the
+# largest file it takes and what a send is told of who reads it.
+[federation]
+key = "federation"
+label = "a federated room"
+can = ["text", "replyTo", "photo", "album", "document", "audio", "voice", "sticker", "delete"]
+file_bytes = 15000000
+shows = "What you say in this round is kept in the room's record and carried to the other servers of the room, whose people read it."
+
 # The marks the receiver matches on: what a chat service keeps a picture and a voice under where no caption says
 # them, read to find a picture's row to repair and a voice line.
 [marks]

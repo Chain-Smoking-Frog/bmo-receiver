@@ -1002,6 +1002,15 @@ answers `federation-off`.
 | `POST /federation/v1/rooms/{room}/join` | `token`, or `join`, the signed join event | `prev` and `depth` the join follows, or the room's `events` |
 | `GET /federation/v1/media/{hash}` | | the encrypted file's bytes |
 
+A person's own federated rooms are made and come into behind the bearer, under the console relay's credential or
+a key that holds a person's words.
+
+| Route | Takes | Answers |
+|---|---|---|
+| `POST /federation/rooms` | `account`, `title` | `room`, the new room with the account its owner |
+| `POST /federation/joins` | `account`, `code` | `room`, the room the code names, joined |
+| `POST /rooms/{roomId}/federation/invites` | `by`, and `grants`, `hours` (24, at most 720) where given | `code` and `expiresAt` |
+
 ## The voice briefing
 
 | Route | Body | Answers |
