@@ -2126,7 +2126,7 @@ pub fn openapi() -> Value {
     "appointFederatedAdmin",
     "Federation",
     "A member appointed an admin by the owner.",
-    vec![path_parameter("roomId"), path_parameter("user")],
+    vec![path_parameter("roomId"), name_parameter("user")],
     Some(generator.subschema_for::<Value>()),
     vec![(204, empty_answer())],
     vec![
@@ -2145,7 +2145,7 @@ pub fn openapi() -> Value {
     "dismissFederatedAdmin",
     "Federation",
     "An admin dismissed by the owner.",
-    vec![path_parameter("roomId"), path_parameter("user")],
+    vec![path_parameter("roomId"), name_parameter("user")],
     None,
     vec![(204, empty_answer())],
     vec![
@@ -2164,7 +2164,7 @@ pub fn openapi() -> Value {
     "setFederatedGrants",
     "Federation",
     "The permissions a member holds from now on.",
-    vec![path_parameter("roomId"), path_parameter("user")],
+    vec![path_parameter("roomId"), name_parameter("user")],
     Some(generator.subschema_for::<Value>()),
     vec![(204, empty_answer())],
     vec![
@@ -2221,7 +2221,7 @@ pub fn openapi() -> Value {
     "revokeFederatedInvite",
     "Federation",
     "An invite code taken back.",
-    vec![path_parameter("roomId"), path_parameter("tokenId")],
+    vec![path_parameter("roomId"), name_parameter("tokenId")],
     None,
     vec![(204, empty_answer())],
     vec![

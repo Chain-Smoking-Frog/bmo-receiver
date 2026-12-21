@@ -7102,7 +7102,7 @@ export interface operations {
             header?: never;
             path: {
                 roomId: number;
-                user: number;
+                user: string;
             };
             cookie?: never;
         };
@@ -7136,7 +7136,7 @@ export interface operations {
             header?: never;
             path: {
                 roomId: number;
-                user: number;
+                user: string;
             };
             cookie?: never;
         };
@@ -7166,7 +7166,7 @@ export interface operations {
             header?: never;
             path: {
                 roomId: number;
-                user: number;
+                user: string;
             };
             cookie?: never;
         };
@@ -7235,7 +7235,7 @@ export interface operations {
             header?: never;
             path: {
                 roomId: number;
-                tokenId: number;
+                tokenId: string;
             };
             cookie?: never;
         };
