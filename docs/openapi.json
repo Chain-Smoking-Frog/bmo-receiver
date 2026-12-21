@@ -3697,6 +3697,11 @@
               "null"
             ]
           },
+          "personAndSupervisor": {
+            "default": false,
+            "description": "Whether the room holds one person and one supervisor, a private room among them: the room a console shows\nas a one-to-one.",
+            "type": "boolean"
+          },
           "pinned": {
             "type": "boolean"
           },
@@ -3759,6 +3764,7 @@
           "added",
           "privateOf",
           "sealed",
+          "personAndSupervisor",
           "ownProgram",
           "listed",
           "avatarMode",
