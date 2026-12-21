@@ -217,11 +217,10 @@ talk」).
   who spoke and holds an unrecognised voice's number only for as long as the talk goes on.
 - **A recognised voice is shown beside the sender, never instead of them.** The message's `sender_id`, `sender_name`
   and everything judged from them, the owner's rights included, stay those of the account that sent the recording. The
-  message's `heard_speaker` is the shown name of the person the voice belongs to, and `heard_unknown` the number of an
-  unrecognised voice within its talk.
-- **Nothing is shown for a voice alone.** The sender's own voice in a talk of one voice and an unrecognised voice alone in
-  its talk leave both null. Another account's voice, or any recognised voice once the talk has heard two, shows its
-  name, and an unrecognised voice among two or more shows its number.
+  message's `heard_speaker` is the shown name of the person the voice belongs to. `heard_unknown`, the number of an
+  unrecognised voice within its talk, is carried only by lines that already hold one: a live turn sets none.
+- **Only another account's voice is shown.** A voice recognised as another account's shows its person's name; the
+  sender's own voice and an unrecognised voice leave both null, however many voices the talk has heard.
 - **The agent is told in words that grant nothing:** a live turn's line and a round's note for the message carry the
   policy's `voice_heard_as` or `voice_heard_unknown` phrase, which says the voice was only recognised.
 

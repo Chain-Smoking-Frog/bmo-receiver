@@ -40,13 +40,12 @@ pub async fn mark_speaker(
   db: &DatabaseConnection,
   chat_id: i64,
   message_id: i64,
-  speaker: Option<&str>,
-  unknown: Option<i64>,
+  speaker: &str,
 ) -> Result<(), Fault> {
   run(
     db,
-    r#"UPDATE "messages" SET "heard_speaker" = $3, "heard_unknown" = $4 WHERE "chat_id" = $1 AND "message_id" = $2"#,
-    vec![chat_id.into(), message_id.into(), speaker.into(), unknown.into()],
+    r#"UPDATE "messages" SET "heard_speaker" = $3 WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![chat_id.into(), message_id.into(), speaker.into()],
   )
   .await
   .map(drop)

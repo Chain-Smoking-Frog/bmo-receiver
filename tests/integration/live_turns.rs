@@ -574,13 +574,13 @@ async fn a_voice_taken_for_another_account_is_shown_while_the_sender_and_rights_
 }
 
 #[tokio::test]
-async fn an_unknown_voice_alone_in_its_talk_and_the_senders_own_voice_alone_show_nothing() {
+async fn an_unknown_voice_alone_and_the_senders_own_voice_show_nothing() {
   let (scratch, front) = front("who is this").await;
 
   speaking(&front, None, Some(1), 1);
   answering(&front, &[words("Hi."), LiveEvent::Ended]);
   told(turn(&front, ROOM, 0).await.1).await;
-  speaking(&front, Some(&OWNERS_ACCOUNT.to_string()), None, 1);
+  speaking(&front, Some(&OWNERS_ACCOUNT.to_string()), None, 2);
   answering(&front, &[words("Hi."), LiveEvent::Ended]);
 
   let mut frames = turn(&front, ROOM, 0).await.1;
@@ -599,7 +599,7 @@ async fn an_unknown_voice_alone_in_its_talk_and_the_senders_own_voice_alone_show
 }
 
 #[tokio::test]
-async fn an_unknown_voice_among_several_is_numbered_and_the_round_reads_it_as_a_note() {
+async fn an_unknown_voice_among_several_shows_nothing_and_the_round_reads_no_note() {
   let (scratch, front) = front("who is this").await;
 
   speaking(&front, None, Some(2), 3);
@@ -610,12 +610,12 @@ async fn an_unknown_voice_among_several_is_numbered_and_the_round_reads_it_as_a_
   told(frames).await;
 
   assert!(heard["heardSpeaker"].is_null());
-  assert_eq!(heard["heardUnknown"], 2);
-  assert!(shown(&scratch).await[0].ends_with("|-|2"));
+  assert!(heard["heardUnknown"].is_null());
+  assert!(shown(&scratch).await[0].ends_with("|-|-"));
 
   let asked = front.standing.agency.live_asked.lock().unwrap().clone();
 
-  assert_eq!(asked[0].1.said, "(unknown voice 2) who is this");
+  assert_eq!(asked[0].1.said, "who is this");
 
   let message = rows::message(front.receiver().db(), ROOM, heard["messageId"].as_i64().unwrap(), "record")
     .await
@@ -628,7 +628,7 @@ async fn an_unknown_voice_among_several_is_numbered_and_the_round_reads_it_as_a_
   .await
   .unwrap();
 
-  assert!(lines[0].lines().any(|line| line == "unknown voice 2"), "{}", lines[0]);
+  assert!(!lines[0].contains("unknown voice"), "{}", lines[0]);
 }
 
 // The next recording judged as this voice of the talk, under this utterance number.

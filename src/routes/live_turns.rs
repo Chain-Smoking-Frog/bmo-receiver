@@ -251,11 +251,10 @@ impl Utterance {
 
     line["messageId"] = json!(kept.message_id);
 
-    let (named, unknown) = self.shown(heard.speaker.as_ref()).await;
+    let named = self.shown(heard.speaker.as_ref()).await;
 
-    if named.is_some() || unknown.is_some() {
-      let marked =
-        live::mark_speaker(self.receiver.db(), self.room, kept.message_id, named.as_deref(), unknown);
+    if let Some(name) = named.as_deref() {
+      let marked = live::mark_speaker(self.receiver.db(), self.room, kept.message_id, name);
 
       if let Err(why) = marked.await {
         eprintln!("chat {}: the voice of a live turn was not kept: {}", self.room, why.detail);
@@ -271,7 +270,7 @@ impl Utterance {
           "text": text,
           "hearMs": hear_ms,
           "heardSpeaker": named,
-          "heardUnknown": unknown,
+          "heardUnknown": null,
         }),
       ))
       .await;
@@ -328,27 +327,16 @@ impl Utterance {
     format!("{}-{}", self.room, self.since)
   }
 
-  // Who to show as the speaker, and the number of an unrecognised voice. A voice of the sender's own account in a talk
-  // of one voice, and an unrecognised voice alone in its talk, show nothing; every other recognised voice shows the
-  // shown name of its person, and an unrecognised voice among several its number.
-  async fn shown(&self, speaker: Option<&Speaker>) -> (Option<String>, Option<i64>) {
-    let Some(speaker) = speaker else {
-      return (None, None);
-    };
-    let several = speaker.voices >= 2;
-    let unknown = speaker.unknown.filter(|_| several);
-    let Some(key) = speaker.key.as_deref() else {
-      return (None, unknown);
-    };
+  // Who to show as the speaker: the shown name of another account's recognised voice. The sender's own voice and an
+  // unrecognised one show nothing.
+  async fn shown(&self, speaker: Option<&Speaker>) -> Option<String> {
+    let key = speaker?.key.as_deref()?;
 
-    if key == self.account.to_string() && !several {
-      return (None, None);
+    if key == self.account.to_string() {
+      return None;
     }
 
-    match voices::named(&self.receiver, key).await {
-      Some(name) => (Some(name), None),
-      None => (None, unknown),
-    }
+    voices::named(&self.receiver, key).await
   }
 
   // The recording kept as the person's voice message with what was heard already on it, waking nobody.
