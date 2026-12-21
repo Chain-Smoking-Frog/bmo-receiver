@@ -3524,6 +3524,12 @@ export interface components {
              * @default null
              */
             pair: number[] | null;
+            /**
+             * @description Whether the room holds one person and one supervisor, a private room among them: the room a console shows
+             *     as a one-to-one.
+             * @default false
+             */
+            personAndSupervisor: boolean;
             pinned: boolean;
             /**
              * Format: int64
