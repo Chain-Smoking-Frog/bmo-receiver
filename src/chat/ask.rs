@@ -642,7 +642,9 @@ impl Carry {
     // whose it was: the round's own where the send went in, the run holding the session where it was refused.
     let mut early: Option<Value> = None;
     let mut look = tokio::time::interval(self.look.max(Duration::from_millis(1)));
-    let mut quiet_until: Option<tokio::time::Instant> = None;
+    // The push under way, polled beside the stream and the look so a slow answer stops neither.
+    let mut pushing: Option<BoxFuture<'_, Offered>> = None;
+    let mut last_said: Option<Said> = None;
 
     look.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
@@ -745,46 +747,55 @@ impl Carry {
 
           false
         }
-        _ = look.tick() => {
-          let running = followed.run();
-          let asked = running.is_some() && quiet_until.is_none_or(|until| tokio::time::Instant::now() >= until);
-          let mut offered = Offered::default();
+        offered = async {
+          match pushing.as_mut() {
+            Some(push) => push.await,
+            None => std::future::pending().await,
+          }
+        } => {
+          pushing = None;
 
-          if asked {
-            offered = pushed(agency.as_ref(), &session.id, follower).await;
-            quiet_until = offered.quiet_until;
+          if let Some(said) = offered.said {
+            if said != Said::Delivered && last_said != Some(said) {
+              println!(
+                "chat {chat_id}: words pushed into the working send were answered {said:?}; they are offered again"
+              );
+            }
+
+            last_said = Some(said);
           }
 
-          // The agency no longer works the send and the stream told no end of it: the round re-attaches and
-          // reads the end the agency kept. A push that went in answers that the run stands going; a look
-          // that carried no words reads the run's output, and a run read gone, or a send answered whose run no
-          // event ever named, cuts the following — its re-attachment may still give the end whole off the events
-          // kept. While the send's own request is still open the agency holds the round, and no look cuts it: the
-          // request's answer or its loss is what ends the wait.
-          let gone = match running {
+          // A push answered that no such run is going says so of a send that answered; a look that carried no
+          // words asked the agency nothing, so the run's output is read for it.
+          let gone = match followed.run() {
             Some(_) if offered.run_gone => sent_done,
             Some(_) if offered.unasked && sent_done => match followed.probe().await {
               Probed::Gone => true,
               Probed::Going => false,
             },
-            None => delivered.is_some(),
             _ => false,
           };
 
           if gone {
-            match (running, delivered.is_some()) {
-              (Some(run), _) => eprintln!(
-                "session {}: run {run} is no longer going and no end of it was heard; re-attaching to read it",
-                session.id
-              ),
-              (None, true) => eprintln!(
-                "session {}: its send answered and no run of it was ever named; re-attaching to read what stands",
-                session.id
-              ),
-              (None, false) => {}
-            }
+            cut_unheard(&mut followed, &session.id);
+          }
 
-            followed.cut();
+          false
+        }
+        _ = follower.arrived(), if pushing.is_none() && followed.run().is_some() => {
+          pushing = Some(Box::pin(pushed(agency.as_ref(), &session.id, follower)));
+
+          false
+        }
+        _ = look.tick() => {
+          match followed.run() {
+            Some(_) if pushing.is_none() => {
+              pushing = Some(Box::pin(pushed(agency.as_ref(), &session.id, follower)));
+            }
+            // A send answered whose run no event ever named cuts the following; while its request is still open
+            // the agency holds the round, and no look cuts it.
+            None if delivered.is_some() => cut_unheard(&mut followed, &session.id),
+            _ => {}
           }
 
           true
@@ -863,6 +874,14 @@ impl Carry {
         }
       }
     }
+
+    // The agency may already have taken what a push under way carries, so its answer settles before the round
+    // does: words given back unanswered would be handed a second time.
+    if let Some(push) = pushing.take() {
+      push.await;
+    }
+
+    drop(pushing);
 
     let run = followed.run();
     let cut = followed.was_severed();
@@ -989,15 +1008,30 @@ impl Carry {
   }
 }
 
-/// What became of an offer of the words that came for the lane's rooms while a round works: the moment before
-/// which nothing more is offered, where a send waiting on a person, a refusal or a push that failed asks for that
-/// gap, whether the agency answered that no such run is going, and whether the look had no words at all and
-/// therefore asked the agency nothing.
+/// What became of an offer of the words that came for the lane's rooms while a round works: what the agency said
+/// of them, a push that failed counting as refused, whether it answered that no such run is going, and whether the
+/// look had no words at all and therefore asked the agency nothing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Offered {
-  pub quiet_until: Option<tokio::time::Instant>,
+  pub said: Option<Said>,
   pub run_gone: bool,
   pub unasked: bool,
+}
+
+// A run the stream told no end of, which the round re-attaches to and reads the end the agency kept.
+fn cut_unheard(followed: &mut Followed, session: &str) {
+  match followed.run() {
+    Some(run) => {
+      eprintln!(
+        "session {session}: run {run} is no longer going and no end of it was heard; re-attaching to read it"
+      )
+    }
+    None => eprintln!(
+      "session {session}: its send answered and no run of it was ever named; re-attaching to read what stands"
+    ),
+  }
+
+  followed.cut();
 }
 
 /// The words that came for the lane's rooms while its round works, offered to its send and settled on what the
@@ -1029,8 +1063,7 @@ pub async fn pushed(agency: &dyn Agency, session: &str, aside: &dyn Aside) -> Of
   aside.settle(said.into()).await;
 
   Offered {
-    quiet_until: matches!(said, Said::Waiting | Said::Refused)
-      .then(|| tokio::time::Instant::now() + Duration::from_millis(CHAT_ROUND.pushing.refused_gap_ms)),
+    said: Some(said),
     run_gone,
     unasked: false,
   }

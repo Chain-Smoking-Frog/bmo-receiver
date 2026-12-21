@@ -117,7 +117,7 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
 ## What came in meanwhile
 
 - **Words that come while the send works go into it.** Words the room queue hands over while a send of the lane's
-  round works, the working room's own and any other room's on the same lane, are pushed into it at its next look
+  round works, the working room's own and any other room's on the same lane, are pushed into it as they arrive
   (`docs/bmo-window.md`, 「The openings」, `push`): the paragraph is the lines a round's own send carries, chat lines
   and system lines in the order they arrived, each chat line keeping its room tag, and the agent's program takes them
   between tool calls. The send takes the quiet instructions delivered meanwhile for the working room in the same
@@ -128,10 +128,10 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   own sends. Another room's messages are read in that room's own conversation: its read mark advances, its
   conversation is marked answered and its queued mark clears, and it opens no round for them; its message batch,
   read position and window stay that room's.
-- **All waiting words join.** Every waiting word of the lane goes into its working send at the next look, whatever
+- **All waiting words join.** Every waiting word of the lane goes into its working send as it arrives, whatever
   its sender and room; each line names the room and sender it came under, and the agent judges who spoke.
 - **What no push put in waits in its own room.** Words the send refused or met with a wait on a person wait in
-  their own room's buffer and are offered again every `refused_gap_ms` (`chat-round.toml`, `[pushing]`) while the
+  their own room's buffer and are offered again every `look_ms` (`chat-round.toml`, `[pushing]`) while the
   send works. What it has not taken by its end, as where its provider takes no words while it works, opens that
   room's next round. Where another room waits for the lane, the next round takes the lane after the rooms
   already waiting for it.

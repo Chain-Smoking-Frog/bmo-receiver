@@ -1,4 +1,4 @@
-//! Words that arrive while a round's send is working, put into that run at its next look rather than held for
+//! Words that arrive while a round's send is working, put into that run as they arrive rather than held for
 //! the next round (the agency's `docs/agent-control.md`, 「Words that arrive while a round is working」;
 //! docs/bmo-window.md, 「The openings」, `push`): the one paragraph they go in as, the chat and system lines a round's
 //! own send carries, in the order they arrived, with no marker, count or scope line of their own.

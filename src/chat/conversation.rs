@@ -973,6 +973,8 @@ struct Inner {
   noting: Arc<dyn Noting>,
   health: Arc<dyn Health>,
   orders: Arc<dyn Orders>,
+  // Rung as words or a quiet instruction come in.
+  arrived: tokio::sync::Notify,
 }
 
 /// One lane of a conversational agent's conversations, every room's of the lane in one: cloned freely, every clone
@@ -1004,6 +1006,7 @@ impl Conversations {
       hooks,
       timings,
       state: Mutex::new(State::default()),
+      arrived: tokio::sync::Notify::new(),
       round: tokio::sync::Mutex::new(()),
       queue_hold: Arc::default(),
     }))
@@ -1598,6 +1601,7 @@ impl Conversations {
         conv.window_until = called;
         self.set_deadline(&mut conv, chat_id, window);
         state.active.insert(chat_id, conv);
+        self.ring();
         true
       }
     };
@@ -1605,6 +1609,12 @@ impl Conversations {
     if pumps {
       self.spawn_pump(chat_id);
     }
+  }
+
+  // Words or a quiet instruction have just come in: the working round's look pushes them without waiting for its
+  // next tick. The permit is kept where no look waits yet.
+  fn ring(&self) {
+    self.0.arrived.notify_one();
   }
 
   async fn forward(&self, message: Inbound) {
@@ -1620,6 +1630,7 @@ impl Conversations {
       }
 
       conv.buffer.push(message);
+      self.ring();
 
       // The conversation lives on while its room is let in, but the room speaking does not open the window.
       let restarts = conv.answered;
@@ -1662,6 +1673,7 @@ impl Conversations {
           conv.instruction_ids.extend(id);
           conv.instruction_roads.extend(via.clone());
           conv.instruction_events.extend(events.clone());
+          self.ring();
           (true, !conv.in_flight)
         }
         None => (false, false),
@@ -1722,6 +1734,8 @@ impl Conversations {
         }
       }
     };
+
+    self.ring();
 
     if pumps {
       self.spawn_pump(chat_id);
@@ -3415,7 +3429,7 @@ struct Offered {
 
 // What follows a round's send on its conversation's behalf: the round's picture published to the room's screens
 // only where it changed, standing for a screen that connects later until the round ends, and what the rooms of the
-// lane say meanwhile put into the round at its next look.
+// lane say meanwhile put into the round as they arrive.
 pub struct Follower {
   conversations: Conversations,
   chat_id: i64,
@@ -3438,6 +3452,11 @@ impl Follower {
 
   fn offered(&self) -> MutexGuard<'_, Option<Offered>> {
     self.offered.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  /// Waits until words or a quiet instruction come into the lane.
+  pub async fn arrived(&self) {
+    self.conversations.0.arrived.notified().await;
   }
 
   // What came for the lane's rooms while the round works, taken where the round still takes it (docs/bmo-window.md,

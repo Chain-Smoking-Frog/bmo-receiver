@@ -339,27 +339,72 @@ async fn words_a_waiting_send_did_not_take_are_offered_again_and_go_into_it() {
   round.hear(1, FIRST).await;
   until("the first send", || round.session.working()).await;
   round.hear(2, LATER).await;
-  until("the words back in the room", || {
-    round.pushes().len() == 1 && round.runner.of(AGENT).buffered(OWNER) == [2]
-  })
-  .await;
+  until("the words offered again while the send waits", || round.pushes().len() >= 2).await;
 
-  // The wait on the person is over, and so is the policy's gap.
+  // The wait on the person is over.
   *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
-  tokio::time::pause();
-  tokio::time::advance(Duration::from_millis(CHAT_ROUND.pushing.refused_gap_ms)).await;
-  tokio::time::resume();
-  until("the words offered again", || {
-    round.pushes().len() == 2 && round.runner.of(AGENT).buffered(OWNER).is_empty()
-  })
-  .await;
+  until("the words taken", || round.runner.of(AGENT).buffered(OWNER).is_empty()).await;
   round.session.let_go();
   until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
 
   let prompts = round.session.prompts();
 
-  assert!(round.pushes()[1].1.contains(LATER), "{:?}", round.pushes());
+  assert!(round.pushes().last().unwrap().1.contains(LATER), "{:?}", round.pushes());
   assert_eq!(prompts.len(), 1, "the words open no next round: {prompts:#?}");
+}
+
+#[tokio::test]
+async fn words_are_pushed_as_they_arrive_without_waiting_for_the_look() {
+  let hourly = Timings {
+    look: Duration::from_secs(3600),
+    ..timings()
+  };
+  let round = Round::stood(hourly, StandInSession::new(SESSION, ANSWER), None).await;
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  round
+    .runner
+    .of(AGENT)
+    .instruct(OWNER, "a line of the system's".to_owned(), None, None, vec![])
+    .await;
+  until("the first send", || round.session.working()).await;
+  round.hear(2, LATER).await;
+  until("the words pushed", || round.pushes().iter().any(|(_, words)| words.contains(LATER))).await;
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
+
+  assert_eq!(round.session.prompts().len(), 1);
+}
+
+#[tokio::test]
+async fn a_push_awaiting_its_answer_stops_no_look_and_settles_before_its_round_does() {
+  let events = Arc::new(Events::new());
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), Some(events.clone())).await;
+  let held = Arc::new(tokio::sync::Notify::new());
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  *round.standing.agency.held_pushes.lock().unwrap() = Some(held.clone());
+  round.hear(1, FIRST).await;
+  until("the first send", || round.session.working()).await;
+  until("the run named and its log read", || !told(&events, "run-progress").is_empty()).await;
+  round.hear(2, LATER).await;
+  until("the push under way", || round.pushes().len() == 1).await;
+
+  thought(&round, 1, "the program is at work");
+  until("the log read while the push is unanswered", || {
+    !told(&events, "message-changed").is_empty()
+  })
+  .await;
+
+  round.session.let_go();
+  until("the send's end", || !round.session.working()).await;
+  // The end is read while the push is still unanswered.
+  tokio::time::sleep(Duration::from_millis(50)).await;
+  held.notify_one();
+  until("the round's end", || round.runner.idle()).await;
+
+  assert_eq!(round.session.prompts().len(), 1, "the words the send took open no second round");
+  assert_eq!(round.pushes().len(), 1);
 }
 
 async fn pushed_into(answer: &str) -> (Round, Arc<Events>, Value) {

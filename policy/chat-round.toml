@@ -124,12 +124,11 @@ tag = "session"
 line = "round cut at {at}: {cause}"
 rest = "the usage rest, which has now lifted"
 
-# How often a working round is offered the words that came for its room while it works and its run's log is read
-# for its picture, in milliseconds, and how long it is offered none after the agency answered a push `waiting` or
-# `refused`, since each offer composes its words afresh.
+# Words that come while a round works are pushed into its send as they arrive. This is how often, in
+# milliseconds, the round looks at the send besides: words answered `waiting` or `refused` are offered again, and
+# the run's log is read for its picture.
 [pushing]
 look_ms = 1000
-refused_gap_ms = 10000
 
 # How a send cut from the round that follows it is re-attached to (docs/bmo-window.md, 「Quiet instruction」): how
 # long the round waits between two tries while the agency answers nothing, in milliseconds, and how long it keeps

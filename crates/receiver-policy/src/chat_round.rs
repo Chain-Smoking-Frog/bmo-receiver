@@ -163,7 +163,6 @@ pub struct Cut {
 #[serde(deny_unknown_fields)]
 pub struct Pushing {
   pub look_ms: u64,
-  pub refused_gap_ms: u64,
 }
 
 /// How a send cut from the round that follows it is re-attached to: the wait between two tries while the agency

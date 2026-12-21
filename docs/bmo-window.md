@@ -50,7 +50,7 @@ flowchart TB
 - **A room's words** reach the conversation from the chat services through the room queue, from the start-up
   backlog, and from the web console's own chat service.
 - **A room's words do not wait for the round that is working.** Words the room queue hands over while a send of
-  the lane's round works go into that send at its next look, from the working room or any other room of the same
+  the lane's round works go into that send as they arrive, from the working room or any other room of the same
   lane, each line keeping its own room tag, in one paragraph with any quiet instruction pushed with them from the
   working room alone (「The openings」, `push`), and the agent judges each itself; what no push puts in waits for
   its own room's next round (`docs/instruction.md`, 「What came in meanwhile」).
@@ -386,7 +386,7 @@ read from the brain itself.
 ## The openings
 
 - **`round`**: a room's words, its quiet instructions, or both, as lines in the order they arrived.
-- **`push`**: what came for the lane's rooms while a send of its round works, put into that send at its next look,
+- **`push`**: what came for the lane's rooms while a send of its round works, put into that send as it arrives,
   where the agent's program takes it between tool calls.
   - **What it carries.** The waiting words of every room on the lane the room queue handed over since the send
     went out, the working room's first, and the quiet instructions delivered meanwhile for the working room, in one
@@ -401,8 +401,10 @@ read from the brain itself.
   - **Which sends take it.** The round's own send takes the lane's waiting words and the working room's quiet
     instructions; the sends of the session's own work take no push, and words that come while they work wait
     (`docs/instruction.md`, 「What came in meanwhile」).
-  - **Only while the send works.** The round looks at its working send every `look_ms` (`chat-round.toml`,
-    `[pushing]`), and offers nothing for `refused_gap_ms` after a push the send did not take. The agency decides
+  - **Only while the send works.** Words and quiet instructions are pushed as they arrive, and the round looks at
+    its working send every `look_ms` (`chat-round.toml`, `[pushing]`) besides, offering again what the send did not
+    take. A push awaiting its answer stops neither the send's events nor the look, and the round settles only once
+    it is answered. A `waiting` or `refused` answer is written to the journal when it changes. The agency decides
     twice whether the send still works and puts the words in only where the send's provider declares that it
     takes words mid-send; a provider that does not answers every push refused, and its words wait for the next
     round. A push that went in is waited on, bounded, until the session's record holds it.
@@ -420,7 +422,7 @@ read from the brain itself.
     rows the round took and is settled with the round, under its name.
   - **What the agency answers.** Words it answers `delivered` are the round's from then on; words it answers
     `waiting` or `refused` go back to the front of what waits in their own rooms and are offered to the send again
-    after the gap, and what it has not taken by its end waits for the next round (`docs/boundary-api.md`,
+    at the next look, and what it has not taken by its end waits for the next round (`docs/boundary-api.md`,
     「The agency」). Until the agency answers, the words a push took stand with the
     working send rather than with the push alone, so an agent's reset reaches them: a cut-off heard meanwhile
     lets them go unread with everything else waiting for the agent (`docs/wake.md`, 「An agent's reset」), a push

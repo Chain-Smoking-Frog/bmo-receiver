@@ -21,7 +21,7 @@
   a program of its own, whose runs go on a lane of their own (「A room with a program of its own」 below).
 - **One window:** every send put into the session, whatever brought it, is composed by one module and handed the
   same memories and reference (`docs/bmo-window.md`).
-- **Words that arrive while a round works** go into the working send at its next look where the program takes
+- **Words that arrive while a round works** go into the working send as they arrive where the program takes
   words mid-send: the words of any room of the same lane, each line keeping its own room tag, and the working
   room's quiet instructions, where they keep the standing and the tools the round's prompt declared. A room
   keeping a program of its own is a lane of its own, and its words wait for its own round. The round's answer
