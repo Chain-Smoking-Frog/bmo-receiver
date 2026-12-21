@@ -65,6 +65,34 @@ pub async fn identity(db: &DatabaseConnection, account: i64) -> Result<i64, Faul
   }
 }
 
+/// A record identity of its own for a person with no account, first heard by their voice, named `name`.
+pub async fn guest(db: &DatabaseConnection, name: &str) -> Result<i64, Fault> {
+  let road = Road::Record.key();
+  let user = format!("voice:{:032x}", rand::random::<u128>());
+  let mut fault = None;
+
+  for _ in 0..TRIES {
+    let sender = next_sender(db, road).await?;
+    let made = run(
+      db,
+      r#"INSERT INTO "provider_users" ("provider", "user_id", "sender_id") VALUES ($1, $2, $3)"#,
+      vec![road.into(), user.clone().into(), sender.into()],
+    )
+    .await;
+
+    match made {
+      Ok(_) => {
+        name_identity(db, sender, name).await?;
+
+        return Ok(sender);
+      }
+      Err(why) => fault = Some(why),
+    }
+  }
+
+  Err(fault.unwrap_or_else(|| Fault::new("a person heard by voice was given no identity")))
+}
+
 /// The name a record identity goes by from now: given by `PUT /accounts/{account}/identity` and by every word, file
 /// or forward of the account that carries one, so every reading of the person's name answers the latest of them.
 pub async fn name_identity(db: &DatabaseConnection, sender: i64, name: &str) -> Result<(), Fault> {

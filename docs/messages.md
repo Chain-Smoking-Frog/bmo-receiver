@@ -216,13 +216,30 @@ talk」).
   who spoke and holds an unrecognised voice's number only for as long as the talk goes on.
 - **A recognised voice is shown beside the sender, never instead of them.** The message's `sender_id`, `sender_name`
   and everything judged from them, the owner's rights included, stay those of the account that sent the recording. The
-  message's `heard_speaker` is the shown name of the account the voice belongs to, and `heard_unknown` the number of an
+  message's `heard_speaker` is the shown name of the person the voice belongs to, and `heard_unknown` the number of an
   unrecognised voice within its talk.
 - **Nothing is shown for a voice alone.** The sender's own voice in a talk of one voice and an unrecognised voice alone in
   its talk leave both null. Another account's voice, or any recognised voice once the talk has heard two, shows its
   name, and an unrecognised voice among two or more shows its number.
 - **The agent is told in words that grant nothing:** a live turn's line and a round's note for the message carry the
   policy's `voice_heard_as` or `voice_heard_unknown` phrase, which says the voice was only recognised.
+
+## Claiming a voice
+
+A voice print is made from a live talk alone, out of what a person said to the agent (the voice's
+`docs/boundary-api.md`, 「Voice prints」).
+
+- **The live answer says how a turn was taken:** `passed` for talk not meant for the agent, `claimed` for a speaker
+  saying the voice is theirs, with their name where they are not the talk's account.
+- **A passed turn feeds nothing:** it is handed on to nobody and its voice goes into no print and no link; neither
+  does a turn whose answer did not come to its end.
+- **An answered turn's utterance is held under its voice** of the talk, and a recognised voice's print takes it in at
+  once.
+- **A claim saves the voice** under the account's number, or for another person under `sender:<id>`, a record identity
+  made for them with their name. What the voice said to the agent in the talk is learned with the policy's
+  `spoken_claim_consent`. A voice recognised as another person's, or too short to be judged, is saved as nobody's.
+- **A saved voice is linked to the person** in the agent's brain as a fact about them, and recorded in `voice_links`.
+- **None of this grants anything:** a voice only recognised holds no right.
 
 ## Every kind of message
 

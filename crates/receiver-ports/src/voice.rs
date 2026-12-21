@@ -1,9 +1,10 @@
 //! The voice engine's port: a briefing taken in and read, its sound fetched and its line named, the briefings a line
-//! holds looked up, and the briefings of one kind stopped, in every room or in one (`docs/boundary-api.md`,
+//! holds looked up, and the briefings of one kind stopped, in every room or in one, and a voice print learned (`docs/boundary-api.md`,
 //! 「The voice engine」; the voice's `docs/boundary-api.md`, 「Briefings」). Bodies are camelCase, behind the bearer
 //! token the configuration holds for it.
 
 use futures_util::future::BoxFuture;
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use crate::http::{Answer, Caller, Peer};
@@ -59,6 +60,12 @@ pub struct Speaker {
   /// How many different voices the talk has heard so far.
   #[serde(default)]
   pub voices: i64,
+  /// The number the recording is learned by (`learn`); none where it was not judged.
+  #[serde(default)]
+  pub utterance: Option<u64>,
+  /// The best score against the registered people; none where nobody is registered or it was not judged.
+  #[serde(default)]
+  pub score: Option<f32>,
 }
 
 /// A line and the spoken words a caller would have for it, put to the engine's check.
@@ -87,6 +94,14 @@ pub struct Briefing {
   pub state: String,
   #[serde(default)]
   pub synthesis_id: Option<i64>,
+}
+
+#[derive(Serialize)]
+struct Learning<'a> {
+  talk: &'a str,
+  utterances: &'a [u64],
+  #[serde(skip_serializing_if = "Option::is_none")]
+  consent: Option<&'a str>,
 }
 
 /// A briefing's line, named or let go.
@@ -120,6 +135,16 @@ pub trait VoiceEngine: Send + Sync {
     language: Option<&'a str>,
     talk: Option<&'a str>,
   ) -> BoxFuture<'a, Answer<Heard>>;
+
+  /// Utterances a talk heard taken into the print of `key`; a key with no print yet needs the version of the
+  /// consent the person gave.
+  fn learn<'a>(
+    &'a self,
+    key: &'a str,
+    talk: &'a str,
+    utterances: &'a [u64],
+    consent: Option<&'a str>,
+  ) -> BoxFuture<'a, Answer<()>>;
 
   /// A line's spoken words put to the engine's check, answered 422 `unconverted-run` where they fail it. The engine
   /// asks no model and keeps nothing.
@@ -184,6 +209,25 @@ impl VoiceEngine for HttpVoice {
         .collect();
 
       self.caller.post_bytes(&["hearings"], &query, "audio/wav", wav).await
+    })
+  }
+
+  fn learn<'a>(
+    &'a self,
+    key: &'a str,
+    talk: &'a str,
+    utterances: &'a [u64],
+    consent: Option<&'a str>,
+  ) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async move {
+      let learning = Learning {
+        talk,
+        utterances,
+        consent,
+      };
+      let _: IgnoredAny = self.caller.post(&["voiceprints", key, "learnings"], &learning).await?;
+
+      Ok(())
     })
   }
 

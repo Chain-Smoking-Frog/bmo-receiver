@@ -269,6 +269,19 @@ pub struct ChatRound {
   pub backlog: Backlog,
   pub typed: Typed,
   pub situation: Situation,
+  pub voice_print: VoicePrint,
+}
+
+/// A voice claimed in a live talk.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoicePrint {
+  /// The consent version a spoken claim stands for at the voice engine.
+  pub spoken_claim_consent: String,
+  /// The most utterances of one voice a talk holds to be learned with a claim.
+  pub kept_utterances: usize,
+  /// The fact the brain keeps of a claim, `{name}` the person and `{key}` the print.
+  pub link_fact: String,
 }
 
 /// The room's situation note, updated by one send before the supervisor's judgement.

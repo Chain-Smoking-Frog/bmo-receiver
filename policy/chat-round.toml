@@ -209,3 +209,11 @@ cut = "…"
 # A first-person claim in the room's language that a reply, fix, attachment or send happened: the note may hold
 # none, fresh or copied.
 claim = "(제가|내가|저는|나는).{0,40}(보냈|답했|첨부했|고쳤|처리했|전달했|수정했|올렸|썼|작성했)"
+
+# A voice claimed in a live talk (docs/messages.md, 「Claiming a voice」): the consent version the claim stands for at
+# the voice engine, the most utterances of one voice a talk holds to be learned with a claim, and the fact the brain
+# keeps of it, `{name}` the person's name and `{key}` the print's key.
+[voice_print]
+spoken_claim_consent = "spoken-claim-1"
+kept_utterances = 50
+link_fact = "{name} said in a live talk that the voice heard was theirs; it is kept as voice print {key}."

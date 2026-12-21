@@ -130,3 +130,56 @@ async fn a_persons_keys_are_joined_in_every_brain_with_no_brain_looked_up() {
   );
   assert_eq!(unit.took(), [call("POST /person-joins", "", Some(json!({ "keys": ["100", "200"] })))],);
 }
+
+#[tokio::test]
+async fn a_voice_print_is_linked_once_and_its_live_link_is_invalidated() {
+  let unit = StandIn::start().await;
+  let brain = HttpBrain::new(&unit.peer("t"));
+
+  one_brain(&unit, 9);
+  unit.answer("POST /brains/9/memories", 201, json!({ "id": 4 }));
+  brain.link_voice("agent-a", "-92", "sender:-92", "Mina's voice.").await.unwrap();
+  brain.name_person("agent-a", "-92", "sender:-92", "Mina").await.unwrap();
+  // A live memory already under the key is left as it is.
+  unit.answer("POST /brains/9/memories", 409, json!({ "code": "conflict", "message": "held" }));
+  brain.link_voice("agent-a", "-92", "sender:-92", "Mina's voice.").await.unwrap();
+
+  let written = |kind: &str, key: &str, text: &str| {
+    call(
+      "POST /brains/9/memories",
+      "",
+      Some(json!({
+        "type": kind,
+        "text": text,
+        "actorName": "agent-a",
+        "key": key,
+        "subjects": [{ "type": "person", "key": "-92" }],
+      })),
+    )
+  };
+
+  assert_eq!(
+    unit.took()[1..],
+    [
+      written("fact", "voiceprint:sender:-92", "Mina's voice."),
+      written("name", "voiceprint-name:sender:-92", "Mina"),
+      written("fact", "voiceprint:sender:-92", "Mina's voice."),
+    ]
+  );
+
+  unit.answer("GET /brains/9/memories", 200, json!({ "items": [{ "id": 4 }], "more": false }));
+  unit.answer("PATCH /brains/9/memories/4", 200, json!({ "id": 4 }));
+  brain.unlink_voice("agent-a", "3").await.unwrap();
+
+  assert_eq!(
+    unit.took()[4..],
+    [
+      call("GET /brains/9/memories", "key=voiceprint%3A3&status=active&record=false", None),
+      call(
+        "PATCH /brains/9/memories/4",
+        "",
+        Some(json!({ "status": "invalidated", "actorName": "agent-a" }))
+      ),
+    ]
+  );
+}

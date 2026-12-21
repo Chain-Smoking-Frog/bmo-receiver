@@ -129,3 +129,34 @@ async fn a_lines_spoken_words_are_put_to_the_engine_s_check_and_its_refusal_come
     )
   );
 }
+
+#[tokio::test]
+async fn a_learning_names_the_talk_and_utterances_with_a_consent_only_where_one_is_given() {
+  let unit = StandIn::start().await;
+  let voice = HttpVoice::new(&unit.peer("t"));
+
+  unit.answer(
+    "POST /voiceprints/sender:-92/learnings",
+    200,
+    json!({ "key": "sender:-92", "model": "m", "seconds": 4.5, "consentedAt": 1 }),
+  );
+
+  voice.learn("sender:-92", "-600-0", &[5, 7], Some("v1")).await.unwrap();
+  voice.learn("sender:-92", "-600-0", &[8], None).await.unwrap();
+
+  assert_eq!(
+    unit.took(),
+    [
+      call(
+        "POST /voiceprints/sender:-92/learnings",
+        "",
+        Some(json!({ "talk": "-600-0", "utterances": [5, 7], "consent": "v1" }))
+      ),
+      call(
+        "POST /voiceprints/sender:-92/learnings",
+        "",
+        Some(json!({ "talk": "-600-0", "utterances": [8] }))
+      ),
+    ]
+  );
+}

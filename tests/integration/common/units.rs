@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -2969,6 +2969,9 @@ impl Runner for Taken {
   }
 }
 
+/// One learning the stand-in voice engine was asked: the key, the talk, the utterances and the consent.
+pub type Learned = (String, String, Vec<u64>, Option<String>);
+
 /// The voice engine, keeping every briefing it was handed and answering a line's briefings from them, each in the
 /// state the test gives it, else in the state the test sets for all; a stop ends every briefing of its kind not yet
 /// ended, once the stops the test makes fail have failed. A briefing is taken only once the test lets go of `taking`.
@@ -2979,6 +2982,10 @@ pub struct StandInVoice {
   pub recordings: Mutex<Vec<(Vec<u8>, Option<String>)>>,
   /// The talk each recording was heard under, in the order heard.
   pub talks: Mutex<Vec<Option<String>>>,
+  /// Every learning asked, in order.
+  pub learnings: Mutex<Vec<Learned>>,
+  /// Set by a test, a learning of more than one utterance is refused as one the talk let go.
+  pub letting_go: AtomicBool,
   pub briefed: Mutex<Vec<NewBriefing>>,
   /// Every line put to the engine's check, in order.
   pub converted: Mutex<Vec<NewConversion>>,
@@ -3010,6 +3017,8 @@ impl StandInVoice {
       hearing: Mutex::default(),
       recordings: Mutex::default(),
       talks: Mutex::default(),
+      learnings: Mutex::default(),
+      letting_go: AtomicBool::default(),
       briefed: Mutex::default(),
       converted: Mutex::default(),
       refusing: Mutex::default(),
@@ -3063,6 +3072,10 @@ pub struct StandInBrain {
   pub people: Mutex<Option<HashMap<String, Known>>>,
   pub about: Mutex<HashMap<i64, Vec<String>>>,
   pub joins: Mutex<Vec<Vec<String>>>,
+  /// Every voice link written: the agent, the person's key, the print's key and the fact.
+  pub voice_links: Mutex<Vec<(String, String, String, String)>>,
+  /// Every name written for a person first heard by voice: the person's key and the name.
+  pub voice_names: Mutex<Vec<(String, String)>>,
 }
 
 impl StandInBrain {
@@ -3073,6 +3086,8 @@ impl StandInBrain {
       people: Mutex::default(),
       about: Mutex::default(),
       joins: Mutex::default(),
+      voice_links: Mutex::default(),
+      voice_names: Mutex::default(),
     }
   }
 
@@ -3098,6 +3113,35 @@ impl StandInBrain {
 }
 
 impl BrainUnit for StandInBrain {
+  fn link_voice<'a>(
+    &'a self,
+    agent: &'a str,
+    person: &'a str,
+    print_key: &'a str,
+    text: &'a str,
+  ) -> BoxFuture<'a, Answer<()>> {
+    self.voice_links.lock().unwrap().push((
+      agent.to_owned(),
+      person.to_owned(),
+      print_key.to_owned(),
+      text.to_owned(),
+    ));
+
+    Box::pin(async { Ok(()) })
+  }
+
+  fn name_person<'a>(
+    &'a self,
+    _agent: &'a str,
+    person: &'a str,
+    _print_key: &'a str,
+    name: &'a str,
+  ) -> BoxFuture<'a, Answer<()>> {
+    self.voice_names.lock().unwrap().push((person.to_owned(), name.to_owned()));
+
+    Box::pin(async { Ok(()) })
+  }
+
   fn due<'a>(&'a self, _agent: &'a str) -> BoxFuture<'a, Answer<Option<bool>>> {
     let due = *self.due.lock().unwrap();
 
@@ -3215,6 +3259,38 @@ impl VoiceEngine for StandInVoice {
       heard.ok_or_else(|| PortFailure::Transport {
         url: "http://voice/hearings".to_owned(),
         why: "the stand-in engine hears nothing".to_owned(),
+      })
+    })
+  }
+
+  fn learn<'a>(
+    &'a self,
+    key: &'a str,
+    talk: &'a str,
+    utterances: &'a [u64],
+    consent: Option<&'a str>,
+  ) -> BoxFuture<'a, Answer<()>> {
+    self.learnings.lock().unwrap().push((
+      key.to_owned(),
+      talk.to_owned(),
+      utterances.to_vec(),
+      consent.map(str::to_owned),
+    ));
+
+    let gone = utterances.len() > 1 && self.letting_go.load(Ordering::SeqCst);
+
+    Box::pin(async move {
+      if !gone {
+        return Ok(());
+      }
+
+      Err(PortFailure::Answered {
+        url: "http://voice/voiceprints".to_owned(),
+        status: 404,
+        answer: Some(WireError {
+          code: "not-found".to_owned(),
+          error: "the talk keeps no such utterance".to_owned(),
+        }),
       })
     })
   }

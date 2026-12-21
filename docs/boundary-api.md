@@ -327,8 +327,9 @@ over them by path.
 
 Its `docs/boundary-api.md`, in camelCase and behind its token, at the `brain` the configuration names or the
 address its `env/brain.env` gives. The receiver reaches it for the two moments the brain's consolidation answers
-to (the brain's `docs/design.md`, 「Consolidation」) and to tell it which senders are one person's (`docs/receiver.md`,
-「One person's senders in the brain」), and for nothing else the agent reads or writes: what the agent remembers
+to (the brain's `docs/design.md`, 「Consolidation」), to tell it which senders are one person's (`docs/receiver.md`,
+「One person's senders in the brain」) and to link a person to the voice they claimed (`docs/messages.md`, 「Claiming
+a voice」), and for nothing else the agent reads or writes: what the agent remembers
 it writes with its own brain tool, and the rest a send is handed of the brain is the gate's choice (「The gate」
 below).
 
@@ -340,6 +341,8 @@ below).
 | a person's subject | `GET /brains/{brainId}/subjects?type=person&key=&limit=1` | the person's sender number | `items`, of which the receiver reads `id` and `name`: none where the brain holds nothing of them, and a name where one of their records is a `name` memory |
 | whether the brain holds records of a person | `GET /brains/{brainId}/memories?subjectId=&status=active&limit=1` | the person's subject | `items`: none where no live record is about them |
 | whom memories are about | `GET /brains/{brainId}/memories?ids=&limit=` | the memories a session loaded, at most 200 | `items`, of which the receiver reads each one's `subjects`, `type` and `key`: the people of type `person` |
+| a claimed voice linked, and the name of a person first heard by it | `POST /brains/{brainId}/memories` | `type` (`fact` for the link, `name` for the name), `text`, `actorName` (the agent), `key` (`voiceprint:<print key>` or `voiceprint-name:<print key>`), `subjects`: the person's sender number | 201; 409 where a live memory holds the key, which is left as it is |
+| the link of a voice ended | `GET /brains/{brainId}/memories?key=&status=active&record=false`, then `PATCH /brains/{brainId}/memories/{memoryId}` | the link's key; `status` `invalidated`, `actorName` | `items`, of which the receiver reads each `id` |
 | one person's keys | `POST /person-joins` | `keys`: the sender numbers of one person, two to 50, the standing one first | `joined`, the rows changed: `subjects`, `subjectLinks`, `keys` |
 
 - **The agent's brain is kept for the process,** by the agent's name, once a lookup has found it: the next
@@ -503,7 +506,9 @@ as a call that did not reach.
 
 Its `docs/boundary-api.md` and `docs/openapi.json`, in camelCase and behind its token, at the `voice` the
 configuration names: `POST /hearings` with a WAV body, answering the `text` and `seconds` of a live turn's
-recording; `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
+recording, heard under the `talk` it names, with `speaker` (`key`, `unknown`, `voices`, `score`, `utterance`) where
+the engine could tell who spoke; `POST /voiceprints/{key}/learnings` with `talk`, `utterances` and, for a claim,
+`consent`, which takes what the talk heard into the key's print; `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
 `emotion?`, `plays`, `key?` and `askedBy`, a notice round's summary, a line's full reading or an answer said aloud
 (`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and its `spoken`
 only an answer said aloud's, the words its caller wrote and had checked, so the engine converts the words of any

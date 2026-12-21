@@ -730,6 +730,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   speech, or one whose every word is among `passing` (case and punctuation aside), is `heard` with the text heard
   and a null `messageId`, then `ended`, and leaves nothing. `heardSpeaker` and `heardUnknown` are who the voice
   engine told the speaker was (`docs/messages.md`, 「Who spoke」), each null where nothing is shown.
+- **A turn the agency passes,** talk not meant for the agent, is `heard` then `ended` and hands nothing on; a claim
+  of a voice adds no event (`docs/messages.md`, 「Claiming a voice」).
 - **`failed` codes** are the agency's (`refused`, `full`, `slow`, `silent`, or its refusal's, `live-off` among
   them) and the receiver's own: `unheard` and `unkept`, where nothing was kept, and `unread`, `unreachable` and
   `cut`.

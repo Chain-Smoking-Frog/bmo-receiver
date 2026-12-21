@@ -3,8 +3,8 @@
 use futures_util::StreamExt;
 
 use receiver_ports::agency::{
-  Agency, Delivery, Event, FieldRefusal, Forgotten, HttpAgency, Load, NewSupervisor, Output, Removal,
-  RestKind, Run, Said, Scope, SendAsk, SendRoom, Switches, TypedLine,
+  Agency, Delivery, Event, FieldRefusal, Forgotten, HttpAgency, LiveAsk, LiveEvent, Load, NewSupervisor,
+  Output, Removal, RestKind, Run, Said, Scope, SendAsk, SendRoom, Switches, TypedLine,
 };
 use serde_json::json;
 
@@ -847,4 +847,33 @@ async fn a_double_s_slot_a_store_left_is_given_back_by_the_owner_release_under_i
   assert_eq!(took.len(), 1, "{took:?}");
   assert_eq!(took[0].0, "DELETE /slot-requests");
   assert!(took[0].1.contains("owner=delegate%3Aagent-a%3A42%3A7"), "{took:?}");
+}
+
+#[tokio::test]
+async fn a_live_answer_reads_a_passed_turn_and_a_claim_with_or_without_a_name() {
+  let unit = StandIn::start().await;
+
+  unit.answer_events(
+    "POST /supervisors/agent-a/live-answers",
+    concat!(
+      "event: passed\ndata: {}\n\n",
+      "event: claimed\ndata: {\"name\":null}\n\n",
+      "event: claimed\ndata: {\"name\":\"Mina\"}\n\n",
+      "event: ended\ndata: {}\n\n",
+    ),
+  );
+
+  let agency = HttpAgency::new(&unit.peer("t"));
+  let events: Vec<LiveEvent> =
+    agency.live_answer("agent-a", &LiveAsk::default()).await.unwrap().collect().await;
+
+  assert_eq!(
+    events,
+    [
+      LiveEvent::Passed,
+      LiveEvent::Claimed(None),
+      LiveEvent::Claimed(Some("Mina".to_owned())),
+      LiveEvent::Ended
+    ]
+  );
 }

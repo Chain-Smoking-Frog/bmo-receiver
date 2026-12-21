@@ -492,6 +492,10 @@ pub enum LiveEvent {
   Words(String),
   /// What the model hands to the supervisor's own round.
   Handed(String),
+  /// What was said was not said to the agent.
+  Passed,
+  /// The speaker said the voice is theirs, under the name they gave where they are not the talk's account.
+  Claimed(Option<String>),
   Ended,
   /// The turn ended without an answer, under the agency's code.
   Failed(String),
@@ -506,6 +510,8 @@ impl LiveEvent {
     match name {
       "words" => text("text").map(Self::Words),
       "handed" => text("request").map(Self::Handed),
+      "passed" => Some(Self::Passed),
+      "claimed" => Some(Self::Claimed(text("name"))),
       "ended" => Some(Self::Ended),
       "failed" => text("code").map(Self::Failed),
       _ => None,

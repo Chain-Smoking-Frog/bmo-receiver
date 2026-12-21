@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use axum::body::Body;
@@ -469,6 +470,8 @@ fn speaking(front: &Front, key: Option<&str>, unknown: Option<i64>, voices: i64)
       key: key.map(str::to_owned),
       unknown,
       voices,
+      utterance: None,
+      score: None,
     }),
   });
 }
@@ -588,4 +591,165 @@ async fn an_unknown_voice_among_several_is_numbered_and_the_round_reads_it_as_a_
   .unwrap();
 
   assert!(lines[0].lines().any(|line| line == "unknown voice 2"), "{}", lines[0]);
+}
+
+// The next recording judged as this voice of the talk, under this utterance number.
+fn voiced(front: &Front, key: Option<&str>, unknown: Option<i64>, utterance: u64) {
+  *front.standing.voice.hearing.lock().unwrap() = Some(Heard {
+    text: "something said".to_owned(),
+    seconds: Some(1.5),
+    speaker: Some(Speaker {
+      key: key.map(str::to_owned),
+      unknown,
+      voices: 1,
+      utterance: Some(utterance),
+      score: None,
+    }),
+  });
+}
+
+// One whole turn of that voice, answered with these events.
+async fn spoken(
+  front: &Front,
+  key: Option<&str>,
+  unknown: Option<i64>,
+  utterance: u64,
+  events: &[LiveEvent],
+) {
+  voiced(front, key, unknown, utterance);
+  answering(front, events);
+  told(turn(front, ROOM, 0).await.1).await;
+}
+
+fn learned(front: &Front) -> Vec<(String, Vec<u64>, bool)> {
+  front
+    .standing
+    .voice
+    .learnings
+    .lock()
+    .unwrap()
+    .iter()
+    .map(|(key, talk, numbers, consent)| {
+      assert_eq!(talk, &format!("{ROOM}-0"));
+
+      (key.clone(), numbers.clone(), consent.is_some())
+    })
+    .collect()
+}
+
+async fn links(scratch: &Scratch) -> Vec<String> {
+  scratch
+    .texts(
+      r#"SELECT concat_ws('|', "print_key", "account", "agent") FROM "voice_links" ORDER BY "print_key""#,
+    )
+    .await
+}
+
+fn answer_of(text: &str) -> [LiveEvent; 2] {
+  [words(text), LiveEvent::Ended]
+}
+
+#[tokio::test]
+async fn side_talk_is_neither_answered_nor_handed_on_nor_learned() {
+  let (scratch, front) = front("something said").await;
+  let owner = OWNERS_ACCOUNT.to_string();
+
+  spoken(&front, Some(&owner), None, 1, &[LiveEvent::Passed, LiveEvent::Ended]).await;
+  spoken(&front, None, Some(1), 2, &[LiveEvent::Passed, LiveEvent::Ended]).await;
+  // A turn the agent never judged feeds no voice either.
+  spoken(&front, Some(&owner), None, 3, &[LiveEvent::Failed("full".to_owned())]).await;
+
+  assert!(learned(&front).is_empty());
+  assert_eq!(front.standing.waking.woken().len(), 1, "the failed turn alone is handed on");
+  assert!(lines(&scratch).await.iter().all(|line| line.starts_with("person|")));
+
+  // A recognised voice that was answered is taken into its print under the consent it has.
+  spoken(&front, Some(&owner), None, 4, &answer_of("Yes.")).await;
+
+  assert_eq!(learned(&front), [(owner, vec![4], false)]);
+}
+
+#[tokio::test]
+async fn the_accounts_claim_learns_all_its_voice_said_to_the_agent_and_links_it() {
+  let (scratch, front) = front("something said").await;
+  let owner = OWNERS_ACCOUNT.to_string();
+  let claim = [words("Got it."), LiveEvent::Claimed(None), LiveEvent::Ended];
+
+  spoken(&front, None, Some(1), 1, &answer_of("Yes.")).await;
+  spoken(&front, None, Some(1), 2, &[LiveEvent::Passed, LiveEvent::Ended]).await;
+  spoken(&front, None, Some(2), 3, &answer_of("Yes.")).await;
+  spoken(&front, None, Some(1), 4, &claim).await;
+
+  assert_eq!(learned(&front), [(owner.clone(), vec![1, 4], true)]);
+  assert_eq!(links(&scratch).await, [format!("{owner}|{owner}|{AGENT}")]);
+
+  let person = bmo_receiver::accounts::identity(front.receiver().db(), OWNERS_ACCOUNT).await.unwrap();
+  let written = front.standing.brain.voice_links.lock().unwrap().clone();
+
+  assert_eq!(written.len(), 1);
+  assert_eq!(
+    (&written[0].0, &written[0].1, &written[0].2),
+    (&AGENT.to_owned(), &person.to_string(), &owner)
+  );
+  assert!(front.standing.brain.voice_names.lock().unwrap().is_empty());
+
+  // The talk's own name of the account is no other person, and a number let go costs the older words alone.
+  front.standing.voice.learnings.lock().unwrap().clear();
+  front.standing.voice.letting_go.store(true, Ordering::SeqCst);
+  spoken(&front, Some(&owner), None, 5, &answer_of("Yes.")).await;
+  spoken(
+    &front,
+    Some(&owner),
+    None,
+    6,
+    &[words("Got it."), LiveEvent::Claimed(Some("Someone".to_owned())), LiveEvent::Ended],
+  )
+  .await;
+
+  assert_eq!(
+    learned(&front),
+    [
+      (owner.clone(), vec![5], false),
+      (owner.clone(), vec![5, 6], true),
+      (owner, vec![6], true)
+    ]
+  );
+}
+
+#[tokio::test]
+async fn a_named_claim_makes_a_person_of_their_own_and_another_persons_voice_is_never_taken() {
+  let (scratch, front) = front("something said").await;
+  let claim =
+    |name: Option<&str>| [words("Got it."), LiveEvent::Claimed(name.map(str::to_owned)), LiveEvent::Ended];
+
+  another_account(&scratch).await;
+  // A voice recognised as another account's is claimed neither by this account nor under a name.
+  spoken(&front, Some("7"), None, 1, &claim(None)).await;
+  spoken(&front, Some("7"), None, 2, &claim(Some("Jun"))).await;
+
+  assert!(learned(&front).is_empty());
+  assert!(links(&scratch).await.is_empty());
+
+  spoken(&front, None, Some(1), 3, &claim(Some("Jun"))).await;
+
+  let taught = learned(&front);
+  let key = taught[0].0.clone();
+  let sender = key.strip_prefix("sender:").expect("a guest's key");
+
+  assert_eq!(taught, [(key.clone(), vec![3], true)]);
+  assert_eq!(links(&scratch).await, [format!("{key}|{OWNERS_ACCOUNT}|{AGENT}")]);
+  assert_eq!(
+    *front.standing.brain.voice_names.lock().unwrap(),
+    [(sender.to_owned(), "Jun".to_owned())]
+  );
+  assert_eq!(front.standing.brain.voice_links.lock().unwrap()[0].1, sender);
+
+  // From then on the guest is shown by name.
+  voiced(&front, Some(&key), None, 4);
+  answering(&front, &answer_of("Hi."));
+
+  let mut frames = turn(&front, ROOM, 0).await.1;
+
+  assert_eq!(next(&mut frames, "heard").await["heardSpeaker"], "Jun");
+  told(frames).await;
 }

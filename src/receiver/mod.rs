@@ -547,6 +547,7 @@ pub struct Receiver {
   present: crate::presence::Present,
   moves: Arc<crate::room_moves::Moves>,
   live_turns: crate::chat::live::Turns,
+  live_voices: crate::chat::voices::Voices,
 }
 
 // The infrastructure room the configuration names: the board for the machines, which hears none of the agent's own
@@ -661,6 +662,7 @@ impl Receiver {
       ),
       moves: Arc::default(),
       live_turns: Default::default(),
+      live_voices: Default::default(),
     }
   }
 
@@ -1083,12 +1085,17 @@ impl Receiver {
     &self.speech
   }
 
-  /// Where the receiver's news is heard.
+  /// What the voices of the latest live talks said to their agents.
+  pub fn live_voices(&self) -> &crate::chat::voices::Voices {
+    &self.live_voices
+  }
+
   /// The latest turns of the live talks.
   pub fn live_turns(&self) -> &crate::chat::live::Turns {
     &self.live_turns
   }
 
+  /// Where the receiver's news is heard.
   pub fn news(&self) -> &dyn News {
     self.news.as_ref()
   }

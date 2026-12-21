@@ -25,12 +25,11 @@ use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, read, refused, store};
 use crate::Fault;
 use crate::accounts::{self, Privacy};
-use crate::chat::live;
+use crate::chat::{live, voices};
 use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::files::Handed;
 use crate::receiver::incoming::Incoming;
-use crate::receiver::reads;
 use crate::receiver::wake::agents;
 use crate::receiver::{Context, Inbound, Receiver};
 use crate::roads::providers::Carried;
@@ -161,6 +160,10 @@ struct Answer {
   words: String,
   first_word_ms: Option<i64>,
   handed: bool,
+  // Whether the answer came to its end, which alone says what was passed or claimed.
+  ended: bool,
+  passed: bool,
+  claimed: Option<Option<String>>,
   failed: Option<String>,
 }
 
@@ -247,7 +250,11 @@ impl Utterance {
       None
     });
 
-    let hand_on = answer.handed || answer.failed.is_some();
+    let hand_on = !answer.passed && (answer.handed || answer.failed.is_some());
+    // Only what the agent took as said to it feeds a voice: never side talk, nor a turn it did not judge.
+    let said_to_it = answer.ended
+      && !answer.passed
+      && (!answer.words.trim().is_empty() || answer.handed || answer.claimed.is_some());
     let last = match answer.failed {
       Some(code) => ("failed", json!({ "code": code })),
       None => ("ended", json!({ "answerId": answer_id, "firstWordMs": answer.first_word_ms })),
@@ -256,6 +263,19 @@ impl Utterance {
 
     if hand_on {
       self.handed_on(&kept, &context).await;
+    }
+
+    if let Some(speaker) = heard.speaker.as_ref().filter(|_| said_to_it) {
+      let said = voices::Said {
+        talk: &self.talk(),
+        agent: &self.supervisor,
+        account: self.account,
+        caller: &self.speaking.name,
+        speaker,
+        claim: answer.claimed.as_ref().map(Option::as_deref),
+      };
+
+      voices::heard(&self.receiver, said).await;
     }
   }
 
@@ -266,33 +286,25 @@ impl Utterance {
 
   // Who to show as the speaker, and the number of an unrecognised voice. A voice of the sender's own account in a talk
   // of one voice, and an unrecognised voice alone in its talk, show nothing; every other recognised voice shows the
-  // shown name of its account, and an unrecognised voice among several its number.
+  // shown name of its person, and an unrecognised voice among several its number.
   async fn shown(&self, speaker: Option<&Speaker>) -> (Option<String>, Option<i64>) {
     let Some(speaker) = speaker else {
       return (None, None);
     };
     let several = speaker.voices >= 2;
     let unknown = speaker.unknown.filter(|_| several);
-    let Some(account) = speaker.key.as_deref().and_then(|key| key.parse::<i64>().ok()) else {
+    let Some(key) = speaker.key.as_deref() else {
       return (None, unknown);
     };
 
-    if account == self.account && !several {
+    if key == self.account.to_string() && !several {
       return (None, None);
     }
 
-    (Some(self.name_of(account).await), None)
-  }
-
-  // The shown name of an account, the account's number where it has none.
-  async fn name_of(&self, account: i64) -> String {
-    let db = self.receiver.db();
-    let named = match accounts::identity(db, account).await {
-      Ok(person) => reads::display_name(db, person).await.ok().flatten(),
-      Err(_) => None,
-    };
-
-    named.unwrap_or_else(|| account.to_string())
+    match voices::named(&self.receiver, key).await {
+      Some(name) => (Some(name), None),
+      None => (None, unknown),
+    }
   }
 
   // The recording kept as the person's voice message with what was heard already on it, waking nobody.
@@ -391,7 +403,13 @@ impl Utterance {
           answer.handed = true;
           let _ = tell.send(("handed", json!({ "request": request }))).await;
         }
-        LiveEvent::Ended => return,
+        LiveEvent::Passed => answer.passed = true,
+        LiveEvent::Claimed(name) => answer.claimed = Some(name),
+        LiveEvent::Ended => {
+          answer.ended = true;
+
+          return;
+        }
         LiveEvent::Failed(code) => {
           answer.failed = Some(code);
 

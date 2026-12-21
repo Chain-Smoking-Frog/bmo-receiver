@@ -44,3 +44,4 @@ pub mod talk;
 pub mod touch;
 pub mod turnover;
 pub mod typed;
+pub mod voices;
