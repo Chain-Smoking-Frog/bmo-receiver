@@ -193,7 +193,7 @@ async fn owners_among(
   Ok(owners)
 }
 
-/// A room's `owner` and `member` tuples brought to what the receiver's data names now ([`room_owners`], the room's
+/// A room's `owner` and `member` tuples brought to what the receiver's data names now (the room's owners, its
 /// member accounts and the agents that answer in it, each as `agency/agent:<name>`). Written where a registration, a room's lead, its privacy or its members change, and by the
 /// pass at start, never on a read; in standalone mode never.
 pub async fn room_synced(receiver: &Receiver, chat: i64) -> Result<(), String> {
