@@ -38,6 +38,19 @@ fn leading_integer(text: &str) -> Option<i64> {
   digits.parse::<i64>().ok().and_then(|number| number.checked_mul(sign))
 }
 
+// A registration's number, none where the field is blank. Anything else is refused, never read as none: the
+// recording would go to another ear than the one asked for.
+fn registration(written: &str) -> Result<Option<i64>, Refusal> {
+  if written.is_empty() {
+    return Ok(None);
+  }
+
+  match written.parse::<i64>() {
+    Ok(number) if number > 0 => Ok(Some(number)),
+    _ => Err(refused(StatusCode::BAD_REQUEST, "bad-request", "hearing is a speech service's number")),
+  }
+}
+
 // Whether the room is one the receiver serves: one its record holds a title or a message for, or one it keeps as
 // an account's private room, anyone's alike.
 pub(crate) async fn known(receiver: &Receiver, chat_id: i64) -> Result<bool, Refusal> {
@@ -259,6 +272,8 @@ pub(super) struct FilesForm {
   pub language: Option<String>,
   /// Words that alone make a live talk's recording pass unkept, such as a listener's murmurs of assent.
   pub passing: Vec<String>,
+  /// The registered speech service a live talk's recording is heard by; none for the engine's own.
+  pub hearing: Option<i64>,
   given: Vec<Incoming>,
 }
 
@@ -301,6 +316,11 @@ pub(super) async fn files_form(mut form: Multipart, data_root: &DataRoot) -> Res
         let words = field.text().await.map_err(unreadable)?;
 
         read.passing = words.split(',').map(str::to_owned).collect();
+      }
+      "hearing" => {
+        let written = field.text().await.map_err(unreadable)?;
+
+        read.hearing = registration(written.trim())?;
       }
       "since" => read.since = leading_integer(&field.text().await.map_err(unreadable)?),
       "text" | "caption" => read.caption = field.text().await.map_err(unreadable)?,

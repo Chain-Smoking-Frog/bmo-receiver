@@ -432,23 +432,27 @@ impl Caller {
     Err(failed(url, answer).await)
   }
 
-  /// A POST of raw bytes of a content type with the query's fields, its successful answer decoded as the call's.
+  /// A POST of raw bytes of a content type with the query's fields and `headers` beside the token, its successful
+  /// answer decoded as the call's.
   pub async fn post_bytes<T: DeserializeOwned>(
     &self,
     segments: &[&str],
     query: &[(&str, String)],
     content_type: &str,
     bytes: Vec<u8>,
+    headers: &[(&'static str, String)],
   ) -> Answer<T> {
     let url = self.url(segments)?;
     let shown = url.to_string();
     let answer = self
       .credentialed(&shown, false, |token| {
-        self
-          .request(Method::POST, &url, token)
-          .query(query)
-          .header(CONTENT_TYPE, content_type)
-          .body(bytes.clone())
+        let mut request = self.request(Method::POST, &url, token).query(query);
+
+        for (name, value) in headers {
+          request = request.header(*name, value);
+        }
+
+        request.header(CONTENT_TYPE, content_type).body(bytes.clone())
       })
       .await?;
 

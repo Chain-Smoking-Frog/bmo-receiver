@@ -15,6 +15,10 @@ pub struct StandInVoice {
   pub recordings: Mutex<Vec<(Vec<u8>, Option<String>)>>,
   /// The talk each recording was heard under, in the order heard.
   pub talks: Mutex<Vec<Option<String>>>,
+  /// The speech service each recording named, in the order heard.
+  pub services: Mutex<Vec<Option<Service>>>,
+  /// Set by a test, every hearing is refused with it.
+  pub unheard: Mutex<Option<PortFailure>>,
   /// Every learning asked, in order.
   pub learnings: Mutex<Vec<Learned>>,
   /// The prints it keeps, each by its key as the seconds it holds and when its person consented.
@@ -54,6 +58,8 @@ impl StandInVoice {
       hearing: Mutex::default(),
       recordings: Mutex::default(),
       talks: Mutex::default(),
+      services: Mutex::default(),
+      unheard: Mutex::default(),
       learnings: Mutex::default(),
       corrections: Mutex::default(),
       letting_go: AtomicBool::default(),
@@ -111,13 +117,21 @@ impl VoiceEngine for StandInVoice {
     wav: Vec<u8>,
     language: Option<&'a str>,
     talk: Option<&'a str>,
+    service: Option<Service>,
   ) -> BoxFuture<'a, Answer<receiver_ports::voice::Heard>> {
     self.recordings.lock().unwrap().push((wav, language.map(str::to_owned)));
     self.talks.lock().unwrap().push(talk.map(str::to_owned));
 
+    self.services.lock().unwrap().push(service);
+
     let heard = self.hearing.lock().unwrap().clone();
+    let unheard = self.unheard.lock().unwrap().clone();
 
     Box::pin(async move {
+      if let Some(refusal) = unheard {
+        return Err(refusal);
+      }
+
       heard.ok_or_else(|| PortFailure::Transport {
         url: "http://voice/hearings".to_owned(),
         why: "the stand-in engine hears nothing".to_owned(),

@@ -37,6 +37,13 @@ pub struct NewBriefing {
   pub asked_by: String,
 }
 
+/// A speech service registered with the engine, and the account whose turn it hears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Service {
+  pub id: i64,
+  pub account: i64,
+}
+
 /// What the engine heard in a sound.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct Heard {
@@ -148,12 +155,14 @@ struct Stop<'a> {
 /// Every call the receiver makes on the voice engine.
 pub trait VoiceEngine: Send + Sync {
   /// The words of one recording, a WAV, in the language of the code given, else in the one the engine detects. With a
-  /// `talk`, an opaque name the caller gives the conversation, the engine also tells who spoke.
+  /// `talk`, an opaque name the caller gives the conversation, the engine also tells who spoke. With a `service`, the
+  /// engine asks that service, as the account may use it, and refuses with a code where it cannot.
   fn hear<'a>(
     &'a self,
     wav: Vec<u8>,
     language: Option<&'a str>,
     talk: Option<&'a str>,
+    service: Option<Service>,
   ) -> BoxFuture<'a, Answer<Heard>>;
 
   /// Utterances a talk heard taken into the print of `key`; a key with no print yet needs the version of the
@@ -229,15 +238,19 @@ impl VoiceEngine for HttpVoice {
     wav: Vec<u8>,
     language: Option<&'a str>,
     talk: Option<&'a str>,
+    service: Option<Service>,
   ) -> BoxFuture<'a, Answer<Heard>> {
     Box::pin(async move {
       let query: Vec<(&str, String)> = language
         .map(|code| ("language", code.to_owned()))
         .into_iter()
         .chain(talk.map(|talk| ("talk", talk.to_owned())))
+        .chain(service.map(|service| ("service", service.id.to_string())))
         .collect();
+      let headers: Vec<_> =
+        service.map(|service| ("owner-key", service.account.to_string())).into_iter().collect();
 
-      self.caller.post_bytes(&["hearings"], &query, "audio/wav", wav).await
+      self.caller.post_bytes(&["hearings"], &query, "audio/wav", wav, &headers).await
     })
   }
 

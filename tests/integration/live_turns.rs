@@ -20,7 +20,7 @@ use bmo_receiver::chat::prompt::{Round, compose};
 use bmo_receiver::receiver::rows;
 use receiver_ports::agency::{LiveEvent, LiveLine};
 use receiver_ports::http::{PortFailure, WireError};
-use receiver_ports::voice::{Heard, Speaker};
+use receiver_ports::voice::{Heard, Service, Speaker};
 
 use crate::integration::common::queue::{Front, TOKEN, get, remove, stood_on};
 use crate::integration::common::session::StandInSession;
@@ -115,13 +115,21 @@ async fn turn_formed(
   passing: Option<&str>,
   language: Option<&str>,
 ) -> (StatusCode, Frames) {
+  let fields: Vec<(&str, &str)> = [("passing", passing), ("language", language)]
+    .into_iter()
+    .filter_map(|(name, value)| Some((name, value?)))
+    .collect();
+
+  turn_with(front, room, since, &fields).await
+}
+
+async fn turn_with(front: &Front, room: i64, since: i64, fields: &[(&str, &str)]) -> (StatusCode, Frames) {
   let part = |name: &str, value: &str| {
     format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
   };
-  let passing = passing.map(|words| part("passing", words)).unwrap_or_default();
-  let language = language.map(|code| part("language", code)).unwrap_or_default();
+  let fields: String = fields.iter().map(|(name, value)| part(name, value)).collect();
   let body = format!(
-    "{passing}{language}{}{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"turn.wav\"\r\n\
+    "{fields}{}{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"turn.wav\"\r\n\
      content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",
     part("account", &OWNERS_ACCOUNT.to_string()),
     part("name", "Someone"),
@@ -883,4 +891,70 @@ async fn an_accounts_saved_voices_are_listed_and_deleted_with_their_brain_links(
   assert!(named(get(&front, &listed).await.1).is_empty());
   assert_eq!(remove(&front, &format!("{listed}/{owner}")).await.0, StatusCode::NOT_FOUND);
   assert_eq!(front.standing.voice.prints.lock().unwrap().keys().collect::<Vec<_>>(), ["7"]);
+}
+
+#[tokio::test]
+async fn a_turn_naming_a_speech_service_is_heard_by_it_for_the_speaker() {
+  let (_scratch, front) = front("what time is it").await;
+
+  for fields in [&[][..], &[("hearing", " ")], &[("hearing", "7")]] {
+    answering(&front, &[words("Noon."), LiveEvent::Ended]);
+    told(turn_with(&front, ROOM, 0, fields).await.1).await;
+  }
+
+  let chosen = Service {
+    id: 7,
+    account: OWNERS_ACCOUNT,
+  };
+
+  assert_eq!(*front.standing.voice.services.lock().unwrap(), [None, None, Some(chosen)]);
+}
+
+#[tokio::test]
+async fn a_turn_naming_no_services_number_is_refused_and_not_heard() {
+  let (_scratch, front) = front("what time is it").await;
+
+  for written in ["seven", "7a", "0", "-1"] {
+    let (status, _) = turn_with(&front, ROOM, 0, &[("hearing", written)]).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{written}");
+  }
+
+  assert!(front.standing.voice.recordings.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_turn_that_was_not_heard_says_the_engines_reason_where_it_gave_one() {
+  let (scratch, front) = front("what time is it").await;
+  let url = "http://voice/hearings".to_owned();
+  let refusals = [
+    (
+      PortFailure::Answered {
+        url: url.clone(),
+        status: 409,
+        answer: Some(WireError {
+          code: "service-not-allowed".to_owned(),
+          error: "not yours".to_owned(),
+        }),
+      },
+      json!("service-not-allowed"),
+    ),
+    (
+      PortFailure::Transport {
+        url,
+        why: "cut".to_owned(),
+      },
+      Value::Null,
+    ),
+  ];
+
+  for (refusal, reason) in refusals {
+    *front.standing.voice.unheard.lock().unwrap() = Some(refusal);
+
+    let frames = told(turn_with(&front, ROOM, 0, &[("hearing", "7")]).await.1).await;
+
+    assert_eq!(frames, [("failed".to_owned(), json!({ "code": "unheard", "reason": reason }))]);
+  }
+
+  assert!(lines(&scratch).await.is_empty(), "nothing was kept");
 }

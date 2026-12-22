@@ -1531,7 +1531,7 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/live-turns",
     "liveTurn",
     "Sends",
-    "One turn of a live voice talk in a supervisor's own room or the speaker's private room, as a form of account, name, since, language and one recording, answered as server-sent events: heard, words, handed, then ended or failed.",
+    "One turn of a live voice talk in a supervisor's own room or the speaker's private room, as a form of account, name, since, language, passing, hearing (a registered speech service's number) and one recording, answered as server-sent events: heard, words, handed, then ended or failed, an unheard turn's failure carrying the voice engine's code as its reason.",
     vec![path_parameter("roomId"), parameter("account", "integer", false)],
     Some(generator.subschema_for::<Value>()),
     vec![(200, Some(json!({ "text/event-stream": { "schema": { "type": "string" } } })))],

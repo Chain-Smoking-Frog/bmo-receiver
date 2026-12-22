@@ -2,7 +2,7 @@
 //! 「Briefings」).
 
 use receiver_ports::voice::{
-  Briefing, Conversion, HttpVoice, NewBriefing, NewConversion, Print, VoiceEngine,
+  Briefing, Conversion, HttpVoice, NewBriefing, NewConversion, Print, Service, VoiceEngine,
 };
 use serde_json::json;
 
@@ -178,6 +178,28 @@ async fn a_correction_goes_out_under_the_misheard_words_with_what_was_meant() {
   assert_eq!(
     unit.took(),
     [call("PUT /hearing-corrections/ice%20cream", "", Some(json!({ "meant": "I scream" })))]
+  );
+}
+
+#[tokio::test]
+async fn a_hearing_names_a_service_and_its_account_only_where_one_is_chosen() {
+  let unit = StandIn::start().await;
+  let voice = HttpVoice::new(&unit.peer("t"));
+
+  unit.answer("POST /hearings", 200, json!({ "text": "hello" }));
+
+  for service in [None, Some(Service { id: 7, account: 3 })] {
+    voice.hear(b"{}".to_vec(), Some("en"), Some("talk"), service).await.unwrap();
+  }
+
+  let took: Vec<_> = unit.calls().into_iter().map(|call| (call.query, call.owner_key)).collect();
+
+  assert_eq!(
+    took,
+    [
+      ("language=en&talk=talk".to_owned(), None),
+      ("language=en&talk=talk&service=7".to_owned(), Some("3".to_owned())),
+    ]
   );
 }
 

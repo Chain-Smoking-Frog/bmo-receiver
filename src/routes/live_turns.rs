@@ -14,7 +14,7 @@ use bmo_chat_client::ChatFileKind;
 use futures_util::StreamExt;
 use receiver_ports::agency::LiveEvent;
 use receiver_ports::http::PortFailure;
-use receiver_ports::voice::Speaker;
+use receiver_ports::voice::{Service, Speaker};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -39,8 +39,8 @@ use receiver_policy::roads::ROADS;
 // What a turn tells its caller: an event's name and data.
 type Told = mpsc::Sender<(&'static str, Value)>;
 
-/// `POST /rooms/{roomId}/live-turns`: a form of `account`, `name`, `since`, `language?`, `passing?` and one
-/// recording, answered with the events `heard`, `words`, `handed`, then `ended` or `failed`.
+/// `POST /rooms/{roomId}/live-turns`: a form of `account`, `name`, `since`, `language?`, `passing?`, `hearing?` and
+/// one recording, answered with the events `heard`, `words`, `handed`, then `ended` or `failed`.
 pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Result<Response, Refusal> {
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
@@ -72,6 +72,7 @@ pub async fn turn(State(served): State<Served>, writable: WritableRoom) -> Resul
     speaking,
     language,
     passing: std::mem::take(&mut form.passing),
+    service: form.hearing.map(|id| Service { id, account }),
   };
 
   tokio::spawn(turn.run(file.as_kind(ChatFileKind::VoiceNote), tell));
@@ -153,6 +154,8 @@ struct Utterance {
   speaking: Speaking,
   language: String,
   passing: Vec<String>,
+  // The registered speech service the recording is heard by.
+  service: Option<Service>,
 }
 
 // What the live talk answered before it ended or its caller let go.
@@ -200,18 +203,18 @@ impl Utterance {
     let heard = match self.receiver.units().voice.clone() {
       Some(voice) => match file.bytes().await {
         Ok(wav) => voice
-          .hear(wav, Some(&self.language), Some(&self.talk()))
+          .hear(wav, Some(&self.language), Some(&self.talk()), self.service)
           .await
-          .map_err(|why| why.to_string()),
-        Err(why) => Err(why.to_string()),
+          .map_err(|why| (why.to_string(), why.code().map(str::to_owned))),
+        Err(why) => Err((why.to_string(), None)),
       },
-      None => Err("no voice engine is configured".to_owned()),
+      None => Err(("no voice engine is configured".to_owned(), None)),
     };
     let heard = match heard {
       Ok(heard) => heard,
-      Err(why) => {
+      Err((why, reason)) => {
         eprintln!("chat {}: a live turn was not heard: {why}", self.room);
-        let _ = tell.send(("failed", json!({ "code": "unheard" }))).await;
+        let _ = tell.send(("failed", json!({ "code": "unheard", "reason": reason }))).await;
 
         return "failed unheard".to_owned();
       }

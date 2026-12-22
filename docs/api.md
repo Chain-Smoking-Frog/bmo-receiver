@@ -734,7 +734,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body | Answers |
 |---|---|---|
-| `POST /rooms/{roomId}/live-turns` | a form: `account`, `name`, `since` (the moment the talk was switched on, epoch milliseconds), `language?` (the code of the language spoken, else the rooms' language), `passing?` (words separated by commas) and one `file` that is a WAV | server-sent events, below |
+| `POST /rooms/{roomId}/live-turns` | a form: `account`, `name`, `since` (the moment the talk was switched on, epoch milliseconds), `language?` (the code of the language spoken, else the rooms' language), `passing?` (words separated by commas), `hearing?` (the number of a speech service registered with the voice engine, which then hears the recording for that account) and one `file` that is a WAV | server-sent events, below |
 | `PUT /rooms/{roomId}/live-turns/{messageId}/said` | `account`, `text` (the answer as far as it was heard) | `answerId`, the message the answer stands under, or null where none does |
 
 - **A turn is taken in a supervisor's own room, answered by that supervisor, or in the speaker's own private room or
@@ -750,7 +750,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   of a voice adds no event (`docs/messages.md`, 「Claiming a voice」).
 - **`failed` codes** are the agency's (`refused`, `full`, `slow`, or its refusal's, `live-off` among
   them) and the receiver's own: `unheard` and `unkept`, where nothing was kept, and `unread`, `unreachable` and
-  `cut`.
+  `cut`. `unheard` also carries `reason`, the code the voice engine refused with, or null where it gave none.
 - **A caller that lets go** cuts the answering; what was said stays in the room.
 - **`said`** takes the number `heard` gave; 404 `no-turn` for a turn the running service no longer holds.
 

@@ -487,7 +487,7 @@ as a call that did not reach.
 Its `docs/boundary-api.md` and `docs/openapi.json`, in camelCase and behind its token, at the `voice` the
 configuration names: `POST /hearings` with a WAV body, answering the `text` and `seconds` of a live turn's
 recording, heard in the `language` and under the `talk` it names, with its `timings` (`device`, `nodeMs`) and `speaker` (`key`, `unknown`, `voices`, `score`, `utterance`) where
-the engine could tell who spoke; `POST /voiceprints/{key}/learnings` with `talk`, `utterances` and, for a claim,
+the engine could tell who spoke, and, where a live turn names a speech service, with its number as `service` and the speaking account as `Owner-Key`; `POST /voiceprints/{key}/learnings` with `talk`, `utterances` and, for a claim,
 `consent`, which takes what the talk heard into the key's print; `GET /voiceprints/{key}`, of which the receiver reads
 `seconds` and `consentedAt` (404 where none is kept), and `DELETE /voiceprints/{key}` (a 404 is no failure); `PUT /hearing-corrections/{heard}` with `meant`, a word corrected in a live talk (`docs/messages.md`, 「Correcting a mishearing」); `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
 `emotion?`, `plays`, `key?` and `askedBy`, a notice round's summary, a line's full reading or an answer said aloud
