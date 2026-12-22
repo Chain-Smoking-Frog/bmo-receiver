@@ -60,7 +60,6 @@ pub struct Line {
 pub struct CalledTool {
   pub name: String,
   pub input: Json,
-  pub through_toolbook: bool,
 }
 
 pub fn called_tool(name: &str, input: &Json) -> CalledTool {
@@ -71,12 +70,10 @@ pub fn called_tool(name: &str, input: &Json) -> CalledTool {
     (Some(reached), Some(arguments)) => CalledTool {
       name: reached.to_owned(),
       input: arguments.clone(),
-      through_toolbook: true,
     },
     _ => CalledTool {
       name: name.to_owned(),
       input: input.clone(),
-      through_toolbook: false,
     },
   }
 }
@@ -372,9 +369,4 @@ pub fn rollout_lines(record: &Json) -> Vec<Line> {
     }],
     _ => vec![],
   }
-}
-
-/// The calls among a line's pieces, as the actions a round's picture keeps of them.
-pub fn called(lines: &[Line]) -> Vec<Line> {
-  lines.iter().filter(|line| line.kind == "tool").cloned().collect()
 }

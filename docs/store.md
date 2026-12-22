@@ -58,7 +58,7 @@ takes it outright: the table holds no default agent.
 | `people_reads` | a message an agent's book of a room has read, and when the mark was made | agent, room and message |
 | `answer_watches` | an answer a supervisor waits for from one person in one room: the sender their lines stand under, what was asked, the answer awaited, why, what the supervisor does then and when it was made (`docs/wake.md`, 「Who reaches the session」) | its number |
 | `room_windows` | when a room's window for an agent closes, in epoch milliseconds (`docs/wake.md`, 「The names and the window」) | room and agent |
-| `run_records` | what one of a room's runs wrote down beside it: the run it was written under, the kind of record, its words, the number of the row it wrote, whether it woke the agent and when (`docs/answer-checks.md`) | its number |
+| `run_records` | what a room's runs once wrote down beside them; nothing writes or reads it now, and a room's rows go with the room | its number |
 | `federation_rooms` | a federated room this server holds, under the hash of its create event, with the number the receiver keeps it under where it has one (`docs/federation.md`) | room |
 | `federation_events` | one copy of a federated room's signed event, as it arrived | room, event and copy |
 | `federation_peers` | another server: the key document last read from it, and how long it is left alone after a failed send | server |

@@ -41,10 +41,6 @@ on the send path asks the session again over what a reading finds.
   held to it chains a stage whose text asks whether the promise was recorded; no item round of the receiver's asks.
   Where a promise was filed as a row that waits on a happening with nothing set to wake it, the brain refuses the row
   and names what it waits on.
-- **What a run wrote is kept beside it** (`run_records`, `docs/store.md`): each recording call of a tool or of a `bmo`
-  verb that did not fail, read by the record its catalogue entry declares for what it named. A row filed or appended in
-  the room by bmo-job since the round began counts the same way. The keeps stand so a reader can tell what a round recorded
-  without asking it again; no reading of them withholds a message.
 
 ## A rule the owner sets stands on a row
 

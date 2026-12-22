@@ -28,7 +28,6 @@ mod progress;
 mod promises;
 mod quiet;
 mod quiet_frame;
-mod records;
 mod relay;
 mod repository;
 mod room_files;
