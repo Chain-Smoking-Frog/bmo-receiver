@@ -8,7 +8,6 @@
 //! window — is replaced ahead of it.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use bmo_chat_client::ChatSend;
 use bmo_receiver::chat::around::Around;
@@ -316,7 +315,7 @@ async fn words_that_arrive_while_the_replacement_is_made_wait_for_the_fresh_sess
       .unwrap();
   }
 
-  tokio::time::sleep(Duration::from_millis(300)).await;
+  until("the two words waiting", || unified.runner.of(AGENT).buffered(OWNER) == [3, 4]).await;
   assert_eq!(unified.session.prompts().len(), 3, "the words wait: {:?}", unified.session.prompts());
   assert!(
     unified.standing.agency.ended().is_empty(),

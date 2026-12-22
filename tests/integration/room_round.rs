@@ -1110,7 +1110,7 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
   })
   .await;
 
-  tokio::time::sleep(Duration::from_millis(700)).await;
+  tokio::time::sleep(Duration::from_millis(300)).await;
 
   let sends = round.session.sends.lock().unwrap().clone();
 
@@ -1412,7 +1412,7 @@ async fn an_answer_opens_the_window_for_the_policy_span_where_the_agents_row_nam
   })
   .await;
 
-  tokio::time::sleep(Duration::from_millis(200)).await;
+  tokio::time::sleep(Duration::from_millis(50)).await;
 
   assert!(!round.sent().is_empty(), "the round answered");
   assert!(
@@ -1717,7 +1717,7 @@ async fn folds_after_a_round(folds_itself: bool, refuses: bool) -> Folded {
   if !folds_itself {
     until("the fold reported", || !standing.brain.folds().is_empty()).await;
   } else {
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
   }
 
   let consolidations = session.prompts().iter().filter(|prompt| prompt.contains(&consolidate)).count();
@@ -1883,12 +1883,7 @@ async fn an_agents_line_beside_the_owners_words_in_one_round_goes_in_with_them()
     .await;
   let session = Arc::new(StandInSession::new(SESSION, ANSWER));
   let receiver = standing.receiver.clone();
-  // The queue gathers long enough for the agent's line and the owner's words to go in one round, as they did live.
-  let gathering = Timings {
-    queue: Duration::from_millis(400),
-    ..timings()
-  };
-  let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), gathering, AGENT);
+  let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
   let lab = Room {
     identity: Some(7),
     private_to: None,
@@ -1914,6 +1909,8 @@ async fn an_agents_line_beside_the_owners_words_in_one_round_goes_in_with_them()
   .await;
 
   // While it stands, a supervisor's answer is filed in the room and the owner speaks again: one round takes both.
+  // The queue is held so the two come to it together, as they did live.
+  let gathering = runner.of(AGENT).hold_queues().await;
   let line = receiver.speech().kept(LAB, AGENT_LINE, None, Some("agent-b"), None).await.unwrap();
 
   receiver.filed(LAB, line, "record", lab).await.unwrap();
@@ -1925,6 +1922,7 @@ async fn an_agents_line_beside_the_owners_words_in_one_round_goes_in_with_them()
     )
     .await
     .unwrap();
+  drop(gathering);
   until("the owner's round", || {
     session.prompts().iter().any(|prompt| prompt.contains("file this as an item"))
       && runner.idle()

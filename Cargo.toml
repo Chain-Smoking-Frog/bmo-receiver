@@ -200,6 +200,32 @@ incremental = false
 [profile.test.package."*"]
 debug = false
 
+# The signing curve and its hash are built optimised for a test: unoptimised they make each signed event of a
+# federated room cost a test a great part of its time.
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+debug = false
+
+[profile.dev.package.ed25519-dalek]
+opt-level = 3
+debug = false
+
+[profile.dev.package.sha2]
+opt-level = 3
+debug = false
+
+[profile.test.package.curve25519-dalek]
+opt-level = 3
+debug = false
+
+[profile.test.package.ed25519-dalek]
+opt-level = 3
+debug = false
+
+[profile.test.package.sha2]
+opt-level = 3
+debug = false
+
 [profile.release]
 debug = false
 strip = "debuginfo"

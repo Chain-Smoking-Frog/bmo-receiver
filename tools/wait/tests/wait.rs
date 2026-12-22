@@ -112,9 +112,9 @@ async fn a_watch_answers_once_its_check_exits_zero_with_what_it_wrote() {
 #[tokio::test]
 async fn a_check_run_longer_than_its_every_is_waited_on_to_its_end() {
   let started = Instant::now();
-  let said = call("wait", json!({ "check": "sleep 2; echo done", "every": 1, "note": "n" })).await;
+  let said = call("wait", json!({ "check": "sleep 1.2; echo done", "every": 1, "note": "n" })).await;
 
-  assert!(started.elapsed() >= Duration::from_secs(2));
+  assert!(started.elapsed() >= Duration::from_millis(1200));
   assert!(!said.is_error, "{}", said.plain());
   assert_eq!(said.plain(), "n\nthe check held on run 1; it wrote:\ndone");
 }

@@ -11,7 +11,6 @@ use axum::http::StatusCode;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::roads::Roads;
-use receiver_policy::kept::KEPT;
 use receiver_ports::chat::{Chat, ChatServices};
 
 use crate::integration::common::Scratch;
@@ -19,7 +18,10 @@ use crate::integration::common::queue::{get, stood_on};
 use crate::integration::common::units::{AGENT, OWNER, StandInChat, registration, standing};
 
 // The span the tests keep an answer for: long enough that a read straight after another falls inside it.
-const SPAN: Duration = Duration::from_millis(1500);
+const SPAN: Duration = Duration::from_millis(300);
+
+// The span a reading of a room is waited for, where the policy's three seconds are too long for a test to stand.
+const ANSWER: Duration = Duration::from_millis(150);
 
 // A room the chat service holds, and one it does not.
 const HELD: i64 = -701;
@@ -66,7 +68,8 @@ async fn a_rooms_facts_are_asked_once_within_the_span_and_again_after_it() {
 async fn a_chat_service_that_does_not_answer_is_waited_for_once_and_passed_by_for_the_other_rooms() {
   let hung = Arc::new(StandInChat::new("chat-a").silent());
   let roads =
-    Roads::keeping_for(ChatServices::of([("chat-a".to_owned(), hung.clone() as Arc<dyn Chat>)]), SPAN);
+    Roads::keeping_for(ChatServices::of([("chat-a".to_owned(), hung.clone() as Arc<dyn Chat>)]), SPAN)
+      .waiting_within(ANSWER);
   let began = std::time::Instant::now();
 
   for room in [HELD, NOT_HELD, -703, -704, -705] {
@@ -83,7 +86,7 @@ async fn a_chat_service_that_does_not_answer_is_waited_for_once_and_passed_by_fo
     "the service is asked of the first room and of no other while it is passed by"
   );
   assert!(
-    began.elapsed() < Duration::from_secs(2 * KEPT.road_answer_seconds),
+    began.elapsed() < 4 * ANSWER,
     "five rooms waited for the service once: {:?}",
     began.elapsed()
   );
@@ -93,9 +96,6 @@ async fn a_chat_service_that_does_not_answer_is_waited_for_once_and_passed_by_fo
 // passes by."
 #[tokio::test]
 async fn a_service_that_answers_nothing_of_itself_is_waited_for_a_span_and_asked_again() {
-  // The span a reading of a room is waited for, where the policy's three seconds are too long for a test to stand.
-  const ANSWER: Duration = Duration::from_millis(150);
-
   let hung = Arc::new(StandInChat::new("chat-a").silent_about_itself().holding(&[HELD]));
   let roads =
     Roads::keeping_for(ChatServices::of([("chat-a".to_owned(), hung.clone() as Arc<dyn Chat>)]), SPAN)
