@@ -1187,7 +1187,7 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
       continue;
     }
 
-    let took = carry_to(db, roads, delivery, &key).await;
+    let took = carry_to(db, roads, delivery, &key, false).await;
 
     if took != Carriage::Carried {
       held_back.push(ActCarriage {
@@ -1201,8 +1201,16 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
 }
 
 /// A kept message carried to one provider of its room, and how it was taken; one not taken is said in the journal.
-pub async fn carry_to(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery, key: &str) -> Carriage {
-  let took = taken_by(db, roads, delivery, key).await;
+/// Where the message was `kept` for this provider before the call and that row is gone, nothing is sent: it was
+/// deleted or heard back meanwhile.
+pub async fn carry_to(
+  db: &DatabaseConnection,
+  roads: &Roads,
+  delivery: &Delivery,
+  key: &str,
+  kept: bool,
+) -> Carriage {
+  let took = taken_by(db, roads, delivery, key, kept).await;
 
   if let Some(why) = took.why_not_carried() {
     eprintln!(
@@ -1214,7 +1222,13 @@ pub async fn carry_to(db: &DatabaseConnection, roads: &Roads, delivery: &Deliver
   took
 }
 
-async fn taken_by(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery, key: &str) -> Carriage {
+async fn taken_by(
+  db: &DatabaseConnection,
+  roads: &Roads,
+  delivery: &Delivery,
+  key: &str,
+  kept: bool,
+) -> Carriage {
   if key == Road::Federation.key() {
     return match roads.federation() {
       Some(federation) => federation.deliver(delivery).await,
@@ -1242,7 +1256,7 @@ async fn taken_by(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery, k
       way
     };
 
-    if let Went::As(took) = carry(db, roads, service.as_ref(), key, delivery, &way).await {
+    if let Went::As(took) = carry(db, roads, service.as_ref(), key, delivery, &way, kept).await {
       return took;
     }
   }
@@ -1457,25 +1471,24 @@ async fn tag_of(
   if resendable {
     let held = one(
       db,
-      r#"SELECT "id", "outcome", "provider_message_id" FROM "room_deliveries" WHERE "chat_id" = $1
-         AND "message_id" = $2 AND "provider" = $3 AND "place" = $4 ORDER BY "id" LIMIT 1"#,
+      r#"SELECT "id" FROM "room_deliveries" WHERE "chat_id" = $1 AND "message_id" = $2 AND "provider" = $3
+         AND "place" = $4 ORDER BY "id" LIMIT 1"#,
       vec![chat_id.into(), message_id.into(), key.into(), place.into()],
     )
     .await?;
 
     if let Some(row) = held {
       let id = row.try_get::<i64>("", "id")?;
-      let outcome = row.try_get::<Option<String>>("", "outcome")?;
+      // Cleared only while the part is not known to have gone, in one write, since an echo marks it at any moment.
+      let cleared = one(
+        db,
+        r#"UPDATE "room_deliveries" SET "outcome" = NULL WHERE "id" = $1 AND "outcome" IS DISTINCT FROM 'taken'
+           AND "provider_message_id" IS NULL RETURNING 1 AS "one""#,
+        vec![id.into()],
+      )
+      .await?;
 
-      if outcome.as_deref() == Some(Outcome::Taken.as_str())
-        || row.try_get::<Option<i64>>("", "provider_message_id")?.is_some()
-      {
-        return Ok(None);
-      }
-
-      run(db, r#"UPDATE "room_deliveries" SET "outcome" = NULL WHERE "id" = $1"#, vec![id.into()]).await?;
-
-      return Ok(Some(id));
+      return Ok(cleared.map(|_| id));
     }
   }
 
@@ -1506,6 +1519,7 @@ async fn carry(
   key: &str,
   delivery: &Delivery,
   way: &Way,
+  kept: bool,
 ) -> Went {
   let chat_id = delivery.chat_id;
   let reply = match delivery.reply_to {
@@ -1559,6 +1573,10 @@ async fn carry(
       Ok(kept) => kept,
       Err(why) => return Went::As(Carriage::unread(why.detail)),
     };
+
+  if kept && !kept_again {
+    return Went::As(Carriage::unread("the row the message was kept on is gone".to_owned()));
+  }
 
   for (at, held) in sends.into_iter().enumerate() {
     let FileSend {

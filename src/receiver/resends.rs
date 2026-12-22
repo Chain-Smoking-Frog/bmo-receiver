@@ -471,7 +471,11 @@ async fn tried(receiver: &Receiver, row: &Claimed, now: i64) -> Result<Left, Fau
   let kept = row.carried.as_deref().and_then(|carried| serde_json::from_str::<Kept>(carried).ok());
   let Some(mut kept) = kept else { return hold(db, row).await };
 
-  if message.try_get::<Option<i64>>("", "edited_at")?.is_some() {
+  // A new caption may stand as a send of its own and move every file's place, so files of which a part went keep
+  // the one they were kept with: the edit reaches the part that went as any act does.
+  let shifts = matches!(kept, Kept::Files { .. }) && a_part_went(db, at, &row.key).await?;
+
+  if !shifts && message.try_get::<Option<i64>>("", "edited_at")?.is_some() {
     kept.reworded(message.try_get("", "text")?);
   }
 
@@ -567,7 +571,7 @@ async fn attempt(
   now: i64,
 ) -> Left {
   let at = (sent.chat_id, sent.message_id);
-  let took = providers::carry_to(db, roads, sent, &one.key).await;
+  let took = providers::carry_to(db, roads, sent, &one.key, one.written).await;
   let unsure = took.outcome() == Outcome::Unsure;
   // A send with no answer may have been heard back while it was out. Of files, a part that was never started has no
   // row to tell of it, so those are tried once more for whatever did not go.
@@ -686,6 +690,23 @@ async fn remove(
   .map(drop)
 }
 
+async fn a_part_went(
+  db: &DatabaseConnection,
+  (chat_id, message_id): (i64, i64),
+  key: &str,
+) -> Result<bool, Fault> {
+  Ok(
+    one(
+      db,
+      r#"SELECT 1 AS "one" FROM "room_deliveries" WHERE "chat_id" = $1 AND "message_id" = $2 AND "provider" = $3
+         AND ("outcome" = 'taken' OR "provider_message_id" IS NOT NULL) LIMIT 1"#,
+      vec![chat_id.into(), message_id.into(), key.into()],
+    )
+    .await?
+    .is_some(),
+  )
+}
+
 // Whether every send of the message on this messenger that was started is known to have gone.
 async fn every_part_taken(
   db: &DatabaseConnection,
@@ -717,7 +738,7 @@ pub async fn echoed(
 ) -> Result<(), Fault> {
   let row = one(
     db,
-    r#"SELECT "u"."message_id", "u"."carried", "u"."kept_in" FROM "room_deliveries" "d"
+    r#"SELECT "u"."message_id", "u"."carried" FROM "room_deliveries" "d"
        JOIN "message_undelivered" "u" ON "u"."chat_id" = "d"."chat_id" AND "u"."message_id" = "d"."message_id"
          AND "u"."provider" = "d"."provider"
        WHERE "d"."id" = $1 AND "d"."chat_id" = $2 AND "d"."provider" = $3 AND "u"."state" <> 'sending'
@@ -746,8 +767,17 @@ pub async fn echoed(
     )
     .await?;
   } else {
-    remove(db, at, key).await?;
-    discard(&data_root.resends(), row.try_get::<Option<String>>("", "kept_in")?.as_deref()).await;
+    // A row its writer took up again meanwhile is that try's to settle.
+    let gone = one(
+      db,
+      r#"DELETE FROM "message_undelivered" WHERE "chat_id" = $1 AND "message_id" = $2 AND "provider" = $3
+         AND "state" <> 'sending' RETURNING "kept_in""#,
+      vec![at.0.into(), at.1.into(), key.into()],
+    )
+    .await?;
+    let Some(gone) = gone else { return Ok(()) };
+
+    discard(&data_root.resends(), gone.try_get::<Option<String>>("", "kept_in")?.as_deref()).await;
   }
 
   news.publish(&crate::events::message_changed(at.0, at.1));

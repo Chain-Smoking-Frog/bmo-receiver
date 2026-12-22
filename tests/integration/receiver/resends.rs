@@ -239,8 +239,8 @@ async fn sending_a_message_again_sends_only_the_part_that_did_not_go() {
     prefix: None,
     quoted_passage: None,
   };
-  let took =
-    providers::carry_to(stood.scratch.db(), stood.standing.receiver.roads(), &again, "road-a").await;
+  let roads = stood.standing.receiver.roads();
+  let took = providers::carry_to(stood.scratch.db(), roads, &again, "road-a", false).await;
   let sent = chat.sent();
   let [one] = &sent[first.len()..] else {
     panic!("one send goes again: {:?}", &sent[first.len()..]);
@@ -248,6 +248,13 @@ async fn sending_a_message_again_sends_only_the_part_that_did_not_go() {
 
   assert_eq!(took.outcome(), Outcome::Taken);
   assert!(matches!(&one.send, ChatSend::Document { file_name, .. } if file_name == "paper.pdf"));
+
+  // A send whose row went while it was being made ready, the message deleted, carries nothing.
+  stood.scratch.run(r#"DELETE FROM "message_undelivered""#, vec![]).await;
+  stood.scratch.run(r#"DELETE FROM "room_deliveries""#, vec![]).await;
+  providers::carry_to(stood.scratch.db(), roads, &again, "road-a", true).await;
+
+  assert_eq!(chat.sent().len(), sent.len());
 }
 
 #[tokio::test]
@@ -304,7 +311,7 @@ async fn asked(port: &Router, method: &str, path: &str, caller: i64, body: Value
     .header("owner-key", caller.to_string())
     .header("owner-role", "member")
     .header("content-type", "application/json")
-    .body(Body::from(body.to_string()))
+    .body(if body.is_null() { Body::empty() } else { Body::from(body.to_string()) })
     .unwrap();
   let answer = port.clone().oneshot(request).await.unwrap();
   let status = answer.status();
@@ -353,6 +360,7 @@ async fn what_did_not_go_is_sent_again_in_order_under_the_same_tag_and_what_may_
   said(&stood.port, "second").await;
 
   let tried = chat.sent();
+  let woken = stood.standing.waking.woken().len();
 
   resends::pass(&stood.standing.receiver, now_ms()).await.unwrap();
   assert_eq!(
@@ -375,6 +383,7 @@ async fn what_did_not_go_is_sent_again_in_order_under_the_same_tag_and_what_may_
   assert_eq!(again[0].tag, Some(tag.to_string()), "the tag it was first tried under");
   assert_eq!(stood.scratch.texts(ROWS).await, ["road-a held true 1 refused unreached"]);
   assert_eq!(stood.scratch.count(r#"SELECT COUNT(*) FROM "messages""#, vec![]).await, 3);
+  assert_eq!(stood.standing.waking.woken().len(), woken, "a message sent again wakes nobody");
 }
 
 #[tokio::test]
@@ -539,4 +548,38 @@ async fn what_a_stopped_service_left_under_way_is_held_where_it_may_have_gone_an
     ]
   );
   assert!(root.join("named").exists() && !root.join("stray").exists());
+}
+
+#[tokio::test]
+async fn files_of_which_a_part_went_are_not_renumbered_by_a_caption_written_since() {
+  let chat = Arc::new(road("road-a"));
+  let stood = stood(std::slice::from_ref(&chat)).await;
+
+  chat.unready_for(&[ChatVerb::Album]);
+  put(&stood.port, &[("application/pdf", "paper.pdf"), ("image/jpeg", "one.jpg")]).await;
+  chat.unready_for(&[]);
+
+  let message = spoken(&stood).await;
+  let (status, answer) = asked(
+    &stood.port,
+    "PATCH",
+    &format!("/rooms/{ROOM}/messages/{message}"),
+    OWNERS_ACCOUNT,
+    json!({ "text": "now with a caption" }),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let before = chat.sent().len();
+
+  passed(&stood).await.unwrap();
+
+  let sent = chat.sent();
+
+  assert!(
+    matches!(&sent[before..], [one] if matches!(one.send, ChatSend::Album { .. })),
+    "{sent:?}"
+  );
+  assert!(stood.scratch.texts(ROWS).await.is_empty());
 }
