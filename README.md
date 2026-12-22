@@ -42,7 +42,7 @@ holds any).
 | `docs/instruction.md` | The round: what reaches the agent, the one send a round asks, the words that arrive while it works, the situation note, and the round log |
 | `docs/answer-checks.md` | The checks an answer passes before it goes out |
 | `docs/voiced-notices.md` | How a room is told something on the system's own account, and the few lines that stay fixed |
-| `docs/rooms.md` | The per-room switches, the infrastructure room, delegations and the reply budget |
+| `docs/rooms.md` | The per-room switches, the infrastructure room and delegations |
 | `docs/messages.md` | Messages in and out: the archive, every kind, sends, typing, the read marker, the backlog |
 | `docs/room-files.md` | A room's files: the stores, message files, who a file wakes, the tools that put a file back |
 | `docs/pictures.md` | Pictures sent, received and kept, profile pictures, and whether an agent looks |
@@ -57,7 +57,6 @@ holds any).
 | `docs/PERSONAL-DATA.md` | The personal data no tracked file may hold, and the check that holds it |
 | `docs/checks.md` | The repository checks: dependencies, manifests, layout, the version, Hangul, personal data and names |
 | `docs/wording.md` | The terms this repository's English text bans, held to by the testbed's wording check |
-| `docs/inventory.md` | Every member of the single repository this one was separated from: where it stands here, the task that carried it, and the unit that owns the ones that did not come |
 
 ## Personal data
 
@@ -86,11 +85,12 @@ bmo-testbed cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-`bmo-testbed check quick` runs the four sweeps that read the tree before anything runs: the glossary's terms,
-Korean in the code, the README's folder table and the dependencies the manifests name. The names a person, an
+`bmo-testbed check quick` runs the seven sweeps that read the tree before anything runs: the glossary's terms,
+Korean in the code, the README's folder table, the dependencies the manifests name, the manifests' build
+profiles, the versions the packages share, and personal data: a mail address, a home path, a telephone number,
+a token and a private network address in any tracked file (`docs/PERSONAL-DATA.md`). The names a person, an
 agent or a machine goes by are checked by the repository's own test, which reads the list from outside the
-checkout. The testbed's `personal-data` check reads every tracked file for a mail address, a home path, a telephone
-number, a token and a private network address (`docs/PERSONAL-DATA.md`).
+checkout.
 
 The tests that use a database make their own on the PostgreSQL server `BMO_TEST_POSTGRES` names, which the
 testbed's suite sets; with nothing named, the machine's own socket. Each test process migrates one template,

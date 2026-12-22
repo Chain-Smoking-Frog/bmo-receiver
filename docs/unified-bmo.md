@@ -235,9 +235,10 @@
   no part of the handoff document. The handoff the agency asks for ahead of a fresh session writes them the same
   way.
 - **Before the old session is ended it consolidates and writes its handoff,** whatever the reason. The receiver
-  asks it one more send marked `HANDOFF ASK.` and naming, as data, the file it writes with its file tool:
-  `handoffs/<agent>/<epoch-ms>.md` under the data root (`docs/store.md`, 「The data root's folders」); the rule
-  for the send stands in the fixed system prompt (`handover.toml`, `ask_rule`). The send goes in one order, none of it
+  asks it one more send, the line `handoff to {path}` under the tag `session` (`handover.toml`, `[chat]`,
+  `ask`), naming the file it writes with its file tool:
+  `handoffs/<agent>/<epoch-ms>.md` under the data root (`docs/store.md`, 「The data root's folders」); what
+  the line asks of the session is its system prompt's rule. The send goes in one order, none of it
   said in any room: the brain's consolidation first (「The brain's consolidation」 below), then the fold told to
   the brain with `brain_fold`, then the file. The file
   holds what the session was in the middle of and how far it got, the promises it made and what wakes them,
@@ -282,16 +283,17 @@
   session, which that send releases — carries it as its note, in the order below; a send on a session the agency
   resumed lets it go. Where the session asked wrote nothing, the transcript the receiver keeps is kept for that
   first send in the file's place (`<agent>_transcript_pending`), and where none is kept the first send opens on
-  `NEW SESSION.` with the owner told once, as above. Where the agent has no session to ask, nothing is kept.
+  `new session, nothing recovered` with the owner told once, as above. Where the agent has no session to ask, nothing is kept.
 - **A reset asked through the agency starts the fresh session clean.** The agency asks with `clean`
-  (`docs/api.md`, 「Handoffs」): the standing session is asked one send marked `CLEAN CLOSE.`, whose rule stands in
-  the fixed system prompt (`handover.toml`, `clean_rule`), and in it consolidates its brain and tells the brain it folds
-  exactly as the `HANDOFF ASK.` send does, writes no handoff file and nothing else;
+  (`docs/api.md`, 「Handoffs」): the standing session is asked one send, the line `clean close` (`handover.toml`,
+  `[chat]`, `clean`), and in it consolidates its brain and tells the brain it folds
+  exactly as the handoff send does, writes no handoff file and nothing else;
   no owed situation note is written ahead of it. Nothing is kept for the fresh session: a handoff, a transcript
   or the word of a lost memory kept for it before is let go, and a mark is kept in their place
   (`<agent>_handoff_clean`, or `<agent>_handoff_clean:<room>` for a room's own session, `docs/store.md`) that
   the next send takes as the others are taken. The first send of a fresh session that takes it opens on no note:
-  no `HANDOFF.`, no `WHAT YOU ANSWERED BEFORE.` and no `NEW SESSION.`, even where the agency's state names
+  none of the lines `new session, handoff {path}`, `new session, no handoff` and `new session, nothing
+  recovered`, even where the agency's state names
   `handoffLost`, and the owner is told of no lost memory. A send on a session the agency resumed lets the mark go.
 - **A handoff is asked at most once in a span** (`handover.toml`, `again_minutes`). The agency asking again for
   the same agent's handoff within that span of the last one the standing session was asked for is answered with
@@ -388,8 +390,8 @@ at those moments and tells the brain of a fold it asks of the session itself.
   bounded to what the send can afford: the first episodes the brain answers, never all of them, and no
   `brain_fold`.
 - **At a fold the receiver asks of the session,** in this order: one quiet send on the session, tools on, carrying
-  the `CONSOLIDATE.` marker, whose rule (`handover.toml`, `consolidate_rule`) says what the
-  send is: the session consolidates the first of its unconsolidated episodes, as many as the send can afford and
+  the line `consolidate` (`handover.toml`, `[chat]`, `consolidate`). In that
+  send the session consolidates the first of its unconsolidated episodes, as many as the send can afford and
   never all,
   calls no `brain_fold`, says nothing in any room; then the fold, the agency's
   command; then, once the agency answers it, the fold reported to the brain by the receiver itself

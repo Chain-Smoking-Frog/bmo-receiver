@@ -1,15 +1,16 @@
 # The repository checks
 
-`tests/repository.rs` holds the checks that span the repository and that no quick check of the testbed holds. It runs with the
-root package's tests. Beside it the testbed's declaration enables five sweeps that read the tree before
-anything runs, a line per fault each: the wording check holds every file that is not a test file to the terms
-`docs/wording.md` bans; the Korean check holds each code file to the lines `korean-ledger.json` allows it, a
-file the ledger does not name being allowed none; the layout check reads the README's folder table against the
-folders that stand; the dependencies check reads every manifest against the base libraries the declaration
-names; the personal-data check reads every tracked file for the five kinds `docs/PERSONAL-DATA.md` names.
+`tests/repository.rs` holds the checks that span the repository and that no quick check of the testbed holds. It
+runs with the root package's tests. Beside it the testbed's declaration enables seven sweeps that read the tree
+before anything runs, a line per fault each: the wording check holds every file that is not a test file to the terms
+`docs/wording.md` bans; the Korean check holds each code file to the lines `korean-ledger.json` allows it, a file
+the ledger does not name being allowed none; the layout check reads the README's folder table against the folders
+that stand; the dependencies check reads every manifest against the base libraries the declaration names; the
+personal-data check reads every tracked file for the five kinds `docs/PERSONAL-DATA.md` names; the cargo-profile
+check holds the manifests' build profiles; the shared-versions check holds the versions the packages share.
 
 - **Dependencies.** No package of the workspace depends on a `bmo-*` package but the base libraries,
-  `bmo-chat`, `bmo-chat-client`, `bmo-chain`, `bmo-secret-shapes` and `bmo-ui`.
+  `bmo-app-transport`, `bmo-chat`, `bmo-chat-client`, `bmo-chain`, `bmo-secret-shapes` and `bmo-ui`.
 - **Manifests.** Only Cargo manifests stand at the root; no other build tool's manifest does.
 - **Layout.** No tracked path holds a directory named after the directory it stands in.
 - **Hangul.** No tracked code file holds a Hangul character. Korean words the code matches on, and the

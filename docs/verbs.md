@@ -30,7 +30,7 @@ the receiver, the verb judges the same way before it calls.
 | room answerer (`bmo/room_answerer`, `bmo room answerer`) | room; key: a supervisor | `list`, every supervisor standing in the room and whether it answers there; `set` `on` |
 | picture (`bmo/avatar`, `bmo avatar`) | key: `room/<room>`, `person/<number>` or `agent/<name>` | `set` `path`, a picture file the caller's own ground holds (`docs/room-files.md`, 「Tools that take a path」); `remove` |
 | notice switch (`bmo/notice_switch`, `bmo notice-switch`) | key: `restart` or `rest` | `list`; `set` `on` |
-| default answerer (`bmo/default_answerer`, `bmo default-answerer`) | | `show`; `set` `supervisor` |
+| default answerer (`bmo/default_answerer`, `bmo default-answerer`) | | `show` |
 | message (`bmo/message`, `bmo message`) | room; key: a message | `list`, narrowed by `before`, `after`, `limit`, the words `q`, or `pinned` for the pinned ones alone, newest pin first; `show`; `remove`. `add` and `set` are refused (「What no step takes」) |
 
 A room's supervisors are named one at a time by `bmo/room_supervisor_add` and `bmo/room_supervisor_remove`

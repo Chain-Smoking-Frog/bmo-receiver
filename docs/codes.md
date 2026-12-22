@@ -184,7 +184,7 @@ The refusals of the supervisor routes and of a room's list of supervisors (`docs
 | `repository` | 400 | `repository` | a repository the agency does not hold |
 | `room` | 400 | | no room title |
 | `seeded` | 409 | `label` | a supervisor the deployment seeds asked to be removed |
-| `default-answerer` | 409 | `label` | the supervisor the default answerer setting names asked to be removed |
+| `default-answerer` | 409 | `label` | the platform's own BMO, the agent the configuration names, asked to be removed |
 | `running` | 409 | `label` | a supervisor a round holds now asked to be removed without `force` |
 | `not-owners-account` | 403 | `account` | an addition naming `ownerAccount` for another account than the one `Owner-Key` names, by a caller who holds no `admin` on `receiver/person:<ownerAccount>` |
 | `action` | 400 | | an action the route does not take |

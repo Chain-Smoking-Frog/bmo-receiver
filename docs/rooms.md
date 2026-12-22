@@ -1,7 +1,7 @@
 # Room switches
 
-The per-room switches the owner throws from inside a chat (muting, the notices, pictures), the reply budget, and
-the infrastructure room. Default access and owner-only work are `docs/unified-bmo.md` (「Default
+The per-room switches the owner throws from inside a chat (muting, the notices, pictures) and the
+infrastructure room. Default access and owner-only work are `docs/unified-bmo.md` (「Default
 access」). The words each command is matched by are data, in `policy/commands.toml`; each
 command also has a plain form that is the same in every language, given below.
 
@@ -60,10 +60,3 @@ command also has a plain form that is the same in every language, given below.
   providers」).
 - **The owner switches the room's restart notice** on and off with `notice:restart:on|off`, and whether the
   agent opens the pictures the room stores with `photos:on|off` (or the words of the policy for each).
-
-## Reply budget
-
-- **After the agent has answered the same non-owner member five times within ten minutes in a chat,** that
-  member's messages stop reaching the agent until the window has passed.
-- **The owner is exempt.**
-- **The counter lives in memory,** so a restart clears it.

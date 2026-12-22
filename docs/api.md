@@ -1078,7 +1078,7 @@ it for every server; the owner cannot be taken out.
   did not send is waited for: the receiver waits for that send's end on the agency's event stream and asks again,
   however long it takes. The handoff send answers `room`, carrying its block, and where none is named the
   room of a room's own session, else the agent's own room or the private room of the account owning it. `reason` names why a fresh session is coming, for the receiver's journal.
-- **`clean: true` starts the fresh session clean.** The standing session is asked one send, marked `CLEAN CLOSE.`,
+- **`clean: true` starts the fresh session clean.** The standing session is asked one send, the line `clean close`,
   in which it consolidates its brain and tells the brain it folds exactly as the handoff send does, and writes
   no handoff file and nothing else; it writes no owed situation note either. Nothing is kept for the fresh
   session: a note kept for it before is let go, and its first send opens on no handoff, no transcript and no word
@@ -1304,8 +1304,8 @@ it for every server; the owner cannot be taken out.
   does not hold (`GET /repositories`) is refused as `repository` before anything is written.
 - **Removing a supervisor asks the agency for its half and takes the receiver's.** Before it asks the agency
   anything, the receiver reads the supervisor (`GET /supervisors/{supervisorName}`): one the agency does not
-  register is refused `unknown-supervisor`, one the deployment seeds `seeded` with its `label`, and the one the
-  default answerer setting names `default-answerer` with its `label`. It then asks the agency's
+  register is refused `unknown-supervisor`, one the deployment seeds `seeded` with its `label`, and the
+  platform's own BMO, the agent the configuration names, `default-answerer` with its `label`. It then asks the agency's
   `DELETE /supervisors/{supervisorName}` with `rooms`, every room that names it, read there as rooms it shares so
   each keeps its record, and `forgetBrain` and `force` as the console gave them; the agency's `running` comes back
   as `running` with the `label`. Once the agency has taken its half, the receiver lets go of every number it gave

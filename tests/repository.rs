@@ -1,5 +1,5 @@
-//! Checks that span the repository: its layout and manifests, and what no tracked file may hold (Hangul in
-//! Rust source, and the names a list kept outside the repository gives). The five kinds of personal data are held by the testbed's
+//! Checks that span the repository: its layout and manifests, and what no tracked file may hold (the names a
+//! list kept outside the repository gives). The five kinds of personal data are held by the testbed's
 //! `personal-data` check, which the declaration enables.
 
 use std::fs;

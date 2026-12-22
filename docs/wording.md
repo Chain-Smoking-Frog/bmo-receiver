@@ -28,4 +28,3 @@ is nobody's sentence to hold, so no Korean term is banned here.
 - Each line is `<language> · <banned term> · <file path> · <an exact excerpt of the line>`, followed by
   ` — <why it is right there>`.
 
-- en · bmo-server · docs/inventory.md · bot/bmo-server/src/ — the folder of the single repository the inventory reads its members from, named to say where they came from

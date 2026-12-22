@@ -255,25 +255,6 @@ flowchart TD
   no message number.
 - **The word lifts the room rule alone:** the path is still judged against the caller's ground.
 
-## Tools that take a message
-
-- **Which:** `bmo room file`. It sends the file kept for one message, back into that message's room or on to the
-  owner's private chat, and nowhere else.
-- **The owner asking for a room's file is what it is for**, so a chat session's send on to the owner's chat
-  stands; a job's does not (「A job's sends」).
-
-### A file back
-
-- **A file somebody posted, put back as the agent's own message,** through
-  `bmo room file --chat <chatId> --message <messageId> [--to <ownerId>]`.
-- **It is given a message and never a path:** it takes the file kept for that message from `collected_items`, and
-  refuses, sending nothing, when nothing is kept, when the kept path does not resolve inside the message-file
-  store's directory, or when the file is larger than the room's chat service takes.
-- **It runs in the caller's own process,** since an upload is quick: the document sent as a reply to the original
-  (or to the owner's chat with `--to`), the message archived under the agent's name with its reply, and a copy of
-  the file kept under `collected/` for that message with the original name as its source, so the console stands
-  it like a received file.
-
 ## A job's sends
 
 - **A job sends no file any room's folder holds**, not even into that same room: a job's send is a check, and a

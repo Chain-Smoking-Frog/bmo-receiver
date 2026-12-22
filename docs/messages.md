@@ -483,8 +483,8 @@ that room's supervisor, whose round there takes them up, or lets them go.
   (`docs/unified-bmo.md`, 「Replacing the session」).
 - **It only ever moves forward in the room's line:** a conversation handed older words after newer ones still marks
   the newest it read.
-- **The brain's read marks are another record:** one per agent and message, kept for its recollectors
-  (`POST /read-marks/keep`), and never moved by a conversation.
+- **The brain's read marks are another record:** one per agent and message, kept for its recollectors, and
+  never moved by a conversation.
 
 ## Backlog
 
