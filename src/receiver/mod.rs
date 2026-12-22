@@ -385,6 +385,11 @@ pub trait Runner: Send + Sync {
     None
   }
 
+  /// The people's messages held by the agent's round that answers in `room`; none where no such round is carried.
+  fn heard(&self, _agent: &str, _room: i64) -> Vec<crate::chat::conversation::HeardMessage> {
+    Vec::new()
+  }
+
   /// Whether a lane of a room's own program carries a round of the agent now: a program apart from the one in its
   /// head pane, which a tool may be called from at the same time.
   fn room_lane_answering(&self, _agent: &str) -> bool {

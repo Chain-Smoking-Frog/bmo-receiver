@@ -747,17 +747,30 @@ pub struct AnsweringRound(Conversations);
 
 impl Drop for AnsweringRound {
   fn drop(&mut self) {
-    self.0.state().answering = None;
+    let mut state = self.0.state();
+
+    state.answering = None;
+    state.heard.clear();
   }
 }
 
+/// One person's message a round holds: its room, its number there and who said it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeardMessage {
+  pub room: i64,
+  pub message_id: i64,
+  pub sender: i64,
+}
+
 /// Whose a set of messages is: the senders of its people's words, whether it holds a people's word the record
-/// gives no sender number to, and whether it holds words brought in from elsewhere.
+/// gives no sender number to, whether it holds words brought in from elsewhere, and which of its messages are
+/// known to be a person's, each with its sender.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Lines {
   pub peoples: Vec<i64>,
   pub unattributed: bool,
   pub brought_in: bool,
+  pub messages: Vec<HeardMessage>,
 }
 
 impl Lines {
@@ -775,7 +788,21 @@ impl Lines {
     };
     let said: Vec<&Inbound> = batch.iter().filter(|line| !kept.contains_key(&line.message_id)).collect();
 
+    // A line that may be an agent's is left out: this list opens what a person may ask, where `peoples` closes it.
+    let messages = said
+      .iter()
+      .filter(|_| !unreadable)
+      .filter_map(|line| {
+        Some(HeardMessage {
+          room: line.chat_id,
+          message_id: line.message_id,
+          sender: line.sender_id?,
+        })
+      })
+      .collect();
+
     Lines {
+      messages,
       peoples: said.iter().filter_map(|line| line.sender_id).collect(),
       unattributed: said.iter().any(|line| line.sender_id.is_none()),
       brought_in: unreadable || kept.values().any(|named| named.trim() != agent.trim()),
@@ -791,6 +818,8 @@ struct State {
   rounds: usize,
   // The round the agent carries now: whose words it answers, in which room, for as long as its guard stands.
   answering: Option<Answering>,
+  // The people's messages that round holds, by which a message a call names is judged (`owner_order`).
+  heard: Vec<HeardMessage>,
   // Each room's words the queue is gathering.
   queue: HashMap<i64, Vec<Inbound>>,
   // How many gathered batches have left the queue and not yet reached their conversation.
@@ -1360,8 +1389,12 @@ impl Conversations {
 
   // The round this supervisor carries now, written down for as long as the guard this answers stands. The agent's
   // round lock keeps one round of it going at a time, so one record stands at most.
-  fn begin_answering(&self, answering: Answering) -> AnsweringRound {
-    self.state().answering = Some(answering);
+  fn begin_answering(&self, answering: Answering, heard: Vec<HeardMessage>) -> AnsweringRound {
+    let mut state = self.state();
+
+    state.answering = Some(answering);
+    state.heard = heard;
+    drop(state);
 
     AnsweringRound(self.clone())
   }
@@ -1888,6 +1921,18 @@ impl Conversations {
     answering.peoples.extend(lines.peoples.iter().copied());
     answering.brought_in |= lines.brought_in || relayed;
     answering.unattributed |= lines.unattributed;
+    state.heard.extend_from_slice(&lines.messages);
+  }
+
+  /// The people's messages the round carried now holds, where it answers in `room`; none otherwise.
+  pub fn heard(&self, room: i64) -> Vec<HeardMessage> {
+    let state = self.state();
+
+    if state.answering.as_ref().is_some_and(|answering| answering.room == room) {
+      state.heard.clone()
+    } else {
+      Vec::new()
+    }
   }
 
   /// The round the agent carries now, where one stands: whose words it answers, and in which room.
@@ -2578,7 +2623,7 @@ impl Conversations {
       answering = answering.unattributed();
     }
 
-    let _answering = self.begin_answering(answering);
+    let _answering = self.begin_answering(answering, lines.messages);
     let mut via = self.road_of(chat_id, &batch, &roads).await?;
 
     // The note of this room as it stands is kept on the messages the round judges, for the console's record. No
@@ -3564,6 +3609,7 @@ impl Conversations {
       let room_lines = self.lines_of(room, &room_batch).await;
 
       lines.peoples.extend(room_lines.peoples);
+      lines.messages.extend(room_lines.messages);
       lines.unattributed |= room_lines.unattributed;
       lines.brought_in |= room_lines.brought_in;
     }
@@ -3612,7 +3658,7 @@ impl Conversations {
       .own_account_room()
       .await
       .ok_or_else(|| TalkFailure::Other("the account the agent belongs to has no private room".into()))?;
-    let _answering = self.begin_answering(Answering::of(owners).holding([self.owner()]));
+    let _answering = self.begin_answering(Answering::of(owners).holding([self.owner()]), Vec::new());
 
     super::talk::answer(self, request).await
   }

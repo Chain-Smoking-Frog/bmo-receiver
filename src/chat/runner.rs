@@ -190,6 +190,13 @@ impl crate::receiver::Runner for Runner {
     if answering.next().is_some() { None } else { one }
   }
 
+  fn heard(&self, agent: &str, room: i64) -> Vec<super::conversation::HeardMessage> {
+    self
+      .holding(agent, room)
+      .map(|conversations| conversations.heard(room))
+      .unwrap_or_default()
+  }
+
   fn room_lane_answering(&self, agent: &str) -> bool {
     self
       .lanes(agent)
