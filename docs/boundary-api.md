@@ -265,7 +265,6 @@ room's matter.
 | a run's log | `GET /log-lines?run=&after=` | | `items` |
 | the block a session's answer is writing | `GET /sessions/{sessionId}/streaming` | | `index`, `kind`, `bytes`; 204 where none is open |
 | a session's loads | `GET /session-loads/{sessionId}` | | `sessionId`, `documents`, each `path` and `version` |
-| a session's loads kept | `PUT /session-loads/{sessionId}` | `documents`, every load the session now holds | `sessionId`, `documents` |
 | a session's loads forgotten | `DELETE /session-loads/{sessionId}` | | nothing |
 | the jobs under way | `GET /jobs?running=true&limit=500` | | `items`, the jobs starting or running, newest first, each its `id`, `roleName`, the role it runs as, `repositoryName`, the repository it runs in, or null for a checkout no repository holds any longer, `workerName`, the checkout of it the job runs in, `itemId` and `startedAt`, which `quiet --with-jobs` reads |
 | a round's runs | `GET /runs?round=` | | `items`, the runs the round's sends opened, each its `id`, newest first; the round's last run is the one with the highest id, whatever the order |
@@ -311,9 +310,7 @@ the room keeps it (under the number its road gave it, the record's own where the
 of them, so the message reads back the run that wrote it. A round that opened no run is attached to nothing, and
 one whose runs cannot be read or whose attach is refused says so in the journal.
 
-A session's loads are the documents it was handed in full, each the `path` and the `version` it read. A keep
-replaces the whole list, so the receiver writes the session's loads it reads back with the send's new ones laid
-over them by path.
+A session's loads are the documents it was handed in full, each the `path` and the `version` it read.
 
 ### The brain
 

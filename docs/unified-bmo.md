@@ -49,9 +49,8 @@
   who it speaks to and what it may do the agent learns from the lines and from its brain.
 - **No leaking between rooms:** a session that answers several rooms is handed each room's words under that
   room's own tags, and a group room is never shown information from another room or the private chat.
-- **Reference documents:** every document the gate hands the session reads is loaded in full once per session per
-  version, and recorded in the agency's record of the session's loads (`PUT /session-loads/{sessionId}`). A new
-  session, a session fold, a new generation the agency opens under the session and a send whose end says its
+- **A session's loads:** the agency's record of the documents the session holds in full. A new session, a session
+  fold, a new generation the agency opens under the session and a send whose end says its
   program compacted the session inside it (`compacted`) empty that record (`DELETE /session-loads/{sessionId}`).
   The note versions the session read are let go with it.
 - **A road with no session** needs the context on every request; the agency carries it as that road's line
