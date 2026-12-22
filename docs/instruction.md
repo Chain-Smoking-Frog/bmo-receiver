@@ -1,8 +1,7 @@
 # The round
 
 How a round and its send are made and what the round leaves: what reaches the agent, the one send the round asks of
-the agent's session, the words that arrive while it works, the work behind a round, the voice note, the switches of the
-supervisor's brain and reference, the room's situation note and the record each round leaves. What the agent says goes
+the agent's session, the words that arrive while it works, the work behind a round, the voice note, the room's situation note and the record each round leaves. What the agent says goes
 into a room through the send tool and its siblings alone (`docs/messages.md`, 「What an agent can send back」). A quiet
 instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet instruction」).
 

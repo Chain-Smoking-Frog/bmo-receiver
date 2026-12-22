@@ -389,7 +389,7 @@ receiver reads its index and writes a room's judgements to it, every body in the
 | a round's judgements attached | `POST /judgements/attached` | `roomId`, `messageId`, `since` in epoch milliseconds | 204 |
 
 A round's verdicts stand under the answer that ends it. Once the answer is sent the receiver asks the attach with
-`since` the moment the round began, before it took the room's words and asked for their reference, and with
+`since` the moment the round began, before it took the room's words, and with
 `messageId` the answer as the room keeps it: on the record its number there, and on a chat service the copy the
 record keeps beside that service's own send. The verdict of the send itself is written under the same message.
 | a new supervisor's options copied from the default answerer's | `POST /options/copied` | `agentName`, `fromAgentName` | 204 |

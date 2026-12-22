@@ -22,8 +22,7 @@ document_kept = "[파일 {name}]"
 voice_kept = "[음성] {said}"
 audio_kept = "[오디오 {name}]"
 
-# The record's dialect: the longest one message holds, in characters (a longer answer goes out as consecutive
-# messages, cut at its own markdown's seams), and what a writer is told its marks become.
+# The record's dialect: what a writer is told its marks become.
 [record.dialect]
 writing = "This room shows your markdown as you wrote it: the marks stand as marks, and nothing converts or escapes them."
 

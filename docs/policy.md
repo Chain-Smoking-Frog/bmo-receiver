@@ -40,7 +40,7 @@ it acts on itself, each named here.
 
 | File | Keys | What the receiver does with them |
 |---|---|---|
-| `chat-health.toml` | `rest_lifted` (the notice's `fact` and `kind`), `order` (`what`, `another`, `check_seconds`), `touch` (`label`, `rank`, `idle_ms`, `lifetime_ms`, `margin_ms`, `ping_bound_ms`, `warm_by_default`, `failure_touches`, `honours_idle_override`) | the lifting of an outage and a rest, the failure order and its minute, and the chat touch target as the receiver declares it |
+| `chat-health.toml` | `rest_lifted` (the notice's `fact` and `kind`), `order` (`what`, `another`, `check_seconds`), `touch` (`label`, `rank`, `idle_ms`, `lifetime_ms`, `margin_ms`, `ping_bound_ms`, `warm_by_default`, `failure_touches`, `honours_idle_override`) | the lifting of a rest, the failure order and its minute, and the chat touch target as the receiver declares it |
 | `rest.toml` | `lift_check_seconds` | how often a rest past its end is looked for and lifted; when a login rests, and until when, is the agency's alone |
 | `resident-run.toml` | `fold_ratio` | the fold share that stands in where a session's state names no `foldRatio` |
 | `roles.toml` | `send`, the bundle that opens sending, and `supervisor`, the bundles every supervisor holds; a role's own bundles are the agency's (`GET /roles`) | whether the asker gives sending |

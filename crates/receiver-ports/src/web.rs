@@ -328,8 +328,6 @@ pub struct HttpWeb {
 /// The header naming the user a web unit call is made as.
 const OWNER_KEY: &str = "Owner-Key";
 
-/// The header naming the role a web unit call is made in, and the role a platform administrator's call names.
-
 #[derive(Deserialize)]
 struct UserList {
   users: Vec<UserSummary>,
