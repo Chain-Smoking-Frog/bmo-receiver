@@ -689,6 +689,34 @@ async fn a_held_room_is_refused_to_the_administrator_and_removed_by_its_holder_a
 }
 
 #[tokio::test]
+async fn both_room_reads_name_the_unit_that_holds_a_room() {
+  let (scratch, front, _news) = bench().await;
+  let data = front.data.path().to_path_buf();
+  let other = ROOM + 1;
+
+  fill(&scratch, &data, ROOM).await;
+  fill(&scratch, &data, other).await;
+
+  assert_eq!(holders_read(&front, ROOM).await, [Value::Null, Value::Null]);
+  assert_eq!(holders_read(&front, other).await, [Value::Null, Value::Null]);
+
+  let (status, held) = put(&front, &format!("/rooms/{ROOM}/holder"), json!({ "holder": "unit-a" })).await;
+
+  assert_eq!(status, StatusCode::OK, "{held}");
+  assert_eq!(holders_read(&front, ROOM).await, [json!("unit-a"), json!("unit-a")]);
+  assert_eq!(holders_read(&front, other).await, [Value::Null, Value::Null]);
+}
+
+// The `holder` of a room as its own read and the room list answer it.
+async fn holders_read(front: &Front, room: i64) -> [Value; 2] {
+  let (_, one) = get(front, &format!("/rooms/{room}")).await;
+  let (_, list) = get(front, "/rooms").await;
+  let line = list["items"].as_array().unwrap().iter().find(|line| line["id"] == room).unwrap();
+
+  [one.get("holder"), line.get("holder")].map(|holder| holder.expect("the answer carries holder").clone())
+}
+
+#[tokio::test]
 async fn a_holder_meets_every_refusal_but_its_own_hold() {
   let (scratch, front, _news) = bench().await;
   let data = front.data.path().to_path_buf();

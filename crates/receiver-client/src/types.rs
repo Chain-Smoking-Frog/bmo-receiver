@@ -90,6 +90,9 @@ pub struct Room {
   /// Whether the room is one shared with other servers, which no server hosts.
   #[serde(default)]
   pub federated: bool,
+  /// The unit that holds the room and alone removes it; null where no unit holds it.
+  #[serde(default)]
+  pub holder: Option<String>,
 }
 
 // A room in an answer that predates the field is listed.

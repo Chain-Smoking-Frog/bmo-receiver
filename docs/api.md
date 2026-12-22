@@ -207,8 +207,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   chat providers」). It also carries `ownProgram`, whether the room keeps a program of its own, `listed`, whether it
   stands on the console's room list, `avatarMode`, whether an agent's words may go out in a person's own messenger
   account there (`docs/receiver.md`, 「A room's avatar switch」), `federated`, whether it is shared with other
-  servers (`docs/federation.md`), `brief`, the room's brief or null (below), and `pair`
-  (below).
+  servers (`docs/federation.md`), `brief`, the room's brief or null (below), `pair`
+  (below), and `holder`, the unit that holds the room, or null (below).
 - **`pair`** is the two sender numbers a room's last kept member list holds, in the order its chat service listed
   them, where it holds exactly two people and each has a number; null for a room of any other count, one whose
   members were never kept or no longer stand (`docs/receiver.md`, 「A listing is read beside the call」), and one on
@@ -240,8 +240,9 @@ placeholder that never moves; the package is never taken from a registry, and no
 - **A room may stand off the console's room list.** `PUT /rooms/{roomId}/listed` sets it, true where it was never
   set; a room off the list belongs to another unit's screen, which shows it in a page of its own. Every room answer,
   the room list's among them, still carries the room, with `listed` false, and the console leaves it out.
-- **A unit may hold a room.** `PUT /rooms/{roomId}/holder` sets the holder, a unit's own call naming no account. A
-  held room's removal is refused 409 `held-room`, and `DELETE /rooms/{roomId}?holder=` is the holder's own removal.
+- **A unit may hold a room.** `PUT /rooms/{roomId}/holder` sets the holder, a unit's own call naming no account.
+  Every room answer carries it as `holder`, null for a room no unit holds. A held room's removal is refused 409
+  `held-room`, and `DELETE /rooms/{roomId}?holder=` is the holder's own removal.
 - **A room's brief** is a text the service that holds the room sets for it with `PUT /rooms/{roomId}/brief`: what
   the room is for. It is the room's record the console and the brain read; no round carries it. A blank brief is
   none.

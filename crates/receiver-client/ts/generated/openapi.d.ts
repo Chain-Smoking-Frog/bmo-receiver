@@ -3952,6 +3952,11 @@ export interface components {
              * @default false
              */
             federated: boolean;
+            /**
+             * @description The unit that holds the room and alone removes it; null where no unit holds it.
+             * @default null
+             */
+            holder: string | null;
             /** Format: int64 */
             id: number;
             /**

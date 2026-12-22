@@ -114,6 +114,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
     accounts::person_and_supervisor(receiver, room, privacy).await.map_err(store)?;
   let own_program = own_program::own_program(db, room).await.map_err(store)?;
   let on_list = listed::listed(db, room).await.map_err(store)?;
+  let holder = held::holder(db, room).await.map_err(store)?;
   let avatar_mode = receiver.roads().avatar_on(room).await;
   let brief = brief::brief(db, room).await.map_err(store)?;
   let federated = receiver.roads().federated(room).await.map_err(room_unread)?;
@@ -140,6 +141,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
     "brief": brief,
     "pair": pair,
     "federated": federated,
+    "holder": holder,
   }))
 }
 

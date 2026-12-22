@@ -3827,6 +3827,14 @@
             "description": "Whether the room is one shared with other servers, which no server hosts.",
             "type": "boolean"
           },
+          "holder": {
+            "default": null,
+            "description": "The unit that holds the room and alone removes it; null where no unit holds it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -3944,7 +3952,8 @@
           "avatarMode",
           "brief",
           "pair",
-          "federated"
+          "federated",
+          "holder"
         ],
         "type": "object"
       },
