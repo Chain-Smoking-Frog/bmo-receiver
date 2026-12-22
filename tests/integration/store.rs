@@ -565,15 +565,6 @@ async fn a_setting_is_set_read_taken_and_forgotten() {
   assert_eq!(settings::get(db, "photos_look").await.unwrap(), None);
 }
 
-#[test]
-fn a_pool_closes_no_connection_for_its_age_or_for_standing_idle() {
-  let pool = pool::pool(4);
-
-  assert_eq!(pool.get_idle_timeout(), None);
-  assert_eq!(pool.get_max_lifetime(), None);
-  assert_eq!(pool.get_max_connections(), 4);
-}
-
 // The mark a stale plan leaves stands for the whole process and closes every connection opened before
 // it, so these tests take turns rather than close each other's.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

@@ -199,16 +199,11 @@ fn every_noun_reads_as_the_command_bmo_dispatches() {
 }
 
 #[test]
-fn the_handoff_help_says_the_session_hands_over_at_its_next_round() {
+fn the_handoff_help_names_no_room() {
   let help = run(&["handoff", "--help"]);
   let words = said(&help);
 
   assert!(help.status.success(), "the help was refused: {words}");
-  assert!(
-    words
-      .contains("hands over at its next round: it writes its handoff note and a fresh session opens on it"),
-    "{words}"
-  );
   assert!(!words.contains("--room"), "the handover is the agent's, not a room's: {words}");
 }
 

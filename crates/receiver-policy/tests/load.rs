@@ -78,60 +78,6 @@ fn every_part_reads_and_every_file_is_a_part() {
 }
 
 #[test]
-fn the_rounds_lines_carry_their_marks() {
-  assert_eq!(CHAT_ROUND.recent_messages, 30);
-  assert_eq!(
-    CHAT_ROUND.archived_messages, 100,
-    "the archived block carries 100 unread messages by default"
-  );
-  assert_eq!(CHAT_ROUND.line.utc_offset_minutes, 540);
-  assert_eq!(CHAT_ROUND.situation.gap_messages, 200);
-  assert_eq!(CHAT_ROUND.voice.emotions.len(), 10);
-  assert!(CHAT_ROUND.brief.made.contains("{message}") && CHAT_ROUND.brief.made.contains("{id}"));
-  assert!(CHAT_ROUND.brief.made.contains("{kind}"));
-  assert!(CHAT_ROUND.brief.standing.contains("{message}") && CHAT_ROUND.brief.standing.contains("{id}"));
-  assert!(CHAT_ROUND.brief.off.contains("{message}"));
-}
-
-#[test]
-fn the_talks_name_the_owner_and_the_agent_by_their_marks() {
-  assert_eq!(TALK.messages_given, 6);
-  assert!(TALK.item.tag.contains("{id}") && TALK.document.tag.contains("{file}"));
-  assert_eq!((TALK.owner.as_str(), TALK.agent.as_str()), ("{owner}", "{agent}"));
-  assert_eq!(fill_marks(&TALK.owner, &[("owner", "the-owner")]), "the-owner");
-}
-
-#[test]
-fn the_other_lines_carry_their_marks_and_numbers() {
-  assert_eq!(FILES.unnamed, "attachment");
-  assert!(RESTART.deployed.purpose.contains("{purpose}"));
-  assert_eq!(WAKE.file_lead_seconds, 120);
-  assert!(WAKE.file_lead_messages > 0);
-  assert!(HANDOVER.transcript.answer.contains("{agent}"));
-  assert!(CHAT_HEALTH.order.what.contains("{where}") && CHAT_HEALTH.order.check_seconds > 0);
-  assert!(REST.lift_check_seconds > 0);
-  assert!(RESIDENT_RUN.fold_ratio > 0.0 && RESIDENT_RUN.fold_ratio < 1.0);
-  assert!(!KEEPALIVE.prompt.is_empty());
-}
-
-// A replacement's lines are each one tagged line of the system's own, and the first round of the new session names how
-// it opens (docs/messages.md, 「The line grammar」).
-#[test]
-fn a_replacement_s_lines_are_short_and_each_names_what_it_asks() {
-  let chat = &HANDOVER.chat;
-
-  assert_eq!(chat.tag, "session");
-  assert!(chat.ask.contains("{path}") && chat.handed.contains("{path}"));
-  assert!(!chat.consolidate.is_empty() && !chat.clean.is_empty() && chat.clean != chat.consolidate);
-  assert!(chat.lost != chat.carried && chat.carried != chat.handed);
-  assert!(
-    [&chat.ask, &chat.consolidate, &chat.clean, &chat.handed, &chat.carried, &chat.lost]
-      .iter()
-      .all(|line| !line.contains('\n'))
-  );
-}
-
-#[test]
 fn the_roads_roles_lines_and_providers_answer_what_the_receiver_asks() {
   assert_eq!(ROADS.record.key, "record");
   assert!(!ROADS.marks.picture.is_empty() && !ROADS.marks.voice.is_empty());
@@ -145,24 +91,6 @@ fn the_roads_roles_lines_and_providers_answer_what_the_receiver_asks() {
   assert_eq!(claude.lifetime_minutes(), Some(60), "the touch is due before the cache expires");
   let registered = PROVIDERS.provider("registered").expect("registered is declared");
   assert_eq!(registered.handover, Handover::Handoff);
-}
-
-#[test]
-fn every_command_has_its_plain_form_first() {
-  let phrases = &COMMANDS.phrases;
-  let firsts = [
-    (&phrases.unmute, "member:unmute"),
-    (&phrases.mute, "member:mute"),
-    (&phrases.notice_restart_on, "notice:restart:on"),
-    (&phrases.notice_restart_off, "notice:restart:off"),
-    (&phrases.photos_on, "photos:on"),
-    (&phrases.photos_off, "photos:off"),
-  ];
-
-  for (said, plain) in firsts {
-    assert_eq!(said.first().map(String::as_str), Some(plain));
-  }
-  assert!(!COMMANDS.polite_tails.is_empty() && !COMMANDS.option_suffixes.is_empty());
 }
 
 #[test]

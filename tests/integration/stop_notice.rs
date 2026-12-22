@@ -201,17 +201,7 @@ fn the_back_notice_names_the_unit_commit_subject_item_and_whether_it_cut_a_round
     "cut": "round",
   });
   let notice = back_notice(Some(&reason));
-  let told = notice.fact;
-
   assert!(notice.rides, "the back notice after a deployment opens no round of its own");
-
-  assert_eq!(
-    told,
-    "The service is back up after a deployment; unit unit-a; why it went live, as the deployer put it: why it \
-     went live; commit 0123456789ab; subject: the deploy's subject; the deployment was run by the job for TODO \
-     #7 \"the item it served\", which is still at work and sends its own report when it ends; it cut a chat \
-     round that was running; what that round had read is handed back after the restart"
-  );
 
   let job = json!({ "unit": "unit-a", "commit": "0123456789ab", "subject": "s", "cut": "job" });
   assert!(

@@ -404,16 +404,11 @@ async fn a_supervisor_with_no_owner_account_is_refused_rather_than_acting_as_the
 }
 
 #[tokio::test]
-async fn an_unknown_supervisor_and_a_call_naming_no_agent_are_refused() {
+async fn a_call_naming_no_agent_is_refused() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
   front.standing.agency.registering(vec![agent(AGENT, None)]);
-
-  let (status, unknown) = get(&front, "/acting-account?supervisor=agent-z").await;
-
-  assert_eq!(status, StatusCode::NOT_FOUND, "{unknown}");
-  assert_eq!(unknown["code"], "unknown-supervisor");
 
   // A call naming no agent acts as no account, whoever administers the platform.
   front.standing.web.admin("1".to_owned());

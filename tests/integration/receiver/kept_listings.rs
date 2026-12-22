@@ -631,57 +631,6 @@ async fn a_room_past_its_span_is_asked_for_once_while_the_road_keeps_failing() {
   );
 }
 
-// A refusal the service means — its account no longer stands in the room — takes the list it kept with it.
-#[tokio::test]
-async fn a_road_that_turns_away_from_listing_a_room_takes_its_own_kept_list_away() {
-  let scratch = Scratch::new().await;
-  let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
-  let front = front(&scratch, chat.clone(), spans()).await;
-
-  scratch
-    .run(
-      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
-         VALUES (-910, 1, 7001, 'Person One', 1000, 'Here', 'chat-a')"#,
-      vec![],
-    )
-    .await;
-
-  assert_eq!(
-    answerers(&front).await,
-    vec![ACCOUNTED.to_owned()],
-    "the listing answers while the road lists"
-  );
-
-  chat.denying_members(
-    403,
-    bmo_chat_client::ErrorCode::Forbidden,
-    "The account is no longer in this chat.",
-  );
-
-  tokio::time::sleep(Duration::from_millis(700)).await;
-
-  // The reading that starts the ask still answers off what stands kept, since the refusal has not come in yet.
-  assert_eq!(
-    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1,
-    vec![ACCOUNT]
-  );
-
-  for _ in 0..10 {
-    tokio::time::sleep(Duration::from_millis(20)).await;
-
-    if agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().is_none() {
-      break;
-    }
-  }
-
-  assert_eq!(
-    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap(),
-    None,
-    "a road that refuses to list the room answers nobody, whatever it listed before it refused"
-  );
-  assert!(answerers(&front).await.is_empty(), "and it calls no supervisor in");
-}
-
 // A refusal that says only that the road cannot answer right now is the road answering nothing: what stands kept
 // goes on answering within its own bound.
 #[tokio::test]

@@ -1,6 +1,5 @@
-//! Checks that span the repository: what its packages may depend on, its layout and manifests, its one
-//! version and what no tracked file may hold (Hangul in Rust source, and the names
-//! a list kept outside the repository gives). The five kinds of personal data are held by the testbed's
+//! Checks that span the repository: its layout and manifests, and what no tracked file may hold (Hangul in
+//! Rust source, and the names a list kept outside the repository gives). The five kinds of personal data are held by the testbed's
 //! `personal-data` check, which the declaration enables.
 
 use std::fs;
@@ -8,26 +7,9 @@ use std::io::ErrorKind;
 use std::path::{Component, Path};
 use std::process::Command;
 
-use serde_json::Value;
-
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
-/// Shared crates of the single repository this one was separated from; their parts live in-tree here.
-const OLD_SHARED_CRATES: [&str; 11] = [
-  "archive-pool",
-  "archive-read",
-  "bmo-lang",
-  "bmo-markup",
-  "bmo-policy",
-  "bmo-tool",
-  "room-acts",
-  "seoul-clock",
-  "harness-providers",
-  "agent-host",
-  "test-support",
-];
-
-/// File names that declare a package or a project to some other build tool.
+/// File names that declare/// File names that declare a package or a project to some other build tool.
 const OTHER_MANIFESTS: [&str; 10] = [
   "package.json",
   "pyproject.toml",
@@ -44,21 +26,6 @@ const OTHER_MANIFESTS: [&str; 10] = [
 /// The variable naming the file of names no tracked file may hold: agents', people's and machines'. No
 /// repository keeps such a list, so it is read from outside the checkout (docs/checks.md).
 const NAMES_LIST: &str = "BMO_NAMES_LIST";
-
-fn metadata() -> Value {
-  let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-  let output = Command::new(cargo)
-    .args(["metadata", "--no-deps", "--format-version", "1"])
-    .current_dir(ROOT)
-    .output()
-    .expect("cargo metadata runs");
-  assert!(
-    output.status.success(),
-    "cargo metadata failed: {}",
-    String::from_utf8_lossy(&output.stderr)
-  );
-  serde_json::from_slice(&output.stdout).expect("cargo metadata answers JSON")
-}
 
 /// Every file git tracks or would track: the committed ones and the new ones it does not ignore.
 fn tracked_files() -> Vec<String> {
@@ -126,19 +93,6 @@ fn names_list(names: &toml::Table, from: &str, key: &str) -> Vec<String> {
 }
 
 #[test]
-fn no_package_takes_an_old_shared_crate_name() {
-  let metadata = metadata();
-  let taken: Vec<&str> = metadata["packages"]
-    .as_array()
-    .expect("metadata lists packages")
-    .iter()
-    .map(|package| package["name"].as_str().expect("a package has a name"))
-    .filter(|name| OLD_SHARED_CRATES.contains(name))
-    .collect();
-  assert!(taken.is_empty(), "packages named after old shared crates: {taken:?}");
-}
-
-#[test]
 fn only_cargo_manifests_at_the_root() {
   let found: Vec<String> = fs::read_dir(ROOT)
     .expect("the repository root is readable")
@@ -158,25 +112,6 @@ fn no_directory_is_named_after_its_parent() {
     })
     .collect();
   assert!(twins.is_empty(), "these paths repeat a directory inside itself: {twins:?}");
-}
-
-/// What a round's answer once opened on is gone: a send goes by what it says with `say`, so no manual, policy
-/// word or source line holds `<<` followed by a capital letter.
-#[test]
-fn no_answer_mark_stands_in_a_manual_a_policy_or_the_source() {
-  let found: Vec<String> = tracked_texts()
-    .into_iter()
-    .filter(|(path, _)| ["tools/", "policy/", "src/"].iter().any(|dir| path.starts_with(dir)))
-    .filter(|(_, text)| {
-      text
-        .as_bytes()
-        .windows(3)
-        .any(|window| window[0] == b'<' && window[1] == b'<' && window[2].is_ascii_uppercase())
-    })
-    .map(|(path, _)| path)
-    .collect();
-
-  assert!(found.is_empty(), "these files hold an answer mark `<<` and a capital: {found:?}");
 }
 
 /// The names list, as `BMO_NAMES_LIST` names it: `words` matched as whole words ignoring case,

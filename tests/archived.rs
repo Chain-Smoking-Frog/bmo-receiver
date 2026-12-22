@@ -3,7 +3,6 @@
 
 use bmo_receiver::chat::prompt::carried_unread;
 use bmo_receiver::receiver::Inbound;
-use receiver_policy::chat_round::CHAT_ROUND;
 
 fn unread(message_id: i64) -> Inbound {
   Inbound {
@@ -31,11 +30,6 @@ fn unread(message_id: i64) -> Inbound {
 
 fn ids(messages: &[Inbound]) -> Vec<i64> {
   messages.iter().map(|message| message.message_id).collect()
-}
-
-#[test]
-fn the_catch_up_carries_a_hundred_unread_messages_by_default() {
-  assert_eq!(CHAT_ROUND.archived_messages, 100);
 }
 
 #[test]

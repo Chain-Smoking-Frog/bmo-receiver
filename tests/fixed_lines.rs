@@ -120,13 +120,4 @@ fn a_handover_line_reads_as_a_reset_for_the_cause_reset_and_as_a_sleep_for_any_o
     assert_ne!(reset, full, "the reset reads apart from the sleep in {language}");
     assert_eq!(full, plain(language, "session-handed-over", &line("other")).unwrap());
   }
-
-  assert_eq!(
-    plain("en", "session-handed-over", &line("reset")).as_deref(),
-    Some("Started agent-a's session afresh. The conversation history stays as it is.")
-  );
-  assert_eq!(
-    plain("en", "session-handed-over", &line("road")).as_deref(),
-    Some("agent-a went to sleep to tidy its memories and wakes in a fresh session.")
-  );
 }

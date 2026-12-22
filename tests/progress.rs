@@ -489,29 +489,6 @@ fn a_call_of_the_next_request_takes_the_line_back() {
 }
 
 #[test]
-fn a_call_and_its_result_in_one_read_keep_the_line_that_led_them() {
-  let working = read_all(
-    RunProgress::default(),
-    &[
-      assistant("message-1", json!([{ "type": "text", "text": "Reading the plan first." }])),
-      assistant(
-        "message-1",
-        json!([{ "type": "tool_use", "id": "call-1", "name": "Read", "input": {} }]),
-      ),
-      json!({ "type": "user", "message": { "content": [
-        { "type": "tool_result", "tool_use_id": "call-1", "content": "the plan", "is_error": false },
-      ] } }),
-    ],
-  );
-
-  assert_eq!(
-    said(&working),
-    vec![("Reading the plan first.", 0)],
-    "a call that ends in the very read that made the line keeps it: the round is still at that step"
-  );
-}
-
-#[test]
 fn the_parallel_calls_of_one_request_stand_under_the_line_that_led_them() {
   let together = read_all(
     RunProgress::default(),

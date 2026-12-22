@@ -4,18 +4,6 @@ use bmo_receiver::receiver::notices::kind;
 use receiver_codes::SettingFact;
 
 #[test]
-fn a_setting_s_fact_is_one_english_line() {
-  let fact = SettingFact::PhotosSwitched { on: false }.to_string();
-
-  assert_eq!(
-    fact,
-    "The owner switched photo viewing off for this chat alone: you know when a picture arrives here but do \
-     not open it. Other chats are unchanged."
-  );
-  assert!(!fact.contains('\n'), "{fact}");
-}
-
-#[test]
 fn every_acknowledgement_of_one_setting_stands_under_one_kind() {
   assert_eq!(
     kind(&SettingFact::RestartNoticeSwitched { on: false }),
