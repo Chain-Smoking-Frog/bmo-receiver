@@ -652,10 +652,11 @@ Statements the receiver makes that a sibling's document does not yet match, each
 - **The testbed's deployment record** names its commit, subject, time, backup and version, and no deploy
   message. The receiver reads `message` where a record carries one and stands in the subject where it does not
   (「The deployments」).
-- **The brain's tool** reports its `brain_fold` under the send's `BMO_RUN_NAME`, a name new with every send of a
-  chat session, while the receiver reports a fold under the agency's id of the session (「The brain」 above): the
-  fold the agent reports at a hand-off clears the marks of no key that outlives its own send, until the brain's
-  tool reports under a name the session keeps across its sends.
+- **The brain's tool** reports its `brain_fold` under the send's `BMO_RUN_NAME` where the session's record names a
+  run, and else under `BMO_SESSION_KEY`, the key the agency keeps for a resident program's session and renews at a
+  compaction (the agency's `docs/agent-control.md`). The receiver reports a fold under the agency's id of the
+  session (「The brain」 above), another key: in a resident program the agent's own `brain_fold` clears the marks
+  its steps left, and in a session whose sends each name a run it clears the marks of its own send alone.
 - **The agency's usage by send** is read by round: every send of a round goes out naming its round, so the agency's
   ledger opens each under the round's name. No document of the agency
   states a per-send usage record the console reads beside a round's pipeline rows yet.
