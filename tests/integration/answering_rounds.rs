@@ -7,7 +7,6 @@
 //! and a note do until words are pushed into them.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use bmo_receiver::Fault;
 use bmo_receiver::chat::around::Around;

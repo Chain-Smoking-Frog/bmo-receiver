@@ -170,9 +170,12 @@ async fn a_head_the_agency_says_moved_replaces_the_session_once_the_round_that_f
   assert!(unified.session.prompts().len() > count);
 }
 
+/// What a test does to a session to move it off what its last send stood on.
+type Change = fn(&StandInSession);
+
 #[tokio::test]
 async fn a_replacement_the_agency_owes_or_made_is_left_to_the_agency() {
-  let changes: [(&str, fn(&StandInSession)); 2] = [
+  let changes: [(&str, Change); 2] = [
     ("reload: a prompt document", |session| {
       session.prefix_changed("reload: a prompt document")
     }),

@@ -2,7 +2,6 @@
 //! run alone in a process of its own: this binary started again on that one test, while every other
 //! test of the binary shares the process the harness started.
 
-use std::future::Future;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -67,22 +66,4 @@ pub fn alone(module: &str, test: &str) -> Option<AloneRun> {
   ran_alone(module, test);
 
   None
-}
-
-/// The test named `test` run alone in a process of its own, for a test about what the service writes in its
-/// journal. `only_there` is the body that does the thing the lines are read from: it runs in that process alone,
-/// where this hands back nothing and the test returns. In the one the harness started, where the assertions on
-/// the lines stand, this hands back every line that other process wrote, its output and its error output
-/// together.
-pub async fn said_alone<F>(module: &str, test: &str, only_there: F) -> Option<Vec<String>>
-where
-  F: Future<Output = ()>,
-{
-  if let Some(_run) = standing_alone() {
-    only_there.await;
-
-    return None;
-  }
-
-  Some(ran_alone(module, test).lines().map(str::to_owned).collect())
 }

@@ -6,7 +6,6 @@
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
@@ -33,17 +32,12 @@ pub struct StandInSession {
   holding: Mutex<usize>,
   let_go: Notify,
   working: Mutex<bool>,
-  // Whether the next send it carries is named, its session.changed told, only once the test names it; and the naming.
-  naming_late: Mutex<bool>,
-  name: Notify,
   // What every send's end says beside its session, where a test sets it: its answer otherwise.
   ending: Mutex<Option<serde_json::Value>>,
   // The answers the sends give in their order, ahead of `answer`, where a test scripts them.
   script: Mutex<VecDeque<String>>,
   // The sends, counted from 1, that stand working until let go, where a test names some.
   held_sends: Mutex<Vec<usize>>,
-  // How long each send works before it ends.
-  working_for: Mutex<Duration>,
   // Why the session's prefix changed, as its state names it, where a test sets it.
   prefix_change: Mutex<Option<String>>,
   // Whether its state says the agency opened it without the handoff it was owed.
@@ -97,12 +91,9 @@ impl StandInSession {
       holding: Mutex::new(0),
       let_go: Notify::new(),
       working: Mutex::new(false),
-      naming_late: Mutex::new(false),
-      name: Notify::new(),
       ending: Mutex::default(),
       script: Mutex::default(),
       held_sends: Mutex::default(),
-      working_for: Mutex::new(Duration::ZERO),
       prefix_change: Mutex::default(),
       handoff_lost: Mutex::default(),
       handoff_skipped: Mutex::default(),
@@ -189,11 +180,6 @@ impl StandInSession {
     self
   }
 
-  /// Kept for the tests that once showed an instruction stage's send: no stage runs any more.
-  pub fn showing_stages(self) -> Self {
-    self
-  }
-
   /// Its state names this reason for a changed prefix from now on.
   pub fn prefix_changed(&self, why: &str) {
     *self.prefix_change.lock().unwrap() = Some(why.to_owned());
@@ -271,24 +257,6 @@ impl StandInSession {
     self
   }
 
-  /// The next send it carries stands working unnamed, no `session.changed` told of it, until `name_it`, so
-  /// whatever comes for its room meanwhile is waiting at once when the send is first named.
-  pub fn naming_late(self) -> Self {
-    *self.naming_late.lock().unwrap() = true;
-    self
-  }
-
-  /// The send standing unnamed is named.
-  pub fn name_it(&self) {
-    self.name.notify_one();
-  }
-
-  /// Every send works this long before it ends.
-  pub fn working_for(self, long: Duration) -> Self {
-    *self.working_for.lock().unwrap() = long;
-    self
-  }
-
   /// The first send stands working once it started, until `let_go`.
   pub fn holding_the_first(self) -> Self {
     *self.holding.lock().unwrap() = 1;
@@ -310,12 +278,6 @@ impl StandInSession {
   /// agent `agent`'s own round does with its `say` tool on road `via`; a send of quiet instructions says nothing.
   pub fn says_through(&self, receiver: bmo_receiver::receiver::Receiver, agent: &str, via: &str) {
     *self.says.lock().unwrap() = Some((receiver, agent.to_owned(), via.to_owned()));
-  }
-
-  /// Each send numbered in `sends`, counted from 1, says its answer too, whatever its prompt holds.
-  pub fn saying_in(self, sends: &[usize]) -> Self {
-    *self.says_sends.lock().unwrap() = sends.to_vec();
-    self
   }
 
   /// The send standing working ends.
@@ -456,14 +418,12 @@ impl StandInSession {
         *holding = holding.saturating_sub(1);
         holds
       };
-      let working_for = *self.working_for.lock().unwrap();
       let answer = if hidden {
         String::new()
       } else {
         self.script.lock().unwrap().pop_front().unwrap_or_else(|| self.answer.clone())
       };
 
-      let names_late = !hidden && std::mem::take(&mut *self.naming_late.lock().unwrap());
       let run = format!("run-{number}");
 
       *self.working.lock().unwrap() = true;
@@ -472,18 +432,10 @@ impl StandInSession {
         self.runs.lock().unwrap().insert(number as i64, (true, None));
       }
 
-      if names_late {
-        self.name.notified().await;
-      }
-
       self.told("session.changed", json!({ "session": self.id, "run": run, "at": 0 }));
 
       if holds {
         self.let_go.notified().await;
-      }
-
-      if !working_for.is_zero() {
-        tokio::time::sleep(working_for).await;
       }
 
       if let Some(act) = self.acting.lock().unwrap().as_ref() {

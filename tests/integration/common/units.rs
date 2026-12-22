@@ -466,19 +466,6 @@ impl StandInChat {
     self.turn_downs.load(Ordering::SeqCst)
   }
 
-  /// The next send stands held, unsent, until what this answers is notified.
-  pub fn holding_the_next_send(&self) -> Arc<tokio::sync::Notify> {
-    let release = Arc::new(tokio::sync::Notify::new());
-
-    *self.held_send.lock().unwrap() = Some(release.clone());
-    release
-  }
-
-  /// Whether a send stands held now.
-  pub fn send_held(&self) -> bool {
-    *self.holding_send.lock().unwrap()
-  }
-
   /// A profile picture it keeps for a room or a person, taken at `taken_at`, on its own list where `listed`, as a
   /// service whose list leaves out a picture its picture route still serves.
   pub fn picturing(
@@ -1869,8 +1856,6 @@ pub struct StandInAgency {
   pub outputs: Mutex<BTreeMap<String, Output>>,
   /// The agency on a real port that carries its sends, their events and their reads, where a test stands one.
   pub carrier: Mutex<Option<Arc<dyn Agency>>>,
-  /// The supervisors whose settings switch their brain off, where a test names any.
-  pub brain_off: Mutex<BTreeSet<String>>,
   /// Whether no session stands to start, its program gone: a start answers 404.
   pub none_standing: Mutex<bool>,
   /// The typed line every supervisor's program is on, where a test sets one.
@@ -1887,7 +1872,6 @@ impl StandInAgency {
       removals: Mutex::default(),
       refusing: Mutex::default(),
       removal_refused: Mutex::default(),
-      brain_off: Mutex::default(),
       none_standing: Mutex::default(),
       resets: Mutex::default(),
       pushes: Mutex::default(),
@@ -1972,11 +1956,6 @@ impl StandInAgency {
   /// Every session it was asked to end, in order.
   pub fn ended(&self) -> Vec<String> {
     self.ends.lock().unwrap().clone()
-  }
-
-  /// Each session's loaded documents, as the last keep left them.
-  pub fn loaded(&self) -> BTreeMap<String, Vec<Load>> {
-    self.loads.lock().unwrap().clone()
   }
 
   /// Every session whose loads it was asked to forget, in order.
@@ -2612,10 +2591,6 @@ impl StandInJob {
   pub fn moved(&self) -> Vec<Moved> {
     self.moved.lock().unwrap().clone()
   }
-}
-
-fn not_asked_job<T>(what: &str) -> BoxFuture<'_, Answer<T>> {
-  panic!("a stand-in bmo-job was asked {what}, which no test sets")
 }
 
 impl Job for StandInJob {
@@ -3421,16 +3396,6 @@ impl StandInWarmer {
       targets: Mutex::default(),
     }
   }
-
-  /// The consumer registrations, each by its name and hook URL.
-  pub fn hooks(&self) -> Vec<(String, String)> {
-    self.registered.lock().unwrap().clone()
-  }
-
-  /// The targets registered, each by its name and declaration.
-  pub fn targets(&self) -> Vec<(String, Target)> {
-    self.targets.lock().unwrap().clone()
-  }
 }
 
 impl Warmer for StandInWarmer {
@@ -3467,7 +3432,6 @@ pub struct Standing {
   pub job: Arc<StandInJob>,
   pub taken: Arc<Taken>,
   pub web: Arc<StandInWeb>,
-  pub warmer: Arc<StandInWarmer>,
   pub voice: Arc<StandInVoice>,
   pub hearing: Arc<StandInHearing>,
   pub brain: Arc<StandInBrain>,
@@ -3492,28 +3456,6 @@ impl Standing {
     self.receiver.roads().with_messengers(Arc::new(Messengers::new(self.web.clone())));
     // The receiver reads the declaration afresh, as a service that changed it tells it.
     self.receiver.roads().declaration_now(&road.key).await;
-  }
-
-  /// Why each round that sent nothing says it sent nothing, in the order the rounds ended: the `detail` of each
-  /// `skipped` judgement the gate was handed, and of each `skipped` event the stream was told.
-  pub fn silences(&self) -> (Vec<Option<String>>, Vec<Option<String>>) {
-    let judged = self
-      .gate
-      .judged
-      .lock()
-      .unwrap()
-      .iter()
-      .filter(|judgement| judgement.gate_name == "skipped")
-      .map(|judgement| judgement.detail.clone())
-      .collect();
-    let told = self
-      .heard
-      .events("skipped")
-      .iter()
-      .map(|event| event["detail"].as_str().map(str::to_owned))
-      .collect();
-
-    (judged, told)
   }
 }
 
@@ -3570,7 +3512,7 @@ pub fn unrun(
     gate: gate.clone(),
     job: job.clone(),
     web: web.clone(),
-    warmer: warmer.clone(),
+    warmer,
     voice: Some(voice.clone()),
     hearing: Some(hearing.clone()),
     brain: Some(brain.clone()),
@@ -3610,7 +3552,6 @@ pub fn unrun(
     job,
     taken,
     web,
-    warmer,
     voice,
     hearing,
     brain,
