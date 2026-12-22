@@ -590,7 +590,8 @@ async fn words_a_refused_push_returned_stay_unread_while_that_round_works() {
   round.hear(1, FIRST).await;
   until("the first send", || round.session.working()).await;
   round.hear(2, LATER).await;
-  until("the words said meanwhile refused", || round.pushes().len() == 1).await;
+  // Refused words are offered again at once, so more than one push may already stand.
+  until("the words said meanwhile refused", || !round.pushes().is_empty()).await;
   // The refused words are back in the room, waiting their next round.
   until("the refused words waiting in the room", || {
     round.runner.of(AGENT).buffered(OWNER) == [2]
