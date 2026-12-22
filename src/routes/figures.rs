@@ -1,4 +1,4 @@
-//! A room's figures for the console (`docs/boundary-api.md`, 「A room's figures」): what the receiver's record counts
+//! A room's figures for the console (`docs/api.md`, 「Rooms」): what the receiver's record counts
 //! of the room, and each of its agents with the session it keeps there. What an agent's row and session say is the
 //! agency's, read through its routes; an agency that does not answer leaves those fields null and the figures stand.
 //! The room's runs and what they spent are the agency's to tally and no route of its answers them by room, so they

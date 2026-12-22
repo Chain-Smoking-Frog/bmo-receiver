@@ -1308,7 +1308,7 @@ impl Conversations {
   }
 
   // An answer once filed reaches the receiver as every word filed in a room does, so another agent of the room
-  // may be woken by it (docs/wake.md, 「Who is woken」).
+  // may be woken by it (docs/wake.md, 「Who reaches the session」).
   async fn hand_filed(&self, chat_id: i64, message_id: i64, via: &str, room: Room) {
     let identity = match self.0.receiver.roads().identity_in(chat_id).await {
       Ok(identity) => identity,

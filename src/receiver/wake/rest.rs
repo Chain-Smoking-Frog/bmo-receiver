@@ -1,8 +1,9 @@
-//! The rest's gate as the agency holds it (docs/receiver.md, 「What it carries」): the receiver closes a room's
-//! round while the deployment rests, and takes it only where the agent's one road answers through it. A rest
-//! lifted past its end is reported here for the restart's clock, and a rest that silenced the deployment, as the
-//! agency publishes it, is told to the owner in its fixed line. The rest itself, when a login begins it and the
-//! logins it is read against, are the agency's: the receiver reads them across its port.
+//! The rest's gate as the agency holds it (docs/receiver.md, 「Where it stands」): the receiver closes a
+//! room's round while the deployment rests, and takes it only where the agent's one road answers through
+//! it. A rest lifted past its end is reported here for the restart's clock, and a rest that silenced the
+//! deployment, as the agency publishes it, is told to the owner in its fixed line. The rest itself, when a
+//! login begins it and the logins it is read against, are the agency's: the receiver reads them across its
+//! port.
 
 use futures_util::future::BoxFuture;
 use receiver_codes::FixedLine;

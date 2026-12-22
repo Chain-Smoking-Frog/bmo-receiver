@@ -1,7 +1,7 @@
-//! The sends a message's files go as (docs/receiver.md, 「The owner's words」): one album where the road takes
-//! albums and no larger than the number its dialect gives one, each file on its own where it takes none, the
-//! caption standing once, and every send carrying the files stood in it, named and weighed, so a refusal says
-//! which did not go and how large each one was, each size standing with its own file.
+//! The sends a message's files go as (docs/receiver.md, 「Words from the console」): one album where the road
+//! takes albums and no larger than the number its dialect gives one, each file on its own where it takes
+//! none, the caption standing once, and every send carrying the files stood in it, named and weighed, so a
+//! refusal says which did not go and how large each one was, each size standing with its own file.
 
 use bmo_chat_client::{AlbumItem, ChatSend, FileBody, FileItem};
 use bmo_receiver::roads::providers::{FileSend, Takes, Weighed, file_sends};

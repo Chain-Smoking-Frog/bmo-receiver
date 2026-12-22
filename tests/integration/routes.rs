@@ -1,9 +1,9 @@
-//! The receiver's routes standing as one service (docs/boundary-api.md, 「Routes served」 and 「The receiver's
-//! own error shape」): every route of the table answers something of its own rather than the no-route
-//! refusal, a request that carries no token is turned away before any route reads it, a token is taken bare
-//! as before or with the install's prefix, a path no route answers is refused `no-route` naming the method
-//! and the path, a route whose needs are not met is refused naming what is missing, and the routes that
-//! file a person's words are taken under the console relay's credential or a key holding them (docs/api.md, 「Auth」).
+//! The receiver's routes standing as one service (docs/api.md, 「The wire」 and 「Codes」): every route of the
+//! table answers something of its own rather than the no-route refusal, a request that carries no token is
+//! turned away before any route reads it, a token is taken bare as before or with the install's prefix, a
+//! path no route answers is refused `no-route` naming the method and the path, a route whose needs are not
+//! met is refused naming what is missing, and the routes that file a person's words are taken under the
+//! console relay's credential or a key holding them (docs/receiver.md, 「Who may call the receiver」).
 
 use axum::{Router, body::Body, extract::Request, http::StatusCode};
 use serde_json::{Value, json};

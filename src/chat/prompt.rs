@@ -45,7 +45,8 @@ pub struct Composed {
 
 // Whether the round opens on a session that does not hold the room's conversation: a handover, to a session the
 // agency never opened or one this round will replace, or a return to a room the agent's one session has not
-// answered in (docs/instruction.md, 「The round」; docs/unified-bmo.md, 「Moving between rooms」).
+// answered in (docs/instruction.md, 「The round」; docs/unified-bmo.md, 「The system prompt and the room
+// switch」).
 async fn opening_round(
   receiver: &Receiver,
   round: &Round<'_>,

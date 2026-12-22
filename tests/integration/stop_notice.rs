@@ -1,7 +1,8 @@
-//! The going-down line the service says to the owner as it stops (docs/voiced-notices.md, 「Deploy and restart」):
-//! the deployment's, where a fresh record says a deployment asked for the stop, the unannounced one otherwise, and
-//! nothing where the owner turned restart notices off. It is said as a fixed line, kept in the owner's room under
-//! that kind so a screen stands it as a system line; the line is the web unit's to word.
+//! The going-down line the service says to the owner as it stops (docs/voiced-notices.md, 「What each path
+//! says」): the deployment's, where a fresh record says a deployment asked for the stop, the unannounced one
+//! otherwise, and nothing where the owner turned restart notices off. It is said as a fixed line, kept in
+//! the owner's room under that kind so a screen stands it as a system line; the line is the web unit's to
+//! word.
 
 use crate::integration::common::Scratch;
 use std::sync::Arc;

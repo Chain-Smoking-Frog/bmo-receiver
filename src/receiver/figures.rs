@@ -1,5 +1,5 @@
-//! What a room is made of, counted off the receiver's own record as the console asks for it (`docs/boundary-api.md`,
-//! 「A room's figures」): its messages, the people who said them and the hours they were said in, and each agent's
+//! What a room is made of, counted off the receiver's own record as the console asks for it (`docs/api.md`,
+//! 「Rooms」): its messages, the people who said them and the hours they were said in, and each agent's
 //! own share of them. Nothing here is kept; every figure is counted when it is asked for.
 
 use sea_orm::{DatabaseConnection, Value};

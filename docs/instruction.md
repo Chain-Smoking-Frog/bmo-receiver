@@ -68,7 +68,7 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
 - **The transcript is not the message's words.** The archived text stays the service's voice mark and its caption; the
   transcript stands on its own column and the console reads it under the player.
 
-## The situation note## The situation note
+## The situation note
 
 - **The note is an analysis of the room, and it sends nothing.** Its send writes the note and nothing else: it
   answers nobody, and nothing of it goes to a room. It says what the room is about, what has been talked about and

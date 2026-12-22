@@ -470,7 +470,7 @@ to, and those that tell the default answerer something wake it as an instruction
 opens a round there like any instruction:
 
 - **A voiced notice:** a job's run fallen to a lesser model, named by its role and its repository with the
-  checkout it ran in beside it (`docs/voiced-notices.md`, 「Rest and a run's fall」).
+  checkout it ran in beside it (`docs/voiced-notices.md`, 「What each path says」).
 - **An order:** a run past its clock, withdrawn where its ask closes first (`docs/voiced-notices.md`, 「A run
   past its clock」).
 - **No session at all:** the deployment resting, told in its fixed line; it wakes nobody.
@@ -509,4 +509,4 @@ The stream is heard from where the receiver left it:
 - **A job's end wakes the default answerer through bmo-job's instruction:** its ending, its report and its state
   facts are queued with `POST /instructions` as a fact for the agent in the room the work was filed from, or
   the private room of the account owning that agent once that room is gone, and open a round there like any instruction
-  (`docs/voiced-notices.md`, 「A job's end」).
+  (`docs/voiced-notices.md`, 「What each path says」).

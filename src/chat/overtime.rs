@@ -1,6 +1,7 @@
-//! A run past its clock, as the agency asks about it (docs/voiced-notices.md, 「A run past its clock」): the order
-//! to keep or cut it queued for the default answerer in the owner's own chat on `overtime-request.created`, under the
-//! run's own kind, and withdrawn on `overtime-request.changed` where no round has taken it yet.
+//! A run past its clock, as the agency asks about it (docs/voiced-notices.md, 「What each path says」): the
+//! order to keep or cut it queued for the default answerer in the owner's own chat on
+//! `overtime-request.created`, under the run's own kind, and withdrawn on `overtime-request.changed` where
+//! no round has taken it yet.
 
 use chrono::DateTime;
 use futures_util::future::BoxFuture;

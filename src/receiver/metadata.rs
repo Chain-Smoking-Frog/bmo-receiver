@@ -1,6 +1,6 @@
-//! What a chat service handed over beside a message as its context's `metadata` (`docs/boundary-api.md`,
-//! 「Reading a room」): the platform's own payload, kept as it arrived for a message the record holds and handed back
-//! unread. Nothing here reads into it; what it holds is the chat service's to state.
+//! What a chat service handed over beside a message as its context's `metadata` (`docs/api.md`,
+//! 「Messages」): the platform's own payload, kept as it arrived for a message the record holds and handed
+//! back unread. Nothing here reads into it; what it holds is the chat service's to state.
 
 use sea_orm::DatabaseConnection;
 use serde_json::Value;

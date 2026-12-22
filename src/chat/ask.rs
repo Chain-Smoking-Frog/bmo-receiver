@@ -1,10 +1,10 @@
-//! One send of a conversational agent's session (docs/bmo-window.md, 「The window」; the agency's `docs/api.md`,
-//! 「Sessions」): the receiver composes it and hands it across the boundary, the agency carries it into the
-//! agent's program and answers with what the session said. The scope is the receiver's declaration — one session
-//! across the rooms for an agent whose registration keeps it so, a room's session otherwise — and a session the
-//! road says may not be resumed is ended here and started again, the note it left riding at the head of the
-//! fresh one's first send. What the send's run leaves in the agency's log is drawn into the room's picture of
-//! the round as it goes.
+//! One send of a conversational agent's session (docs/bmo-window.md, 「The shape」; the agency's
+//! `docs/api.md`, 「Sessions」): the receiver composes it and hands it across the boundary, the agency
+//! carries it into the agent's program and answers with what the session said. The scope is the receiver's
+//! declaration — one session across the rooms for an agent whose registration keeps it so, a room's session
+//! otherwise — and a session the road says may not be resumed is ended here and started again, the note it
+//! left riding at the head of the fresh one's first send. What the send's run leaves in the agency's log is
+//! drawn into the room's picture of the round as it goes.
 
 use std::time::Duration;
 
@@ -647,7 +647,8 @@ impl Carry {
             }
             // The session is in another run, a handoff's, a replacement's or one the agency runs of its own: the
             // round waits for that run's end and sends its own again, counting nothing (docs/bmo-window.md,
-            // 「Rounds」). The stream is opened anew past that end, so it is never read as the round's own.
+            // 「Every road into the agent」). The stream is opened anew past that end, so it is never read as
+            // the round's own.
             Ok(Err(why)) if handoff::busy(&why) && !asking.once => {
               eprintln!(
                 "session {}: its send was refused, the session being in another run; the round waits for that \

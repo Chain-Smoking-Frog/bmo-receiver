@@ -138,7 +138,7 @@ and when a room sees it typing.
   - **The rest is the provider's:** who sent it by number, when, its words, what it answers, the road it came by,
     the person's account whose messenger account heard it where the road read through one
     (`docs/receiver.md`, 「A room read through a person's account」), and its album.
-## A sender matched to the room's members## A sender matched to the room's members
+## A sender matched to the room's members
 
 - **A message's sender is the person the room's member list names,** under the number the room's own road gives
   that person, so the face the console draws beside a message, the member sheet (`docs/api.md`, 「Rooms」) and the
@@ -474,7 +474,7 @@ that room's supervisor, whose round there takes them up, or lets them go.
   Where a counted failure leaves words waiting and no row of the agent waits in the room to open their next round —
   the failure order among them — the lane opens that round itself once the repeat window has passed, and says so;
   a send refused because the session is in another send is no failure, since the round waits for that
-  send and sends its own again (`docs/bmo-window.md`, 「Rounds」). They are kept by the running service alone:
+  send and sends its own again (`docs/bmo-window.md`, 「Every road into the agent」). They are kept by the running service alone:
   after a restart the backlog finds them unread.
 - **Words a replaced session left unanswered are the fresh session's.** Where the agent's one session is replaced
   or handed off, the words it never answered — given back by a failed round, buffered for a round still to come,
@@ -499,7 +499,7 @@ that room's supervisor, whose round there takes them up, or lets them go.
   the call that woke it, so the words a round cut by the restart held are handed again whole. A line older than
   the while wakes nothing, so a restart never answers a call gone cold, and the lines before the first waking one
   open no round: they are read once a round's read mark passes them.
-- **The same scan runs as a rest lifts** (`docs/receiver.md`, 「What it carries」): no room is read past the words
+- **The same scan runs as a rest lifts** (`docs/receiver.md`, 「Where it stands」): no room is read past the words
   the rest held, and each agent is served from the first unread line that wakes it, sent since the rest first held
   a word however long ago that was, or within the policy's while where that reaches further back. A room whose
   agent kept answering on a road the rest did not close holds nothing unread, so it is not served again.

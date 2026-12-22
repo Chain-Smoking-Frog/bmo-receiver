@@ -92,7 +92,7 @@ receiver keeps the pictures and decides what a session is shown.
 
 ## The console's picture viewer
 
-- **A message's picture is served by its message** (`docs/boundary-api.md`, 「A message's files and picture」),
+- **A message's picture is served by its message** (`docs/api.md`, 「Messages」),
   and only from inside the room's own folder of the picture store, its stored path followed through its links
   first. A message of several pictures serves each by its `place` among them, from 0, the first where none is
   named.

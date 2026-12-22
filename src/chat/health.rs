@@ -1,8 +1,8 @@
-//! The health of the rooms' sessions as the conversations read it (docs/voiced-notices.md, 「A broken run」;
-//! docs/bmo-window.md, 「What stands in the window」): whether a room has fallen silent, and the failure order a
-//! broken run of the agent's own raises as a quiet instruction row — looked over on the health policy's minute,
-//! with the service's own line as the last resort where no session answers the order. A round that stopped,
-//! failed or ended with nothing said sends no line to its room.
+//! The health of the rooms' sessions as the conversations read it (docs/voiced-notices.md, 「What each path
+//! says」; docs/bmo-window.md, 「The shape」): whether a room has fallen silent, and the failure order a
+//! broken run of the agent's own raises as a quiet instruction row — looked over on the health policy's
+//! minute, with the service's own line as the last resort where no session answers the order. A round that
+//! stopped, failed or ended with nothing said sends no line to its room.
 
 use receiver_codes::FixedLine;
 use receiver_policy::chat_health::CHAT_HEALTH;

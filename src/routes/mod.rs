@@ -1,8 +1,9 @@
-//! The receiver's own routes (docs/boundary-api.md, 「The receiver's own routes」): what the console, the send
+//! The receiver's own routes (docs/api.md, 「The wire」): what the console, the send
 //! tool and the `bmo` command line reach the receiver on. Every one answers only a request carrying the
 //! receiver's token or the console relay's, or the key of a unit the web unit says holds the relation the
 //! route needs (`keys`), the routes that file a person's words the console relay's alone or the key of a unit
-//! that holds that (docs/api.md, 「Auth」), and a refusal with its code and the English sentence naming it.
+//! that holds that (docs/receiver.md, 「Who may call the receiver」), and a refusal with its code and the
+//! English sentence naming it.
 
 mod account_removal;
 mod accounts;
@@ -219,7 +220,7 @@ fn taking_files(router: MethodRouter<Served>) -> MethodRouter<Served> {
 
 /// A route that files a person's words in a room or to a room's session: answered under the console relay's
 /// credential alone, or the key of a unit that holds the relation on words, and refused under the receiver's own token
-/// before anything is read (docs/api.md, 「Auth」).
+/// before anything is read (docs/receiver.md, 「Who may call the receiver」).
 fn persons_words(router: MethodRouter<Served>) -> MethodRouter<Served> {
   router.layer(from_fn(console_only))
 }

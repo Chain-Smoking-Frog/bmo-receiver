@@ -1,4 +1,4 @@
-//! What a room's record is read for, across every caller (`docs/api.md`, 「People」, 「Answerers」 and
+//! What a room's record is read for, across every caller (`docs/api.md`, 「People」, 「Rooms」 and
 //! 「Read marks」): the people a room has heard, the agents answering it, an agent's marks of what it has read,
 //! the room's road, and the readings a round is held to. Every route is a resource read in the common wire format:
 //! camelCase keys, epoch milliseconds, signed 64-bit ids and one page of items and more.

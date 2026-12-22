@@ -1,6 +1,6 @@
-//! A message's kept files and picture as the console reads them (`docs/boundary-api.md`, 「A message's files and
-//! picture」): listed in a page's order by place, served whole or by the range asked, saved under the file's own
-//! name when downloaded, and refused where nothing is held, the place lies past the files, or the stored path
+//! A message's kept files and picture as the console reads them (`docs/api.md`, 「Messages」): listed in a
+//! page's order by place, served whole or by the range asked, saved under the file's own name when
+//! downloaded, and refused where nothing is held, the place lies past the files, or the stored path
 //! resolves outside the room's own folder of its store.
 
 use std::path::Path;

@@ -1,4 +1,4 @@
-//! The owner's words and files from the console refused (docs/receiver.md, 「The owner's words」).
+//! The owner's words and files from the console refused (docs/receiver.md, 「Words from the console」).
 
 use http::StatusCode;
 use serde::{Deserialize, Serialize};

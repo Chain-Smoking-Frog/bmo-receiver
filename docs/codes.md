@@ -5,8 +5,7 @@ with structured fields, held in the crate `receiver-codes`, one Rust module to a
 family. No code carries a sentence in a room's language.
 
 - **Four families:**
-  - **Refusals** are answered as the route's family answers a refusal (`docs/boundary-api.md`, 「Wire
-    conventions」): the status, the code and one English sentence for the caller. Each answers its own status.
+  - **Refusals** are answered as the route's family answers a refusal (`docs/api.md`, 「Codes」): the status, the code and one English sentence for the caller. Each answers its own status.
   - **Facts** are what the receiver hands a room's agent as a quiet instruction, to say in its own words: the code
     and its fields, with the English the agent reads.
   - **Fixed lines** are the few lines a room hears that no session says (`docs/voiced-notices.md`, 「Lines that

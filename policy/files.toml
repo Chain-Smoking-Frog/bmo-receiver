@@ -1,6 +1,6 @@
-# The files the console attaches and an agent sends (docs/receiver.md, 「The owner's words」; docs/api.md,
-# 「Sends」). No limit on a file's size or on how many one send carries stands here: a room's chat providers
-# alone declare the largest file they take.
+# The files the console attaches and an agent sends (docs/receiver.md, 「Words from the console」;
+# docs/api.md, 「Sends」). No limit on a file's size or on how many one send carries stands here: a room's
+# chat providers alone declare the largest file they take.
 
 # The name a file goes by where the browser sent it with none.
 unnamed = "attachment"

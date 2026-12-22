@@ -109,8 +109,8 @@ export type Sticker = Schemas["Sticker"];
 export type Stickers = Schemas["Stickers"];
 
 /**
- * Who the console relay names as acting: the login's user id, sent as `Owner-Key` (docs/api.md, 「Auth」), whose
- * standing the receiver asks of the web unit.
+ * Who the console relay names as acting: the login's user id, sent as `Owner-Key` (docs/receiver.md, 「Who
+ * may call the receiver」), whose standing the receiver asks of the web unit.
  */
 export interface Caller {
   key: string;

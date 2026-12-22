@@ -5,7 +5,7 @@
 //! to the supervisor of any other. Every entry asks the
 //! running receiver for the send, as the `bmo` commands doing the same sends ask it. A call reads its line
 //! afresh from the session's record and refuses one its agent's reset overtook before it asks anything, and
-//! reaches each unit where the record's data root names it (docs/chat-mcp.md, 「Where each unit is found」).
+//! reaches each unit where the record's data root names it (docs/chat-mcp.md, 「How a call runs」).
 
 use serde_json::Value;
 

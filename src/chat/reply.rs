@@ -1,12 +1,13 @@
-//! The agent's own words sent into a room it answers (docs/receiver.md, 「The answer goes out」): the session's
-//! scaffolding and the send's own markers taken off, the dashes replaced, and sent on the road the round
-//! answers on — the one its words came in on where that road reaches the room — in the one send that road divides
-//! into its parts, the first pinned to the message the say names, to none where it names none, folded only where the answer's own mark asks it
-//! (docs/wake.md, 「Folds」). Words go into a room only as a `say` of the agent's own round asks this send; the
-//! round's send text never goes out. An answer its round asked said aloud goes out as a voice note in the agent's
-//! own voice, its words beside it, where the voice engine spoke it, and written where it did not
-//! (docs/voiced-notices.md, 「An answer said aloud」). What went out names the round that wrote it, is attached to
-//! the run the round's send opened at the agency, and the send's own verdict is written beside the round's.
+//! The agent's own words sent into a room it answers (docs/messages.md, 「What an agent can send back」): the
+//! session's scaffolding and the send's own markers taken off, the dashes replaced, and sent on the road
+//! the round answers on — the one its words came in on where that road reaches the room — in the one send
+//! that road divides into its parts, the first pinned to the message the say names, to none where it names
+//! none, folded only where the answer's own mark asks it (docs/wake.md, 「Folds」). Words go into a room only
+//! as a `say` of the agent's own round asks this send; the round's send text never goes out. An answer its
+//! round asked said aloud goes out as a voice note in the agent's own voice, its words beside it, where the
+//! voice engine spoke it, and written where it did not (docs/voiced-notices.md, 「An answer said aloud」).
+//! What went out names the round that wrote it, is attached to the run the round's send opened at the
+//! agency, and the send's own verdict is written beside the round's.
 
 use bmo_chat_client::{ChatSend, ChatSendRequest, ChatVoice, FileBody};
 

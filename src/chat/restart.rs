@@ -1,8 +1,8 @@
-//! The restart as the process holding the conversations meets it (docs/voiced-notices.md, 「Deploy and restart」;
-//! docs/receiver.md): a rest lifted once its moment has passed, the words it held answered as a backlog and the
-//! owner told where it was a limit's rest; and, as the process starts, the owner's back notice
-//! with the deployment's purpose, then the words a restart left unread handed to the rooms where they wake the
-//! agent.
+//! The restart as the process holding the conversations meets it (docs/voiced-notices.md, 「What each path
+//! says」; docs/receiver.md): a rest lifted once its moment has passed, the words it held answered as a
+//! backlog and the owner told where it was a limit's rest; and, as the process starts, the owner's back
+//! notice with the deployment's purpose, then the words a restart left unread handed to the rooms where
+//! they wake the agent.
 
 use std::time::Duration;
 
@@ -65,11 +65,12 @@ async fn latest(db: &DatabaseConnection, chat_id: i64) -> Option<i64> {
     .and_then(|row| row.try_get::<i64>("", "message_id").ok())
 }
 
-/// A rest past its end lifted (docs/receiver.md, 「What it carries」): the owner told where it was a limit's rest
-/// and his private chat's rest switch is on — an outage's lifts in silence, since whether the service is back is
-/// known only when a run answers — and the moment the backlog that answers the words the rest held reaches back to
-/// answered: the earlier of the moment the rest first held a word and the backlog's own while. No room is read
-/// past those words. None where no rest lifted, or where words were held and the deployment still rests.
+/// A rest past its end lifted (docs/receiver.md, 「Where it stands」): the owner told where it was a limit's
+/// rest and his private chat's rest switch is on — an outage's lifts in silence, since whether the service
+/// is back is known only when a run answers — and the moment the backlog that answers the words the rest
+/// held reaches back to answered: the earlier of the moment the rest first held a word and the backlog's
+/// own while. No room is read past those words. None where no rest lifted, or where words were held and the
+/// deployment still rests.
 pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault> {
   let passed = rest::clear_passed_rests(receiver).await;
   let kind = match passed {
@@ -138,8 +139,8 @@ pub fn backlog_since(held: Option<i64>, now: i64) -> i64 {
 }
 
 /// Why the process restarted, read once and spent: the reason a deployment recorded, else the receiver's own
-/// deployment record where it went live within the fresh window (docs/voiced-notices.md, 「Deploy and restart」);
-/// none where neither speaks for this start.
+/// deployment record where it went live within the fresh window (docs/voiced-notices.md, 「What each path
+/// says」); none where neither speaks for this start.
 pub async fn take_reason(db: &DatabaseConnection, own: Option<&Deployed>) -> Option<Value> {
   let raw = settings::get(db, REASON_KEY).await.ok().flatten();
 

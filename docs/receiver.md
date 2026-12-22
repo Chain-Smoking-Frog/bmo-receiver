@@ -43,7 +43,7 @@ flowchart TD
     its room's conversation on the tick and at once where a row was queued, cold wakes paced, the rows that ride
     a round handed to it as it starts, and, as the receiver starts, every row a stopped round left handed and
     unsettled made pending again;
-  - the restart (`docs/voiced-notices.md`, 「Deploy and restart」): a rest lifted past its end, the words it held
+  - the restart (`docs/voiced-notices.md`, 「What each path says」): a rest lifted past its end, the words it held
     in every room, the owner's private chat among them, answered after it as a backlog (`docs/messages.md`,
     「Backlog」), and the owner told where it was a limit's rest; and, as the receiver
     starts, the owner's back notice with the deployment's unit, commit, subject, item and what it cut, then the
@@ -656,7 +656,7 @@ flowchart TD
 
 The console comes first and a provider only supplies chat and connects it; in the console a person is their
 account (`STRUCTURE.md`, 「Accounts, companies and units」). The console server acts for the accounts and calls the
-receiver under the console's own token, the one that alone files a person's words (`docs/api.md`, 「Auth」); the
+receiver under the console's own token, the one that alone files a person's words (`docs/receiver.md`, 「Who may call the receiver」); the
 receiver judges no right of an account, which the console asks the web unit before it calls, but it holds the rules
 below whoever calls.
 

@@ -1,8 +1,8 @@
-//! What stands around the conversations of one agent in the running process (docs/bmo-window.md, 「The room's
-//! window」): the rows that ride a room's next round, from the instruction pass, the deployment briefing the round
-//! finds owed written first (docs/wake.md, 「Quiet instructions」), and the room shown
-//! typing while its answer is on its way, on the room's own road, renewed on the round policy's clock until the
-//! round lets it go.
+//! What stands around the conversations of one agent in the running process (docs/bmo-window.md, 「The
+//! shape」): the rows that ride a room's next round, from the instruction pass, the deployment briefing the
+//! round finds owed written first (docs/wake.md, 「Quiet instructions」), and the room shown typing while its
+//! answer is on its way, on the room's own road, renewed on the round policy's clock until the round lets
+//! it go.
 
 use std::collections::HashMap;
 use std::path::PathBuf;

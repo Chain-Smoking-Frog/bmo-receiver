@@ -184,9 +184,9 @@ pub async fn persons_reading(
 }
 
 /// Which registered agent a road files its words under `number`, where it gave that agent the number
-/// (`docs/store.md`, 「The record」: one number stands under one user id of one chat service, so a person never
-/// wears an agent's number on the road they both speak in). None where the road gave the number to nobody, or to
-/// a person, or to a name the agency no longer registers.
+/// (`docs/store.md`, 「The tables」: one number stands under one user id of one chat service, so a person
+/// never wears an agent's number on the road they both speak in). None where the road gave the number to
+/// nobody, or to a person, or to a name the agency no longer registers.
 pub async fn agent_of_number(receiver: &Receiver, via: &str, number: i64) -> Result<Option<String>, Fault> {
   let held = one(
     receiver.db(),

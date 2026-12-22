@@ -1,6 +1,6 @@
-//! A message's kept files and its picture, served to the console (`docs/boundary-api.md`, 「A message's files and
-//! picture」; `docs/room-files.md`, 「What the console reads of them」): the files listed in the order a page's
-//! files stand, each asked for by its place among them, and the bytes served as HTTP serves a file. Only what
+//! A message's kept files and its picture, served to the console (`docs/api.md`, 「Messages」;
+//! `docs/room-files.md`, 「What the console reads of them」): the files listed in the order a page's files
+//! stand, each asked for by its place among them, and the bytes served as HTTP serves a file. Only what
 //! resolves inside the room's own folder of its store goes out.
 
 use std::path::{Path as FilePath, PathBuf};

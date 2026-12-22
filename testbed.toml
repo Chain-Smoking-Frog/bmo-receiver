@@ -52,7 +52,7 @@ data_root = "~/.local/share/bmo/data"
 env_links = [{ link = "settings.toml", target = "env/receiver.toml" }]
 # The service's user unit, marked bot: the repository's one service, whose health the deployment waits on.
 units = ["deploy/*.service"]
-# Answers 0 once the service the deployed configuration answers up (docs/boundary-api.md, 「Health」).
+# Answers 0 once the service the deployed configuration answers up (docs/api.md, 「Health」).
 health = "~/.local/share/bmo-receiver/deploy/bin/bmo-receiver --config ~/.local/share/bmo-receiver/deploy/settings.toml health"
 # The service is up once its health answers ready: no span it must stay up for besides.
 stay_up_seconds = 0

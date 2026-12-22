@@ -68,8 +68,7 @@
 
 ## Console conversation in the private chat
 
-- **Two places to speak.** The owner's private chat is one room (`docs/receiver.md`, 「Identity, and reaching the
-  owner」), which the web console's own road, the chat's record, always reaches, and each messenger on its list of
+- **Two places to speak.** The owner's private chat is one room (`docs/receiver.md`, 「Identity, and whose account acts」), which the web console's own road, the chat's record, always reaches, and each messenger on its list of
   providers reaches as well. On the record alone it is spoken in the console alone.
 - **Each road is a window onto the owner's chat, and neither is its default.** What the agent says there on its
   own (a job's report, a deployment's or a restart's notice, a queue notice, a voice briefing, a question a job
@@ -312,7 +311,7 @@
   so none is let go as read for what the old session could not do (`docs/messages.md`, 「Read marker」). A round
   refused because the session is held by the handoff never fails for it: the handoff holds the agent's send, so
   the round waits behind it, and a refusal of any other send in the session is waited out as
-  `docs/bmo-window.md`, 「Rounds」 states.
+  `docs/bmo-window.md`, 「Every road into the agent」 states.
 - **The brain's index rides no send.** The handoff note carries what the old session was doing, and the agent opens
   the brain's index with its tools as later rounds need it. It is a hint and no obligation.
 - **Only the one session is replaced this way.** The receiver judges a replacement only for an agent whose row

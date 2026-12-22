@@ -1,8 +1,8 @@
-//! The roads a room may be answered on (docs/receiver.md, 「The one hard rule」 and 「Identity, and reaching the
-//! administrator」): each chat service the configuration lists, reached through bmo-chat-client, and the room's own
-//! record. Which service a room is on, who the agent is there and whose one-to-one it is are each that service's
-//! answer; what differs between services is read from what each declares. Nothing
-//! here compares a road's key to a literal.
+//! The roads a room may be answered on (docs/receiver.md, 「The one hard rule」 and 「Identity, and whose
+//! account acts」): each chat service the configuration lists, reached through bmo-chat-client, and the
+//! room's own record. Which service a room is on, who the agent is there and whose one-to-one it is are
+//! each that service's answer; what differs between services is read from what each declares. Nothing here
+//! compares a road's key to a literal.
 
 pub mod added;
 pub mod archived;

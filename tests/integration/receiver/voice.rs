@@ -1,5 +1,5 @@
-//! A briefing event the writer outside the receiver brings (docs/api.md, 「Events」): the listeners hear it whole,
-//! and a malformed one reaches nobody.
+//! A briefing event the writer outside the receiver brings (docs/api.md, 「Events and the live board」): the
+//! listeners hear it whole, and a malformed one reaches nobody.
 
 use std::sync::{Arc, Mutex};
 

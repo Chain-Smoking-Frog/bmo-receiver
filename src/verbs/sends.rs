@@ -398,7 +398,7 @@ impl Sends {
     }
 
     // The line reaches the room's other agents as every message filed in it does: a call by name or a reply to
-    // one of their words wakes them there (docs/wake.md, 「Who is woken」).
+    // one of their words wakes them there (docs/wake.md, 「Who reaches the session」).
     if let Err(why) = self.receiver.filed(request.room_id, message_id, Road::Record.key(), room).await {
       eprintln!("chat {}: a send was not handed to the receiver: {why}", request.room_id);
     }

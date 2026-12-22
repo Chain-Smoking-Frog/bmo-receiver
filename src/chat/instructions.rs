@@ -1,12 +1,13 @@
-//! The instruction pass (docs/bmo-window.md, 「BMO's queue」, 「Rows that ride」): every conversational agent's
-//! pending rows handed to that agent's conversation in their rooms — on the tick, at once where the receiver
-//! queued one itself, and within a moment of a row another process wrote — a cold wake held until the gap since
-//! the last has passed, a row no round could ever take let go, a rider left for the next round its room opens and
-//! handed to it as that round starts, and, as the process starts, every row a stopped round left handed and
-//! unsettled made pending again. A room reply opens its round on a session past its cache lifetime too; only
-//! housekeeping waits there for a round something else opens (docs/wake.md, 「Quiet instructions」). Each opening of
-//! the agency's event stream reconciles the rows handed with the conversations standing and brings the pass
-//! forward, and so does the agency ending a session.
+//! The instruction pass (docs/bmo-window.md, 「The agent's queue」, 「Rows that ride」): every conversational
+//! agent's pending rows handed to that agent's conversation in their rooms — on the tick, at once where the
+//! receiver queued one itself, and within a moment of a row another process wrote — a cold wake held until
+//! the gap since the last has passed, a row no round could ever take let go, a rider left for the next
+//! round its room opens and handed to it as that round starts, and, as the process starts, every row a
+//! stopped round left handed and unsettled made pending again. A room reply opens its round on a session
+//! past its cache lifetime too; only housekeeping waits there for a round something else opens
+//! (docs/wake.md, 「Quiet instructions」). Each opening of the agency's event stream reconciles the rows
+//! handed with the conversations standing and brings the pass forward, and so does the agency ending a
+//! session.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};

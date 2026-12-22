@@ -381,7 +381,7 @@ read from the brain itself.
   policy sets (`archived_messages`, 100 by default). Older ones stand in the room's archive, where the agent's own
   tools read them; no line counts them.
 - **A job's report is not among them.** It is no message of any room: the agent is handed it with the job's
-  ending and tells the requester in its own words (`docs/voiced-notices.md`, 「A job's end」).
+  ending and tells the requester in its own words (`docs/voiced-notices.md`, 「What each path says」).
 - **The room's situation note** is the receiver's own note, one row a room (`docs/instruction.md`, 「The situation
   note」), written when the session leaves the room, before a handoff and on a touch. No round carries it: the agent
   keeps what it knows of a room in the brain, and the note send writes it there.

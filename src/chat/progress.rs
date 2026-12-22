@@ -387,7 +387,7 @@ impl RunProgress {
   }
 
   /// The block the round is still writing, of the kind named and with the bytes written so far, or none open: it
-  /// stands beside what the lines have said until a line says it (docs/receiver.md, 「A round's progress」).
+  /// stands beside what the lines have said until a line says it (docs/receiver.md, 「The event stream」).
   /// The look draws the figures it reaches, and no later look of the round draws them lower: a block that ended
   /// keeps what it drew until its line, which may say less than the bytes it streamed, has come.
   pub fn with_open(&self, open: Option<(&str, u64)>) -> Self {

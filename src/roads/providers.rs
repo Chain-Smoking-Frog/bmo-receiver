@@ -348,7 +348,7 @@ pub struct Delivery {
   /// own account; none for a person's words.
   pub prefix: Option<String>,
   /// The part of the message answered that the words quote: a service that declares `quote` takes it as the quote of
-  /// the answer, any other has it put before the words as a block quote (docs/api.md, 「Console rooms and accounts」).
+  /// the answer, any other has it put before the words as a block quote (docs/api.md, 「Messages」).
   pub quoted_passage: Option<String>,
 }
 
@@ -987,7 +987,7 @@ pub async fn carry_act(
     request.prefix = sender_agent.as_deref().map(&prefix_of);
 
     // A message an agent sent is changed or taken down by the account that sent it, which alone may: the agent's own
-    // account where it holds one, else the service's (docs/receiver.md, 「Acts on a message」).
+    // account where it holds one, else the service's (docs/messages.md, 「What an agent can send back」).
     if let Some(agent) = &sender_agent
       && matches!(request.send, ChatSend::Edit { .. } | ChatSend::Delete { .. })
     {

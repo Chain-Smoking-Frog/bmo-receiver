@@ -1,5 +1,5 @@
-//! The back notice a restart leaves the owner's session (docs/voiced-notices.md, 「Deploy and restart」), and the
-//! deployment briefing naming what went live since the owner was last briefed (docs/wake.md, 「Quiet
+//! The back notice a restart leaves the owner's session (docs/voiced-notices.md, 「What each path says」),
+//! and the deployment briefing naming what went live since the owner was last briefed (docs/wake.md, 「Quiet
 //! instructions」).
 
 use serde::Deserialize;

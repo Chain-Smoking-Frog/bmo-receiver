@@ -1,8 +1,8 @@
-//! The running receiver as a placed tool and a shell's command reach it (docs/chat-mcp.md, 「Where each unit is
-//! found」): what the receiver's env file under the data root says of its address, its token and the deployment
-//! it answers for, since a placed tool's process holds none of them, a variable this process does holding its
-//! place. One call to that address for what only the running receiver does, given a bound of its own: a call the
-//! receiver has not answered within it ends with why, never waits on.
+//! The running receiver as a placed tool and a shell's command reach it (docs/chat-mcp.md, 「How a call
+//! runs」): what the receiver's env file under the data root says of its address, its token and the
+//! deployment it answers for, since a placed tool's process holds none of them, a variable this process
+//! does holding its place. One call to that address for what only the running receiver does, given a bound
+//! of its own: a call the receiver has not answered within it ends with why, never waits on.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

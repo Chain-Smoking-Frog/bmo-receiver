@@ -1,7 +1,7 @@
-//! The agency's events as the receiver hears them (docs/boundary-api.md, 「The agency」; docs/wake.md, 「A
-//! other agent's reset」 and 「What the agency's events wake」): each kind published on the stand-in session's stream
-//! and handed to the part of the receiver that owns its effect, which takes another agent's rows, queues the owner's
-//! facts, notices and orders, or says its line in the owner's chat.
+//! The agency's events as the receiver hears them (docs/boundary-api.md, 「The agency」; docs/wake.md, 「An
+//! agent's reset」 and 「What the agency's events wake」): each kind published on the stand-in session's
+//! stream and handed to the part of the receiver that owns its effect, which takes another agent's rows,
+//! queues the owner's facts, notices and orders, or says its line in the owner's chat.
 
 use std::sync::Arc;
 use std::time::Duration;

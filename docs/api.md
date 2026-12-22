@@ -842,7 +842,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   beside the message, never in the provider's own voice naming the account. Words from any account but its own in a private room are refused 403
   `private-room`, an `account` or `name` missing 400 `bad-request`, and a web unit that cannot say which account is
   the owner's 502 `upstream-failed`. Every one of these routes is the console
-  relay's alone, under the console's token or a key holding `receiver/words:*` (「Auth」 above), and refused 403
+  relay's alone, under the console's token or a key holding `receiver/words:*` (`docs/receiver.md`, 「Who may call the receiver」), and refused 403
   `forbidden` under the receiver's own.
 - **Words from the console** are archived in the room under a console number. A file past the largest the room takes is refused 413
   `too-large`; a `replyTo` the archive does not hold is refused 409.

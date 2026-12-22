@@ -1,4 +1,4 @@
-//! The rooms the console stands over the rest, in the owner's order (`docs/boundary-api.md`, 「The pinned order」):
+//! The rooms the console stands over the rest, in the owner's order (`docs/api.md`, 「Rooms」):
 //! one setting holding a list of room numbers, a number that keeps its room through a rename. A room's removal
 //! takes its number out of the list, by the declaration beside the list.
 

@@ -145,7 +145,7 @@ pub async fn woken_on(
   }
 
   // The owner's private chat is gated like any room: his words wait for the rest to lift rather than going into a
-  // round that could only fail (docs/receiver.md, 「What it carries」).
+  // round that could only fail (docs/receiver.md, 「Where it stands」).
   let rest_gated = resting(receiver).await?;
   let (agents, alone) = room_designated(receiver, chat_id, room, crate::listings::Asked::Wake).await?;
   let mut kept_out = KeptOut::default();

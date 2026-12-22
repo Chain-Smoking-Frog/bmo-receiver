@@ -1,4 +1,4 @@
-//! A room's figures as the console reads them (`docs/boundary-api.md`, 「A room's figures」): the messages counted,
+//! A room's figures as the console reads them (`docs/api.md`, 「Rooms」): the messages counted,
 //! the people who said most, the hours they were said in a time zone, and each of the room's agents — those
 //! answering there and those keeping a session for it — with what the agency says of its row and its session; an
 //! agency that answers nothing leaves its fields null, and a zone the database does not know is refused.
