@@ -9,7 +9,7 @@ use std::process::Command;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
-/// File names that declare/// File names that declare a package or a project to some other build tool.
+/// File names that declare a package or a project to some other build tool.
 const OTHER_MANIFESTS: [&str; 10] = [
   "package.json",
   "pyproject.toml",

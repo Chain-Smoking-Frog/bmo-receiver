@@ -259,7 +259,7 @@ its rounds.
   send of the lane's round works join that send, its own room's or another lane room's (`docs/bmo-window.md`,
   「The openings」, `push`), so nothing is held back to be gathered. A room keeping a program of its own is a lane
   of its own, and its words wait for its own round.
-- **The queues can be held.**- **The queues can be held.** Whoever holds an agent's conversations may hold every room's queue: a timer that
+- **The queues can be held.** Whoever holds an agent's conversations may hold every room's queue: a timer that
   fires while the hold stands waits until it is let go, and everything gathered by then is handed over as one.
 - **An empty queue has no timer,** so a quiet room costs nothing, and a busy one's words join the send already
   working rather than each opening a run of its own.

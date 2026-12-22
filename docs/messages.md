@@ -138,6 +138,7 @@ and when a room sees it typing.
   - **The rest is the provider's:** who sent it by number, when, its words, what it answers, the road it came by,
     the person's account whose messenger account heard it where the road read through one
     (`docs/receiver.md`, 「A room read through a person's account」), and its album.
+
 ## A sender matched to the room's members
 
 - **A message's sender is the person the room's member list names,** under the number the room's own road gives

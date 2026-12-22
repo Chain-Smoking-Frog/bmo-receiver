@@ -14,7 +14,7 @@ pub enum Handover {
   Handoff,
 }
 
-/// What one provider declares./// What one provider declares.
+/// What one provider declares.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Provider {

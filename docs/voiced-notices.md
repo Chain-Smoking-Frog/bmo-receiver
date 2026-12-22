@@ -44,7 +44,7 @@ agent that answers the room says the line.
   told to the owner alone, and a room's session folding says nothing to any room.
 - **Pass-through content is not a notice.** A search, browse or say result, or a session's own answer is already
   written by an agent and goes out as it is. A job's report is not among them: it is the worker's English to the
-  agent, and the agent tells it (「A job's end」 below).
+  agent, and the agent tells it (「What each path says」 below).
 - **In the owner's private chat a notice stays in the chat's record.** A round of the system's own lines answers
   into the owner's chat's record, which the console's screen shows, and the lines the receiver says itself in
   that chat do too (`docs/unified-bmo.md`, 「The cases」).
