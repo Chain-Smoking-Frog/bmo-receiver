@@ -88,6 +88,12 @@ impl DataRoot {
     self.root.join("incoming")
   }
 
+  /// The files of the messages that did not go, one folder to each messenger they are to go to again
+  /// (`docs/store.md`, 「The data root's folders」).
+  pub fn resends(&self) -> PathBuf {
+    self.root.join("resends")
+  }
+
   /// The outboxes, one folder a room.
   pub fn outboxes(&self) -> PathBuf {
     self.root.join("outbox")

@@ -95,11 +95,11 @@ takes it outright: the table holds no default agent.
 | `held_rooms` | the unit that holds a room, which alone removes it, and since when; a room with none is held by none (`docs/api.md`, 「Rooms」) | room |
 | `room_briefs` | a room's brief, as the service holding the room set it, and when; a room with none has no brief (`docs/bmo-window.md`, 「What every round carries」) | room |
 | `room_providers` | a chat provider a room is on, by its key, and its place in the room's list; a room with none stands on its default (`docs/receiver.md`, 「A room's chat providers」) | room and provider |
-| `room_deliveries` | a kept message carried to one of the room's providers, or standing on the road a send of the receiver's went out on: the provider, the number it gave its copy once it answers, and when it went; its number is the send's tag | its number |
+| `room_deliveries` | a kept message carried to one of the room's providers, or standing on the road a send of the receiver's went out on: the provider, which part of the message it carries, the number the provider gave its copy once it answers, what became of the send (`taken`, `again`, `refused`, `unsure`, none while it is in flight) and when it went; its number is the send's tag | its number |
 | `room_moves` | a room given another number (`docs/receiver.md`, 「A room given another number」): the old and the new number, the chat service that told it, how its message numbers read in the new room, when it was told, moved and put back, the units told of it since, what stops it and whether the old room held nothing but its title | the old number |
 | `room_move_messages` | the number a message of a moved room took in the new one | old number and message |
 | `room_move_rows` | a row of either room as it stood before the move, by its table, which an undoing puts back | its number |
-| `message_undelivered` | why a message said on this side did not go to a chat service of its room: the reason, the refusal's code and sentence, which of its files did not go and how large each was, and when (`docs/receiver.md`, 「A room's chat providers」) | room, message and the service, empty where no road of the room carries words |
+| `message_undelivered` | why a message said on this side did not go to a chat service of its room: the reason, the refusal's code and sentence, which of its files did not go and how large each was, and when; for a console account's message also the account, whether it waits, is being sent or is held, whether it may have gone, how often it was tried, when it is next due and what is to go with the folder of its files (`docs/receiver.md`, 「A room's chat providers」) | room, message and the service, empty where no road of the room carries words |
 | `news_briefs` | not read or written: a room's morning news edition: the time it is sent, how long before it the writing starts, how long its link lives, whether it is on and the day it last started | its number |
 | `holidays` | not read or written: a day off, so no morning news edition goes out on it | its day |
 | `instruction_rounds` | one send of a round, or its end (`docs/instruction.md`, 「The round log」): the round, the room, the agent, its number, the name its row goes by, its kind, its answer's length, whether it changed, how it ended, a detail, the answer, how long it took and when, and on the end what the round read from the brain, the session its send ran on and how many pieces that session's earlier rounds in the room read in full | its number |
@@ -186,6 +186,10 @@ The data root is the configuration's. Three stores under it keep a folder per ro
 | the message-file store | `collected/<room>/` | `BMO_COLLECT_DIR`, naming the folder that stands for `collected/` |
 | the picture store | `images/<room>/` | `BMO_IMAGE_DIR`, naming the folder that stands for `images/` |
 | the outboxes | `outbox/<room>/` | nothing |
+
+`resends/` holds no room's folder: each folder in it is the copy of the files of one message still to go to one
+chat service, under a name of its own, its files named by their place in the message. The row that names it
+(`message_undelivered`, `kept_in`) has it removed once the service has the message.
 
 A room's folder in a store is found only where it stands; finding it makes nothing. The folders go only with
 the removal of the room's registration. Each store and the rooms' pictures keep the folders of rooms given another

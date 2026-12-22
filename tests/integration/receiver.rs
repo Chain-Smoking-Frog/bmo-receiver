@@ -34,6 +34,7 @@ mod read_only_rooms;
 mod read_requests;
 mod record_alone_rooms;
 mod registration;
+mod resends;
 mod room_addition;
 mod room_archive;
 mod room_figures;

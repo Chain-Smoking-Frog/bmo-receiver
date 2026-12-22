@@ -7,8 +7,8 @@
 use std::path::Path;
 
 use bmo_chat_client::{
-  AlbumItem, ChatCapability, ChatMention, ChatSend, ChatSendRequest, ChatVoice, ClientFailure, FileBody,
-  FileItem,
+  AlbumItem, ChatCapability, ChatMention, ChatSend, ChatSendRequest, ChatVoice, ClientFailure, ErrorCode,
+  FileBody, FileItem,
 };
 use receiver_client::UnsentFile;
 use receiver_codes::OwnerSendRefusal;
@@ -350,6 +350,18 @@ pub struct Delivery {
   /// The part of the message answered that the words quote: a service that declares `quote` takes it as the quote of
   /// the answer, any other has it put before the words as a block quote (docs/api.md, 「Messages」).
   pub quoted_passage: Option<String>,
+}
+
+impl Delivery {
+  /// Whether what did not go is kept to be sent again: a console account's words said on this side.
+  pub fn resendable(&self) -> bool {
+    matches!(self.said_by, SaidBy::Account { .. }) && self.said_here()
+  }
+
+  /// Whether the message was said on this side, standing on no chat service yet.
+  pub fn said_here(&self) -> bool {
+    self.standing.iter().all(|key| key == Road::Record.key())
+  }
 }
 
 /// One way a kept message goes to a chat service: the voice, the speaker and the account its sends name, and what has
@@ -759,7 +771,50 @@ pub enum Carriage {
     code: String,
     why: String,
     files: Vec<UnsentFile>,
+    outcome: Outcome,
   },
+}
+
+/// What a send came to, as sending it again reads it, the later of two the one that stands for a message of both
+/// (bmo-chat's `docs/contract.md`, 「Results」, 「Refusals」).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Outcome {
+  /// It went, whole or in part.
+  Taken,
+  /// The provider turned it down: it did not go, and would not go by itself.
+  Refused,
+  /// It certainly did not go, and may go if tried again.
+  Again,
+  /// It may or may not have gone.
+  Unsure,
+}
+
+impl Outcome {
+  pub fn as_str(self) -> &'static str {
+    match self {
+      Self::Taken => "taken",
+      Self::Refused => "refused",
+      Self::Again => "again",
+      Self::Unsure => "unsure",
+    }
+  }
+
+  fn of(failure: &ClientFailure) -> Self {
+    match failure {
+      ClientFailure::Unreachable { .. } => Self::Again,
+      ClientFailure::Answered {
+        answer: Some(answer),
+        ..
+      } => match answer.code {
+        ErrorCode::NotReady => Self::Again,
+        ErrorCode::Failed | ErrorCode::UpstreamFailed => Self::Unsure,
+        _ => Self::Refused,
+      },
+      ClientFailure::Answered { answer: None, .. }
+      | ClientFailure::Transport { .. }
+      | ClientFailure::Undecodable { .. } => Self::Unsure,
+    }
+  }
 }
 
 impl Carriage {
@@ -780,6 +835,41 @@ impl Carriage {
       code: code.unwrap_or_else(|| UNREACHED.to_owned()),
       why,
       files: vec![],
+      outcome: Outcome::of(failure),
+    }
+  }
+
+  /// What the receiver could not read before sending, so nothing of the message went.
+  fn unread(why: String) -> Self {
+    Self::Refused {
+      code: UNREACHED.to_owned(),
+      why,
+      files: vec![],
+      outcome: Outcome::Again,
+    }
+  }
+
+  /// A send whose result could not be written down, so sending it again could send it twice.
+  fn unrecorded(why: String) -> Self {
+    Self::Refused {
+      code: UNREACHED.to_owned(),
+      why,
+      files: vec![],
+      outcome: Outcome::Unsure,
+    }
+  }
+
+  // The one of two sends' results that stands for the message, the first where they come to the same.
+  fn max_of(self, other: Self) -> Self {
+    if other.outcome() > self.outcome() { other } else { self }
+  }
+
+  /// What it came to, as sending it again reads it.
+  pub fn outcome(&self) -> Outcome {
+    match self {
+      Self::Carried => Outcome::Taken,
+      Self::Refused { outcome, .. } => *outcome,
+      _ => Outcome::Refused,
     }
   }
 
@@ -942,8 +1032,8 @@ pub async fn carry_act(
       Some(by) => match persons_way(roads, &key, by).await {
         Ok(Some(way)) => Some(way),
         Ok(None) => continue,
-        Err(why) => {
-          name(&key, Carriage::NoVoice(why));
+        Err(held) => {
+          name(&key, held);
 
           continue;
         }
@@ -1070,20 +1160,20 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
     }
   };
   let mut held_back = vec![];
-  let mut name = |provider: &str, took: Carriage| {
-    if let Some(why) = took.why_not_carried() {
-      eprintln!("chat {chat_id}: message {} was not carried to {provider}: {why}", delivery.message_id);
-      held_back.push(ActCarriage {
-        provider: provider.to_owned(),
-        took,
-      });
-    }
-  };
 
   if !listed.chosen && listed.providers.iter().all(|key| key == Road::Record.key()) {
     match roads.record_alone(chat_id).await {
       Ok(true) => {}
-      Ok(false) => name("", Carriage::NoRoad),
+      Ok(false) => {
+        eprintln!(
+          "chat {chat_id}: message {} was not carried: no road of the room carries words",
+          delivery.message_id
+        );
+        held_back.push(ActCarriage {
+          provider: String::new(),
+          took: Carriage::NoRoad,
+        });
+      }
       Err(why) => {
         eprintln!("chat {chat_id}: {why}; nothing is carried to its providers");
 
@@ -1097,54 +1187,68 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
       continue;
     }
 
-    if key == Road::Federation.key() {
-      match roads.federation() {
-        Some(federation) => name(&key, federation.deliver(delivery).await),
-        None => name(&key, Carriage::NoService),
-      }
+    let took = carry_to(db, roads, delivery, &key).await;
 
-      continue;
-    }
-
-    let Some(service) = roads.chats().road(&key) else {
-      name(&key, Carriage::NoService);
-
-      continue;
-    };
-    let ways = match ways(roads, &key, chat_id, &delivery.said_by).await {
-      Ok(ways) => ways,
-      Err(why) => {
-        name(&key, Carriage::NoVoice(why));
-
-        continue;
-      }
-    };
-
-    let last = ways.len().saturating_sub(1);
-
-    for (place, way) in ways.into_iter().enumerate() {
-      // The last way has none after it to hand a refusal on to, so what it is refused stays refused and is named.
-      let way = if place == last {
-        Way {
-          yields: Yields::Never,
-          ..way
-        }
-      } else {
-        way
-      };
-
-      match carry(db, roads, service.as_ref(), &key, delivery, &way).await {
-        Went::NextWay => {}
-        Went::As(took) => {
-          name(&key, took);
-
-          break;
-        }
-      }
+    if took != Carriage::Carried {
+      held_back.push(ActCarriage {
+        provider: key,
+        took,
+      });
     }
   }
 
   held_back
+}
+
+/// A kept message carried to one provider of its room, and how it was taken; one not taken is said in the journal.
+pub async fn carry_to(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery, key: &str) -> Carriage {
+  let took = taken_by(db, roads, delivery, key).await;
+
+  if let Some(why) = took.why_not_carried() {
+    eprintln!(
+      "chat {}: message {} was not carried to {key}: {why}",
+      delivery.chat_id, delivery.message_id
+    );
+  }
+
+  took
+}
+
+async fn taken_by(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery, key: &str) -> Carriage {
+  if key == Road::Federation.key() {
+    return match roads.federation() {
+      Some(federation) => federation.deliver(delivery).await,
+      None => Carriage::NoService,
+    };
+  }
+
+  let Some(service) = roads.chats().road(key) else {
+    return Carriage::NoService;
+  };
+  let ways = match ways(roads, key, delivery.chat_id, &delivery.said_by).await {
+    Ok(ways) => ways,
+    Err(held) => return held,
+  };
+  let last = ways.len().saturating_sub(1);
+
+  for (place, way) in ways.into_iter().enumerate() {
+    // The last way has none after it to hand a refusal on to, so what it is refused stays refused and is named.
+    let way = if place == last {
+      Way {
+        yields: Yields::Never,
+        ..way
+      }
+    } else {
+      way
+    };
+
+    if let Went::As(took) = carry(db, roads, service.as_ref(), key, delivery, &way).await {
+      return took;
+    }
+  }
+
+  // The last way yields to nothing, so it always answers.
+  Carriage::NoVoice("it has no voice to say these words in".to_owned())
 }
 
 /// Why each of the room's chat services did not take a message, kept beside it for whoever wrote it.
@@ -1160,10 +1264,12 @@ pub async fn keep_undelivered(
 
     run(
       db,
-      r#"INSERT INTO "message_undelivered" ("chat_id", "message_id", "provider", "reason", "code", "detail", "files", "at")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      r#"INSERT INTO "message_undelivered" ("chat_id", "message_id", "provider", "reason", "code", "detail", "files", "at",
+           "unsure")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT ("chat_id", "message_id", "provider") DO UPDATE SET "reason" = excluded."reason",
-           "code" = excluded."code", "detail" = excluded."detail", "files" = excluded."files", "at" = excluded."at""#,
+           "code" = excluded."code", "detail" = excluded."detail", "files" = excluded."files", "at" = excluded."at",
+           "unsure" = excluded."unsure""#,
       vec![
         chat_id.into(),
         message_id.into(),
@@ -1173,6 +1279,7 @@ pub async fn keep_undelivered(
         one.took.detail().map(str::to_owned).into(),
         files.into(),
         now_ms().into(),
+        (one.took.outcome() == Outcome::Unsure).into(),
       ],
     )
     .await?;
@@ -1184,17 +1291,17 @@ pub async fn keep_undelivered(
 // The way a person's own words and acts go out in their own account (docs/receiver.md, 「A person's messenger
 // account」): a person's, the owner's as anyone's, where they set a messenger account on a service that declares
 // the voice; none for everyone else, and why where the person's setting could not be read.
-async fn persons_way(roads: &Roads, key: &str, said_by: &SaidBy) -> Result<Option<Way>, String> {
+async fn persons_way(roads: &Roads, key: &str, said_by: &SaidBy) -> Result<Option<Way>, Carriage> {
   let account = match said_by {
     SaidBy::Account { account, .. } | SaidBy::Person { account } => *account,
     SaidBy::Agent { .. } | SaidBy::Room => return Ok(None),
   };
-  let speaks = roads
-    .declaration(key)
-    .await
-    .is_some_and(|declared| declared.modes.iter().any(|mode| mode.voice == ChatVoice::HumanReader));
+  let Some(declared) = roads.declaration(key).await else {
+    return Err(Carriage::unread(format!("{key} did not say which voices it speaks in")));
+  };
+  let speaks = declared.modes.iter().any(|mode| mode.voice == ChatVoice::HumanReader);
 
-  if !speaks || roads.messenger_of(account, key).await?.is_none() {
+  if !speaks || roads.messenger_of(account, key).await.map_err(Carriage::unread)?.is_none() {
     return Ok(None);
   }
 
@@ -1210,10 +1317,10 @@ async fn persons_way(roads: &Roads, key: &str, said_by: &SaidBy) -> Result<Optio
 // account's words go in their own messenger account alone: with no way of the person's there, the message is held
 // back and the console is told why, never carried in the provider's own voice naming the account. A service that
 // reads the room in the owner's account alone is handed people's own accounts alone.
-async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Result<Vec<Way>, String> {
+async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Result<Vec<Way>, Carriage> {
   let mut ways: Vec<Way> = persons_way(roads, key, said_by).await?.into_iter().collect();
 
-  if roads.reads_only(key, chat_id).await? {
+  if roads.reads_only(key, chat_id).await.map_err(Carriage::unread)? {
     return some_way(ways, "it reads the room in the owner's account alone");
   }
 
@@ -1228,7 +1335,7 @@ async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Resul
         SaidBy::Agent { account } => *account,
         _ => None,
       };
-      let voice = added::voice_in(roads, key, chat_id).await?;
+      let voice = added::voice_in(roads, key, chat_id).await.map_err(Carriage::unread)?;
 
       ways.push(Way {
         account: account.filter(|_| voice == Some(ChatVoice::HumanAvatar)),
@@ -1236,7 +1343,7 @@ async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Resul
       });
     }
     SaidBy::Room => {
-      ways.push(Way::voiced(added::voice_in(roads, key, chat_id).await?));
+      ways.push(Way::voiced(added::voice_in(roads, key, chat_id).await.map_err(Carriage::unread)?));
     }
   }
 
@@ -1244,8 +1351,8 @@ async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Resul
 }
 
 // The ways found, or why there is none.
-fn some_way(ways: Vec<Way>, why: &str) -> Result<Vec<Way>, String> {
-  if ways.is_empty() { Err(why.to_owned()) } else { Ok(ways) }
+fn some_way(ways: Vec<Way>, why: &str) -> Result<Vec<Way>, Carriage> {
+  if ways.is_empty() { Err(Carriage::NoVoice(why.to_owned())) } else { Ok(ways) }
 }
 
 /// A typing mark of someone writing in the console handed to each chat service of the room that shows typing, the
@@ -1319,6 +1426,70 @@ pub fn quoting(send: ChatSend, passage: &str, natively: bool) -> (ChatSend, Opti
   )
 }
 
+// Whether a message is kept to be sent again on this provider.
+async fn kept_to_send(
+  db: &DatabaseConnection,
+  (chat_id, message_id): (i64, i64),
+  key: &str,
+) -> Result<bool, Fault> {
+  Ok(
+    one(
+      db,
+      r#"SELECT 1 AS "one" FROM "message_undelivered" WHERE "chat_id" = $1 AND "message_id" = $2
+         AND "provider" = $3 AND "account" IS NOT NULL"#,
+      vec![chat_id.into(), message_id.into(), key.into()],
+    )
+    .await?
+    .is_some(),
+  )
+}
+
+// The row one part of a message is sent under, whose number is the send's tag: a new one, or, for a message that
+// may be sent again, the one the part already has, its outcome cleared while it is in flight. None where that part
+// went already.
+async fn tag_of(
+  db: &DatabaseConnection,
+  (chat_id, message_id): (i64, i64),
+  key: &str,
+  place: i64,
+  resendable: bool,
+) -> Result<Option<i64>, Fault> {
+  if resendable {
+    let held = one(
+      db,
+      r#"SELECT "id", "outcome", "provider_message_id" FROM "room_deliveries" WHERE "chat_id" = $1
+         AND "message_id" = $2 AND "provider" = $3 AND "place" = $4 ORDER BY "id" LIMIT 1"#,
+      vec![chat_id.into(), message_id.into(), key.into(), place.into()],
+    )
+    .await?;
+
+    if let Some(row) = held {
+      let id = row.try_get::<i64>("", "id")?;
+      let outcome = row.try_get::<Option<String>>("", "outcome")?;
+
+      if outcome.as_deref() == Some(Outcome::Taken.as_str())
+        || row.try_get::<Option<i64>>("", "provider_message_id")?.is_some()
+      {
+        return Ok(None);
+      }
+
+      run(db, r#"UPDATE "room_deliveries" SET "outcome" = NULL WHERE "id" = $1"#, vec![id.into()]).await?;
+
+      return Ok(Some(id));
+    }
+  }
+
+  let row = one(
+    db,
+    r#"INSERT INTO "room_deliveries" ("chat_id", "message_id", "provider", "place", "delivered_at")
+       VALUES ($1, $2, $3, $4, $5) RETURNING "id""#,
+    vec![chat_id.into(), message_id.into(), key.into(), place.into(), now_ms().into()],
+  )
+  .await?;
+
+  Ok(Some(row.map(|row| row.try_get::<i64>("", "id")).transpose()?.unwrap_or_default()))
+}
+
 // What one way came to: how the service took the message, or that it refused the first send with a refusal the way
 // yields to, so nothing of it went and the next way is taken.
 enum Went {
@@ -1380,19 +1551,26 @@ async fn carry(
   // first refusal is named with the first, not lost behind it.
   let mut left_behind: Vec<UnsentFile> = vec![];
 
+  // A message kept to be sent again keeps one delivery row to each part, and a part that went stays. Where that
+  // cannot be read nothing goes, since a part that went would go twice.
+  let resendable = delivery.resendable();
+  let kept_again = resendable
+    && match kept_to_send(db, (chat_id, delivery.message_id), key).await {
+      Ok(kept) => kept,
+      Err(why) => return Went::As(Carriage::unread(why.detail)),
+    };
+
   for (at, held) in sends.into_iter().enumerate() {
     let FileSend {
       send,
       files: carried,
     } = held;
-    let tag = match stood(db, chat_id, delivery.message_id, key, None).await {
-      Ok(tag) => tag,
+    let place = i64::try_from(at).unwrap_or(i64::MAX);
+    let tag = match tag_of(db, (chat_id, delivery.message_id), key, place, kept_again).await {
+      Ok(Some(tag)) => tag,
+      Ok(None) => continue,
       Err(why) => {
-        took = Carriage::Refused {
-          code: UNREACHED.to_owned(),
-          why: why.detail,
-          files: vec![],
-        };
+        took = took.max_of(Carriage::unread(why.detail));
 
         left_behind.extend(carried);
 
@@ -1421,13 +1599,18 @@ async fn carry(
       Ok(sent) => {
         let kept = run(
           db,
-          r#"UPDATE "room_deliveries" SET "provider_message_id" = $1 WHERE "id" = $2"#,
-          vec![sent.message_id.into(), tag.into()],
+          r#"UPDATE "room_deliveries" SET "provider_message_id" = COALESCE($1, "provider_message_id"),
+             "outcome" = $3 WHERE "id" = $2"#,
+          vec![sent.message_id.into(), tag.into(), Outcome::Taken.as_str().into()],
         )
         .await;
 
         if let Err(why) = kept {
           eprintln!("chat {chat_id}: the number {key} gave its copy was not kept: {}", why.detail);
+
+          if resendable {
+            took = took.max_of(Carriage::unrecorded(why.detail));
+          }
         }
 
         // A service that took the send but not every file of it says which; each is named once, with what was known
@@ -1451,8 +1634,22 @@ async fn carry(
         return Went::NextWay;
       }
       Err(why) => {
-        if took == Carriage::Carried {
-          took = Carriage::refused(&why);
+        let failed = Carriage::refused(&why);
+        let kept = run(
+          db,
+          r#"UPDATE "room_deliveries" SET "outcome" = $1 WHERE "id" = $2"#,
+          vec![failed.outcome().as_str().into(), tag.into()],
+        )
+        .await;
+
+        took = took.max_of(failed);
+
+        if let Err(why) = kept {
+          eprintln!("chat {chat_id}: what {key} made of a send was not kept: {}", why.detail);
+
+          if resendable {
+            took = took.max_of(Carriage::unrecorded(why.detail));
+          }
         }
 
         left_behind.extend(carried);
@@ -1472,6 +1669,7 @@ async fn carry(
         left_out.iter().map(|one| one.name.clone()).collect::<Vec<_>>().join(", ")
       ),
       files: left_out,
+      outcome: Outcome::Taken,
     };
   }
 

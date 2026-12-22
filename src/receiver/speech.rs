@@ -15,8 +15,9 @@ use sea_orm::DatabaseConnection;
 use serde_json::{Map, Value, json};
 
 use super::default_answerer::DefaultAnswerer;
-use super::{Deployment, News, Units};
+use super::{Deployment, News, Units, resends};
 use crate::Fault;
+use crate::data_root::DataRoot;
 use crate::roads::providers::{self, Carried, Delivery, SaidBy};
 use crate::roads::{Road, added, record};
 
@@ -86,6 +87,7 @@ pub struct Speech {
   default_answerer: DefaultAnswerer,
   units: Units,
   news: Arc<dyn News>,
+  data_root: DataRoot,
 }
 
 impl Speech {
@@ -95,6 +97,7 @@ impl Speech {
     default_answerer: DefaultAnswerer,
     units: Units,
     news: Arc<dyn News>,
+    data_root: DataRoot,
   ) -> Self {
     Self {
       db,
@@ -102,6 +105,7 @@ impl Speech {
       default_answerer,
       units,
       news,
+      data_root,
     }
   }
 
@@ -393,9 +397,32 @@ impl Speech {
   /// A kept message carried to its room's chat services. Where it was said on this side, each that did not take it is
   /// kept beside it and the room's screens are told, so whoever wrote it reads why (docs/receiver.md, 「A room's chat
   /// providers」).
+  /// A console account's message is kept before it goes, to be sent again where it does not (`resends`), and is
+  /// sent to the end though the request that brought it is given up.
   pub async fn deliver(&self, delivery: &Delivery) {
+    if !delivery.resendable() {
+      self.handed_on(delivery, delivery.said_here()).await;
+
+      return;
+    }
+
+    let speech = self.clone();
+    let delivery = delivery.clone();
+    let sent = tokio::spawn(async move {
+      let rest =
+        resends::first(&speech.db, &speech.units.roads, speech.news.as_ref(), &speech.data_root, delivery)
+          .await;
+
+      speech.handed_on(&rest, true).await;
+    });
+
+    if let Err(why) = sent.await {
+      eprintln!("bmo-receiver: a message's sends broke off: {why}");
+    }
+  }
+
+  async fn handed_on(&self, delivery: &Delivery, said_here: bool) {
     let held_back = providers::deliver(&self.db, &self.units.roads, delivery).await;
-    let said_here = delivery.standing.iter().all(|key| key == Road::Record.key());
 
     if held_back.is_empty() || !said_here {
       return;

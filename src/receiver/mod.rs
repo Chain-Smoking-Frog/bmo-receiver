@@ -25,6 +25,7 @@ pub mod pinned;
 pub mod platform;
 pub mod readers;
 pub mod reads;
+pub mod resends;
 pub mod rows;
 pub mod senders;
 pub mod speech;
@@ -617,6 +618,7 @@ impl Receiver {
         default_answerer.clone(),
         units.clone(),
         news.clone(),
+        data_root.clone(),
       ),
       db,
       data_root,
@@ -911,6 +913,7 @@ impl Receiver {
       self.default_answerer.clone(),
       self.units.clone(),
       news.clone(),
+      self.data_root.clone(),
     );
     self.news = news;
     self

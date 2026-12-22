@@ -7,7 +7,7 @@ use bmo_receiver::store::migration::{
   HELD_ROOMS, INSTRUCTION_ATTEMPTS, INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER,
   INSTRUCTION_WHISPER_DROPPED, LISTINGS, MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE,
   MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE,
-  ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAMS,
+  RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAMS,
   ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED, UNDELIVERED, UNDELIVERED_FILES, UNLISTED_ROOMS, VOICE_LINKS,
   migrate,
 };
@@ -219,7 +219,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 33] = [
+const VERSIONS: [&str; 34] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -253,6 +253,7 @@ const VERSIONS: [&str; 33] = [
   HELD_ROOMS,
   FEDERATION,
   ANSWER_WATCHES,
+  RESENDS,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -301,7 +302,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 32);
+  assert_eq!(migrate(db).await.unwrap(), 33);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -359,6 +360,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/held_rooms.sql"),
     include_str!("../../src/store/migration/federation.sql"),
     include_str!("../../src/store/migration/answer_watches.sql"),
+    include_str!("../../src/store/migration/resends.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

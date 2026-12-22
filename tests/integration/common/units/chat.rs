@@ -52,6 +52,8 @@ pub struct StandInChat {
   pub failing_sends: AtomicUsize,
   /// How many of the sends to come break after they may have been read, before one goes through.
   pub cutting_sends: AtomicUsize,
+  /// The kinds of send it answers it is not ready for, until a test lets them go.
+  pub unready_for: Mutex<Vec<ChatVerb>>,
   /// How many sends it was offered, carried or not.
   pub sends_offered: AtomicUsize,
   /// The contacts of its account, every listing of them it was asked for, and every conversation it was asked
@@ -282,6 +284,11 @@ impl StandInChat {
   /// The next `count` sends break after the service may have read them.
   pub fn cutting_sends(&self, count: usize) {
     self.cutting_sends.store(count, Ordering::SeqCst);
+  }
+
+  /// Every send of these kinds is answered as not ready, so nothing of it went.
+  pub fn unready_for(&self, verbs: &[ChatVerb]) {
+    *self.unready_for.lock().unwrap() = verbs.to_vec();
   }
 
   /// A service built before the protocol carried the members route: asking it answers that no route stands there.
@@ -614,6 +621,12 @@ impl Chat for StandInChat {
           waited: Duration::ZERO,
           why: "connection closed before message completed".to_owned(),
         })
+      });
+    }
+
+    if self.unready_for.lock().unwrap().contains(&request.send.kind()) {
+      return Box::pin(async {
+        Err(answered_with(503, bmo_chat_client::ErrorCode::NotReady, "The stand-in is not ready."))
       });
     }
 

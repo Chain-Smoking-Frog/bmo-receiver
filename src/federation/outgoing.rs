@@ -20,7 +20,7 @@ use super::keys::drawn;
 use super::{Federation, store, supervisors};
 use crate::now_ms;
 use crate::roads::Federated;
-use crate::roads::providers::{self, Carriage, Carried, Delivery, SaidBy};
+use crate::roads::providers::{self, Carriage, Carried, Delivery, Outcome, SaidBy};
 use crate::store::Fault;
 
 /// What carries a federated room's lines, for the roads.
@@ -68,6 +68,7 @@ fn carried(written: Result<(), Unwritten>) -> Carriage {
   match written {
     Ok(()) => Carriage::Carried,
     Err(why) => Carriage::Refused {
+      outcome: Outcome::Unsure,
       code: match &why {
         Unwritten::Spent(refusal) => refusal.code(),
         _ => "federation-denied",

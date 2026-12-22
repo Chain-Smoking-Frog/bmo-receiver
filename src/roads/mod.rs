@@ -313,9 +313,11 @@ impl Roads {
     }
 
     if let Some(person) = person_acted_for(&request) {
+      // Nothing has been sent yet, so this failure is one where nothing was reached.
       request.messenger_account =
-        self.messenger_of(person, road).await.map_err(|why| ClientFailure::Transport {
+        self.messenger_of(person, road).await.map_err(|why| ClientFailure::Unreachable {
           url: format!("the messenger account of account {person} on {road}"),
+          waited: Duration::ZERO,
           why,
         })?;
     }

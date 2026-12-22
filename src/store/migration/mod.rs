@@ -40,6 +40,7 @@ pub mod m20261221_000089_voice_links;
 pub mod m20261221_000090_held_rooms;
 pub mod m20261221_000091_federation;
 pub mod m20261221_000092_answer_watches;
+pub mod m20261222_000093_resends;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -109,6 +110,8 @@ pub const HELD_ROOMS: &str = m20261221_000090_held_rooms::NAME;
 pub const FEDERATION: &str = m20261221_000091_federation::NAME;
 /// The migration that keeps the answer watches.
 pub const ANSWER_WATCHES: &str = m20261221_000092_answer_watches::NAME;
+/// The migration that keeps what a message that did not go is sent again from.
+pub const RESENDS: &str = m20261222_000093_resends::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema
 /// is the baseline's.
@@ -213,6 +216,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261221_000090_held_rooms::Migration),
       Box::new(m20261221_000091_federation::Migration),
       Box::new(m20261221_000092_answer_watches::Migration),
+      Box::new(m20261222_000093_resends::Migration),
     ]
   }
 }

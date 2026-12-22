@@ -11,6 +11,7 @@ use sea_orm::{DatabaseConnection, DbErr, QueryResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::resends;
 use crate::Fault;
 use crate::now_ms;
 
@@ -306,8 +307,8 @@ pub async fn undelivered(
   all(
     db,
     r#"SELECT "provider", "reason", "code", "detail", "files" FROM "message_undelivered"
-       WHERE "chat_id" = $1 AND "message_id" = $2 ORDER BY "provider""#,
-    vec![chat_id.into(), message_id.into()],
+       WHERE "chat_id" = $1 AND "message_id" = $2 AND "reason" <> $3 ORDER BY "provider""#,
+    vec![chat_id.into(), message_id.into(), resends::PENDING.into()],
   )
   .await?
   .iter()
