@@ -5,4 +5,4 @@ pub mod migration;
 pub mod pool;
 pub mod settings;
 
-pub use pool::{Fault, all, one, run};
+pub use pool::{Fault, all, chat_ids, holds_room, one, run, set_room};

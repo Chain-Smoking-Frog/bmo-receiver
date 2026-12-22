@@ -13,7 +13,7 @@ use super::store;
 use crate::now_ms;
 use crate::receiver::Receiver;
 use crate::receiver::wake::agents;
-use crate::store::{Fault, run};
+use crate::store::Fault;
 
 // The span a supervisor's messages are counted over.
 const SPAN_MS: i64 = 10 * 60 * 1000;
@@ -61,12 +61,7 @@ pub async fn bring(receiver: &Receiver, room: RoomId, chat: i64, account: i64) -
     })?;
     intake::emit(receiver.db(), federation, room, user, Kind::ProfileOffer, profile).await?;
   }
-  run(
-    receiver.db(),
-    r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2) ON CONFLICT DO NOTHING"#,
-    vec![chat.into(), agent.name.into()],
-  )
-  .await?;
+  crate::receiver::rows::add_supervisor(receiver.db(), chat, &agent.name).await?;
   crate::relations::room_changed(receiver, chat).await;
 
   Ok(())

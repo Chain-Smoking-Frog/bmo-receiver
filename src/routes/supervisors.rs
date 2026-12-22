@@ -25,7 +25,7 @@ use crate::accounts::{self, Privacy};
 use crate::ground;
 use crate::presence::taken;
 use crate::receiver::wake::agents;
-use crate::receiver::{NotReceived, Receiver, agent_pictures, figures, reads};
+use crate::receiver::{NotReceived, Receiver, agent_pictures, figures, reads, rows};
 use crate::roads::record::{next_room, next_sender};
 use crate::room_record::{Facing, RoomHolding, Says};
 use crate::routes::writable::{WritableRoom, keyed_account};
@@ -447,12 +447,7 @@ async fn name_alone(db: &DatabaseConnection, chat_id: i64, names: &[String]) -> 
   run(db, r#"DELETE FROM "room_supervisors" WHERE "chat_id" = $1"#, vec![chat_id.into()]).await?;
 
   for name in names {
-    run(
-      db,
-      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2) ON CONFLICT DO NOTHING"#,
-      vec![chat_id.into(), name.clone().into()],
-    )
-    .await?;
+    rows::add_supervisor(db, chat_id, name).await?;
   }
 
   Ok(())
@@ -960,13 +955,7 @@ pub async fn name_one_in_room(State(served): State<Served>, writable: WritableRo
 
   let before = figures::answerers(receiver.db(), room).await.map_err(store)?;
 
-  run(
-    receiver.db(),
-    r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2) ON CONFLICT DO NOTHING"#,
-    vec![room.into(), name.into()],
-  )
-  .await
-  .map_err(store)?;
+  rows::add_supervisor(receiver.db(), room, &name).await.map_err(store)?;
 
   answered(supervisors_set(&receiver, room, &before).await?)
 }

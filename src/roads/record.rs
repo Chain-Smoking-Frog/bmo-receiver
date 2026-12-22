@@ -222,13 +222,7 @@ pub async fn act(
   message_id: i64,
   act: Act<'_>,
 ) -> Result<bool, Fault> {
-  let stands = one(
-    db,
-    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2"#,
-    vec![chat_id.into(), message_id.into()],
-  )
-  .await?
-  .is_some();
+  let stands = rows::holds_message(db, chat_id, message_id).await?;
 
   if !stands {
     return Ok(false);

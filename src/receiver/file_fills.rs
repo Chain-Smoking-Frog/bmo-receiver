@@ -259,25 +259,7 @@ pub(crate) async fn record(
   answer: &Answer,
   files: &[FilledFile],
 ) -> Result<(), Fault> {
-  let bytes: u64 = files.iter().map(|file| file.bytes).sum();
-
-  run(
-    db,
-    r#"INSERT INTO "message_file_asks" ("chat_id", "message_id", "outcome", "reason", "files", "bytes", "asked_at")
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT ("chat_id", "message_id") DO NOTHING"#,
-    vec![
-      room.into(),
-      message.into(),
-      answer.outcome.as_str().into(),
-      answer.reason.clone().into(),
-      i64::try_from(files.len()).unwrap_or(i64::MAX).into(),
-      i64::try_from(bytes).unwrap_or(i64::MAX).into(),
-      now_ms().into(),
-    ],
-  )
-  .await
-  .map(drop)
+  written(db, room, message, answer, files, "DO NOTHING").await
 }
 
 /// The record of an ask the mending of a room's lines made: the row of that message's ask is rewritten rather than
@@ -290,15 +272,31 @@ pub(crate) async fn record_over(
   answer: &Answer,
   files: &[FilledFile],
 ) -> Result<(), Fault> {
+  let over = r#"DO UPDATE
+    SET "outcome" = EXCLUDED."outcome", "reason" = EXCLUDED."reason", "files" = EXCLUDED."files",
+        "bytes" = EXCLUDED."bytes", "asked_at" = EXCLUDED."asked_at""#;
+
+  written(db, room, message, answer, files, over).await
+}
+
+// The ask's row, `on_conflict` saying what becomes of one already standing.
+async fn written(
+  db: &DatabaseConnection,
+  room: i64,
+  message: i64,
+  answer: &Answer,
+  files: &[FilledFile],
+  on_conflict: &'static str,
+) -> Result<(), Fault> {
   let bytes: u64 = files.iter().map(|file| file.bytes).sum();
 
   run(
     db,
-    r#"INSERT INTO "message_file_asks" ("chat_id", "message_id", "outcome", "reason", "files", "bytes", "asked_at")
+    &format!(
+      r#"INSERT INTO "message_file_asks" ("chat_id", "message_id", "outcome", "reason", "files", "bytes", "asked_at")
        VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT ("chat_id", "message_id") DO UPDATE
-         SET "outcome" = EXCLUDED."outcome", "reason" = EXCLUDED."reason", "files" = EXCLUDED."files",
-             "bytes" = EXCLUDED."bytes", "asked_at" = EXCLUDED."asked_at""#,
+       ON CONFLICT ("chat_id", "message_id") {on_conflict}"#
+    ),
     vec![
       room.into(),
       message.into(),

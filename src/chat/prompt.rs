@@ -12,8 +12,8 @@ use super::answer_watch::watch_lines;
 use super::cache::{self, Route};
 use super::conversation::unified_session;
 use super::shape::{Reading, sends};
+use crate::Fault;
 use crate::receiver::{Inbound, Receiver, rows};
-use crate::{Fault, one};
 
 /// What a round is composed for: its room, the words it reads, its quiet instructions with the rows they carry, and
 /// what the conversation knows of the round.
@@ -65,13 +65,7 @@ async fn opening_round(
   }
 
   let seen = match standing {
-    Some(session) => one(
-      receiver.db(),
-      r#"SELECT 1 AS "one" FROM "bmo_session_rooms" WHERE "session_id" = $1 AND "chat_id" = $2"#,
-      vec![session.into(), round.chat_id.into()],
-    )
-    .await?
-    .is_some(),
+    Some(session) => rows::session_saw(receiver.db(), session, round.chat_id).await?,
     None => false,
   };
 
@@ -123,13 +117,7 @@ async fn archived(
 
   let unified = unified_session(receiver, round.agent).await;
   let seen = match standing {
-    Some(session) if unified => one(
-      db,
-      r#"SELECT 1 AS "one" FROM "bmo_session_rooms" WHERE "session_id" = $1 AND "chat_id" = $2"#,
-      vec![session.into(), round.chat_id.into()],
-    )
-    .await?
-    .is_some(),
+    Some(session) if unified => rows::session_saw(db, session, round.chat_id).await?,
     _ => false,
   };
   let context = match last_read {

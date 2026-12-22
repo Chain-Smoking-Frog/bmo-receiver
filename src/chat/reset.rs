@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::hearing::Hearer;
 use crate::receiver::Receiver;
-use crate::{Fault, all, run};
+use crate::{Fault, all, chat_ids, run};
 
 /// The kind a reset that has taken the agency's part is published under.
 pub const RESET: &str = "supervisor-reset.created";
@@ -92,7 +92,7 @@ async fn answered_alone<C: ConnectionTrait>(db: &C, agent: &str, named: &[i64]) 
     return Ok(vec![]);
   }
 
-  let rows = all(
+  chat_ids(
     db,
     &format!(
       r#"SELECT "chat_id" FROM "room_supervisors" WHERE "chat_id" IN ({}) GROUP BY "chat_id"
@@ -101,9 +101,7 @@ async fn answered_alone<C: ConnectionTrait>(db: &C, agent: &str, named: &[i64]) 
     ),
     std::iter::once(agent.into()).chain(named.iter().map(|room| (*room).into())).collect(),
   )
-  .await?;
-
-  rows.iter().map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from)).collect()
+  .await
 }
 
 // The placeholders `$from` onward, `count` of them, as an `IN` list writes them.

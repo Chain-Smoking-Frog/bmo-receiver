@@ -49,7 +49,7 @@ pub mod workers;
 /// and its tools read it alike.
 pub use room_calls::js;
 
-pub use store::{Fault, all, one, run};
+pub use store::{Fault, all, chat_ids, holds_room, one, run, set_room};
 
 /// The version this build answers with: the set's, which the testbed hands the build as `BMO_VERSION`, else
 /// the manifest's placeholder (bmo-chat's `docs/conventions.md`, 「Versions」).

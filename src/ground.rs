@@ -9,8 +9,8 @@
 use receiver_ports::agency::RunGround;
 
 use crate::accounts::{private_rooms_of, rooms_of};
+use crate::chat_ids;
 use crate::receiver::{NotReceived, Receiver};
-use crate::{all, store::Fault};
 
 /// The folders an account may open on this machine: what the agency answers of it, its isolation home and
 /// the work folder of each of its agents, then every room it stands in, in room order, each with the three
@@ -36,15 +36,12 @@ pub async fn folders(receiver: &Receiver, account: i64) -> Result<Vec<String>, N
 /// work folder of every agent it owns, then the three folders of every room that names the agent, in room order.
 pub async fn unit_folders(receiver: &Receiver, unit: i64, agent: &str) -> Result<Vec<String>, NotReceived> {
   let mut folders = receiver.units().agency.unit_ground(unit).await?.folders;
-  let rooms: Vec<i64> = all(
+  let rooms: Vec<i64> = chat_ids(
     receiver.db(),
     r#"SELECT "chat_id" FROM "room_supervisors" WHERE "supervisor" = $1 ORDER BY "chat_id""#,
     vec![agent.into()],
   )
-  .await?
-  .iter()
-  .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
-  .collect::<Result<_, _>>()?;
+  .await?;
 
   folders.extend(room_folders(receiver, &rooms));
 

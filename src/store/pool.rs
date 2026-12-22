@@ -68,6 +68,53 @@ fn widest(value: Value) -> Value {
   }
 }
 
+/// The rooms a statement answers, one `chat_id` a row.
+pub async fn chat_ids<C: ConnectionTrait, S: FromIterator<i64>>(
+  db: &C,
+  sql: &str,
+  values: Vec<Value>,
+) -> Result<S, Fault> {
+  all(db, sql, values)
+    .await?
+    .iter()
+    .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
+    .collect()
+}
+
+/// Whether a table holds a row of the room.
+pub async fn holds_room<C: ConnectionTrait>(
+  db: &C,
+  table: &'static str,
+  chat_id: i64,
+) -> Result<bool, Fault> {
+  let sql = format!(r#"SELECT 1 AS "held" FROM "{table}" WHERE "chat_id" = $1 LIMIT 1"#);
+
+  Ok(one(db, &sql, vec![chat_id.into()]).await?.is_some())
+}
+
+/// The room's row of a table of `chat_id` and `set_at`, standing or gone.
+pub async fn set_room<C: ConnectionTrait>(
+  db: &C,
+  table: &'static str,
+  chat_id: i64,
+  present: bool,
+  now: i64,
+) -> Result<(), Fault> {
+  if present {
+    let sql = format!(
+      r#"INSERT INTO "{table}" ("chat_id", "set_at") VALUES ($1, $2) ON CONFLICT ("chat_id") DO NOTHING"#
+    );
+
+    run(db, &sql, vec![chat_id.into(), now.into()]).await?;
+  } else {
+    let sql = format!(r#"DELETE FROM "{table}" WHERE "chat_id" = $1"#);
+
+    run(db, &sql, vec![chat_id.into()]).await?;
+  }
+
+  Ok(())
+}
+
 /// The one row a statement answers, or none.
 pub async fn one<C: ConnectionTrait>(
   db: &C,

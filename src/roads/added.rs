@@ -9,7 +9,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 
 use super::{Road, Roads, providers};
 use crate::receiver::rows;
-use crate::{Fault, all, now_ms, one, run};
+use crate::{Fault, chat_ids, holds_room, now_ms, one, run};
 
 /// Whether a service lists the rooms its account is in, as it declares.
 pub fn lists_rooms(declared: &ChatDeclaration) -> bool {
@@ -23,28 +23,17 @@ pub fn can(declared: &ChatDeclaration, capability: ChatCapability) -> bool {
 
 /// Whether a room was added from a chat service.
 pub async fn is_added<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<bool, Fault> {
-  Ok(
-    one(
-      db,
-      r#"SELECT 1 AS "held" FROM "added_rooms" WHERE "chat_id" = $1"#,
-      vec![chat_id.into()],
-    )
-    .await?
-    .is_some(),
-  )
+  holds_room(db, "added_rooms", chat_id).await
 }
 
 /// Every room added through the person's account `account` (docs/receiver.md, 「Adding a room」).
 pub async fn through(db: &DatabaseConnection, account: i64) -> Result<BTreeSet<i64>, Fault> {
-  all(
+  chat_ids(
     db,
     r#"SELECT "chat_id" FROM "added_rooms" WHERE "added_through" = $1"#,
     vec![account.into()],
   )
-  .await?
-  .iter()
-  .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
-  .collect()
+  .await
 }
 
 /// Once at start, every room recorded before the record named the account it was added through and the account that
@@ -72,11 +61,7 @@ pub async fn added_by<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<Option
 
 /// Every room added from a chat service.
 pub async fn every(db: &DatabaseConnection) -> Result<BTreeSet<i64>, Fault> {
-  all(db, r#"SELECT "chat_id" FROM "added_rooms""#, vec![])
-    .await?
-    .iter()
-    .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
-    .collect()
+  chat_ids(db, r#"SELECT "chat_id" FROM "added_rooms""#, vec![]).await
 }
 
 /// The key a voice is kept by, as the chat protocol names it (`human-avatar`, `bot-account`, and the rest).

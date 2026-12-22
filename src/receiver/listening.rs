@@ -7,7 +7,7 @@
 use sea_orm::DatabaseConnection;
 
 use super::pinned;
-use crate::{Fault, one};
+use crate::{Fault, holds_room};
 
 /// What puts a room on the console's room list, each read off the receiver's own record.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -38,23 +38,11 @@ impl Standing {
 
   /// What the record says of one room.
   pub async fn of(db: &DatabaseConnection, chat_id: i64) -> Result<Self, Fault> {
-    let held = |table: &'static str| async move {
-      Ok::<bool, Fault>(
-        one(
-          db,
-          &format!(r#"SELECT 1 AS "held" FROM "{table}" WHERE "chat_id" = $1 LIMIT 1"#),
-          vec![chat_id.into()],
-        )
-        .await?
-        .is_some(),
-      )
-    };
-
     Ok(Self {
-      allowed: held("allowed_chats").await?,
-      denied: held("denied_chats").await?,
-      added: held("added_rooms").await?,
-      supervised: held("room_supervisors").await?,
+      allowed: holds_room(db, "allowed_chats", chat_id).await?,
+      denied: holds_room(db, "denied_chats", chat_id).await?,
+      added: holds_room(db, "added_rooms", chat_id).await?,
+      supervised: holds_room(db, "room_supervisors", chat_id).await?,
       pinned: pinned::pinned(db).await?.contains(&chat_id),
     })
   }

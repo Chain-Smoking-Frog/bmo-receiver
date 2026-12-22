@@ -11,7 +11,7 @@ use crate::receiver::{NotReceived, Receiver};
 use crate::roads::Road;
 use crate::roads::record::{keep_sender_mark, next_sender};
 use crate::store::Fault;
-use crate::{all, now_ms, one, run};
+use crate::{all, chat_ids, now_ms, one, run};
 
 /// How often an identity is tried for before the fault stands: two accounts made at once may reach for one number.
 const TRIES: usize = 3;
@@ -304,15 +304,12 @@ pub async fn revoke(
 
 /// The rooms an account is a member of now, by account, in room order.
 pub async fn rooms_of(db: &DatabaseConnection, account: i64) -> Result<Vec<i64>, Fault> {
-  all(
+  chat_ids(
     db,
     r#"SELECT "chat_id" FROM "room_accounts" WHERE "account" = $1 AND "left_at" IS NULL ORDER BY "chat_id""#,
     vec![account.into()],
   )
-  .await?
-  .iter()
-  .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
-  .collect()
+  .await
 }
 
 /// The supervisor's own room on the record, where it was given one.
@@ -796,15 +793,12 @@ pub async fn speaker(receiver: &Receiver, account: i64) -> Result<i64, NotReceiv
 
 /// The rooms the record keeps as the account's private rooms, in room order: never a sealed one, which names none.
 pub async fn kept_private_rooms_of(db: &DatabaseConnection, account: i64) -> Result<Vec<i64>, Fault> {
-  all(
+  chat_ids(
     db,
     r#"SELECT "chat_id" FROM "private_rooms" WHERE "account" = $1 ORDER BY "chat_id""#,
     vec![account.into()],
   )
-  .await?
-  .iter()
-  .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
-  .collect()
+  .await
 }
 
 /// What an account's removal takes beside its private rooms, each a number of rows (docs/receiver.md, 「An

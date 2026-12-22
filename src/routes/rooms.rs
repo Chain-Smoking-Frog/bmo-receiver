@@ -937,13 +937,7 @@ async fn agent_room(served: Served, asked: Adding) -> Accepted {
   .map_err(store)?;
 
   for name in members {
-    crate::run(
-      receiver.db(),
-      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2) ON CONFLICT DO NOTHING"#,
-      vec![room.into(), name.into()],
-    )
-    .await
-    .map_err(store)?;
+    rows::add_supervisor(receiver.db(), room, &name).await.map_err(store)?;
   }
 
   // The account that opened it is its first member, let in by itself, and no line is said of it.

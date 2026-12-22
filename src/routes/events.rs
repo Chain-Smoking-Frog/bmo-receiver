@@ -17,7 +17,6 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use sea_orm::DatabaseConnection;
 
 use crate::events;
-use crate::one;
 use crate::receiver::Receiver;
 use crate::routes::{Answered, Refusal, Served, answered, read, refused};
 use crate::store::settings;
@@ -188,21 +187,18 @@ async fn briefing(receiver: &Receiver, body: &Value, who: &str) -> Result<(), Re
 
 // A unit outside the receiver saved a message it sent: the row must stand in the room's record.
 async fn held(db: &DatabaseConnection, chat_id: i64, message_id: i64) -> Result<(), Refusal> {
-  let row = one(
-    db,
-    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2"#,
-    vec![chat_id.into(), message_id.into()],
-  )
-  .await
-  .map_err(|_| bad("the room's record could not be read"))?;
+  let stands = crate::receiver::rows::holds_message(db, chat_id, message_id)
+    .await
+    .map_err(|_| bad("the room's record could not be read"))?;
 
-  match row {
-    Some(_) => Ok(()),
-    None => Err(refused(
+  if stands {
+    Ok(())
+  } else {
+    Err(refused(
       StatusCode::NOT_FOUND,
       "not-found",
       &format!("No message {message_id} in chat {chat_id}."),
-    )),
+    ))
   }
 }
 
