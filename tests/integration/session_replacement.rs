@@ -240,6 +240,25 @@ async fn a_replacement_the_agency_says_it_owes_is_left_to_the_agency() {
 }
 
 #[tokio::test]
+async fn a_head_the_agency_replaced_the_session_for_replaces_nothing_again() {
+  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+
+  unified.round(1, "the first words").await;
+  unified.session.prefix_changed("reload: a prompt document");
+  unified.session.replacement_owed("reload: a prompt document");
+  unified.round(2, "the second words").await;
+  unified.session.replacement_made();
+  unified.round(3, "the third words").await;
+
+  assert!(
+    unified.standing.agency.ended().is_empty(),
+    "the reason the last send stood on moves nothing"
+  );
+  assert_eq!(unified.session.prompts().len(), 3, "{:?}", unified.session.prompts());
+  assert_eq!(owed_replacement(unified.scratch.db(), AGENT).await.unwrap(), None);
+}
+
+#[tokio::test]
 async fn a_moved_model_the_agency_owes_a_replacement_for_is_not_replaced_by_the_receiver() {
   let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
 

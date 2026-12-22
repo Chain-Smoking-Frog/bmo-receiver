@@ -523,10 +523,10 @@ impl Carry {
       session: Some(started_id.clone()),
       transcript: None,
     };
-    // A round that goes on the session as it stands judges no replacement, and one the agency owes is its own to
-    // make.
-    let judged = unified && !asking.standing && standing.replacement_owed.is_none();
-    let reason = if judged {
+    // A round that goes on the session as it stands judges no replacement.
+    let judged = unified && !asking.standing;
+    // A replacement the agency owes is its own to make; the round still keeps what it stood on.
+    let reason = if judged && standing.replacement_owed.is_none() {
       reset_reason(db, agent, &asked, &standing)
         .await
         .map_err(|why| Failure::Failed(why.detail))?
