@@ -106,8 +106,9 @@ const PERSONS_WORDS: [(&str, &str); 6] = [
   ("POST", "/rooms/42/word-files"),
   ("PATCH", "/rooms/42/messages/21"),
   ("POST", "/rooms/42/messages/21/forwards"),
-  ("POST", "/rooms/42/live-turns"),
-  ("PUT", "/rooms/42/live-turns/21/said"),
+  ("POST", "/rooms/42/live-talks"),
+  ("DELETE", "/rooms/42/live-talks"),
+  ("POST", "/rooms/42/live-parts"),
 ];
 
 /// A request asked of routes under a bearer, with an empty JSON body where the method carries one.

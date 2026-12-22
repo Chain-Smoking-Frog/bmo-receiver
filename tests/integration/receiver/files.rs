@@ -121,6 +121,11 @@ fn head(message_id: i64) -> String {
   format!("[chat:{ROOM}][user:55][message:{message_id}]")
 }
 
+// The same head for a voice message, whose words were said aloud.
+fn voice_head(message_id: i64) -> String {
+  format!("[chat:{ROOM}][voice][user:55][message:{message_id}]")
+}
+
 const THEN: &str = "[time:01-21 17:53]";
 
 fn encoded(picture: image::DynamicImage, format: ImageFormat) -> Vec<u8> {
@@ -666,7 +671,7 @@ async fn a_voice_note_is_heard_before_its_send_and_kept_with_its_transcript() {
 
   let line = voice_line(&standing, 1).await;
 
-  assert_eq!(line, format!("{}[audio:2.5s]{THEN}: Good morning, the backup finished.", head(1)));
+  assert_eq!(line, format!("{}[audio:2.5s]{THEN}: Good morning, the backup finished.", voice_head(1)));
 
   let page = bmo_receiver::receiver::reads::latest(scratch.db(), ROOM, 1).await.unwrap();
   let shown = serde_json::to_value(&page[0]).unwrap();
@@ -687,7 +692,7 @@ async fn a_voice_note_that_cannot_be_heard_is_one_line_saying_so() {
 
   let line = voice_line(&standing, 1).await;
 
-  assert_eq!(line, format!("{}[audio:?s]{THEN}:\n{}", head(1), CHAT_ROUND.shape.voice_failed));
+  assert_eq!(line, format!("{}[audio:?s]{THEN}:\n{}", voice_head(1), CHAT_ROUND.shape.voice_failed));
 }
 
 #[tokio::test]
@@ -868,7 +873,7 @@ async fn a_file_and_a_voice_note_with_no_caption_carry_their_notes() {
 
   assert!(file_line.starts_with(&format!("{}{THEN}:\nfile: ", head(3))), "{file_line}");
   assert!(file_line.ends_with("3-notes.txt"), "{file_line}");
-  assert_eq!(voice_line, format!("{}[audio:2.5s]{THEN}: the backup finished", head(4)));
+  assert_eq!(voice_line, format!("{}[audio:2.5s]{THEN}: the backup finished", voice_head(4)));
 }
 
 #[tokio::test]
