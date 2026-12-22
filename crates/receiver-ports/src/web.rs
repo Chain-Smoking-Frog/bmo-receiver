@@ -1,4 +1,4 @@
-//! The web unit's port: a sender's user, a user, an organisation unit's people, the chat services
+//! The web unit's port: a sender's user, an organisation unit's people, the chat services
 //! the delegation chain lets an account use, a person's messenger account on each, and the words of a fixed line (`docs/boundary-api.md`, 「The web
 //! unit」). The web unit's `docs/boundary.md` states these routes in the common wire format, so every body here is
 //! camelCase.
@@ -14,13 +14,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::http::{Answer, Caller, Peer, PortFailure};
-
-/// A user, and whether it is the deployment's administrator.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct User {
-  pub user: String,
-  pub administrator: bool,
-}
 
 /// A fixed line asked in a language: its code and its fields beside it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

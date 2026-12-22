@@ -1,4 +1,4 @@
-//! The scripts and widths the receiver tells characters by (docs/policy.md): the Hangul and kana blocks, the
+//! The scripts and widths the receiver tells characters by (docs/policy.md): the Hangul blocks, the
 //! modern Hangul syllables, and the ranges a label's width counts as a whole em.
 
 use serde::Deserialize;

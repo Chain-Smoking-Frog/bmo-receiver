@@ -373,8 +373,7 @@ flowchart TD
   receiver configured with none lets no request in under it, on its own routes, the chat services' hand-over
   routes and the warmer's hook alike.
 - **The calls:** `POST /relations/check {subject, relation, object}` answering `{allowed}`, `POST
-  /relations/checks {checks}` answering `{allowed}` in the same order, `POST /relations/subjects {relation,
-  object}` answering the `{subjects}` holding that relation, and `PUT` or `DELETE /relations` with one tuple. A
+  /relations/subjects {relation, object}` answering the `{subjects}` holding that relation, and `PUT` or `DELETE /relations` with one tuple. A
   subject is `user:<account>` or `unit:<unit>`.
 - **The objects asked about:** `receiver/room:<chat>` for a room, `agency/supervisor:<name>` and
   `agency/agent:<name>` for what the agency registers, and `receiver/person:<account>` for a person. An act on one

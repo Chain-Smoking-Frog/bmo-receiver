@@ -1,8 +1,7 @@
 //! A send asked of the running receiver (docs/api.md, 「Sends」; docs/chat-mcp.md, 「How a call runs」):
 //! a picture or an album, a file or an album of files, a reaction, a pin, a sticker or a fair draw, carried on the
 //! receiver's own lines as the agent the asker names, on the road the round names — since a sending tool's process
-//! and a shell's hold none of them — and the verbs the road a room is answered on performs, which a procedure
-//! read there is held to.
+//! and a shell's hold none of them — and the verbs the road a room is answered on performs.
 //!
 //! Words go into a room as a `say` of the agent's own round (docs/messages.md, 「What an agent can send back」):
 //! an act holding words — a line, a voice note, words said aloud, a picture or a file with a caption — asked in

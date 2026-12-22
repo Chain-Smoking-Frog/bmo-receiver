@@ -37,7 +37,7 @@ file_bytes = 15000000
 shows = "What you say in this round is kept in the room's record and carried to the other servers of the room, whose people read it."
 
 # The marks the receiver matches on: what a chat service keeps a picture and a voice under where no caption says
-# them, read to find a picture's row to repair and a voice line.
+# them, read to leave a bare picture out of a send's words and to know a voice line.
 [marks]
 picture = "[사진]"
 voice = "[음성]"
