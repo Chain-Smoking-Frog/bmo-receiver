@@ -300,6 +300,16 @@ export function receiverClient(options: ReceiverOptions) {
       );
     },
 
+    /** `POST /rooms/{roomId}/messages/{messageId}/resends`, as the caller. */
+    async resend(caller: Caller, roomId: number, messageId: number): Promise<Message> {
+      return answered(
+        await client.POST("/rooms/{roomId}/messages/{messageId}/resends", {
+          params: { path: { roomId, messageId } },
+          headers: callerHeaders(caller),
+        }),
+      );
+    },
+
     /** `PUT /rooms/{roomId}/messages/{messageId}/pin`, as the caller. */
     async pin(caller: Caller, roomId: number, messageId: number, on: boolean): Promise<Message> {
       return answered(

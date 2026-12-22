@@ -307,13 +307,14 @@ impl Sends {
       .as_ref()
       .map(|speaker| speaker.agent.clone())
       .unwrap_or_else(|| self.receiver.default_answerer());
+    let resends = self.receiver.data_root().resends();
     let acted = match &request.send {
       ChatSend::Reaction { message_id, emoji } => {
         Some((*message_id, record::Act::Reaction { by: &by, emoji }))
       }
       ChatSend::Pin { message_id, on, .. } => Some((*message_id, record::Act::Pin { on: *on })),
       ChatSend::Edit { message_id, text } => Some((*message_id, record::Act::Edit { text })),
-      ChatSend::Delete { message_id } => Some((*message_id, record::Act::Delete)),
+      ChatSend::Delete { message_id } => Some((*message_id, record::Act::Delete { resends: &resends })),
       _ => None,
     };
 

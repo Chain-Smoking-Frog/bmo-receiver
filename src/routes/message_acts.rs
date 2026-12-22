@@ -19,12 +19,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::rooms::message_shape;
+use super::say::locked;
 use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, code, read, refused, room_unread, store};
 use crate::all;
 use crate::receiver::agent_pictures::People;
-use crate::receiver::{Receiver, reads, rows};
-use crate::roads::providers::{self, ActCarriage, Carried, Delivery, SaidBy};
+use crate::receiver::{Receiver, reads, resends, rows};
+use crate::roads::providers::{self, ActCarriage, Carriage, Carried, Delivery, SaidBy};
 use crate::roads::{Road, record};
 
 /// Who the console relay names: the user, the number the person acts under in the room, and every sender the web
@@ -120,6 +121,14 @@ async fn acted(
   act: record::Act<'_>,
   send: ChatSend,
 ) -> Answered {
+  // A messenger the message still waits for holds no copy of it, and will be sent it as it then stands: that it
+  // took no edit or delete is not told. Read before the act, since a delete takes the rows.
+  let waiting = if matches!(act, record::Act::Edit { .. } | record::Act::Delete { .. }) {
+    resends::waiting_for(receiver.db(), (room, message)).await.map_err(store)?
+  } else {
+    Default::default()
+  };
+
   record::act(receiver.db(), room, message, act).await.map_err(store)?;
   receiver.news().publish(&crate::events::message_changed(room, message));
   let mut held_back: Vec<Value> = vec![];
@@ -141,6 +150,7 @@ async fn acted(
     )
     .await
     .into_iter()
+    .filter(|taken| taken.took != Carriage::NoCopy || !waiting.contains(&taken.provider))
     .filter_map(not_carried)
     .collect();
   }
@@ -320,16 +330,44 @@ pub async fn delete(
     return Err(code(&MessageActRefusal::MessageForbidden { room, message }));
   }
 
+  let resends = receiver.data_root().resends();
+
   acted(
     &receiver,
     &by,
     (room, message),
-    record::Act::Delete,
+    record::Act::Delete { resends: &resends },
     ChatSend::Delete {
       message_id: message,
     },
   )
   .await
+}
+
+/// The caller's own message sent again to each messenger its send is held for, each claimed once however often it
+/// is asked; answered as the message stands, the sends going on behind the answer.
+pub async fn resend(
+  State(served): State<Served>,
+  Path((_, message)): Path<(i64, i64)>,
+  asked: HeaderMap,
+  writable: WritableRoom,
+) -> Answered {
+  let room = writable.room;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  let by = caller(&receiver, &asked, room).await?;
+  let kept = standing(&receiver, room, message).await?;
+
+  if !by.said(&kept) {
+    return Err(code(&MessageActRefusal::MessageForbidden { room, message }));
+  }
+
+  locked(&receiver, room).await?;
+  resends::again(&receiver, room, message).await.map_err(store)?;
+
+  let shaped = message_shape(&receiver, room, message).await.map_err(store)?;
+
+  answered(shaped.unwrap_or_else(|| json!({})))
 }
 
 /// The stickers the record keeps, each by its emoji.

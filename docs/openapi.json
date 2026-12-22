@@ -2610,6 +2610,21 @@
           },
           "reason": {
             "type": "string"
+          },
+          "resend": {
+            "description": "Its writer may send it again (`POST /rooms/{roomId}/messages/{messageId}/resends`).",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "On a message's `undelivered` alone: `waiting` to be tried again, `sending` now, or `held` for its writer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unsure": {
+            "description": "The send got no answer, so the service may hold the message all the same.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -11985,6 +12000,77 @@
           "unreachable",
           "private-room",
           "upstream-failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/messages/{messageId}/resends": {
+      "post": {
+        "operationId": "resendAsMe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "messageId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, no-caller, message-unknown, message-deleted, message-forbidden, room-archived, private-room, upstream-failed, failed"
+          }
+        },
+        "summary": "The signed-in person's own message sent again to each messenger its send is held for.",
+        "tags": [
+          "Messages"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "no-caller",
+          "message-unknown",
+          "message-deleted",
+          "message-forbidden",
+          "room-archived",
+          "private-room",
+          "upstream-failed",
+          "failed"
         ]
       }
     },

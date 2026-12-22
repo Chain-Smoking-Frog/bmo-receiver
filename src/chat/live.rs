@@ -270,7 +270,9 @@ impl Turn {
 
     match self.answer {
       Some(answer) if text.is_empty() => {
-        record::act(db, self.chat_id, answer, Act::Delete).await?;
+        let resends = receiver.data_root().resends();
+
+        record::act(db, self.chat_id, answer, Act::Delete { resends: &resends }).await?;
         self.answer = None;
         receiver.news().publish(&crate::events::message_changed(self.chat_id, answer));
       }

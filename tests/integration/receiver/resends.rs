@@ -5,7 +5,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use axum::{Router, body::Body, extract::Request};
+use axum::{
+  Router,
+  body::{Body, to_bytes},
+  extract::Request,
+  http::StatusCode,
+};
 use bmo_chat_client::{ChatCapability, ChatSend, ChatSent, ChatVerb, FileBody, FileItem, MissedPicture};
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
@@ -17,10 +22,13 @@ use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, SENDER, StandInChat, Standing, registration, standing,
 };
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::receiver::{handover, resends};
 use bmo_receiver::roads::providers::{self, Carried, Delivery, Outcome, SaidBy};
 use bmo_receiver::routes::routes;
+use bmo_receiver::{Fault, now_ms};
 
 const TOKEN: &str = "the-token";
+const MEMBER: i64 = 77;
 const ROOM: i64 = -100;
 const ROWS: &str = r#"SELECT concat_ws(' ', "provider", "state", "unsure"::text, "tries"::text, "reason", "code")
   FROM "message_undelivered" ORDER BY "message_id" DESC, "provider""#;
@@ -285,4 +293,250 @@ async fn a_reader_is_told_nothing_of_a_message_still_on_its_first_try() {
     bmo_receiver::receiver::reads::undelivered(stood.scratch.db(), ROOM, 1).await.unwrap();
 
   assert!(told.is_empty(), "{told:?}");
+}
+
+// A request as the console relay sends it, naming the signed-in caller.
+async fn asked(port: &Router, method: &str, path: &str, caller: i64, body: Value) -> (StatusCode, Value) {
+  let request = Request::builder()
+    .method(method)
+    .uri(path)
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .header("owner-key", caller.to_string())
+    .header("owner-role", "member")
+    .header("content-type", "application/json")
+    .body(Body::from(body.to_string()))
+    .unwrap();
+  let answer = port.clone().oneshot(request).await.unwrap();
+  let status = answer.status();
+  let written = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+
+  (status, serde_json::from_slice(&written).unwrap_or(Value::Null))
+}
+
+// A pass as of a while from now, past every wait these tries set.
+async fn passed(stood: &Stood) -> Result<(), Fault> {
+  resends::pass(&stood.standing.receiver, now_ms() + 60_000).await
+}
+
+fn words(send: &ChatSend) -> &str {
+  match send {
+    ChatSend::Text { text, .. } => text,
+    other => panic!("not words: {other:?}"),
+  }
+}
+
+// The message said last, and its caller linked as the one who said it.
+async fn spoken(stood: &Stood) -> i64 {
+  let sender = stood
+    .scratch
+    .count(r#"SELECT "sender_id" FROM "messages" ORDER BY "rowid" DESC LIMIT 1"#, vec![])
+    .await;
+
+  stood.standing.web.linking(sender, OWNERS_ACCOUNT.to_string());
+
+  stood
+    .scratch
+    .count(r#"SELECT "message_id" FROM "messages" ORDER BY "rowid" DESC LIMIT 1"#, vec![])
+    .await
+}
+
+#[tokio::test]
+async fn what_did_not_go_is_sent_again_in_order_under_the_same_tag_and_what_may_have_gone_is_not() {
+  let chat = Arc::new(road("road-a"));
+  let stood = stood(std::slice::from_ref(&chat)).await;
+
+  chat.cutting_sends(1);
+  said(&stood.port, "cut").await;
+  chat.unready_for(&[ChatVerb::Text]);
+  said(&stood.port, "first").await;
+  chat.unready_for(&[]);
+  said(&stood.port, "second").await;
+
+  let tried = chat.sent();
+
+  resends::pass(&stood.standing.receiver, now_ms()).await.unwrap();
+  assert_eq!(
+    chat.sent().len(),
+    tried.len(),
+    "what stands behind one not yet due does not go ahead of it"
+  );
+
+  passed(&stood).await.unwrap();
+
+  let sent = chat.sent();
+  let again = &sent[tried.len()..];
+
+  assert_eq!(again.iter().map(|one| words(&one.send)).collect::<Vec<_>>(), ["first", "second"]);
+  let tag = stood
+    .scratch
+    .count(r#"SELECT "id" FROM "room_deliveries" WHERE "message_id" = -2"#, vec![])
+    .await;
+
+  assert_eq!(again[0].tag, Some(tag.to_string()), "the tag it was first tried under");
+  assert_eq!(stood.scratch.texts(ROWS).await, ["road-a held true 1 refused unreached"]);
+  assert_eq!(stood.scratch.count(r#"SELECT COUNT(*) FROM "messages""#, vec![]).await, 3);
+}
+
+#[tokio::test]
+async fn a_message_whose_tries_are_out_is_held() {
+  let chat = Arc::new(road("road-a"));
+  let stood = stood(std::slice::from_ref(&chat)).await;
+
+  chat.unready_for(&[ChatVerb::Text]);
+  said(&stood.port, "never ready").await;
+  stood.scratch.run(r#"UPDATE "message_undelivered" SET "tries" = 11"#, vec![]).await;
+  passed(&stood).await.unwrap();
+
+  assert_eq!(stood.scratch.texts(ROWS).await, ["road-a held false 12 refused not-ready"]);
+}
+
+#[tokio::test]
+async fn a_held_message_goes_once_however_often_its_writer_asks_and_nobody_else_may() {
+  let chat = Arc::new(road("road-a"));
+  let stood = stood(std::slice::from_ref(&chat)).await;
+
+  chat.cutting_sends(1);
+  said(&stood.port, "cut").await;
+
+  let message = spoken(&stood).await;
+  let path = format!("/rooms/{ROOM}/messages/{message}/resends");
+
+  stood.standing.web.linking(MEMBER, "2".to_owned());
+
+  let (status, refused) = asked(&stood.port, "POST", &path, 2, Value::Null).await;
+
+  assert_eq!((status, refused["code"].as_str()), (StatusCode::FORBIDDEN, Some("message-forbidden")));
+
+  let before = chat.sent().len();
+
+  for _ in 0..2 {
+    let (status, answer) = asked(&stood.port, "POST", &path, OWNERS_ACCOUNT, Value::Null).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+  }
+
+  stood.standing.receiver.sends().done().await;
+
+  assert_eq!(chat.sent().len(), before + 1);
+  assert!(stood.scratch.texts(ROWS).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_send_heard_back_under_its_tag_leaves_nothing_to_send_and_no_new_line() {
+  let chat = Arc::new(road("road-a"));
+  let stood = stood(std::slice::from_ref(&chat)).await;
+
+  chat.cutting_sends(1);
+  said(&stood.port, "cut").await;
+
+  let tag = stood.scratch.count(r#"SELECT "id" FROM "room_deliveries""#, vec![]).await;
+  let heard = json!({
+    "origin": "live",
+    "senderId": 55,
+    "senderName": "tester",
+    "sentAt": 1_760_000_000_000_i64,
+    "text": "cut",
+    "replyToMessageId": null,
+    "via": "road-a",
+    "album": null,
+    "mode": "bot-account",
+    "context": { "tag": tag.to_string() },
+    "room": {},
+  });
+  let handovers = handover::routes(stood.standing.receiver.clone(), TOKEN);
+  let (status, answer) =
+    asked(&handovers, "PUT", &format!("/chat/rooms/{ROOM}/messages/555"), 0, heard).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert!(stood.scratch.texts(ROWS).await.is_empty());
+  assert_eq!(stood.scratch.count(r#"SELECT COUNT(*) FROM "messages""#, vec![]).await, 1);
+}
+
+#[tokio::test]
+async fn a_waiting_message_goes_as_edited_and_a_deleted_one_never() {
+  let chat = Arc::new(road("road-a"));
+  let stood = stood(std::slice::from_ref(&chat)).await;
+
+  chat.unready_for(&[ChatVerb::Text, ChatVerb::Document]);
+  said(&stood.port, "as written").await;
+
+  let edited = spoken(&stood).await;
+
+  put(&stood.port, &[("application/pdf", "paper.pdf")]).await;
+
+  let deleted = spoken(&stood).await;
+  let (status, answer) = asked(
+    &stood.port,
+    "PATCH",
+    &format!("/rooms/{ROOM}/messages/{edited}"),
+    OWNERS_ACCOUNT,
+    json!({ "text": "as edited" }),
+  )
+  .await;
+
+  assert_eq!((status, &answer["notCarried"]), (StatusCode::OK, &Value::Null), "{answer}");
+
+  let (status, answer) = asked(
+    &stood.port,
+    "DELETE",
+    &format!("/rooms/{ROOM}/messages/{deleted}"),
+    OWNERS_ACCOUNT,
+    Value::Null,
+  )
+  .await;
+
+  assert_eq!((status, &answer["notCarried"]), (StatusCode::OK, &Value::Null), "{answer}");
+  assert_eq!(kept(stood.data.path()), Vec::<Vec<String>>::new());
+
+  let before = chat.sent().len();
+
+  chat.unready_for(&[]);
+  passed(&stood).await.unwrap();
+
+  let sent = chat.sent();
+
+  assert_eq!(sent[before..].iter().map(|one| words(&one.send)).collect::<Vec<_>>(), ["as edited"]);
+}
+
+#[tokio::test]
+async fn what_a_stopped_service_left_under_way_is_held_where_it_may_have_gone_and_waits_where_it_did_not() {
+  let chat = Arc::new(road("road-a"));
+  let stood = stood(std::slice::from_ref(&chat)).await;
+  let root = stood.data.path().join("resends");
+
+  for folder in ["named", "stray"] {
+    std::fs::create_dir_all(root.join(folder)).unwrap();
+  }
+
+  // Each on its first try: 3 cut off in a send, 2 answered nothing, 1 not sent at all.
+  for message in [3, 2, 1] {
+    stood
+      .scratch
+      .run(
+        r#"INSERT INTO "message_undelivered" ("chat_id", "message_id", "provider", "reason", "state", "account",
+             "carried", "kept_in", "at") VALUES (-100, $1, 'road-a', 'pending', 'sending', 1, '{}', 'named', 0)"#,
+        vec![message.into()],
+      )
+      .await;
+  }
+
+  stood
+    .scratch
+    .run(
+      r#"INSERT INTO "room_deliveries" ("chat_id", "message_id", "provider", "outcome", "delivered_at")
+         VALUES (-100, 3, 'road-a', NULL, 0), (-100, 2, 'road-a', 'unsure', 0)"#,
+      vec![],
+    )
+    .await;
+  resends::recover(stood.scratch.db(), &DataRoot::new(stood.data.path())).await.unwrap();
+
+  assert_eq!(
+    stood.scratch.texts(ROWS).await,
+    [
+      "road-a held true 0 refused unreached",
+      "road-a held true 0 refused unreached",
+      "road-a waiting false 0 refused unreached",
+    ]
+  );
+  assert!(root.join("named").exists() && !root.join("stray").exists());
 }

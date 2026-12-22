@@ -88,6 +88,7 @@ pub struct Speech {
   units: Units,
   news: Arc<dyn News>,
   data_root: DataRoot,
+  sends: resends::InFlight,
 }
 
 impl Speech {
@@ -98,6 +99,7 @@ impl Speech {
     units: Units,
     news: Arc<dyn News>,
     data_root: DataRoot,
+    sends: resends::InFlight,
   ) -> Self {
     Self {
       db,
@@ -106,6 +108,7 @@ impl Speech {
       units,
       news,
       data_root,
+      sends,
     }
   }
 
@@ -408,7 +411,9 @@ impl Speech {
 
     let speech = self.clone();
     let delivery = delivery.clone();
+    let going = speech.sends.going();
     let sent = tokio::spawn(async move {
+      let _going = going;
       let rest =
         resends::first(&speech.db, &speech.units.roads, speech.news.as_ref(), &speech.data_root, delivery)
           .await;

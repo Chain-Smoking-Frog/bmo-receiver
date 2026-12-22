@@ -1,0 +1,8 @@
+# A console account's message that did not go (docs/receiver.md, 「Sending again」).
+
+# The wait after each try that certainly did not go, in seconds; a try after the last is held for its writer.
+delays_seconds = [2, 3, 5, 10, 20, 30, 60, 60, 120, 120, 180]
+# How often what waits is looked at, in seconds.
+every_seconds = 1
+# How long a stopping service waits for the sends under way, in seconds.
+stop_wait_seconds = 60

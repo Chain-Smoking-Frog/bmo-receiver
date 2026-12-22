@@ -20,12 +20,14 @@ use bmo_receiver::command::{
 };
 use bmo_receiver::config::{self, Config};
 use bmo_receiver::receiver::handover::routes as handover_routes;
+use bmo_receiver::receiver::resends;
 use bmo_receiver::routes::{Bearers, routes, served};
 use bmo_receiver::service_start::{Standing, keep, settle};
 use bmo_receiver::store::migration::migrate;
 use bmo_receiver::tool_env::{Written, base_address, write_env};
 use bmo_receiver::verbs::VerbError;
 use clap::{Parser, Subcommand};
+use receiver_policy::resends::RESENDS;
 use receiver_policy::tool_host::TOOL_HOST;
 use receiver_ports::tool_host::HttpToolHost;
 use reqwest::Client;
@@ -250,6 +252,11 @@ async fn serve(config: &Config) -> Result<(), String> {
     tokio::spawn(async move { bmo_receiver::designed::at_start(&config, &receiver).await })
   };
 
+  // What the service that stopped left under way is settled before anything new is sent or heard.
+  if let Err(why) = resends::recover(standing.receiver.db(), standing.receiver.data_root()).await {
+    eprintln!("bmo-receiver: what was left to send again was not settled: {}", why.detail);
+  }
+
   keep(&standing, left);
 
   // The keys are written at the first start, and what waits for other servers is sent beside the serve.
@@ -340,6 +347,13 @@ async fn serve(config: &Config) -> Result<(), String> {
     .with_graceful_shutdown(told)
     .await
     .map_err(|why| why.to_string());
+
+  // No new try is taken up once the stop is told; those under way are waited for.
+  let wait = Duration::from_secs(RESENDS.stop_wait_seconds);
+
+  if tokio::time::timeout(wait, standing.receiver.sends().done()).await.is_err() {
+    eprintln!("bmo-receiver: a message was still being sent as the service stopped");
+  }
 
   // The going-down line is said before the process ends, waited on until its send has answered.
   say_stop(&standing.receiver).await;

@@ -299,6 +299,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ),
     ("PUT", "/rooms/{roomId}/messages/{messageId}/speaker", put(speakers::change_speaker)),
     ("DELETE", "/rooms/{roomId}/messages/{messageId}", delete(message_acts::delete)),
+    ("POST", "/rooms/{roomId}/messages/{messageId}/resends", post(message_acts::resend)),
     ("GET", "/stickers", get(message_acts::stickers)),
     ("POST", "/rooms/{roomId}/stickers", post(message_acts::sticker)),
     ("DELETE", "/avatars/{kind}/{subject}", delete(avatars::unset)),

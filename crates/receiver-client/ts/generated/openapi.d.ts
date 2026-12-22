@@ -1675,6 +1675,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/messages/{messageId}/resends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The signed-in person's own message sent again to each messenger its send is held for. */
+        post: operations["resendAsMe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/messages/{messageId}/sender-is-owner": {
         parameters: {
             query?: never;
@@ -3471,6 +3488,12 @@ export interface components {
             files?: components["schemas"]["UnsentFile"][];
             provider: string;
             reason: string;
+            /** @description Its writer may send it again (`POST /rooms/{roomId}/messages/{messageId}/resends`). */
+            resend?: boolean;
+            /** @description On a message's `undelivered` alone: `waiting` to be tried again, `sending` now, or `held` for its writer. */
+            state?: string | null;
+            /** @description The send got no answer, so the service may hold the message all the same. */
+            unsure?: boolean;
         };
         /** @description One notice a room was voiced. */
         Notice: {
@@ -8482,6 +8505,40 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, not-found, voiceless, unreachable, private-room, upstream-failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    resendAsMe: {
+        parameters: {
+            query?: {
+                account?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, no-caller, message-unknown, message-deleted, message-forbidden, room-archived, private-room, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

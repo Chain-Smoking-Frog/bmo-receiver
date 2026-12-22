@@ -15,6 +15,7 @@ use receiver_policy::owner_facts::OWNER_FACTS;
 use receiver_policy::person_joins::PERSON_JOINS;
 use receiver_policy::presence::PRESENCE;
 use receiver_policy::providers::{Handover, PROVIDERS};
+use receiver_policy::resends::RESENDS;
 use receiver_policy::resident_run::RESIDENT_RUN;
 use receiver_policy::rest::REST;
 use receiver_policy::restart::RESTART;
@@ -35,7 +36,7 @@ fn parts() -> Vec<&'static str> {
   let _ = (&*RESIDENT_RUN, &*REST, &*RESTART, &*ROADS, &*ROLES, &*SCRIPTS);
   let _ = (&*ANSWER_READING, &*KEPT, &*OPEN_FILES, &*PRESENCE);
   let _ = (&*TALK, &*WAKE, &*OWNER_FACTS, &*TOOL_HOST, &*VOICE_BRIEFING);
-  let _ = &*PERSON_JOINS;
+  let _ = (&*PERSON_JOINS, &*RESENDS);
 
   vec![
     "answer-reading.toml",
@@ -52,6 +53,7 @@ fn parts() -> Vec<&'static str> {
     "person-joins.toml",
     "presence.toml",
     "providers.toml",
+    "resends.toml",
     "resident-run.toml",
     "rest.toml",
     "restart.toml",

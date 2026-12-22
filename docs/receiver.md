@@ -211,7 +211,7 @@ flowchart TD
     `message-changed`, and the message is answered with it (`docs/api.md`, 「Messages」), so whoever wrote it reads
     that it did not go and why. So is a message of a room no road of which carries words. A message a chat service
     handed over went where its writer wrote it, so a further service that does not take it is said in the journal
-    alone.
+    alone. A console account's message that did not go is sent again (「Sending again」).
 - **A chosen list rules both directions.** A message a chat service hands over for a room whose chosen list does
   not name that service is not taken: it is not kept, wakes nobody and is not answered, and the journal says so
   once for the room and the service. Nothing of the room goes out on a chat service the list does not name: no
@@ -235,6 +235,33 @@ flowchart TD
 - **A list set on a room never added rules from then on:** a messenger taken off it has its messages for the room
   no longer taken and is sent nothing of it, and one put back has its messages taken again and every message kept
   from then on carried to it. Nothing else of the room changes, its record and its registration among them.
+
+## Sending again
+
+A console account's message said on this side is sent again where a chat service does not take it. Nothing else
+is: not an agent's words, a federated room's copy or a message a chat service handed over.
+
+- **Kept before it goes.** Before the first try each chat service of the room has a row on the message
+  (`message_undelivered`) holding what is to go, its files linked or copied under `resends/`, since a form's files
+  go with the request. The row goes where the message went, and no reader is told of a first try still out.
+- **What a try came to** is one of three. *Certainly not sent*: the service could not be connected to, answered
+  `not-ready`, or what the receiver needed before sending could not be read. *Refused*: any other refusal. *Unknown*:
+  `failed`, `upstream-failed`, an answer with no code or one that does not read, or a connection that broke.
+- **Only what certainly did not go is tried by itself**, after each of the waits of `policy/resends.toml` in turn;
+  after the last, and on a refusal or an unknown, the row is `held` for its writer. `account-unavailable` is a
+  refusal: a try on an account signed out would have the service ask for its login again.
+- **In order.** The messages of one account waiting for one messenger of one room go in the order they were said,
+  a new one stands behind them, and a try that certainly did not go stops the rest. The waits are each message's own.
+- **The same send.** A try uses the delivery row, and so the tag, of the first, and a part that went is not sent
+  again. A later try says the words the message was edited to; a deleted message is not sent, and an archived
+  room's is held. Where the room's chosen list no longer names the messenger, the row goes.
+- **Heard back.** A send that comes back under its tag went: with nothing left to send the row goes, and of files
+  any part never started is sent.
+- **Asked for.** `POST /rooms/{roomId}/messages/{messageId}/resends` tries the writer's held rows again. Where the
+  try before got no answer, only a service that knows a send again by its tag keeps it from arriving twice.
+- **Over a stop.** A stopping service takes up no new try and waits for those under way. At the next start, before
+  it answers, a row left `sending` is held where one of its sends may have gone and waits otherwise, and a folder no
+  row names is removed.
 
 ## A person's messenger account
 
@@ -644,8 +671,9 @@ flowchart TD
     says why — `partly` where the message went without some of them, the service's own code where it took nothing —
     and the service's sentence is kept for the log beside them, never shown. A screen words the names and sizes in
     its own language. A send that failed
-    among several is never made again behind the answer it was given: what went stands, and only the refusal is
-    written.
+    among several of an agent's message is never made again behind the answer it was given: what went stands, and
+    only the refusal is written. Of a console account's message the sends that did not go are sent again, and those
+    alone (「Sending again」).
   - A voice note is the same form with `voice`: one sound file, kept as a message under the voice word and the
     caption beside it, and handed to the room's other providers as a voice message with that caption. The
     console records it; no reading of it is made, so what it says stands only in the recording. A call with

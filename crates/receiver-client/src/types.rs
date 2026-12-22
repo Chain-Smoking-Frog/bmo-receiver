@@ -524,6 +524,15 @@ pub struct NotCarried {
   pub detail: Option<String>,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub files: Vec<UnsentFile>,
+  /// On a message's `undelivered` alone: `waiting` to be tried again, `sending` now, or `held` for its writer.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub state: Option<String>,
+  /// The send got no answer, so the service may hold the message all the same.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub unsure: bool,
+  /// Its writer may send it again (`POST /rooms/{roomId}/messages/{messageId}/resends`).
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub resend: bool,
 }
 
 /// One file of a message that a chat service did not take: the name the person wrote for it and the file's

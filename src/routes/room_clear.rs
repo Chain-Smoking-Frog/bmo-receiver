@@ -14,7 +14,7 @@ use super::{Answered, Served, answered, refused, store};
 use crate::data_root::room_path;
 use crate::receiver::Receiver;
 use crate::store::Fault;
-use crate::{one, run};
+use crate::{all, one, run};
 
 /// The tables whose rows are the room's messages and what hangs on them. What a number is kept for
 /// (`message_number_marks`), what a round or an instruction wrote down and the room's own settings are not here.
@@ -53,9 +53,19 @@ pub async fn own_room(
 }
 
 // The rows of the room's messages taken in one write, answering how many messages went.
-async fn take_rows(receiver: &Receiver, room: i64) -> Result<u64, Fault> {
+async fn take_rows(receiver: &Receiver, room: i64) -> Result<(u64, Vec<String>), Fault> {
   let transaction = receiver.db().begin().await.map_err(Fault::from)?;
   let mut messages = 0;
+  // The folders kept to send the room's messages again, read in the write that takes their rows.
+  let kept = all(
+    &transaction,
+    r#"SELECT "kept_in" FROM "message_undelivered" WHERE "chat_id" = $1 AND "kept_in" IS NOT NULL"#,
+    vec![room.into()],
+  )
+  .await?
+  .iter()
+  .map(|row| row.try_get::<String>("", "kept_in"))
+  .collect::<Result<_, _>>()?;
 
   for table in TAKEN {
     let taken = run(
@@ -72,7 +82,7 @@ async fn take_rows(receiver: &Receiver, room: i64) -> Result<u64, Fault> {
 
   transaction.commit().await.map_err(Fault::from)?;
 
-  Ok(messages)
+  Ok((messages, kept))
 }
 
 /// `DELETE /rooms/{roomId}/messages?by=`: the room's messages and kept files cleared, by an account that governs the
@@ -111,7 +121,16 @@ pub async fn clear(State(served): State<Served>, raw: RawQuery, writable: Writab
   .await
   .map_err(store)?
   .is_some();
-  let messages = if present { take_rows(&receiver, room).await.map_err(store)? } else { 0 };
+  let (messages, kept) =
+    if present { take_rows(&receiver, room).await.map_err(store)? } else { (0, vec![]) };
+
+  for folder in kept {
+    let held = receiver.data_root().resends().join(folder);
+
+    if let Err(why) = tokio::fs::remove_dir_all(&held).await {
+      eprintln!("bmo-receiver: {} kept to send a message again was not removed: {why}", held.display());
+    }
+  }
   let mut files = 0;
 
   for folder in [receiver.data_root().collected(), receiver.data_root().images()] {

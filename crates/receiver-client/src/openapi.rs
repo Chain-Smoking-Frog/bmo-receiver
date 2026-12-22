@@ -1742,6 +1742,32 @@ pub fn openapi() -> Value {
     ]
   );
   add!(
+    "POST",
+    "/rooms/{roomId}/messages/{messageId}/resends",
+    "resendAsMe",
+    "Messages",
+    "The signed-in person's own message sent again to each messenger its send is held for.",
+    vec![
+      path_parameter("roomId"),
+      path_parameter("messageId"),
+      parameter("account", "integer", false)
+    ],
+    None,
+    vec![(200, json_answer::<Message>(&mut generator))],
+    vec![
+      "unauthorized",
+      "bad-request",
+      "no-caller",
+      "message-unknown",
+      "message-deleted",
+      "message-forbidden",
+      "room-archived",
+      "private-room",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
     "GET",
     "/stickers",
     "stickers",

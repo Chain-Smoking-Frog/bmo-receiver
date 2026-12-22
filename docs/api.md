@@ -480,6 +480,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `PATCH /rooms/{roomId}/messages/{messageId}` | `text`, `account?` | the `Message` as it now stands, `notCarried` as above |
 | `PUT /rooms/{roomId}/messages/{messageId}/speaker` | `agentName` | the `Message` as it now stands, filed as that agent's line on the record alone (`docs/messages.md`, 「The archive」); `message-not-agents` where it stands under another sender than the agent's own number in the room |
 | `DELETE /rooms/{roomId}/messages/{messageId}` | `account?` | the `Message` as it now stands, `notCarried` as above |
+| `POST /rooms/{roomId}/messages/{messageId}/resends` | `account?` | the `Message` as it now stands, each held send of it taken up once and tried behind the answer; `message-forbidden` for one who did not write it, `room-archived` in an archived room |
 | `GET /stickers` | | `items`, each `emoji`: the stickers the record keeps |
 | `POST /rooms/{roomId}/stickers` | `emoji`, `account?` | 201, the `Message` the sticker was kept as |
 | `GET /rooms/{roomId}/messages/{messageId}/metadata` | | `metadata`, what the chat service handed over beside it, or null |
@@ -560,7 +561,10 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   where the message carried none or none was named. Each is an `UnsentFile`: its `name`, as its writer called it,
   and its `bytes`, where the receiver measured the file. No bound of the service's stands here, since no service
   tells the receiver what it holds a file to; the code is what says a size was the reason. Whoever shows these
-  words them in its own language; no service's sentence reaches a screen. `notCarried` stands on the answer of an act on a message alone, and only where one of the
+  words them in its own language; no service's sentence reaches a screen. An `undelivered` entry also says its
+  `state` (`waiting` to be tried again, `sending` now, `held` for its writer), `unsure` where the send got no answer
+  and the service may hold the message, and `resend` where its writer may send it again
+  (`docs/receiver.md`, 「Sending again」). `notCarried` stands on the answer of an act on a message alone, and only where one of the
   room's chat services did not take that act: each entry its `provider` key, its `reason` (`no-copy` where the service holds no number
   for the message, `refused` where the service turned the act down in the voice named and in the room's own voice where that was tried,
   `no-service` where the room's list names a provider no chat service stands under, `no-voice` where it has no voice to act in), the

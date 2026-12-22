@@ -306,7 +306,9 @@ pub async fn undelivered(
 ) -> Result<Vec<Value>, Fault> {
   all(
     db,
-    r#"SELECT "provider", "reason", "code", "detail", "files" FROM "message_undelivered"
+    r#"SELECT "provider", "reason", "code", "detail", "files", "state", "unsure",
+         "state" = 'held' AND "carried" IS NOT NULL AS "resend"
+       FROM "message_undelivered"
        WHERE "chat_id" = $1 AND "message_id" = $2 AND "reason" <> $3 ORDER BY "provider""#,
     vec![chat_id.into(), message_id.into(), resends::PENDING.into()],
   )
@@ -330,6 +332,9 @@ pub async fn undelivered(
       "code": row.try_get::<Option<String>>("", "code")?,
       "detail": row.try_get::<Option<String>>("", "detail")?,
       "files": files,
+      "state": row.try_get::<String>("", "state")?,
+      "unsure": row.try_get::<bool>("", "unsure")?,
+      "resend": row.try_get::<bool>("", "resend")?,
     }))
   })
   .collect()

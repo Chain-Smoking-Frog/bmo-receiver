@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 use super::{Context, Inbound, NotReceived, Receiver, Room, metadata};
 use crate::all;
 use crate::presence::taken::linked;
-use crate::receiver::reads;
+use crate::receiver::{reads, resends};
 use crate::roads::providers::{self, Carried, Delivery, SaidBy};
 
 // Who said a message a chat service handed over, as it goes on to the room's other providers: a person the web unit
@@ -228,6 +228,13 @@ impl ChatReceiver for Receiver {
         .map_err(|why| failed(NotReceived::Store(why)))?;
 
     if copy {
+      if let Some(tag) = message.context.tag.as_deref().and_then(|tag| tag.trim().parse::<i64>().ok())
+        && let Err(why) =
+          resends::echoed(self.db(), self.news(), self.data_root(), room_id, &message.via, tag).await
+      {
+        eprintln!("chat {room_id}: what was heard back was not settled: {}", why.detail);
+      }
+
       return Ok(HeldMessage {
         created: false,
         message,

@@ -728,7 +728,7 @@ pub async fn echo(
   if let Some(tag) = tag.and_then(|tag| tag.trim().parse::<i64>().ok())
     && one(
       db,
-      r#"UPDATE "room_deliveries" SET "provider_message_id" = COALESCE("provider_message_id", $4)
+      r#"UPDATE "room_deliveries" SET "provider_message_id" = COALESCE("provider_message_id", $4), "outcome" = 'taken'
          WHERE "id" = $1 AND "chat_id" = $2 AND "provider" = $3 RETURNING 1 AS "one""#,
       vec![tag.into(), chat_id.into(), key.into(), message_id.into()],
     )
@@ -1637,7 +1637,8 @@ async fn carry(
         let failed = Carriage::refused(&why);
         let kept = run(
           db,
-          r#"UPDATE "room_deliveries" SET "outcome" = $1 WHERE "id" = $2"#,
+          // An echo heard while the send was out stands over the answer that never came.
+          r#"UPDATE "room_deliveries" SET "outcome" = $1 WHERE "id" = $2 AND "outcome" IS DISTINCT FROM 'taken'"#,
           vec![failed.outcome().as_str().into(), tag.into()],
         )
         .await;

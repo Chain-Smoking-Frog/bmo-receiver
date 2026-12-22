@@ -504,6 +504,8 @@ pub struct Receiver {
   at_agency: Arc<tokio::sync::watch::Sender<std::collections::HashMap<String, usize>>>,
   // The agents whose handoff send waits on the agency now, counted as `at_agency` is.
   handing_at_agency: Arc<tokio::sync::watch::Sender<std::collections::HashMap<String, usize>>>,
+  // The console messages' sends under way, which a stopping service waits for.
+  sends: resends::InFlight,
   // Whether the service was told to stop: a request that waits without a bound ends on it.
   stop: Arc<tokio::sync::watch::Sender<bool>>,
   // Whether the agent's session writes the situation notes it owes, at a handoff and a keepalive touch, and a
@@ -611,6 +613,8 @@ impl Receiver {
     let leaders = Self::leaders(&db, &units, Duration::from_secs(KEPT.agents_seconds));
     let listings = Arc::new(crate::listings::Listings::new(db.clone()));
 
+    let sends = resends::InFlight::default();
+
     Self {
       speech: Speech::new(
         db.clone(),
@@ -619,6 +623,7 @@ impl Receiver {
         units.clone(),
         news.clone(),
         data_root.clone(),
+        sends.clone(),
       ),
       db,
       data_root,
@@ -643,6 +648,7 @@ impl Receiver {
       handovers: Arc::default(),
       at_agency: Arc::new(tokio::sync::watch::channel(Default::default()).0),
       handing_at_agency: Arc::new(tokio::sync::watch::channel(Default::default()).0),
+      sends,
       stop: Arc::new(tokio::sync::watch::channel(false).0),
       situation_updates: true,
       re_attach_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.pace_ms.max(1)),
@@ -691,6 +697,16 @@ impl Receiver {
   /// The service told to stop: every request waiting on `stopped` ends.
   pub fn stop_told(&self) {
     self.stop.send_replace(true);
+  }
+
+  /// Whether the service was told to stop.
+  pub fn stopping(&self) -> bool {
+    *self.stop.borrow()
+  }
+
+  /// The console messages' sends under way.
+  pub fn sends(&self) -> &resends::InFlight {
+    &self.sends
   }
 
   /// Ends once the service is told to stop; never where it is not.
@@ -914,6 +930,7 @@ impl Receiver {
       self.units.clone(),
       news.clone(),
       self.data_root.clone(),
+      self.sends.clone(),
     );
     self.news = news;
     self

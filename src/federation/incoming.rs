@@ -143,7 +143,9 @@ async fn delete(receiver: &Receiver, chat: i64, message: i64) -> Result<(), Faul
   )
   .await?;
   if standing.is_some() {
-    record::act(receiver.db(), chat, message, record::Act::Delete).await?;
+    let resends = receiver.data_root().resends();
+
+    record::act(receiver.db(), chat, message, record::Act::Delete { resends: &resends }).await?;
     receiver.news().publish(&crate::events::message_changed(chat, message));
   }
 

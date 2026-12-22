@@ -5,10 +5,11 @@
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde_json::Value;
+use std::path::Path;
 
 use receiver_policy::roads::ROADS;
 
-use crate::receiver::{Inbound, News, agent_pictures, rows};
+use crate::receiver::{Inbound, News, agent_pictures, resends, rows};
 use crate::{Fault, now_ms, one, run};
 
 /// The number the next word kept in a room takes: one below every number the room has held, so a number whose
@@ -212,7 +213,10 @@ pub enum Act<'a> {
   Edit {
     text: &'a str,
   },
-  Delete,
+  /// The words cleared, and nothing more of the message sent: its copies kept under `resends` go.
+  Delete {
+    resends: &'a Path,
+  },
 }
 
 /// The act kept on the message: whether the room's record holds the message at all.
@@ -229,6 +233,10 @@ pub async fn act(
   }
 
   let at = now_ms();
+  let kept_under = match &act {
+    Act::Delete { resends } => Some(*resends),
+    _ => None,
+  };
   let (sql, values): (&str, Vec<sea_orm::Value>) = match act {
     Act::Reaction { by, emoji: "" } => (
       r#"DELETE FROM "message_reactions" WHERE "chat_id" = $1 AND "message_id" = $2 AND "by" = $3"#,
@@ -247,13 +255,17 @@ pub async fn act(
       r#"UPDATE "messages" SET "text" = $3, "edited_at" = $4 WHERE "chat_id" = $1 AND "message_id" = $2"#,
       vec![chat_id.into(), message_id.into(), text.to_owned().into(), at.into()],
     ),
-    Act::Delete => (
+    Act::Delete { .. } => (
       r#"UPDATE "messages" SET "text" = '', "place" = NULL, "deleted_at" = $3 WHERE "chat_id" = $1 AND "message_id" = $2"#,
       vec![chat_id.into(), message_id.into(), at.into()],
     ),
   };
 
   run(db, sql, values).await?;
+
+  if let Some(root) = kept_under {
+    resends::forget(db, root, (chat_id, message_id)).await?;
+  }
 
   Ok(true)
 }
