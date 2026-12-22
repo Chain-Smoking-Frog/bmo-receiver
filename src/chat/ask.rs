@@ -14,7 +14,9 @@ use tokio::time::MissedTickBehavior;
 use receiver_codes::SessionReason;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::handover::HANDOVER;
-use receiver_ports::agency::{Agency, Delivery, Event, Said, Scope, SendAsk, SendRoom, Session};
+use receiver_ports::agency::{
+  Agency, Delivery, Event, Said, Scope, SendAsk, SendRoom, Session, SessionState,
+};
 use receiver_ports::http::PortFailure;
 
 use super::attach::{Followed, Probed, Step};
@@ -30,6 +32,7 @@ use super::generation::{self, Standing};
 use super::handoff::{self, Note, carried_note};
 use super::lane::{Lane, agent_of};
 use super::progress::RunProgress;
+use super::round_log::Before;
 use crate::now_ms;
 use crate::receiver::Receiver;
 use crate::room_record::RoomForget;
@@ -290,6 +293,29 @@ fn send_of(asking: &Asking, session: &Session, prompt: &str, files: Vec<String>)
   }
 }
 
+// The session a send goes on, as `Carry::opening` leaves it.
+struct Opening {
+  session: Session,
+  note: Option<String>,
+  replaced: Vec<SessionReason>,
+  answered: Option<u64>,
+  judged: bool,
+}
+
+// A send that ran, as `Carry::concluded` reads it.
+struct Ran {
+  session: Session,
+  standing: SessionState,
+  delivered: Delivery,
+  ended: Value,
+  judged: bool,
+  replaced: Vec<SessionReason>,
+  started_id: String,
+  cut: bool,
+  run: Option<String>,
+  before: Before,
+}
+
 /// The carrying of a composed round into the agent's session, as the conversations hold it: the receiver it
 /// carries for, and how often a working send is looked at for words that came for its room.
 #[derive(Clone)]
@@ -502,123 +528,19 @@ impl Carry {
     let standing = read.clone().unwrap_or_default();
     let opened = Standing::of(&read);
 
-    // The one session an agent keeps across its rooms, where its head or its road moved, is asked for its
-    // handoff, let go here and started again, the note it left riding at the head of the new one's first send
-    // (docs/unified-bmo.md, 「Replacing the session」). A room's own session is the agency's to resume.
-    let asked = Route {
-      provider: standing.provider.as_deref().unwrap_or_default().to_owned(),
-      model: standing.model.as_deref().unwrap_or_default().to_owned(),
-      session: Some(started_id.clone()),
-      transcript: None,
-    };
-    // A round that goes on the session as it stands judges no replacement.
-    let judged = unified && !asking.standing;
-    // A replacement the agency owes is its own to make; the round still keeps what it stood on.
-    let reason = if judged && standing.replacement_owed.is_none() {
-      reset_reason(db, agent, &asked, &standing)
-        .await
-        .map_err(|why| Failure::Failed(why.detail))?
-    } else {
-      None
-    };
-    // A replacement never stands between a question and its answer: for a reason the session can still take the
-    // send under, the send goes on in the session as it stands and the replacement is owed, to be made once the
-    // agent is quiet (docs/unified-bmo.md, 「Replacing the session」).
-    let reason = match reason {
-      Some(reason) if waits_for_quiet(reason) => {
-        match owe_replacement(db, agent, reason).await {
-          Ok(true) => println!(
-            "{agent}: session {started_id} owes a replacement ({reason}); this send goes on in it, and the session \
-             is replaced once the agent is quiet"
-          ),
-          Ok(false) => {}
-          Err(why) => {
-            eprintln!("{agent}: the replacement owed ({reason}) was not written down: {}", why.detail)
-          }
-        }
-
-        None
-      }
-      other => other,
-    };
-    let replacing = reason.is_some();
-    let (session, note, replaced): (Session, Option<String>, Vec<SessionReason>) = match reason {
-      None => (started, None, vec![]),
-      Some(reason) => {
-        let again = self.replace(agent, &started_id, scope, chat_id, reason).await?;
-
-        (again.0, Some(again.1), vec![reason])
-      }
-    };
-
-    // A generation the agency opened under the session it handed over is no replacement of the receiver's: what
-    // the ended generation held is released before this round is composed, and the fold reported to the brain so
-    // the marks it handed that generation clear (docs/unified-bmo.md, 「Replacing the session」). A session the
-    // receiver replaced has been released already.
-    let answered = if replacing {
-      None
-    } else {
-      generation::answered_on(db, agent, &session.id).await.unwrap_or_else(|why| {
-        eprintln!("{agent}: session {}'s generation was not read: {}", session.id, why.detail);
-
-        None
-      })
-    };
-    let expected = if replacing {
-      false
-    } else {
-      generation::pending(db, agent, &session.id).await.unwrap_or_else(|why| {
-        eprintln!("{agent}: session {}'s coming generation was not read: {}", session.id, why.detail);
-
-        false
-      })
-    };
-    let released = !replacing && (expected || generation::changed(answered, opened));
-
-    // A generation the agency opened under a room's own session tells its room nothing here: the agency asks for
-    // that line itself (docs/unified-bmo.md, 「The room's line」).
-    if released {
-      generation::release(receiver, agent, &session.id).await;
-
-      if let Err(why) = generation::keep(db, agent, &session.id, opened.released()).await {
-        eprintln!("{agent}: session {}'s generation was not written down: {}", session.id, why.detail);
-      }
-    } else if replacing && let Err(why) = generation::settle(db, agent, &session.id).await {
-      eprintln!("{agent}: session {}'s coming generation was not settled: {}", session.id, why.detail);
-    }
-
-    let answered = if released { opened.released() } else { answered };
-    // A handoff the agency asked for before it opened a fresh session is that session's note: the send is the
-    // fresh session's where the agency's state names it never opened, or names a generation it opened under the
-    // session, which this send releases; a send on a session it resumed lets the kept handoff go
-    // (docs/unified-bmo.md, 「Replacing the session」).
-    let fresh = !standing.generation.as_i64().is_some_and(|generation| generation > 0) || released;
-    // A fresh session asked to start clean opens on no note at all, whatever was kept or lost
-    // (docs/unified-bmo.md, 「Replacing the session」).
-    let clean = handoff::take_clean(receiver, agent, (!unified).then_some(chat_id)).await && fresh;
-    let pending = handoff::take_pending(receiver, agent, fresh && note.is_none() && !clean).await;
-    let note = note.or_else(|| pending.as_ref().map(carried_note));
-    // A session the agency opened without the handoff it was owed opens on what the receiver keeps of its answers
-    // — a room's own session on that room's — or on the word that nothing was recovered (docs/unified-bmo.md,
-    // 「Replacing the session」).
-    let lost = match &note {
-      None if standing.handoff_lost && !clean => {
-        let room = (!unified).then_some(chat_id);
-
-        Some(if standing.handoff_skipped {
-          handoff::recorded(receiver, agent, room).await
-        } else {
-          handoff::fallback(receiver, agent, room, SessionReason::Asked).await
-        })
-      }
-      _ => None,
-    };
-    let note = note.or_else(|| lost.as_ref().map(carried_note));
+    let Opening {
+      session,
+      note,
+      replaced,
+      answered,
+      judged,
+    } = self.opening(asking, agent, unified, started, &standing, opened).await?;
+    let replacing = !replaced.is_empty();
 
     let loaded = loaded_in(receiver, Some(session.id.as_str()))
       .await
       .map_err(|why| Failure::Failed(why.detail))?;
-    let before = super::round_log::Before {
+    let before = Before {
       session: Some(session.id.clone()),
       loads: loaded,
     };
@@ -945,7 +867,183 @@ impl Carry {
       eprintln!("{agent}: session {}'s generation was not written down: {}", session.id, why.detail);
     }
 
-    let ended: Value = ended.clone().unwrap_or(Value::Null);
+    let ran = Ran {
+      session,
+      standing,
+      delivered,
+      ended: ended.clone().unwrap_or(Value::Null),
+      judged,
+      replaced,
+      started_id,
+      cut,
+      run,
+      before,
+    };
+
+    self.concluded(agent, chat_id, follower, ran).await
+  }
+
+  // The session this send goes on and the note riding at its head: the session as it stands, or the fresh one a
+  // replacement or a generation the agency opened leaves it.
+  async fn opening(
+    &self,
+    asking: &Asking,
+    agent: &str,
+    unified: bool,
+    started: Session,
+    standing: &SessionState,
+    opened: Standing,
+  ) -> Result<Opening, Failure> {
+    let receiver = &self.receiver;
+    let db = receiver.db();
+    let chat_id = asking.chat_id;
+    let scope = scope_of(agent, unified, chat_id);
+    let started_id = started.id.to_owned();
+
+    // The one session an agent keeps across its rooms, where its head or its road moved, is asked for its
+    // handoff, let go here and started again, the note it left riding at the head of the new one's first send
+    // (docs/unified-bmo.md, 「Replacing the session」). A room's own session is the agency's to resume.
+    let asked = Route {
+      provider: standing.provider.as_deref().unwrap_or_default().to_owned(),
+      model: standing.model.as_deref().unwrap_or_default().to_owned(),
+      session: Some(started_id.clone()),
+      transcript: None,
+    };
+    // A round that goes on the session as it stands judges no replacement.
+    let judged = unified && !asking.standing;
+    // A replacement the agency owes is its own to make; the round still keeps what it stood on.
+    let reason = if judged && standing.replacement_owed.is_none() {
+      reset_reason(db, agent, &asked, standing)
+        .await
+        .map_err(|why| Failure::Failed(why.detail))?
+    } else {
+      None
+    };
+    // A replacement never stands between a question and its answer: for a reason the session can still take the
+    // send under, the send goes on in the session as it stands and the replacement is owed, to be made once the
+    // agent is quiet (docs/unified-bmo.md, 「Replacing the session」).
+    let reason = match reason {
+      Some(reason) if waits_for_quiet(reason) => {
+        match owe_replacement(db, agent, reason).await {
+          Ok(true) => println!(
+            "{agent}: session {started_id} owes a replacement ({reason}); this send goes on in it, and the session \
+             is replaced once the agent is quiet"
+          ),
+          Ok(false) => {}
+          Err(why) => {
+            eprintln!("{agent}: the replacement owed ({reason}) was not written down: {}", why.detail)
+          }
+        }
+
+        None
+      }
+      other => other,
+    };
+    let replacing = reason.is_some();
+    let (session, note, replaced): (Session, Option<String>, Vec<SessionReason>) = match reason {
+      None => (started, None, vec![]),
+      Some(reason) => {
+        let again = self.replace(agent, &started_id, scope, chat_id, reason).await?;
+
+        (again.0, Some(again.1), vec![reason])
+      }
+    };
+
+    // A generation the agency opened under the session it handed over is no replacement of the receiver's: what
+    // the ended generation held is released before this round is composed, and the fold reported to the brain so
+    // the marks it handed that generation clear (docs/unified-bmo.md, 「Replacing the session」). A session the
+    // receiver replaced has been released already.
+    let answered = if replacing {
+      None
+    } else {
+      generation::answered_on(db, agent, &session.id).await.unwrap_or_else(|why| {
+        eprintln!("{agent}: session {}'s generation was not read: {}", session.id, why.detail);
+
+        None
+      })
+    };
+    let expected = if replacing {
+      false
+    } else {
+      generation::pending(db, agent, &session.id).await.unwrap_or_else(|why| {
+        eprintln!("{agent}: session {}'s coming generation was not read: {}", session.id, why.detail);
+
+        false
+      })
+    };
+    let released = !replacing && (expected || generation::changed(answered, opened));
+
+    // A generation the agency opened under a room's own session tells its room nothing here: the agency asks for
+    // that line itself (docs/unified-bmo.md, 「The room's line」).
+    if released {
+      generation::release(receiver, agent, &session.id).await;
+
+      if let Err(why) = generation::keep(db, agent, &session.id, opened.released()).await {
+        eprintln!("{agent}: session {}'s generation was not written down: {}", session.id, why.detail);
+      }
+    } else if replacing && let Err(why) = generation::settle(db, agent, &session.id).await {
+      eprintln!("{agent}: session {}'s coming generation was not settled: {}", session.id, why.detail);
+    }
+
+    let answered = if released { opened.released() } else { answered };
+    // A handoff the agency asked for before it opened a fresh session is that session's note: the send is the
+    // fresh session's where the agency's state names it never opened, or names a generation it opened under the
+    // session, which this send releases; a send on a session it resumed lets the kept handoff go
+    // (docs/unified-bmo.md, 「Replacing the session」).
+    let fresh = !standing.generation.as_i64().is_some_and(|generation| generation > 0) || released;
+    // A fresh session asked to start clean opens on no note at all, whatever was kept or lost
+    // (docs/unified-bmo.md, 「Replacing the session」).
+    let clean = handoff::take_clean(receiver, agent, (!unified).then_some(chat_id)).await && fresh;
+    let pending = handoff::take_pending(receiver, agent, fresh && note.is_none() && !clean).await;
+    let note = note.or_else(|| pending.as_ref().map(carried_note));
+    // A session the agency opened without the handoff it was owed opens on what the receiver keeps of its answers
+    // — a room's own session on that room's — or on the word that nothing was recovered (docs/unified-bmo.md,
+    // 「Replacing the session」).
+    let lost = match &note {
+      None if standing.handoff_lost && !clean => {
+        let room = (!unified).then_some(chat_id);
+
+        Some(if standing.handoff_skipped {
+          handoff::recorded(receiver, agent, room).await
+        } else {
+          handoff::fallback(receiver, agent, room, SessionReason::Asked).await
+        })
+      }
+      _ => None,
+    };
+    let note = note.or_else(|| lost.as_ref().map(carried_note));
+
+    Ok(Opening {
+      session,
+      note,
+      replaced,
+      answered,
+      judged,
+    })
+  }
+
+  // What the send that ran leaves behind, and the answer the round is given of it.
+  async fn concluded(
+    &self,
+    agent: &str,
+    chat_id: i64,
+    follower: &Follower,
+    ran: Ran,
+  ) -> Result<Reply, Failure> {
+    let receiver = &self.receiver;
+    let db = receiver.db();
+    let Ran {
+      session,
+      standing,
+      delivered,
+      ended,
+      judged,
+      replaced,
+      started_id,
+      cut,
+      run,
+      before,
+    } = ran;
     let answer = ended.get("answer").and_then(Value::as_str).unwrap_or_default();
     let outcome = ended.get("outcome").and_then(Value::as_str).unwrap_or_default();
 
