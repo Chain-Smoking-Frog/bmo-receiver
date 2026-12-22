@@ -9,7 +9,7 @@ use receiver_codes::SendRefusal;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::http::PortFailure;
-use receiver_ports::voice::{NewBriefing, NewConversion};
+use receiver_ports::voice::{Briefing, NewBriefing, NewConversion};
 use room_calls::sends::SpeakInput;
 
 use super::briefing::voice_of;
@@ -107,21 +107,33 @@ pub async fn said_aloud(receiver: &Receiver, agent: &str, input: &SpeakInput) ->
   Ok(Spoken { emotion, words })
 }
 
-/// The answer's words spoken in the agent's own voice as a `speech` of the room, its sound once it is done, or why
-/// there is none: no voice engine, no voice, a refusal or failure of the engine, or a speech that did not end
-/// within the policy's bound, which is stopped. The key names one outgoing line, so only a try of that line
-/// again takes the same speech.
-pub async fn voiced(
+// The speech service that says an agent's words in a live talk, with the talk's account: none where the room holds
+// no talk of the agent's or its registration names no live voice.
+async fn live_service(receiver: &Receiver, agent: &str, chat_id: i64) -> Option<(i64, i64)> {
+  let account = receiver.live_talks().account_in(chat_id, agent)?;
+  let agents = receiver.agents().await.ok()?;
+  let registered = agents.agents.iter().find(|one| one.name == agent)?;
+  let service = registered.row.get("liveVoice").and_then(serde_json::Value::as_i64)?;
+
+  Some((service, account))
+}
+
+/// The answer's words handed to the engine as a `speech` of the room in the agent's own voice, which it takes at
+/// once; why not where there is no engine, no voice or it refused. The key names one outgoing line, so only a try
+/// of that line again takes the same speech.
+pub async fn taken(
   receiver: &Receiver,
   agent: &str,
   chat_id: i64,
   text: &str,
   spoken: &Spoken,
   key: Option<String>,
-) -> Result<Voiced, String> {
+) -> Result<Briefing, String> {
   let engine = receiver.units().voice.clone().ok_or_else(|| "no voice engine is named".to_owned())?;
   let voice = voice_of(receiver, agent).await.ok_or_else(|| format!("{agent} has no voice"))?;
-  let taken = engine
+  let service = live_service(receiver, agent, chat_id).await;
+
+  engine
     .brief(&NewBriefing {
       voice_name: voice,
       text: text.to_owned(),
@@ -134,9 +146,17 @@ pub async fn voiced(
       plays: true,
       key,
       asked_by: agent.to_owned(),
+      service: service.map(|(id, _)| id),
+      service_account: service.map(|(_, account)| account),
     })
     .await
-    .map_err(|why| format!("the voice engine did not take the speech: {why}"))?;
+    .map_err(|why| format!("the voice engine did not take the speech: {why}"))
+}
+
+/// A taken speech's sound once it is done, or why there is none: a failure of the engine, or a speech that did not
+/// end within the policy's bound, which is stopped.
+pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<Voiced, String> {
+  let engine = receiver.units().voice.clone().ok_or_else(|| "no voice engine is named".to_owned())?;
   let every = Duration::from_millis(VOICE_BRIEFING.speech_read_every_ms);
   let within = Duration::from_millis(VOICE_BRIEFING.speech_within_ms);
   let started = tokio::time::Instant::now();

@@ -34,6 +34,11 @@ pub struct NewBriefing {
   pub key: Option<String>,
   /// The agent whose line it speaks, kept with the line as given.
   pub asked_by: String,
+  /// The registered speech service that says the line, and the account it says it for.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub service: Option<i64>,
+  #[serde(skip)]
+  pub service_account: Option<i64>,
 }
 
 /// Who spoke in a recording, as the engine judged it. It names a key and never a person.
@@ -227,7 +232,15 @@ impl VoiceEngine for HttpVoice {
   }
 
   fn brief<'a>(&'a self, briefing: &'a NewBriefing) -> BoxFuture<'a, Answer<Briefing>> {
-    Box::pin(async move { self.caller.post(&["briefings"], briefing).await })
+    Box::pin(async move {
+      let headers: Vec<_> = briefing
+        .service_account
+        .map(|account| ("owner-key", account.to_string()))
+        .into_iter()
+        .collect();
+
+      self.caller.post_headed(&["briefings"], briefing, &headers).await
+    })
   }
 
   fn of_line<'a>(

@@ -5,11 +5,13 @@
 //! none, folded only where the answer's own mark asks it (docs/wake.md, 「Folds」). Words go into a room only
 //! as a `say` of the agent's own round asks this send; the round's send text never goes out. An answer its
 //! round asked said aloud goes out as a voice note in the agent's own voice, its words beside it, where the
-//! voice engine spoke it, and written where it did not (docs/voiced-notices.md, 「An answer said aloud」).
+//! voice engine spoke it, and written where it did not; in a room on the record alone the words stand at once and
+//! the sound is added to the same message once it is made (docs/voiced-notices.md, 「An answer said aloud」).
 //! What went out names the round that wrote it, is attached to the run the round's send opened at the
 //! agency, and the send's own verdict is written beside the round's.
 
 use bmo_chat_client::{ChatSend, ChatSendRequest, ChatVoice, FileBody};
+use receiver_ports::voice::Briefing;
 
 use super::conversation::{BoxFuture, Sent, Unsent};
 use super::spoken::{self, Spoken, Voiced};
@@ -18,7 +20,7 @@ use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::now_ms;
 use crate::receiver::speech::KeptLine;
 use crate::receiver::{Receiver, rows};
-use crate::roads::providers::Carried;
+use crate::roads::providers::{Carried, Delivery};
 use crate::roads::{Road, added};
 use crate::verbs::sends::{keep_sent_files, kept_words};
 
@@ -145,9 +147,17 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
   }
 }
 
+// An answer's speech: made before the answer goes out, or only taken by the engine, its sound to be added to the
+// kept message.
+enum Speech {
+  Made(Voiced),
+  Taken(Briefing),
+}
+
 // The answer's speech, where its round asked it said aloud and the road performs a voice note; none where it did
-// not, and none where the speech did not stand, which the journal is told, so the answer goes out written.
-async fn voiced(receiver: &Receiver, road: &Road, reply: &OutgoingReply, text: &str) -> Option<Voiced> {
+// not, and none where the speech did not stand, which the journal is told, so the answer goes out written. The
+// room's record takes a message before its sound, so there the speech is not waited for.
+async fn voiced(receiver: &Receiver, road: &Road, reply: &OutgoingReply, text: &str) -> Option<Speech> {
   let spoken = reply.spoken.as_ref()?;
   let chat_id = reply.chat_id;
 
@@ -159,15 +169,63 @@ async fn voiced(receiver: &Receiver, road: &Road, reply: &OutgoingReply, text: &
 
   let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
   let key = reply.speech_key.clone();
+  let speech = match spoken::taken(receiver, &agent, chat_id, text, spoken, key).await {
+    Ok(taken) if matches!(road, Road::Record) => Ok(Speech::Taken(taken)),
+    Ok(taken) => spoken::made(receiver, chat_id, taken).await.map(Speech::Made),
+    Err(why) => Err(why),
+  };
 
-  match spoken::voiced(receiver, &agent, chat_id, text, spoken, key).await {
-    Ok(voiced) => Some(voiced),
+  match speech {
+    Ok(speech) => Some(speech),
     Err(why) => {
       eprintln!("chat {chat_id}: the answer was not said aloud, so it goes out written: {why}");
 
       None
     }
   }
+}
+
+// The sound of a message kept ahead of it, added once made and carried on to the room's providers as the voice
+// note; where there is none the message is left written and carried on so. The service's stop waits for it.
+fn add_sound(receiver: &Receiver, taken: Briefing, delivery: Delivery, text: String) {
+  let receiver = receiver.clone();
+  let going = receiver.sends().going();
+
+  tokio::spawn(async move {
+    let _going = going;
+    let mut delivery = delivery;
+    let (chat_id, message_id) = (delivery.chat_id, delivery.message_id);
+
+    match spoken::made(&receiver, chat_id, taken).await {
+      Ok(voiced) => {
+        let send = ChatSend::Voice {
+          audio: FileBody::Inline(voiced.sound),
+          said: text,
+          caption: None,
+          transcript: None,
+        };
+        let request = ChatSendRequest::new(chat_id, send.clone());
+
+        if let Err(why) = keep_sent_files(&receiver, Road::Record.key(), &request, message_id, &[]).await {
+          eprintln!("chat {chat_id}: the answer's voice note was not kept: {}", why.detail);
+        }
+
+        delivery.carried = Carried::Send(send);
+      }
+      Err(why) => {
+        eprintln!("chat {chat_id}: the answer was not said aloud, so it stays written: {why}");
+
+        if let Err(why) = rows::update_message_text(receiver.db(), chat_id, message_id, &text).await {
+          eprintln!("chat {chat_id}: message {message_id} was not left written: {}", why.detail);
+        }
+
+        delivery.carried = Carried::words(&text);
+      }
+    }
+
+    receiver.news().publish(&crate::events::message_changed(chat_id, message_id));
+    receiver.speech().deliver(&delivery).await;
+  });
 }
 
 // One answer carried on its road, under the agent that says it where that is not the road's own voice, folded
@@ -179,14 +237,19 @@ async fn carry(
   text: &str,
   fold: bool,
   started: i64,
-  voiced: Option<Voiced>,
+  speech: Option<Speech>,
 ) -> Result<Sent, Unsent> {
   let chat_id = reply.chat_id;
   // A voice note says the answer and carries its words, which a road folds under it; a send its asker built goes
   // as it was built; else the answer goes out as a plain line.
-  let send = match (&voiced, &reply.send) {
-    (Some(voiced), _) => ChatSend::Voice {
-      audio: FileBody::Inline(voiced.sound.clone()),
+  let voice_note = match &speech {
+    Some(Speech::Made(voiced)) => Some(voiced.sound.clone()),
+    Some(Speech::Taken(_)) => Some(Vec::new()),
+    None => None,
+  };
+  let send = match (voice_note, &reply.send) {
+    (Some(sound), _) => ChatSend::Voice {
+      audio: FileBody::Inline(sound),
       said: text.to_owned(),
       caption: None,
       transcript: None,
@@ -230,8 +293,22 @@ async fn carry(
     voice: None,
     line: None,
   };
+  // A message whose sound is still to come is kept and carried on only once it has come or failed.
+  let mut uncarried = None;
   // The number the answer went out as, and the number the room keeps it under.
   let numbers = match road {
+    Road::Record | Road::Federation if matches!(speech, Some(Speech::Taken(_))) => receiver
+      .speech()
+      .kept_uncarried(&line, Carried::Send(send.clone()))
+      .await
+      .map(|delivery| {
+        let kept = delivery.message_id;
+
+        uncarried = Some(delivery);
+
+        (kept, kept)
+      })
+      .map_err(|why| Unsent::nothing_went(why.to_string())),
     Road::Record | Road::Federation => receiver
       .speech()
       .kept_carrying(&line, Carried::Send(send.clone()))
@@ -309,12 +386,19 @@ async fn carry(
   };
 
   // A voice note's sound is kept with the message the room keeps, and its speech is told the line it went out as.
-  if let Some(voiced) = &voiced {
-    if let Err(why) = keep_sent_files(receiver, &road_key, &request, kept, &[]).await {
-      eprintln!("chat {chat_id}: the answer's voice note was not kept: {}", why.detail);
-    }
+  match (speech, uncarried) {
+    (Some(Speech::Made(voiced)), _) => {
+      if let Err(why) = keep_sent_files(receiver, &road_key, &request, kept, &[]).await {
+        eprintln!("chat {chat_id}: the answer's voice note was not kept: {}", why.detail);
+      }
 
-    spoken::name_line(receiver, chat_id, voiced.briefing, message_id).await;
+      spoken::name_line(receiver, chat_id, voiced.briefing, message_id).await;
+    }
+    (Some(Speech::Taken(taken)), Some(delivery)) => {
+      spoken::name_line(receiver, chat_id, taken.id, message_id).await;
+      add_sound(receiver, taken, delivery, text.to_owned());
+    }
+    _ => {}
   }
 
   mark_round(receiver, chat_id, kept, reply.round.as_deref()).await;

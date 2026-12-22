@@ -343,7 +343,17 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
 - **A road that sends no voice note says so.** `speak` asks the room's road, as every send does, whether it performs
   `voice`, and is refused with the road's own sentence where it does not, so the agent says it in writing. A room's
   block leaves the entry out where its road does not perform `voice` (`docs/chat-mcp.md`, 「One list in every room」).
-- **The words are spoken as the note goes out.** The receiver hands them to the engine with `POST /briefings` of kind `speech`: in the agent's voice, for the
+- **In a room on the record alone the words stand first.** Where the road answering is the room's record, the receiver
+  hands the engine the words, keeps them as the message, names the speech that line and answers `speak`, without
+  waiting for the sound. The sound is added to the same message once made, the screens are told, and the room's other
+  providers are then carried the voice note. Where the speech fails or does not end in time, the message loses its
+  voice mark, stays written and is carried on as text. A stop of the service waits for a sound under way.
+- **On every other road the words are spoken as the note goes out,** since such a road takes a voice note only with
+  its sound.
+- **In a live talk the live voice says it.** Where the room holds a live talk of the agent's (`docs/api.md`, 「The live
+  talk」) and its registration names `liveVoice`, a speech service registered with the voice engine, the speech names
+  that `service` for the talk's account (`Owner-Key`).
+- **The speech.** The receiver hands the words to the engine with `POST /briefings` of kind `speech`: in the agent's voice, for the
   room, awaiting its line, with the emotion named, playing by itself, and keyed by the round, so a send tried again
   takes the same speech. It reads the speech at the pace `speech_read_every_ms` sets (`policy/voice-briefing.toml`)
   until it is done, and fetches its sound.
@@ -351,7 +361,7 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   folds with the note, so the words stand in the room as well as the sound; the room's record keeps the message under
   the voice mark and the note's sound under it (`docs/room-files.md`, 「Message files」), and the speech is told the
   line it went out as (`POST /briefings/{briefingId}/line`).
-- **Words that could not be said go out written.** Where the road answering does not perform `voice`, the
+- **Words that could not be said go out written.** On a road other than the record, where the road answering does not perform `voice`, the
   engine refuses or fails the speech, or the speech has not ended within `speech_within_ms`, the words go out as
   text, as any line does, the journal saying why; a speech the bound let go is stopped (`POST /briefings/stop`, the
   room and the kind `speech`).

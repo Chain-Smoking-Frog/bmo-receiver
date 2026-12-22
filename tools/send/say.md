@@ -1,6 +1,6 @@
 # bmo/say
 
-Say words in a room. In the room this round answers, or any other room you answer, they go out at once as your
+Say words in a room, written only; `bmo/speak` says them aloud. In the room this round answers, or any other room you answer, they go out at once as your
 message. Only a room another supervisor answers gets them as a handed order for that supervisor, and nothing goes
 out on this call. What you do not say is not sent: a round's closing words reach no room.
 

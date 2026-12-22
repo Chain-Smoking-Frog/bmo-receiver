@@ -238,7 +238,7 @@ room's matter.
 
 | Call | Route | Sends | Answers |
 |---|---|---|---|
-| the supervisors | `GET /supervisors` | | `items`, every supervisor with its row's fields — its `label`, `aliases`, `sessionScope`, `promptShape`, `repository`, `voice`, `ownerAccount`, the account it belongs to, and the `provider`, `model` and `effort` its road goes out on — and `more`; every supervisor listed stands, and is read as awake; kept for a short span (`docs/receiver.md`, 「What is kept for a moment」) |
+| the supervisors | `GET /supervisors` | | `items`, every supervisor with its row's fields — its `label`, `aliases`, `sessionScope`, `promptShape`, `repository`, `voice`, `liveVoice`, `ownerAccount`, the account it belongs to, and the `provider`, `model` and `effort` its road goes out on — and `more`; every supervisor listed stands, and is read as awake; kept for a short span (`docs/receiver.md`, 「What is kept for a moment」) |
 | a supervisor | `GET /supervisors/{supervisorName}` | | the supervisor's row as the list answers it, of which the receiver reads `seeded`, whether the deployment seeds it; 404 where no supervisor has the name, read as none. Asked afresh, never kept, before a supervisor is taken out (`docs/api.md`, 「Supervisors」) |
 | a supervisor's reset point | `GET /supervisors/{supervisorName}/reset-point` | | `supervisor` and `resetPoint`, the moment in epoch milliseconds its last reset cut its rounds off at, or null where it was never reset; 404 where no supervisor has the name, read as none. Asked afresh, never kept, by every send for its agent's reset point (`docs/wake.md`, 「An agent's reset」) |
 | a supervisor's typed line | `GET /supervisors/{supervisorName}/typed-line` | | `line`, null or the line a person typed into the supervisor's program that the program is on now: `startedAt` and `typedBy`, the account that alone reaches the pane, null where no one account does; 404 or an agency that does not answer reads as none. Asked afresh, never kept, by the acting-account route (`docs/api.md`, 「Supervisors」) |
@@ -487,7 +487,7 @@ Its `docs/boundary-api.md` and `docs/openapi.json`, in camelCase and behind its 
 configuration names: `POST /voiceprints/{key}/learnings` with `talk`, `utterances` and, for a claim,
 `consent`, which takes what the talk heard into the key's print; `GET /voiceprints/{key}`, of which the receiver reads
 `seconds` and `consentedAt` (404 where none is kept), and `DELETE /voiceprints/{key}` (a 404 is no failure); `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
-`emotion?`, `plays`, `key?` and `askedBy`, a notice round's summary, a line's full reading or an answer said aloud
+`emotion?`, `plays`, `key?`, `askedBy` and, for words said in a live talk by an agent whose row names `liveVoice`, `service` with the talk's account as `Owner-Key`, a notice round's summary, a line's full reading or an answer said aloud
 (`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and its `spoken`
 only an answer said aloud's, the words its caller wrote and had checked, so the engine converts the words of any
 other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps; `POST

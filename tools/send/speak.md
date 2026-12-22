@@ -44,7 +44,9 @@ never refused for them.
 
 1. Call it: `bmo use bmo/speak --json '{"chat": <chat id>, "text": "<the written words>",
    "spoken": "<the spoken words>", "emotion": "<one of the set>"}'`; leave `spoken` out where the conversion left nothing.
-2. The answer says the note went out, and under which message number.
+2. The answer says the note went out, and under which message number. In a room on the record alone it comes as soon
+   as the words stand: the sound joins the same message once made, and words that get no sound stay written. Do not
+   send them again.
 
 A sound that is not you speaking (another voice, a sample) is made with `voice/generate` and sent with `bmo/file`.
 

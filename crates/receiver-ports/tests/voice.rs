@@ -39,6 +39,8 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
       key: None,
       asked_by: "agent-a".to_owned(),
       spoken: None,
+      service: None,
+      service_account: None,
     })
     .await
     .unwrap();

@@ -16,9 +16,11 @@ use bmo_chat_client::{ChatSend, FileBody};
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::briefing::{line_opening, speak_summary};
 use bmo_receiver::chat::conversation::Timings;
+use bmo_receiver::chat::live::Talk;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound};
+use bmo_receiver::roads::providers::{self, SaidBy};
 use bmo_receiver::routes::routes;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
@@ -1290,4 +1292,137 @@ async fn speak_is_refused_off_a_voice_road_for_an_unknown_emotion_and_handed_out
   assert!(voice_notes(&owner).is_empty());
   assert!(texts(&owner).is_empty(), "the round's own text went out as no line");
   assert!(owner.standing.voice.briefed().iter().all(|one| one.kind != "speech"));
+}
+
+// A speaking round, and a room on the record with a chat service beside it that the agent answers.
+async fn record_room() -> Owner {
+  let owner = speaking_round().await;
+  let receiver = owner.standing.receiver.clone();
+
+  owner
+    .scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+      vec![ROOM.into(), AGENT.into()],
+    )
+    .await;
+  providers::choose(receiver.db(), ROOM, &["record".to_owned(), "road-a".to_owned()])
+    .await
+    .unwrap();
+  *owner.standing.voice.state.lock().unwrap() = "waiting".to_owned();
+
+  owner
+}
+
+// A `speak` into that room from a round read on the record, as a live talk's round is, which answers at once.
+async fn said_on_record(owner: &Owner, words: &str) -> Value {
+  let asker = Asker {
+    room: Some(ROOM),
+    via: Some("record".to_owned()),
+    agent_name: Some(AGENT.to_owned()),
+    by: Some(format!("chat:{OWNER}")),
+    ..Asker::default()
+  };
+
+  tokio::time::timeout(Duration::from_secs(5), sent_with(owner, asker, speak(words, None)))
+    .await
+    .expect("speak waited for its sound, so it did not go out on the record")
+}
+
+// The room's messages as a screen reads them.
+async fn shown(owner: &Owner) -> Vec<Value> {
+  let page = bmo_receiver::receiver::reads::latest(owner.scratch.db(), ROOM, 10).await.unwrap();
+
+  page.iter().map(|message| serde_json::to_value(message).unwrap()).collect()
+}
+
+// The sounds kept with that room's messages, each by its message.
+async fn sounds(owner: &Owner) -> Vec<String> {
+  let sql = format!(
+    r#"SELECT "message_id"::text FROM "collected_items" WHERE "chat_id" = {ROOM} AND "kind" = 'audio'"#
+  );
+
+  owner.scratch.texts(&sql).await
+}
+
+#[tokio::test]
+async fn in_a_record_room_speak_shows_its_words_at_once_and_adds_the_sound_to_the_same_message() {
+  const WORDS: &str = "Here before my voice is.";
+
+  let owner = record_room().await;
+  let said = said_on_record(&owner, WORDS).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+
+  let before = shown(&owner).await;
+
+  assert_eq!(before.len(), 1, "{before:#?}");
+  assert!(before[0]["text"].as_str().unwrap().ends_with(WORDS), "{before:#?}");
+  assert!(sounds(&owner).await.is_empty(), "no sound is made yet");
+  assert_eq!(owner.standing.voice.lines(), [(1, before[0]["messageId"].as_i64().unwrap())]);
+  assert!(
+    voice_notes(&owner).is_empty() && texts(&owner).is_empty(),
+    "nothing goes on before the sound"
+  );
+
+  *owner.standing.voice.state.lock().unwrap() = "done".to_owned();
+  until("the sound carried on", || !voice_notes(&owner).is_empty()).await;
+
+  let after = shown(&owner).await;
+
+  assert_eq!(after.len(), 1, "{after:#?}");
+  assert_eq!(sounds(&owner).await, [after[0]["messageId"].to_string()]);
+  assert_eq!(after[0]["text"], before[0]["text"]);
+  assert_eq!(voice_notes(&owner), [(FileBody::Inline(stand_in_sound(1)), WORDS.to_owned())]);
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn in_a_record_room_words_whose_sound_fails_are_left_written_and_carried_so() {
+  const WORDS: &str = "This one never gets a sound.";
+
+  let owner = record_room().await;
+  let said = said_on_record(&owner, WORDS).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+
+  *owner.standing.voice.state.lock().unwrap() = "failed".to_owned();
+  until("the words carried on", || !texts(&owner).is_empty()).await;
+
+  let after = shown(&owner).await;
+
+  assert_eq!(after.len(), 1, "{after:#?}");
+  assert_eq!(after[0]["text"], WORDS);
+  assert!(sounds(&owner).await.is_empty());
+  assert_eq!(texts(&owner), [WORDS.to_owned()]);
+  assert!(voice_notes(&owner).is_empty());
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_account() {
+  let owner = record_room().await;
+  let mut live = voiced(Some(VOICE));
+
+  live.row.insert("liveVoice".to_owned(), json!(7));
+  owner.standing.agency.registering(vec![live]);
+  said_on_record(&owner, "Before the talk.").await;
+  owner.standing.receiver.live_talks().open(
+    1,
+    Talk {
+      room: ROOM,
+      account: 42,
+      supervisor: AGENT.to_owned(),
+      sender_id: 1,
+      name: "Someone".to_owned(),
+      said_by: SaidBy::Room,
+      order: Default::default(),
+    },
+  );
+  said_on_record(&owner, "In the talk.").await;
+
+  let asked: Vec<_> = speeches(&owner).iter().map(|one| (one.service, one.service_account)).collect();
+
+  assert_eq!(asked, [(None, None), (Some(7), Some(42))]);
+  owner.session.let_go();
 }

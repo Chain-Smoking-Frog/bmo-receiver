@@ -304,8 +304,8 @@ A voice print is made from a live talk alone, out of what a person said in it (t
   to that supervisor (「Words handed to the room's supervisor」). A spoken talk (`bmo talk --voice`, the act
   `talk`) is asked by its words alone and is handed.
 - **`speak` says the agent's own words aloud.** In the agent's own round its words go out as a voice note in the
-  agent's own voice, the same send every other `say` makes (`docs/voiced-notices.md`, 「An answer said
-  aloud」); asked outside its round it is handed like any other words.
+  agent's own voice, the same send every other `say` makes, and in a room on the record alone the
+  words stand first and the sound joins them (`docs/voiced-notices.md`, 「An answer said aloud」); asked outside its round it is handed like any other words.
 - **A send asks the room's road first:** the road its caller's round is read on (`via`) where that road answers in
   the room, the room's own otherwise; the agent whose round it is, which sends only into a room it answers and only
   where its role gives sending; and whether the road performs the verb at all, as its chat service's capabilities

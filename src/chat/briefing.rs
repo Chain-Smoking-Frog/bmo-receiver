@@ -256,6 +256,8 @@ pub async fn speak_summary(
     key: None,
     asked_by: agent.to_owned(),
     spoken: None,
+    service: None,
+    service_account: None,
   };
 
   match hand_over_summary(receiver, engine.as_ref(), &briefing).await {
@@ -381,6 +383,8 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     key: None,
     asked_by: agent,
     spoken: None,
+    service: None,
+    service_account: None,
   };
   let taken = engine.brief(&briefing).await.map_err(|why| unreachable(why.to_string()))?;
 
@@ -499,6 +503,8 @@ pub async fn briefed(
         key: None,
         asked_by: agent.clone(),
         spoken: None,
+        service: None,
+        service_account: None,
       };
 
       let taken = match hand_over_summary(receiver, engine.as_ref(), &briefing).await {
@@ -546,6 +552,8 @@ pub async fn briefed(
         key: None,
         asked_by: agent.clone(),
         spoken: None,
+        service: None,
+        service_account: None,
       };
       let taken = engine
         .brief(&briefing)

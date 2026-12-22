@@ -314,6 +314,16 @@ impl Speech {
   /// send itself, where a send that is more than words put it in the room (docs/messages.md, 「What an agent can
   /// send back」).
   pub async fn kept_carrying(&self, said: &KeptLine<'_>, carried: Carried) -> Result<i64, NotSaid> {
+    let delivery = self.kept_uncarried(said, carried).await?;
+
+    self.deliver(&delivery).await;
+
+    Ok(delivery.message_id)
+  }
+
+  /// The line kept in the room's record and not yet carried on: the delivery that carries it when its asker hands
+  /// it to `deliver`.
+  pub async fn kept_uncarried(&self, said: &KeptLine<'_>, carried: Carried) -> Result<Delivery, NotSaid> {
     let KeptLine {
       chat_id,
       text,
@@ -392,9 +402,7 @@ impl Speech {
       carried,
     };
 
-    self.deliver(&delivery).await;
-
-    Ok(message_id)
+    Ok(delivery)
   }
 
   /// A kept message carried to its room's chat services. Where it was said on this side, each that did not take it is

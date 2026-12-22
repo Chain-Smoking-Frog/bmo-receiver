@@ -331,6 +331,18 @@ impl Caller {
     self.call(Method::POST, segments, body).await
   }
 
+  /// A POST with a JSON body and `headers` beside the token, its successful answer decoded as the call's.
+  pub async fn post_headed<T: DeserializeOwned>(
+    &self,
+    segments: &[&str],
+    body: &impl Serialize,
+    headers: &[(&'static str, String)],
+  ) -> Answer<T> {
+    let (url, answer) = self.sent_as(Method::POST, segments, Some(body), &[], headers, true).await?;
+
+    decoded(url, answer).await
+  }
+
   /// A PATCH with a JSON body, its successful answer decoded as the call's.
   pub async fn patch<T: DeserializeOwned>(&self, segments: &[&str], body: &impl Serialize) -> Answer<T> {
     self.call(Method::PATCH, segments, body).await

@@ -158,6 +158,17 @@ impl Talks {
     self.held().iter().find(|(held, _)| held == name).map(|(_, talk)| talk.clone())
   }
 
+  /// The account of the newest talk held in a room that `supervisor` answers.
+  pub fn account_in(&self, room: i64, supervisor: &str) -> Option<i64> {
+    let held = self.held();
+
+    held
+      .iter()
+      .rev()
+      .find(|(_, talk)| talk.room == room && talk.supervisor == supervisor)
+      .map(|(_, talk)| talk.account)
+  }
+
   /// The talk let go, where it is the account's own.
   pub fn close(&self, room: i64, since: i64, account: i64) {
     let name = Self::name(room, since);
