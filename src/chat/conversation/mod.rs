@@ -1051,10 +1051,16 @@ impl Conversations {
       .and_then(|conv| conv.working.clone())
       .ok_or_else(|| format!("no round of {agent} is working to say this with"))?;
     let verb = send_verb(&said);
-    let via = said.via.or_else(|| match working.via.as_str() {
+    let mut via = said.via.or_else(|| match working.via.as_str() {
       "" => None,
       road => Some(road.to_owned()),
     });
+
+    // Words said aloud into a room whose own road is the record go out on it, whichever road the round was read on:
+    // the record alone takes a message before its sound.
+    if said.spoken.is_some() && receiver.roads().answering(chat_id, None).await? == Some(Road::Record) {
+      via = Some(Road::Record.key().to_owned());
+    }
 
     // The room's gates, as the round's own answer stood before them: silence, and the chain keeping the agent's
     // words off the service the room is answered on.

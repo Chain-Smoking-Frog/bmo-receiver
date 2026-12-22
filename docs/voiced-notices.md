@@ -343,7 +343,7 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
 - **A road that sends no voice note says so.** `speak` asks the room's road, as every send does, whether it performs
   `voice`, and is refused with the road's own sentence where it does not, so the agent says it in writing. A room's
   block leaves the entry out where its road does not perform `voice` (`docs/chat-mcp.md`, 「One list in every room」).
-- **In a room on the record alone the words stand first.** Where the road answering is the room's record, the receiver
+- **In a room whose own road is the record the words stand first.** There, whichever road the round was read on, the receiver
   hands the engine the words, keeps them as the message, names the speech that line and answers `speak`, without
   waiting for the sound. The sound is added to the same message once made, the screens are told, and the room's other
   providers are then carried the voice note. Where the speech fails or does not end in time, the message loses its

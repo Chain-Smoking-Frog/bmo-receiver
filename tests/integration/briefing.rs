@@ -1314,11 +1314,11 @@ async fn record_room() -> Owner {
   owner
 }
 
-// A `speak` into that room from a round read on the record, as a live talk's round is, which answers at once.
-async fn said_on_record(owner: &Owner, words: &str) -> Value {
+// A `speak` into that room from a round read on `via`, which answers without waiting for its sound.
+async fn said_into(owner: &Owner, via: &str, words: &str) -> Value {
   let asker = Asker {
     room: Some(ROOM),
-    via: Some("record".to_owned()),
+    via: Some(via.to_owned()),
     agent_name: Some(AGENT.to_owned()),
     by: Some(format!("chat:{OWNER}")),
     ..Asker::default()
@@ -1347,10 +1347,19 @@ async fn sounds(owner: &Owner) -> Vec<String> {
 
 #[tokio::test]
 async fn in_a_record_room_speak_shows_its_words_at_once_and_adds_the_sound_to_the_same_message() {
+  words_stand_before_the_sound("record").await;
+}
+
+#[tokio::test]
+async fn a_round_read_on_a_chat_service_speaks_into_a_record_room_without_waiting_for_the_sound() {
+  words_stand_before_the_sound("road-a").await;
+}
+
+async fn words_stand_before_the_sound(via: &str) {
   const WORDS: &str = "Here before my voice is.";
 
   let owner = record_room().await;
-  let said = said_on_record(&owner, WORDS).await;
+  let said = said_into(&owner, via, WORDS).await;
 
   assert!(said.get("refusal").is_none(), "{said}");
 
@@ -1382,7 +1391,7 @@ async fn in_a_record_room_words_whose_sound_fails_are_left_written_and_carried_s
   const WORDS: &str = "This one never gets a sound.";
 
   let owner = record_room().await;
-  let said = said_on_record(&owner, WORDS).await;
+  let said = said_into(&owner, "record", WORDS).await;
 
   assert!(said.get("refusal").is_none(), "{said}");
 
@@ -1406,7 +1415,7 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
 
   live.row.insert("liveVoice".to_owned(), json!(7));
   owner.standing.agency.registering(vec![live]);
-  said_on_record(&owner, "Before the talk.").await;
+  said_into(&owner, "record", "Before the talk.").await;
   owner.standing.receiver.live_talks().open(
     1,
     Talk {
@@ -1419,7 +1428,7 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
       order: Default::default(),
     },
   );
-  said_on_record(&owner, "In the talk.").await;
+  said_into(&owner, "record", "In the talk.").await;
 
   let asked: Vec<_> = speeches(&owner).iter().map(|one| (one.service, one.service_account)).collect();
 
