@@ -138,12 +138,7 @@ and when a room sees it typing.
   - **The rest is the provider's:** who sent it by number, when, its words, what it answers, the road it came by,
     the person's account whose messenger account heard it where the road read through one
     (`docs/receiver.md`, 「A room read through a person's account」), and its album.
-- **An agent can scan the whole archive,** newest to oldest, with its `archive_scan` tool (`bmo archive scan` under
-  it), or read one message by its number with its `id`.
-- **A scan answers under the standing ceiling on what a verb returns**: the messages that fit, a long one cut in
-  place, and the id to carry on from, while `--id` hands back the one message it names whole.
-
-## A sender matched to the room's members
+## A sender matched to the room's members## A sender matched to the room's members
 
 - **A message's sender is the person the room's member list names,** under the number the room's own road gives
   that person, so the face the console draws beside a message, the member sheet (`docs/api.md`, 「Rooms」) and the

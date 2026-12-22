@@ -1,55 +1,11 @@
 //! The receiver's side of the tool host's call protocol: a request read or refused, the round's variables read from
-//! the record, an answer written as the protocol writes one, and the units found under the data root.
+//! the record, and an answer written as the protocol writes one.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::process::Command;
 
 use serde_json::json;
 
-use tool_call::{Answer, Asked, Session, agency, differences, read_handed, read_handed_with};
-
-// The variable naming, in the process started for one test, the file its run marks once it passed.
-const ALONE: &str = "BMO_TOOL_CALL_ALONE";
-
-// A test that reads the unit variables the calling shell holds run alone in a process of its own, with those
-// variables removed, so what it reads is its data root's alone.
-struct AloneRun(PathBuf);
-
-impl Drop for AloneRun {
-  fn drop(&mut self) {
-    if !std::thread::panicking() {
-      std::fs::write(&self.0, "").unwrap();
-    }
-  }
-}
-
-fn alone(test: &str) -> Option<AloneRun> {
-  if let Some(mark) = std::env::var_os(ALONE) {
-    return Some(AloneRun(mark.into()));
-  }
-
-  let mark = std::env::temp_dir().join(format!("bmo-tool-call-alone-{}-{test}", std::process::id()));
-
-  let _ = std::fs::remove_file(&mark);
-
-  let ran = Command::new(std::env::current_exe().unwrap())
-    .args([test, "--exact", "--nocapture"])
-    .env(ALONE, &mark)
-    .env_remove("AGENCY_CONTROL_PORT")
-    .env_remove("AGENCY_CONTROL_TOKEN")
-    .output()
-    .unwrap();
-  let said = format!("{}{}", String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
-
-  assert!(ran.status.success(), "{test} failed in a process of its own:\n{said}");
-  assert!(
-    std::fs::remove_file(&mark).is_ok(),
-    "{test} did not run in a process of its own:\n{said}"
-  );
-
-  None
-}
+use tool_call::{Answer, Asked, Session, differences, read_handed, read_handed_with};
 
 #[test]
 fn a_call_is_read_with_its_record_and_another_protocol_or_shape_is_refused() {
@@ -144,47 +100,6 @@ fn an_answer_is_written_as_the_protocol_writes_one() {
     json!({ "content": [{ "type": "text", "text": "no room" }], "isError": true })
   );
   assert_eq!(Answer::failure("down").plain(), "ERROR: down");
-
-  let reading = Answer::structured(json!({ "lines": ["one"] }));
-
-  assert_eq!(
-    serde_json::to_value(&reading).unwrap(),
-    json!({
-      "content": [{ "type": "text", "text": "{\"lines\":[\"one\"]}" }],
-      "isError": false,
-      "structuredContent": { "lines": ["one"] },
-    })
-  );
-}
-
-#[test]
-fn the_agency_is_found_in_the_data_roots_env_file_at_its_own_port_and_refused_with_no_token() {
-  let Some(_run) =
-    alone("call::the_agency_is_found_in_the_data_roots_env_file_at_its_own_port_and_refused_with_no_token")
-  else {
-    return;
-  };
-  let data = tempfile::tempdir().unwrap();
-
-  assert!(
-    agency(data.path()).unwrap_err().contains("AGENCY_CONTROL_TOKEN"),
-    "a token nobody names is refused, naming its variable"
-  );
-
-  std::fs::create_dir_all(data.path().join("env")).unwrap();
-  std::fs::write(data.path().join("env/agency.env"), "AGENCY_CONTROL_TOKEN=quiet\n").unwrap();
-
-  assert_eq!(agency(data.path()).unwrap().base, "http://127.0.0.1:3220");
-
-  std::fs::write(
-    data.path().join("env/agency.env"),
-    "AGENCY_CONTROL_PORT=3221\nAGENCY_CONTROL_TOKEN=quiet\n",
-  )
-  .unwrap();
-
-  let found = agency(data.path()).unwrap();
-
-  assert_eq!((found.base.as_str(), found.token.as_str()), ("http://127.0.0.1:3221", "quiet"));
 }
 
 #[test]

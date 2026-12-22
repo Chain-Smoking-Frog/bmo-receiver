@@ -4,8 +4,7 @@
 use std::path::PathBuf;
 
 use bmo_chat_client::FileBody;
-use room_calls::reach::{OUTSIDE, Reach};
-use serde_json::json;
+use room_calls::reach::Reach;
 
 struct Scratch(PathBuf);
 
@@ -97,24 +96,5 @@ fn a_caller_keeping_the_machine_whole_reaches_every_path_and_streams_from_the_di
   assert!(
     matches!(ground.carried(&text(&held)).unwrap(), FileBody::Stored(file) if file.path() == held),
     "a send that may reach the machine carries the file from its disk, not from memory"
-  );
-}
-
-#[test]
-fn the_answer_names_the_reach() {
-  let kept = Reach::of(&json!({ "account": 7, "administrator": false, "folders": ["/srv/home/7"] }));
-
-  assert!(!kept.keeps_machine());
-  assert_eq!(
-    kept.read("/etc/passwd").expect_err("one folder reaches nowhere else").kind(),
-    std::io::ErrorKind::PermissionDenied
-  );
-
-  let whole = Reach::of(&json!({ "account": 1, "administrator": true }));
-
-  assert!(whole.keeps_machine(), "the account that keeps the machine is answered no folders");
-  assert_eq!(
-    OUTSIDE, "the path is not one of the caller's own",
-    "the refusal says nothing of the file it refused"
   );
 }

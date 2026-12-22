@@ -91,21 +91,6 @@ impl Service {
     }
   }
 
-  /// One `POST` to the receiver under the agency's key or its token, answered within `within`, answering the JSON the route answered
-  /// with, or why the receiver did not do it: no key or token, nothing answering, no answer in time, or the route's own
-  /// refusal.
-  pub async fn post(&self, path: &str, body: &Value, within: Duration) -> Result<Value, String> {
-    let (status, said) = self.post_answered(path, body, within).await?;
-
-    if (200..300).contains(&status) {
-      return Ok(said);
-    }
-
-    let why = said.get("error").and_then(Value::as_str).unwrap_or("no reason given");
-
-    Err(format!("the receiver refused {path} ({status}): {why}"))
-  }
-
   /// One `POST` to the receiver under the agency's key or its token ([`sent_under`]), waited on until the receiver answers, the connection fails or
   /// `within` has passed: the status and the JSON the route answered with, whatever the status, or why nothing
   /// answered.

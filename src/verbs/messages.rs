@@ -1,7 +1,6 @@
 //! What the receiver puts into a room for an agent's own round (docs/messages.md, 「What an agent can send
 //! back」): a reaction, a pin, a sticker, pictures and files, none of them carrying words, since the agent's words
-//! go into a room only as its round's message; and a procedure document as one room may use it. Each answers the
-//! lines it prints.
+//! go into a room only as its round's message. Each answers the lines it prints.
 
 use std::path::{Path, PathBuf};
 
@@ -9,7 +8,6 @@ use bmo_chat_client::{
   AlbumItem, ChatSend, ChatSendRequest, ChatSticker, FileBody, FileItem, MissedPictureReason,
 };
 use reqwest::Client;
-use room_calls::procedures;
 
 use receiver_policy::files::FILES;
 
@@ -679,23 +677,4 @@ async fn fetched(address: &str) -> Result<Vec<u8>, String> {
   } else {
     Ok(std::fs::read(address).unwrap_or_default())
   }
-}
-
-/// A procedure document as the room it is read in may use it: the sections and lines for a verb that room's
-/// road does not perform left out, as `room-calls` holds a document to the verbs. A read made outside any room
-/// has no road to hold the document to, and reads it whole. A name that is no procedure is refused rather than
-/// read.
-pub async fn procedure(
-  sends: &Sends,
-  tree: &Path,
-  name: &str,
-  chat_id: Option<i64>,
-) -> Result<Vec<String>, VerbError> {
-  let text = procedures::written(tree, name).map_err(VerbError::Refused)?;
-  let can = match chat_id {
-    Some(chat_id) => Some(sends.answering_can(chat_id).await?),
-    None => None,
-  };
-
-  Ok(vec![procedures::as_used(&text, can.as_deref()).map_err(VerbError::Refused)?])
 }

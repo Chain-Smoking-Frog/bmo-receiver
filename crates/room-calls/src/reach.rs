@@ -50,16 +50,6 @@ impl Reach {
     Self(bmo_app_transport::Ground::Own(folders))
   }
 
-  /// The reach the receiver's answer for an account gives: the machine whole where it says the caller keeps
-  /// the machine, those folders otherwise.
-  pub fn of(answer: &Value) -> Self {
-    if answer.get("administrator").and_then(Value::as_bool) == Some(true) {
-      return Self::whole_machine();
-    }
-
-    Self::own(folders(answer))
-  }
-
   /// Whether this caller reaches every folder, which is what lets a send carry a file from the disk as it
   /// goes instead of holding its bytes here first.
   pub fn keeps_machine(&self) -> bool {

@@ -57,7 +57,7 @@ async fn a_receiver_with_no_token_is_not_asked() {
     return;
   }
 
-  let asked = Service::default().post(SENDS_PATH, &Value::Null, HANDED_WITHIN).await;
+  let asked = Service::default().post_answered(SENDS_PATH, &Value::Null, HANDED_WITHIN).await;
 
   assert!(asked.unwrap_err().contains(TOKEN_VARIABLE));
 }

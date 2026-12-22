@@ -38,17 +38,6 @@ impl Answer {
     }
   }
 
-  /// An object as a tool with an output schema answers it: the object, and the same object as its text.
-  pub fn structured(object: Value) -> Self {
-    Self {
-      content: vec![Content::Text {
-        text: object.to_string(),
-      }],
-      is_error: false,
-      structured: Some(object),
-    }
-  }
-
   /// A tool that could not reach what it answers out of: the reason, marked as an error.
   pub fn failure(reason: impl std::fmt::Display) -> Self {
     Self::refusal(format!("ERROR: {reason}"))
