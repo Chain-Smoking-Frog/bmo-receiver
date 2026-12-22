@@ -3052,7 +3052,6 @@ version = "0.0.0"
 dependencies = [
  "axum",
  "room-calls",
- "serde",
  "serde_json",
  "tempfile",
  "tokio",

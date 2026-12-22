@@ -12,5 +12,5 @@ pub use answer::{Answer, Content, arguments};
 pub use handed::{
   Asked, Handed, PROTOCOL, answer_calls, answer_standard_io, read_handed, read_handed_with,
 };
-pub use manifest::{Entry, MadeSchema, differences, input_schema};
+pub use manifest::{Entry, differences, input_schema};
 pub use session::Session;
