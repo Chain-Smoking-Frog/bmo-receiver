@@ -1,7 +1,7 @@
 //! What a room keeps stays in that room (docs/room-files.md).
 
 use std::fs::Permissions;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use bmo_chat_client::{FileBody, MessageFile};
@@ -66,6 +66,7 @@ async fn a_file_filed_over_a_merged_one_leaves_its_other_name_as_it_was() {
   std::fs::write(&senders, b"new").unwrap();
 
   let usual = mode(&held);
+  let spooled = std::fs::metadata(&held).unwrap().ino();
 
   std::fs::set_permissions(&senders, Permissions::from_mode(0o400)).unwrap();
 
@@ -93,6 +94,7 @@ async fn a_file_filed_over_a_merged_one_leaves_its_other_name_as_it_was() {
 
     replaced(&folder, &path, &other);
     assert_eq!(mode(&path), usual, "{case}");
+    assert_eq!(std::fs::metadata(&path).unwrap().ino() == spooled, case == "linked", "{case}");
 
     // Again, as a spool file already stands there under its own inode.
     file.filed_at(&path, &spool).await.unwrap();
@@ -118,6 +120,8 @@ async fn a_forms_file_filed_over_a_merged_one_leaves_its_other_name_as_it_was() 
 
   file.filed_at(&path, &root.spool()).await.unwrap();
   replaced(&folder, &path, &other);
+  // Under `incoming/` and where it is filed.
+  assert_eq!(std::fs::metadata(&path).unwrap().nlink(), 2);
 
   file.filed_at(&path, &root.spool()).await.unwrap();
   replaced(&folder, &path, &other);
