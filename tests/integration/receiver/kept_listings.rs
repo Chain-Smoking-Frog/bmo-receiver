@@ -249,10 +249,7 @@ fn each_reading_holds_its_own_answer_where_the_listing_does_not_stand_ready() {
     "who hears a round, and who governs the room, are judged off a listing within its span alone"
   );
   assert_eq!(
-    (
-      Asked::By("the route /rooms/{roomId}/leaders").holds(),
-      Asked::Matching.holds(),
-    ),
+    (Asked::By("the route /rooms/{roomId}/leaders").holds(), Asked::Matching.holds(),),
     (Holds::Kept, Holds::Kept),
     "every other reading answers what stands kept and calls nobody in beyond it"
   );

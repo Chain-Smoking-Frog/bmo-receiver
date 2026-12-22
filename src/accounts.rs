@@ -560,9 +560,7 @@ pub async fn agents_private_room(receiver: &Receiver, agent: &str) -> Option<i64
 pub async fn agents_or_deployments_private_room(receiver: &Receiver, agent: &str) -> Option<i64> {
   match concerned_with(receiver, agent).await {
     Concerned::Account(_) => agents_private_room(receiver, agent).await,
-    Concerned::Administrator => {
-      agents_private_room(receiver, &receiver.default_answerer()).await
-    }
+    Concerned::Administrator => agents_private_room(receiver, &receiver.default_answerer()).await,
   }
 }
 
