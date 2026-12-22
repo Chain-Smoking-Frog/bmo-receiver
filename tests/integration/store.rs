@@ -109,44 +109,7 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
   assert_eq!(migrate(db).await.unwrap(), Migrator::migrations().len());
   assert_eq!(database.texts(SCHEMA_TABLES).await, MADE);
   assert_eq!(migrate(db).await.unwrap(), 0, "a migrated database has nothing left to run");
-  assert_eq!(
-    database.texts(RECORDED).await,
-    [
-      BASELINE,
-      ROOM_GRANTS,
-      NO_ROOM_TONES,
-      ROOM_SUPERVISORS_OFF,
-      ADDED_ROOMS,
-      ROOM_KEEPING,
-      MESSAGE_READER,
-      PERSON_ACCOUNTS,
-      ROOM_MOVES,
-      UNDELIVERED,
-      ROOM_MOVES_BARE,
-      LISTINGS,
-      UNDELIVERED_FILES,
-      ROOM_PROGRAMS,
-      READ_COUNTS,
-      ADDED_BY,
-      UNLISTED_ROOMS,
-      AVATAR_ROOMS,
-      QUOTED_PASSAGE,
-      INSTRUCTION_WHISPER,
-      ROOM_CONTEXTS_DROPPED,
-      INSTRUCTION_TABLES_DROPPED,
-      SESSION_NOTES_DROPPED,
-      MESSAGE_CAPTION,
-      MESSAGE_FILE_STATE,
-      MESSAGE_PLACE,
-      INSTRUCTION_ATTEMPTS,
-      INSTRUCTION_WHISPER_DROPPED,
-      HEARD_SPEAKER,
-      VOICE_LINKS,
-      HELD_ROOMS,
-      FEDERATION,
-      ANSWER_WATCHES
-    ]
-  );
+  assert_eq!(database.texts(RECORDED).await, VERSIONS);
 
   Migrator::down(db, None).await.unwrap();
   assert_eq!(database.texts(SCHEMA_TABLES).await, [RECORD_TABLE]);
@@ -256,6 +219,42 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
+const VERSIONS: [&str; 33] = [
+  BASELINE,
+  ROOM_GRANTS,
+  NO_ROOM_TONES,
+  ROOM_SUPERVISORS_OFF,
+  ADDED_ROOMS,
+  ROOM_KEEPING,
+  MESSAGE_READER,
+  PERSON_ACCOUNTS,
+  ROOM_MOVES,
+  UNDELIVERED,
+  ROOM_MOVES_BARE,
+  LISTINGS,
+  UNDELIVERED_FILES,
+  ROOM_PROGRAMS,
+  READ_COUNTS,
+  ADDED_BY,
+  UNLISTED_ROOMS,
+  AVATAR_ROOMS,
+  QUOTED_PASSAGE,
+  INSTRUCTION_WHISPER,
+  ROOM_CONTEXTS_DROPPED,
+  INSTRUCTION_TABLES_DROPPED,
+  SESSION_NOTES_DROPPED,
+  MESSAGE_CAPTION,
+  MESSAGE_FILE_STATE,
+  MESSAGE_PLACE,
+  INSTRUCTION_ATTEMPTS,
+  INSTRUCTION_WHISPER_DROPPED,
+  HEARD_SPEAKER,
+  VOICE_LINKS,
+  HELD_ROOMS,
+  FEDERATION,
+  ANSWER_WATCHES,
+];
+
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
 
 // Every column and index of the schema but the record's, in one line.
@@ -303,87 +302,13 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
   assert_eq!(migrate(db).await.unwrap(), 32);
-  assert_eq!(
-    database.texts(RECORDED).await,
-    [
-      BASELINE,
-      ROOM_GRANTS,
-      NO_ROOM_TONES,
-      ROOM_SUPERVISORS_OFF,
-      ADDED_ROOMS,
-      ROOM_KEEPING,
-      MESSAGE_READER,
-      PERSON_ACCOUNTS,
-      ROOM_MOVES,
-      UNDELIVERED,
-      ROOM_MOVES_BARE,
-      LISTINGS,
-      UNDELIVERED_FILES,
-      ROOM_PROGRAMS,
-      READ_COUNTS,
-      ADDED_BY,
-      UNLISTED_ROOMS,
-      AVATAR_ROOMS,
-      QUOTED_PASSAGE,
-      INSTRUCTION_WHISPER,
-      ROOM_CONTEXTS_DROPPED,
-      INSTRUCTION_TABLES_DROPPED,
-      SESSION_NOTES_DROPPED,
-      MESSAGE_CAPTION,
-      MESSAGE_FILE_STATE,
-      MESSAGE_PLACE,
-      INSTRUCTION_ATTEMPTS,
-      INSTRUCTION_WHISPER_DROPPED,
-      HEARD_SPEAKER,
-      VOICE_LINKS,
-      HELD_ROOMS,
-      FEDERATION,
-      ANSWER_WATCHES
-    ]
-  );
+  assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
 
   // A second start finds every migration recorded and changes nothing.
   assert_eq!(migrate(db).await.unwrap(), 0);
-  assert_eq!(
-    database.texts(RECORDED).await,
-    [
-      BASELINE,
-      ROOM_GRANTS,
-      NO_ROOM_TONES,
-      ROOM_SUPERVISORS_OFF,
-      ADDED_ROOMS,
-      ROOM_KEEPING,
-      MESSAGE_READER,
-      PERSON_ACCOUNTS,
-      ROOM_MOVES,
-      UNDELIVERED,
-      ROOM_MOVES_BARE,
-      LISTINGS,
-      UNDELIVERED_FILES,
-      ROOM_PROGRAMS,
-      READ_COUNTS,
-      ADDED_BY,
-      UNLISTED_ROOMS,
-      AVATAR_ROOMS,
-      QUOTED_PASSAGE,
-      INSTRUCTION_WHISPER,
-      ROOM_CONTEXTS_DROPPED,
-      INSTRUCTION_TABLES_DROPPED,
-      SESSION_NOTES_DROPPED,
-      MESSAGE_CAPTION,
-      MESSAGE_FILE_STATE,
-      MESSAGE_PLACE,
-      INSTRUCTION_ATTEMPTS,
-      INSTRUCTION_WHISPER_DROPPED,
-      HEARD_SPEAKER,
-      VOICE_LINKS,
-      HELD_ROOMS,
-      FEDERATION,
-      ANSWER_WATCHES
-    ]
-  );
+  assert_eq!(database.texts(RECORDED).await, VERSIONS);
 }
 
 #[tokio::test]

@@ -98,6 +98,6 @@ async fn a_request_is_refused_before_any_seed_is_spent() {
 }
 
 #[tokio::test]
-async fn the_published_chain_answers_a_commitment_and_a_result_the_method_does_not_draw_is_refused() {
+async fn the_published_chain_answers_its_commitment() {
   assert_eq!(commitment_of(SEED), COMMITMENT, "{SEED}");
 }

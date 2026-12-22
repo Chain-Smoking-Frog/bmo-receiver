@@ -248,31 +248,24 @@ async fn a_member_takes_back_the_invite_it_issued() {
 }
 
 #[tokio::test]
-async fn a_member_who_leaves_is_gone_from_both_sides() {
-  let (host, guest, room, there) = pair().await;
-  let guests = guest.account(GUESTS).to_string();
+async fn an_account_that_leaves_or_is_taken_out_is_gone_from_every_server() {
+  for leaves in [true, false] {
+    let (host, guest, room, there) = pair().await;
+    let guests = guest.account(GUESTS).to_string();
 
-  assert_eq!(changed(&guest, there, GUESTS, ("POST", "/leave"), json!({})).await, made_it());
-  settled(&host, &guest).await;
+    if leaves {
+      assert_eq!(changed(&guest, there, GUESTS, ("POST", "/leave"), json!({})).await, made_it());
+    } else {
+      let path = format!("/rooms/{there}/accounts/{GUESTS}?by={GUESTS}");
+      let (status, answer) = asked(&guest, "DELETE", &path, "application/json", String::new()).await;
+      assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    }
+    settled(&host, &guest).await;
 
-  let seen = view(&host, room).await;
-  assert!(member(&seen, &guests).is_none(), "{seen}");
-  assert_eq!(seen["servers"], json!([host.name]));
-}
-
-#[tokio::test]
-async fn an_account_taken_out_of_the_room_leaves_it_for_every_server() {
-  let (host, guest, room, there) = pair().await;
-  let guests = guest.account(GUESTS).to_string();
-
-  let path = format!("/rooms/{there}/accounts/{GUESTS}?by={GUESTS}");
-  let (status, answer) = asked(&guest, "DELETE", &path, "application/json", String::new()).await;
-  assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
-  settled(&host, &guest).await;
-
-  let seen = view(&host, room).await;
-  assert!(member(&seen, &guests).is_none(), "{seen}");
-  assert_eq!(seen["servers"], json!([host.name]));
-  let named = format!(r#"SELECT count(*) AS "n" FROM "room_supervisors" WHERE "chat_id" = {there}"#);
-  assert_eq!(counted(&guest, named).await, 0);
+    let seen = view(&host, room).await;
+    assert!(member(&seen, &guests).is_none(), "leaves {leaves}: {seen}");
+    assert_eq!(seen["servers"], json!([host.name]), "leaves {leaves}");
+    let named = format!(r#"SELECT count(*) AS "n" FROM "room_supervisors" WHERE "chat_id" = {there}"#);
+    assert_eq!(counted(&guest, named).await, 0, "leaves {leaves}");
+  }
 }

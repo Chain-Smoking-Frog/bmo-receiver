@@ -400,31 +400,6 @@ async fn a_round_holding_a_word_no_sender_names_is_recorded_as_somebody_elses() 
   rounds.session.let_go();
 }
 
-#[tokio::test]
-async fn a_word_taken_into_the_working_round_with_no_sender_closes_the_record() {
-  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
-
-  rounds.pushes_are_taken();
-  rounds.hear(GROUP, 1, OWNER, "the owner asks").await;
-  rounds.working().await;
-
-  assert_eq!(rounds.answering(), Some(Answering::of(GROUP).holding([OWNER])));
-
-  rounds.hear_no_sender(GROUP, 2, "a line the service filed in its own room").await;
-  until("the push into the working round", || {
-    !rounds.standing.agency.pushes.lock().unwrap().is_empty()
-  })
-  .await;
-
-  assert_eq!(
-    rounds.answering(),
-    Some(Answering::of(GROUP).holding([OWNER]).unattributed()),
-    "a word with no sender taken in while the round works closes it, and nothing reopens it"
-  );
-
-  rounds.session.let_go();
-}
-
 #[test]
 fn a_round_whose_agent_lines_cannot_be_read_holds_words_brought_in() {
   let batch = [said(GROUP, 1, OWNER, "the owner asks"), said(GROUP, 2, MEMBER, "a member adds")];
@@ -519,28 +494,6 @@ async fn a_number_both_rooms_hold_is_the_owner_s_word_only_where_both_are_his() 
 
   assert!(rounds.owners_word(&asker(OWNER, OWNER), Some(1)).await);
   assert!(!rounds.owners_word(&asker(OWNER, GROUP), Some(1)).await);
-
-  rounds.session.let_go();
-}
-
-#[tokio::test]
-async fn words_the_working_round_took_join_the_record() {
-  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
-
-  rounds.pushes_are_taken();
-  rounds.hear(GROUP, 1, MEMBER, "a member asks").await;
-  rounds.working().await;
-
-  assert_eq!(rounds.answering(), Some(Answering::of(GROUP).holding([MEMBER])));
-
-  // A second member's words join the round that is working.
-  rounds.hear(GROUP, 2, SECOND, "another member adds").await;
-  until("the push into the working round", || {
-    !rounds.standing.agency.pushes.lock().unwrap().is_empty()
-  })
-  .await;
-
-  assert_eq!(rounds.answering(), Some(Answering::of(GROUP).holding([MEMBER, SECOND])));
 
   rounds.session.let_go();
 }

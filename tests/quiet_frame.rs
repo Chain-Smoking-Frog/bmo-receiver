@@ -23,29 +23,29 @@ fn notice(publisher: &str) -> Notice {
 }
 
 #[test]
-fn a_row_with_a_publisher_is_one_line_tagged_with_it() {
-  assert_eq!(line(&notice("research")), format!("[research]{TIME}: {NOTE}"));
-}
+fn a_row_is_one_line_tagged_with_its_publisher_then_its_room_then_again() {
+  let rows = [
+    (notice("research"), format!("[research]{TIME}: {NOTE}")),
+    (
+      Notice {
+        names_room: true,
+        ..notice("job")
+      },
+      format!("[job][room:-500]{TIME}: {NOTE}"),
+    ),
+    (
+      Notice {
+        names_room: true,
+        again: true,
+        ..notice("queue")
+      },
+      format!("[queue][room:-500][again]{TIME}: {NOTE}"),
+    ),
+  ];
 
-#[test]
-fn a_row_in_another_room_than_the_agents_private_one_names_it() {
-  let other = Notice {
-    names_room: true,
-    ..notice("job")
-  };
-
-  assert_eq!(line(&other), format!("[job][room:-500]{TIME}: {NOTE}"));
-}
-
-#[test]
-fn a_row_handed_before_carries_its_tag_after_the_room() {
-  let both = Notice {
-    names_room: true,
-    again: true,
-    ..notice("queue")
-  };
-
-  assert_eq!(line(&both), format!("[queue][room:-500][again]{TIME}: {NOTE}"));
+  for (row, written) in rows {
+    assert_eq!(line(&row), written);
+  }
 }
 
 #[test]

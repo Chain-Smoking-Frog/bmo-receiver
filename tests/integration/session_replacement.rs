@@ -222,67 +222,40 @@ async fn a_head_the_agency_says_moved_replaces_the_session_once_the_round_that_f
 }
 
 #[tokio::test]
-async fn a_replacement_the_agency_says_it_owes_is_left_to_the_agency() {
-  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+async fn a_replacement_the_agency_owes_or_made_is_left_to_the_agency() {
+  let changes: [(&str, fn(&StandInSession)); 2] = [
+    ("reload: a prompt document", |session| {
+      session.prefix_changed("reload: a prompt document")
+    }),
+    ("the model moved", |session| session.now_on_model("model-b")),
+  ];
 
-  unified.round(1, "the first words").await;
-  unified.session.prefix_changed("reload: a prompt document");
-  unified.session.replacement_owed("reload: a prompt document");
-  unified.round(2, "the second words").await;
+  for (owed, change) in changes {
+    let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
 
-  assert_eq!(unified.handover_lines().await, 0, "no handover is told");
-  assert!(unified.standing.agency.ended().is_empty(), "the agency makes the replacement");
+    unified.round(1, "the first words").await;
+    change(&unified.session);
+    unified.session.replacement_owed(owed);
+    unified.round(2, "the second words").await;
 
-  let prompts = unified.session.prompts();
+    assert_eq!(unified.handover_lines().await, 0, "{owed}: no handover is told");
+    assert!(unified.standing.agency.ended().is_empty(), "{owed}: the agency makes the replacement");
 
-  assert_eq!(prompts.len(), 2, "no handoff is asked: {prompts:?}");
-  assert_eq!(owed_replacement(unified.scratch.db(), AGENT).await.unwrap(), None);
-}
+    let prompts = unified.session.prompts();
 
-#[tokio::test]
-async fn a_head_the_agency_replaced_the_session_for_replaces_nothing_again() {
-  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+    assert_eq!(prompts.len(), 2, "{owed}: no handoff is asked: {prompts:?}");
+    assert_eq!(owed_replacement(unified.scratch.db(), AGENT).await.unwrap(), None, "{owed}");
 
-  unified.round(1, "the first words").await;
-  unified.session.prefix_changed("reload: a prompt document");
-  unified.session.replacement_owed("reload: a prompt document");
-  unified.round(2, "the second words").await;
-  unified.session.replacement_made();
-  unified.round(3, "the third words").await;
+    unified.session.replacement_made();
+    unified.round(3, "the third words").await;
 
-  assert!(
-    unified.standing.agency.ended().is_empty(),
-    "the reason the last send stood on moves nothing"
-  );
-  assert_eq!(unified.session.prompts().len(), 3, "{:?}", unified.session.prompts());
-  assert_eq!(owed_replacement(unified.scratch.db(), AGENT).await.unwrap(), None);
-}
-
-#[tokio::test]
-async fn a_moved_model_the_agency_owes_a_replacement_for_is_not_replaced_by_the_receiver() {
-  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
-
-  unified.round(1, "the first words").await;
-  unified.session.now_on_model("model-b");
-  unified.session.replacement_owed("the model moved");
-  unified.round(2, "the second words").await;
-
-  assert!(unified.standing.agency.ended().is_empty(), "the agency makes the replacement");
-  assert_eq!(
-    unified.session.prompts().len(),
-    2,
-    "no handoff is asked: {:?}",
-    unified.session.prompts()
-  );
-
-  unified.session.replacement_made();
-  unified.round(3, "the third words").await;
-
-  assert!(
-    unified.standing.agency.ended().is_empty(),
-    "the model the last send went on moves nothing"
-  );
-  assert_eq!(unified.session.prompts().len(), 3, "{:?}", unified.session.prompts());
+    assert!(
+      unified.standing.agency.ended().is_empty(),
+      "{owed}: what the last send stood on moves nothing"
+    );
+    assert_eq!(unified.session.prompts().len(), 3, "{owed}: {:?}", unified.session.prompts());
+    assert_eq!(owed_replacement(unified.scratch.db(), AGENT).await.unwrap(), None, "{owed}");
+  }
 }
 
 #[tokio::test]

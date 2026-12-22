@@ -1088,42 +1088,6 @@ async fn the_rest_silences_a_room_only_for_an_agent_whose_own_road_it_closes() {
 }
 
 #[tokio::test]
-async fn a_chat_service_member_with_an_account_calls_their_own_supervisor_into_a_group_room_by_name() {
-  let (scratch, _data, standing) = stood(&[-161]).await;
-  let member = 9411;
-
-  standing.web.linking(member, "81".to_owned());
-
-  let mut own = registration("agent-c", "Agent C", vec!["agent-c"], None);
-  own.row.insert("ownerAccount".to_owned(), json!(81));
-  standing
-    .agency
-    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), own]);
-  everyone_heard(&scratch).await;
-
-  // Words the chat service carrying the room handed over are a member's: the call reaches the member's own
-  // supervisor with no grant, though the room names the default answerer alone.
-  standing
-    .receiver
-    .message(&inbound(-161, 1, member, "agent-c, sum this up"), &Context::default(), room())
-    .await
-    .unwrap();
-
-  let woken = standing.taken.handed();
-
-  assert_eq!(woken.len(), 1, "{woken:?}");
-  assert_eq!(woken[0].message_id, 1);
-
-  // A word that does not name it wakes it not.
-  standing
-    .receiver
-    .message(&inbound(-161, 2, member, "thanks all"), &Context::default(), room())
-    .await
-    .unwrap();
-  assert_eq!(standing.taken.handed().len(), 1);
-}
-
-#[tokio::test]
 async fn one_who_is_no_member_of_the_room_calls_no_supervisor_into_it() {
   let (scratch, _data, standing) = stood(&[-163]).await;
   let outsider = 9413;
@@ -1182,7 +1146,15 @@ async fn a_room_keeps_membership_as_the_call_right_though_it_names_supervisors()
   let woken = standing.taken.handed();
 
   assert_eq!(woken.len(), 1, "{woken:?}");
-  assert_eq!(woken[0].agent, "agent-c");
+  assert_eq!((woken[0].agent.as_str(), woken[0].message_id), ("agent-c", 1));
+
+  // A word that does not name it wakes it not.
+  standing
+    .receiver
+    .message(&inbound(-166, 2, member, "thanks all"), &Context::default(), room())
+    .await
+    .unwrap();
+  assert_eq!(standing.taken.handed().len(), 1);
 }
 
 // A supervisor with no account of its own in a room answers only in the owner's account, so where the room's

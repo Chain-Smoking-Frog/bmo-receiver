@@ -421,67 +421,59 @@ async fn an_agent_that_answers_in_a_room_is_written_its_member_and_a_room_nobody
   );
 }
 
-// The calls the agents' tools make, under the agency's key alone, on the lines the file declares for it and the tuple
-// an account's own person object is written with.
+// The calls the agents' tools make under the agency's key and this binary's commands make under the command line's,
+// each under that key alone, on the lines the file declares for it and the tuple an account's own person object is
+// written with.
 #[tokio::test]
-async fn the_agencys_declared_lines_let_its_tools_calls_in_under_its_key_for_the_account_they_name() {
-  let (_scratch, front) = bench().await;
-  let web = &front.standing.web;
-
-  web.keying(KEY, "agency");
-  for line in bmo_receiver::designed::lines().unwrap() {
-    if line.subject == "service:agency" {
-      web.granting("agency", &line.relation, &line.object);
-    }
-  }
-  web.relating(relations::tuple(relations::user(PERSON), "owner", relations::person(PERSON)));
-
+async fn each_callers_declared_lines_let_its_calls_in_under_its_key_alone() {
   let owner = PERSON.to_string();
   let by = format!("/rooms?by={PERSON}");
   let account = format!("/accounts/{PERSON}/rooms?account={PERSON}");
-
-  for (method, path, headers) in [
-    ("GET", "/acting-account", vec![]),
-    ("GET", "/supervisors/agent-a/rooms", vec![]),
-    ("POST", "/sends", vec![]),
-    ("POST", "/rooms", vec![("owner-key", owner.as_str())]),
-    ("GET", by.as_str(), vec![]),
-    ("GET", account.as_str(), vec![]),
-    ("GET", "/default-answerer", vec![]),
-  ] {
-    let (status, body) = under(&front.routes, KEY, method, path, &headers).await;
-
-    assert!(let_in(status, &body), "{method} {path}: {status} {body}");
-  }
-}
-
-// The calls this binary's commands make in a shell, under the command line's key alone, on the lines the file declares
-// for it.
-#[tokio::test]
-async fn the_command_lines_declared_lines_let_its_shell_commands_calls_in_under_its_key() {
-  let (_scratch, front) = bench().await;
-  let web = &front.standing.web;
-
-  web.keying(KEY, "cli");
-  for line in bmo_receiver::designed::lines().unwrap() {
-    if line.subject == "service:cli" {
-      web.granting("cli", &line.relation, &line.object);
-    }
-  }
-  web.relating(relations::tuple(relations::user(PERSON), "owner", relations::person(PERSON)));
-
   let registration = format!("/rooms/{ROOM}/registration?by={PERSON}");
   let fills = format!("/rooms/{ROOM}/file-fills");
   let mends = format!("/rooms/{ROOM}/line-mends");
+  let owning = vec![("owner-key", owner.as_str())];
 
-  for (method, path) in [
-    ("GET", registration.as_str()),
-    ("POST", fills.as_str()),
-    ("POST", mends.as_str()),
-    ("POST", "/handovers/agent-a"),
-  ] {
-    let (status, body) = under(&front.routes, KEY, method, path, &[]).await;
+  let callers = [
+    (
+      "agency",
+      vec![
+        ("GET", "/acting-account", vec![]),
+        ("GET", "/supervisors/agent-a/rooms", vec![]),
+        ("POST", "/sends", vec![]),
+        ("POST", "/rooms", owning),
+        ("GET", by.as_str(), vec![]),
+        ("GET", account.as_str(), vec![]),
+        ("GET", "/default-answerer", vec![]),
+      ],
+    ),
+    (
+      "cli",
+      vec![
+        ("GET", registration.as_str(), vec![]),
+        ("POST", fills.as_str(), vec![]),
+        ("POST", mends.as_str(), vec![]),
+        ("POST", "/handovers/agent-a", vec![]),
+      ],
+    ),
+  ];
 
-    assert!(let_in(status, &body), "{method} {path}: {status} {body}");
+  for (unit, calls) in callers {
+    let (_scratch, front) = bench().await;
+    let web = &front.standing.web;
+
+    web.keying(KEY, unit);
+    for line in bmo_receiver::designed::lines().unwrap() {
+      if line.subject == format!("service:{unit}") {
+        web.granting(unit, &line.relation, &line.object);
+      }
+    }
+    web.relating(relations::tuple(relations::user(PERSON), "owner", relations::person(PERSON)));
+
+    for (method, path, headers) in calls {
+      let (status, body) = under(&front.routes, KEY, method, path, &headers).await;
+
+      assert!(let_in(status, &body), "{unit}: {method} {path}: {status} {body}");
+    }
   }
 }

@@ -379,28 +379,13 @@ async fn the_refusals_of_the_route_stay_first_whatever_round_is_carried() {
   // A supervisor with no owner account is still refused, and never handed the administrator to act as.
   front.standing.agency.registering(vec![agent(AGENT, None), agent(OWNED, None)]);
   front.standing.receiver.forget_agents();
+  front.standing.web.admin("1".to_owned());
 
   let (status, ownerless) = get(&front, &format!("/acting-account?supervisor={OWNED}")).await;
 
   assert_eq!(status, StatusCode::CONFLICT, "{ownerless}");
   assert_eq!(ownerless["code"], "no-owner-account");
-}
-
-#[tokio::test]
-async fn a_supervisor_with_no_owner_account_is_refused_rather_than_acting_as_the_administrator() {
-  let scratch = Scratch::new().await;
-  let front = stood(&scratch, OWNER).await;
-
-  // The supervisor owns no account, so it is never handed the administrator standing behind the web unit.
-  front.standing.agency.registering(vec![agent(AGENT, None)]);
-  front.standing.web.admin("1".to_owned());
-  front.standing.web.admin("1".to_owned());
-
-  let (status, ownerless) = get(&front, &format!("/acting-account?supervisor={AGENT}")).await;
-
-  assert_eq!(status, StatusCode::CONFLICT, "{ownerless}");
-  assert_eq!(ownerless["code"], "no-owner-account");
-  assert!(ownerless["error"].as_str().is_some_and(|why| why.contains(AGENT)), "{ownerless}");
+  assert!(ownerless["error"].as_str().is_some_and(|why| why.contains(OWNED)), "{ownerless}");
 }
 
 #[tokio::test]
