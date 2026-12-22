@@ -172,7 +172,7 @@ and when a room sees it typing.
   the room's road gave that agent, else the one its newest own words there are archived under, else its registration
   name. The owner's mark and the sender's name are not written.
 - **The time is at a fixed offset from UTC,** `[line] utc_offset_minutes` of `policy/chat-round.toml`, the month and
-  day, the hour and minute, whatever zone the machine is in. A message's is its `sent_at`.
+  day, the hour and minute and on a live part the second, whatever zone the machine is in. A message's is its `sent_at`.
 - **The words stand as written, indented after the first line.** Every later line of them begins with two spaces
   (`[line] indent`), so a line that opens with `[` or with a note word at the first column is always the system's.
   The notes stand at the first column right under the words, each on a line of its own: `file: <path>` or

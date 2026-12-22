@@ -11,7 +11,7 @@ use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::Uri;
+use axum::http::{StatusCode, Uri};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 
@@ -42,20 +42,22 @@ struct Book {
 }
 
 async fn stood(book: Book) -> String {
-  async fn answered(State(book): State<Book>, uri: Uri, body: Bytes) -> Json<Value> {
+  async fn answered(State(book): State<Book>, uri: Uri, body: Bytes) -> (StatusCode, Json<Value>) {
     let path = uri.path().to_owned();
     let said: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
 
     book.taken.lock().unwrap().push((path.clone(), said));
-    Json(
-      book
-        .answers
-        .lock()
-        .unwrap()
-        .get(&path)
-        .cloned()
-        .unwrap_or(json!({ "lines": ["sent"], "answered": true })),
-    )
+    let answer = book
+      .answers
+      .lock()
+      .unwrap()
+      .get(&path)
+      .cloned()
+      .unwrap_or(json!({ "lines": ["sent"], "answered": true }));
+    // An answer that carries a code is a route's refusal.
+    let status = if answer.get("code").is_some() { StatusCode::NOT_FOUND } else { StatusCode::OK };
+
+    (status, Json(answer))
   }
 
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -597,14 +599,17 @@ async fn a_voice_is_claimed_on_the_parts_route_in_the_rounds_own_room_where_none
   let data = tempdir().unwrap();
   write_env(data.path(), base);
   let session = record(data.path(), "agent-a", ROOM, "road-a", 1_000);
+  let route = format!("/rooms/{ROOM}/live-parts/900/claim");
+
+  book.answers.lock().unwrap().insert(route.clone(), json!({}));
 
   let answered = call(&session, "voice_claim", json!({ "message": "900", "name": "Jun" })).await;
 
   assert_eq!(schema_of("voice_claim.json"), input_schema::<VoiceClaimInput>());
   assert!(!answered.is_error, "{}", answered.plain());
-  let (route, body) = asked_of(&book);
+  let (asked, body) = asked_of(&book);
 
-  assert_eq!(route, format!("/rooms/{ROOM}/live-parts/900/claim"));
+  assert_eq!(asked, route);
   assert_eq!(
     body,
     json!({
@@ -612,4 +617,11 @@ async fn a_voice_is_claimed_on_the_parts_route_in_the_rounds_own_room_where_none
       "name": "Jun",
     }),
   );
+  let gone = "No part of a live talk is held under that message";
+
+  book.answers.lock().unwrap().insert(route, json!({ "code": "no-part", "error": gone }));
+
+  let refused = call(&session, "voice_claim", json!({ "message": "900" })).await;
+
+  assert!(refused.is_error && refused.plain().contains(gone), "{}", refused.plain());
 }

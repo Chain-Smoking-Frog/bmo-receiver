@@ -625,7 +625,17 @@ pub async fn claim_voice(
   let (status, said) =
     receiver.put_answered(&path, &body, CLAIMED_WITHIN).await.map_err(Unsent::Unreached)?;
 
-  answered(&path, status, &said).map(drop)
+  if (200..300).contains(&status) {
+    return Ok(());
+  }
+
+  Err(match said.get("error").and_then(Value::as_str) {
+    Some(refusal) => Unsent::Refused {
+      lines: Vec::new(),
+      refusal: refusal.to_owned(),
+    },
+    None => Unsent::Untaken(status),
+  })
 }
 
 /// What the receiver's answer to a send says of it: the lines it said, and the refusal it ended in.

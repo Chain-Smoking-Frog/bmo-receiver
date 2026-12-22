@@ -99,7 +99,8 @@ and an entry that road cannot carry is refused at the call and sends nothing.
 
 - **What the tool fills.** The run name, the room the round answers, the road it answers on and who set a send off
   are never typed by the agent: each call reads them for itself.
-  - No send has a default room: every entry names its room with `chat`, the round's own included. The room the
+  - No send has a default room: every send's entry names its room with `chat`, the round's own included, and
+    `voice_claim` alone takes the round's own where it names none. The room the
     round answers is told to the agent and never filled in for it.
 - **When it is read.** Every call reads the context afresh, never once when the tool starts.
 - **Outside a round.** A call made while no run is going (a person typing in the pane, a keepalive touch) reads no
