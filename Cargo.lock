@@ -2449,7 +2449,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "url",
 ]
 
 [[package]]
@@ -2649,15 +2648,12 @@ dependencies = [
  "axum",
  "bmo-app-transport",
  "bmo-chat-client",
- "chrono",
  "dotenvy",
  "receiver-client",
  "receiver-policy",
- "receiver-ports",
  "regex",
  "reqwest",
  "schemars",
- "sea-orm",
  "serde",
  "serde_json",
  "tempfile",
@@ -3056,7 +3052,6 @@ version = "0.0.0"
 dependencies = [
  "axum",
  "room-calls",
- "schemars",
  "serde",
  "serde_json",
  "tempfile",
@@ -3869,8 +3864,6 @@ checksum = "5d99f8c9a7727884afe522e9bd5edbfc91a3312b36a77b5fb8926e4c31a41801"
 name = "tool-call"
 version = "0.0.0"
 dependencies = [
- "dotenvy",
- "receiver-ports",
  "schemars",
  "serde",
  "serde_json",

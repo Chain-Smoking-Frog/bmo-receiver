@@ -10,10 +10,6 @@ publish = false
 autotests = false
 
 [dependencies]
-# Where the units a tool answers through are found: the data root's env files.
-dotenvy.workspace = true
-# The ports a tool answers through, at the peer each env file names.
-receiver-ports.workspace = true
 # Each entry's input schema, as the manifest's schema file must hold it.
 schemars.workspace = true
 serde.workspace = true

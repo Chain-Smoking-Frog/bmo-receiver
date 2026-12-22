@@ -10,26 +10,20 @@ publish = false
 autotests = false
 
 [dependencies]
-# The verbs a road performs, named as the chat protocol names them, which a procedure is held to.
+# The file body a send carries from a caller's path.
 bmo-chat-client.workspace = true
 # The one opening of a path a caller names, which holds a verb's file to its caller's own ground.
 bmo-app-transport.workspace = true
-# The moment a scanned message was sent, written as an instant.
-chrono.workspace = true
 # The receiver's env file, read for where it answers.
 dotenvy.workspace = true
 # One call for each route of the running receiver, the chat-service rooms it adds among them.
 receiver-client.workspace = true
-# The web unit and the agency, asked across the boundary for a grant check and a reset point.
-receiver-ports.workspace = true
 # The words an answer's promises and rules are read by.
 receiver-policy.workspace = true
-# The marks a procedure document is cut by.
+# The patterns an answer's sentences are read by.
 regex.workspace = true
 # One call to the running receiver's routes.
 reqwest.workspace = true
-# A room's messages read out of the receiver's database.
-sea-orm.workspace = true
 # The shape a tool's entry declares its arguments by.
 schemars.workspace = true
 serde.workspace = true
