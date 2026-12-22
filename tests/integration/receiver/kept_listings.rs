@@ -90,6 +90,21 @@ async fn age(scratch: &Scratch, millis: i64) {
     .await;
 }
 
+// Waits until a failed ask stands written after the last list: an ask is written by a task of its own.
+async fn failure_kept(scratch: &Scratch) {
+  let sql = r#"SELECT COUNT(*) FROM "chat_listings" WHERE "failed_at" > "listed_at""#;
+
+  for _ in 0..500 {
+    if scratch.count(sql, vec![]).await > 0 {
+      return;
+    }
+
+    tokio::time::sleep(Duration::from_millis(5)).await;
+  }
+
+  panic!("no failed ask was written");
+}
+
 // The supervisors answering the room, which none of them names: only a listing can call any of them in.
 async fn answerers(front: &Front) -> Vec<String> {
   agents::named_designated(&front.receiver(), ROOM, Asked::Wake)
@@ -429,6 +444,8 @@ async fn one_passing_failure_leaves_a_long_unread_room_answering_off_its_list() 
       break;
     }
   }
+
+  failure_kept(&scratch).await;
 
   // The road is well again, and nothing asks it while nobody reads the room.
   chat.listing_members_again();

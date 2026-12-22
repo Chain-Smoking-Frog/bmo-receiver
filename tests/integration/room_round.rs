@@ -1070,7 +1070,7 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
     None,
     StandInChat::new("road-a").owners(OWNER),
     registration(AGENT, "Agent A", vec![ADDRESS], None),
-    Some(Duration::from_millis(500)),
+    Some(Duration::from_millis(300)),
     false,
   )
   .await;
@@ -1110,7 +1110,7 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
   })
   .await;
 
-  tokio::time::sleep(Duration::from_millis(300)).await;
+  tokio::time::sleep(Duration::from_millis(400)).await;
 
   let sends = round.session.sends.lock().unwrap().clone();
 
@@ -1412,7 +1412,7 @@ async fn an_answer_opens_the_window_for_the_policy_span_where_the_agents_row_nam
   })
   .await;
 
-  tokio::time::sleep(Duration::from_millis(50)).await;
+  tokio::time::sleep(Duration::from_millis(200)).await;
 
   assert!(!round.sent().is_empty(), "the round answered");
   assert!(

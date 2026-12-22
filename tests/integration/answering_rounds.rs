@@ -496,6 +496,8 @@ async fn another_person_s_words_are_recorded_as_they_are_handed_to_the_working_r
   rounds.hear(GROUP, 1, MEMBER, "a member asks").await;
   rounds.working().await;
 
+  assert_eq!(rounds.answering(), Some(Answering::of(GROUP).holding([MEMBER])));
+
   rounds.hear(GROUP, 2, SECOND, "another member adds").await;
   rounds.handed_over().await;
 
@@ -551,6 +553,8 @@ async fn a_line_standing_under_no_sender_is_recorded_as_it_is_handed_to_the_work
   rounds.pushes_are_taken();
   rounds.hear(GROUP, 1, OWNER, "the owner asks").await;
   rounds.working().await;
+
+  assert_eq!(rounds.answering(), Some(Answering::of(GROUP).holding([OWNER])));
 
   rounds.hear_no_sender(GROUP, 2, "a line the service filed in its own room").await;
   rounds.handed_over().await;

@@ -189,7 +189,7 @@ fn own(at: i64) -> bmo_receiver::chat::relaunch::Deployed {
 // The back notice a start leaves: the recorded reason where one stands, the receiver's own fresh deployment record
 // where none does, and the unannounced restart where neither speaks.
 #[test]
-fn the_back_notice_names_the_unit_commit_subject_item_and_whether_it_cut_a_round_or_job() {
+fn the_back_notice_rides_and_names_whether_it_cut_a_round_or_job() {
   use bmo_receiver::chat::restart::back_notice;
 
   let reason = json!({
