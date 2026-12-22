@@ -74,10 +74,6 @@ pub struct Config {
   /// anyone's is, so a file that still names `owner_room` loads, and the value is read by nothing.
   #[serde(default)]
   pub owner_room: Option<serde::de::IgnoredAny>,
-  /// No room is configured for the owner's notices: a notice goes to the private room of the person it concerns,
-  /// so a file that still names `notices_room` loads, and the value is read by nothing.
-  #[serde(default)]
-  pub notices_room: Option<serde::de::IgnoredAny>,
   pub language: String,
   /// No room tone layer stands any more (docs/boundary-api.md, 「Configuration」): a file that still names `tones`
   /// loads, and the value is read by nothing.

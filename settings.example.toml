@@ -16,9 +16,6 @@ language = "en"
 # reload reads their current text from, the folder every unit's deploy root stands in, read for the deployments a
 # relaunched session is told of, and the consumer's name in place of `receiver`.
 infra_room = -1
-# The room the system's notices to the owner go to, never a briefing's; the owner's private chat where none is
-# named.
-notices_room = -2
 brain_root = ".local/share/bmo/data/brain"
 document_tree = ".local/share/bmo-agency/deploy"
 deploy_roots = ".local/share"

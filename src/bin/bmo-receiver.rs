@@ -87,8 +87,8 @@ enum Command {
     #[arg(long)]
     with_jobs: bool,
   },
-  /// The owner's private room stood up once on the record alone, its number printed for the configuration's
-  /// `owner_room`; run again, the one stood up before.
+  /// The owner's private room stood up once on the record alone and its number printed; run again, the one stood
+  /// up before.
   OwnerRoom {
     /// The room's title.
     #[arg(long, value_name = "words")]
