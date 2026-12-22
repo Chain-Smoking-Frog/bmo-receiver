@@ -113,8 +113,9 @@ impl Followed {
       pace,
       bound: Duration::from_millis(CHAT_ROUND.attach.reattach_ms),
       named: named.clone(),
+      cuts: cuts.clone(),
     };
-    let following = tokio::spawn(attached.follow(told, cuts.clone()));
+    let following = tokio::spawn(attached.follow(told));
 
     Followed {
       agency,
@@ -157,13 +158,15 @@ impl Followed {
   }
 
   /// The run read gone where the stream told no end of it: the stream is let go and the next step re-attaches,
-  /// reading the end off the events kept or the run's output.
+  /// reading the end off the events kept or the run's output. Told during a re-attachment, it is heard once that
+  /// one is done.
   pub fn cut(&self) {
     self.cuts.notify_one();
   }
 
   /// The send's connection was cut: the stream is let go and the next step re-attaches, so a send the agency never
-  /// named is found unnamed and sent again, whichever of the stream and the send the cut reached first.
+  /// named is found unnamed and sent again, whichever of the stream and the send the cut reached first. A
+  /// re-attachment under way is finished first, and one more follows it.
   pub fn severed(&self) {
     self.named.lock().unwrap_or_else(PoisonError::into_inner).severed = true;
     self.cuts.notify_one();
@@ -204,20 +207,15 @@ struct Attached {
   pace: Duration,
   bound: Duration,
   named: Arc<Mutex<Named>>,
+  cuts: Arc<Notify>,
 }
 
 impl Attached {
   // Every step told to the round as it comes, a cut send re-attaching, until the send ended or failed or the round
   // no longer listens.
-  async fn follow(mut self, told: mpsc::UnboundedSender<Result<Step, Failure>>, cuts: Arc<Notify>) {
+  async fn follow(mut self, told: mpsc::UnboundedSender<Result<Step, Failure>>) {
     loop {
-      let step = tokio::select! {
-        step = self.next() => step,
-        () = cuts.notified() => {
-          self.cut();
-          continue;
-        }
-      };
+      let step = self.next().await;
       let last = !matches!(step, Ok(Step::Event(_) | Step::Unnamed));
 
       if told.send(step).is_err() || last {
@@ -274,12 +272,18 @@ impl Attached {
     self.cut_since.get_or_insert_with(Instant::now);
   }
 
-  // The next step of the send, re-attaching across every cut.
+  // The next step of the send, re-attaching across every cut. A cut told is heard only while the stream is
+  // listened to, so a re-attachment is never dropped halfway.
   async fn next(&mut self) -> Result<Step, Failure> {
     loop {
       if let Some(stream) = self.stream.as_mut() {
-        match stream.next().await {
-          Some(Ok(event)) => {
+        let heard = tokio::select! {
+          heard = stream.next() => Some(heard),
+          () = self.cuts.notified() => None,
+        };
+
+        match heard {
+          Some(Some(Ok(event))) => {
             self.cut_since = None;
 
             if let Some(step) = self.heard(&event) {
@@ -288,14 +292,20 @@ impl Attached {
 
             continue;
           }
-          Some(Err(why)) => eprintln!("session {}: the agency's event stream failed: {why}", self.session),
-          None => eprintln!("session {}: the agency's event stream ended", self.session),
+          Some(failed) => {
+            match failed {
+              Some(Err(why)) => {
+                eprintln!("session {}: the agency's event stream failed: {why}", self.session);
+              }
+              _ => eprintln!("session {}: the agency's event stream ended", self.session),
+            }
+
+            // The agency let the stream go under the send, as its restart does.
+            self.named.lock().unwrap_or_else(PoisonError::into_inner).severed = true;
+          }
+          None => {}
         }
 
-        // The agency let the stream go under the send, as its restart does.
-        self.named.lock().unwrap_or_else(PoisonError::into_inner).severed = true;
-
-        self.stream = None;
         self.cut();
       }
 

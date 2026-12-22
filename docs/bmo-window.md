@@ -238,7 +238,8 @@ that session without the room hearing it.
   send's own request has answered or been lost: while that request is open the agency holds the round, and its
   answer or its loss is what ends the wait.
   A cut — the stream ending or failing, the send's connection closing, the agency answering words offered to the
-  working run that no such run is going, or such a read finding the run gone — is no end of the send:
+  working run that no such run is going, or such a read finding the run gone — is no end of the send, and one
+  told while the round is re-attaching is heard once that re-attachment is done, never cutting it short:
   the round opens the
   stream again and reads the events the agency kept since the last one heard before the send went out, where the
   send's end, once it came, stands. Where none does it reads the output: one still running is followed on; one

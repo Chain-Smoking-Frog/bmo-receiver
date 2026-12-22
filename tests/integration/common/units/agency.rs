@@ -87,6 +87,10 @@ pub struct StandInAgency {
   pub output_unreachable: std::sync::atomic::AtomicBool,
   /// Where a test holds pushes: each one, once recorded, answers only after the test lets one go here.
   pub held_pushes: Mutex<Option<Arc<tokio::sync::Notify>>>,
+  /// Where a test holds output reads: each one, once recorded, answers only after the test lets one go here.
+  pub held_outputs: Mutex<Option<Arc<tokio::sync::Notify>>>,
+  /// Whether a scripted stream stays open past its events rather than end.
+  pub streams_stay_open: std::sync::atomic::AtomicBool,
   pub agents: Mutex<Vec<Agent>>,
   /// Each account whose ground a test named, as the folders it answers for it.
   pub grounds: Mutex<BTreeMap<i64, Vec<String>>>,
@@ -166,6 +170,8 @@ impl StandInAgency {
       output_reads: Mutex::default(),
       output_unreachable: std::sync::atomic::AtomicBool::new(false),
       held_pushes: Mutex::default(),
+      held_outputs: Mutex::default(),
+      streams_stay_open: std::sync::atomic::AtomicBool::new(false),
       agents: Mutex::default(),
       agents_asked: AtomicUsize::new(0),
       supervisors_read: Mutex::default(),
@@ -662,6 +668,8 @@ impl Agency for StandInAgency {
       *self.kept.lock().unwrap() = events;
     }
 
+    let held = self.held_outputs.lock().unwrap().clone();
+
     if let Some(carrier) = self.carrier() {
       return Box::pin(async move { carrier.output(session).await });
     }
@@ -684,6 +692,10 @@ impl Agency for StandInAgency {
       .or_else(|| self.standing_session().and_then(|standing| standing.output()));
 
     Box::pin(async move {
+      if let Some(held) = held {
+        held.notified().await;
+      }
+
       read.ok_or_else(|| PortFailure::Answered {
         url: format!("http://agency.invalid/sessions/{session}/output"),
         status: 404,
@@ -722,8 +734,15 @@ impl Agency for StandInAgency {
         return agency_down("events");
       };
 
+      let stays_open = self.streams_stay_open.load(Ordering::SeqCst);
+
       return Box::pin(async move {
-        let stream: Events = futures_util::stream::iter(events.into_iter().map(Ok)).boxed();
+        let scripted = futures_util::stream::iter(events.into_iter().map(Ok));
+        let stream: Events = if stays_open {
+          scripted.chain(futures_util::stream::pending()).boxed()
+        } else {
+          scripted.boxed()
+        };
 
         Ok(stream)
       });
