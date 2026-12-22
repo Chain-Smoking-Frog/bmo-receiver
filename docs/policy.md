@@ -31,7 +31,7 @@ own lines; a line names what it asks as a rule and quotes no sentence for the ag
 | `owner-facts.toml` | what the owner's session is told of the agency's events that no other part words: a road the agency moved, returned or found closed, named by its supervisor or its role, the facts and follow-ups of a job's run fallen to a lesser model, named by its role and its repository with its checkout beside it, and the lines of the overtime order | the road facts, the jobs' runs' facts, the overtime order |
 | `commands.toml` | the owner's in-room command phrases (each command's plain form first), the polite endings a command may carry, and the suffix an answer to a job's question may put after an option's number | the receiver's commands, a question's answer |
 | `tool-host.toml` | how long the tool host's stream waits before it is opened again and how long it may stay silent, and the one line a supervisor is told a tool placed or removed in: `{tool}` and `{entries}`, each entry's name, its kind, sort and summary | the tool host's changes (`docs/wake.md`, 「Quiet instructions」) |
-| `scripts.toml` | the Hangul and kana blocks, the modern Hangul syllables, and the ranges a label's width counts as a whole em | the wording check, a round's language note, the web addresses a text names, a call name matched as a word, the labels' width, a labelled picture |
+| `scripts.toml` | the Hangul blocks, the modern Hangul syllables, and the ranges a label's width counts as a whole em | the wording check, a round's language note, the web addresses a text names, a call name matched as a word, the labels' width, a labelled picture |
 
 ## Keys the receiver takes from files the agency also holds
 
@@ -40,14 +40,13 @@ it acts on itself, each named here.
 
 | File | Keys | What the receiver does with them |
 |---|---|---|
-| `chat-health.toml` | `outage_lifted`, `rest_lifted` (each a notice's `fact` and `kind`), `order` (`what`, `another`, `check_seconds`), `touch` (`label`, `rank`, `idle_ms`, `lifetime_ms`, `margin_ms`, `ping_bound_ms`, `warm_by_default`, `failure_touches`, `honours_idle_override`) | the lifting of an outage and a rest, the failure order and its minute, and the chat touch target as the receiver declares it |
+| `chat-health.toml` | `rest_lifted` (the notice's `fact` and `kind`), `order` (`what`, `another`, `check_seconds`), `touch` (`label`, `rank`, `idle_ms`, `lifetime_ms`, `margin_ms`, `ping_bound_ms`, `warm_by_default`, `failure_touches`, `honours_idle_override`) | the lifting of an outage and a rest, the failure order and its minute, and the chat touch target as the receiver declares it |
 | `rest.toml` | `lift_check_seconds` | how often a rest past its end is looked for and lifted; when a login rests, and until when, is the agency's alone |
-| `resident-run.toml` | `round_lead`, `fold_ratio` | the lead a round's send opens with, and the fold share that stands in where a session's state names no `foldRatio` |
-| `run-lines.toml` | each line's `keeps_session`, and the chat line's `composes_typed_lines` | whether a line's sends go on one session, whose typed lines are composed |
+| `resident-run.toml` | `fold_ratio` | the fold share that stands in where a session's state names no `foldRatio` |
 | `roles.toml` | `send`, the bundle that opens sending, and `supervisor`, the bundles every supervisor holds; a role's own bundles are the agency's (`GET /roles`) | whether the asker gives sending |
 | `keepalive.toml` | `tag`, `prompt` | the touch's line |
 | `voice-briefing.toml` | `stop_again_ms`, `speech_read_every_ms`, `speech_within_ms` | how long the receiver waits before asking the voice engine again to stop its briefings, once a stop it asked for when the whole briefing was switched off failed; how often an answer said aloud is read while the engine speaks it, and how long it is waited for before the answer goes out written (`docs/voiced-notices.md`, 「An answer said aloud」) |
-| `providers.toml` | each provider's `record` and `handover`, Claude Code's `keepalive_idle_minutes` and `cache_minutes`, and the `own_words` of the providers whose programs write words of their own into a round | how a round's send goes in and is read back, how a full session is handed over, when the touch is due, when a session's cache has expired, which words of an answer are the program's |
+| `providers.toml` | each provider's `handover`, and Claude Code's `keepalive_idle_minutes` and `cache_minutes` | how a full session is handed over, when the touch is due, when a session's cache has expired |
 
 ## What is configuration rather than policy
 
@@ -62,5 +61,4 @@ No line of the policy names an agent, the owner or a language. Where a line an a
 carries the mark `{owner}`, filled with the owner's name as the configuration gives it; where it names an agent,
 `{agent}`, filled with the agent's registered label from the agency. So the talks' lines (`talk.toml`,
 `code-review.toml`) and the lines a
-transcript is written in (`handover.toml`, `transcript`) carry these marks; the old language errand a deployment
-may still carry is ignored.
+transcript is written in (`handover.toml`, `transcript`) carry these marks.

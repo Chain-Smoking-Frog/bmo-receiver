@@ -28,7 +28,6 @@ off = "The voice briefing is switched off, so no summary was made for message #{
 range = "chat {chat} · {span} · {count} messages"
 one = "#{first}"
 span = "#{first}–#{last}"
-quoted = "chat {chat} · quoted {ids}"
 
 # What every line a session reads opens on (docs/messages.md, 「The line grammar」): the time, shown at a fixed
 # offset from UTC in minutes so no machine's zone moves it, the indent of the words' later lines, and the colon that

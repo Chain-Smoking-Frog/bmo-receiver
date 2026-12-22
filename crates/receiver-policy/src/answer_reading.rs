@@ -12,17 +12,8 @@ pub struct Reading {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Language {
-  pub judged_from: usize,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct AnswerReading {
   pub reading: Reading,
-  /// Language thresholds a deployment set before the send path stopped reading language: read and ignored.
-  #[serde(default)]
-  pub language: Option<Language>,
 }
 
 crate::part!(pub ANSWER_READING: AnswerReading = "answer-reading.toml");

@@ -46,7 +46,7 @@ impl Speaking for Server {
 
     events
       .iter()
-      .filter(|event| resolution.messages.contains(&event.id().unwrap()))
+      .filter(|event| event.body.kind == Kind::Message && resolution.is_valid(&event.id().unwrap()))
       .map(|event| event.body.content["text"].as_str().unwrap().to_owned())
       .collect()
   }

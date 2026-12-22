@@ -4,11 +4,6 @@
 # parts the receiver queues. `{name}` marks what each line carries. A round that stopped, failed or ended with
 # nothing said sends no line to its room: only a broken run of the agent's own raises the order below.
 
-# The provider answered again after an outage.
-[outage_lifted]
-fact = "The provider had stopped answering; a run has just come back from it, so the outage is over."
-kind = "outage-lifted"
-
 # A limit's rest over, told to the owner: the window has reset. An outage's rest lifts in silence, since whether
 # the service is back is known only when a run answers.
 [rest_lifted]

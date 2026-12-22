@@ -37,7 +37,6 @@ pub struct Reads {
   pub range: String,
   pub one: String,
   pub span: String,
-  pub quoted: String,
 }
 
 /// The head every line a session reads opens with, as the grammar of docs/messages.md, 「The line grammar」 states.

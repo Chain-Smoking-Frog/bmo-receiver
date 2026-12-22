@@ -238,15 +238,13 @@ fn a_supervisor_comes_on_its_persons_word_and_leaves_with_it() {
 }
 
 #[test]
-fn a_redacted_message_is_not_listed() {
+fn a_message_is_redacted_by_its_sender_alone_without_the_permission() {
   let mut room = gathered(&[], &[cat(), dan()]);
   let said = room.say(&cat(), "take this back");
   let other = room.then(&dan(), Kind::Redact, json!({ "event": said }));
-  assert_eq!(room.resolve().messages, [said]);
   let own = room.then(&cat(), Kind::Redact, json!({ "event": said }));
   let came = room.resolve();
   assert!(!came.is_valid(&other) && came.is_valid(&own));
-  assert!(came.messages.is_empty());
 }
 
 #[test]

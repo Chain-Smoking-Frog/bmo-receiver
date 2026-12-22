@@ -14,13 +14,12 @@ use receiver_policy::open_files::OPEN_FILES;
 use receiver_policy::owner_facts::OWNER_FACTS;
 use receiver_policy::person_joins::PERSON_JOINS;
 use receiver_policy::presence::PRESENCE;
-use receiver_policy::providers::{Handover, PROVIDERS, Record};
+use receiver_policy::providers::{Handover, PROVIDERS};
 use receiver_policy::resident_run::RESIDENT_RUN;
 use receiver_policy::rest::REST;
 use receiver_policy::restart::RESTART;
 use receiver_policy::roads::ROADS;
 use receiver_policy::roles::ROLES;
-use receiver_policy::run_lines::RUN_LINES;
 use receiver_policy::scripts::SCRIPTS;
 use receiver_policy::talk::TALK;
 use receiver_policy::tool_host::TOOL_HOST;
@@ -33,7 +32,7 @@ const POLICY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../policy");
 fn parts() -> Vec<&'static str> {
   let _ = (&*CHAT_HEALTH, &*CHAT_ROUND, &*COMMANDS);
   let _ = (&*FILES, &*HANDOVER, &*KEEPALIVE, &*PROVIDERS);
-  let _ = (&*RESIDENT_RUN, &*REST, &*RESTART, &*ROADS, &*ROLES, &*RUN_LINES, &*SCRIPTS);
+  let _ = (&*RESIDENT_RUN, &*REST, &*RESTART, &*ROADS, &*ROLES, &*SCRIPTS);
   let _ = (&*ANSWER_READING, &*KEPT, &*OPEN_FILES, &*PRESENCE);
   let _ = (&*TALK, &*WAKE, &*OWNER_FACTS, &*TOOL_HOST, &*VOICE_BRIEFING);
   let _ = &*PERSON_JOINS;
@@ -59,7 +58,6 @@ fn parts() -> Vec<&'static str> {
     "roads.toml",
     "roles.toml",
     "room-moves.toml",
-    "run-lines.toml",
     "scripts.toml",
     "talk.toml",
     "tool-host.toml",
@@ -141,14 +139,12 @@ fn the_roads_roles_lines_and_providers_answer_what_the_receiver_asks() {
   assert!(!filling.heads.is_empty() && filling.heads.iter().all(|head| !head.trim().is_empty()));
   assert!(0 < filling.default_rows && filling.default_rows <= filling.most_rows);
   assert!(ROLES.supervisor_sends() && !ROLES.sends(&["graph.read", "queue.read"]));
-  assert!(RUN_LINES.composes_typed_lines("chat") && !RUN_LINES.composes_typed_lines("worker"));
   let claude = PROVIDERS.provider("claude-code").expect("claude-code is declared");
-  assert_eq!((claude.record, claude.handover), (Record::Transcript, Handover::Fold));
+  assert_eq!(claude.handover, Handover::Fold);
   assert_eq!(claude.keepalive_idle_minutes, Some(40));
   assert_eq!(claude.lifetime_minutes(), Some(60), "the touch is due before the cache expires");
   let registered = PROVIDERS.provider("registered").expect("registered is declared");
-  assert_eq!((registered.record, registered.handover), (Record::Endpoint, Handover::Handoff));
-  assert!(!registered.own_words.is_empty());
+  assert_eq!(registered.handover, Handover::Handoff);
 }
 
 #[test]
@@ -173,17 +169,4 @@ fn every_command_has_its_plain_form_first() {
 fn a_mark_is_filled_once_and_a_mark_nothing_names_stays() {
   assert_eq!(fill_marks("{a} and {b}", &[("a", "{b}"), ("b", "two")]), "{b} and two");
   assert_eq!(fill_marks("{missing} {", &[]), "{missing} {");
-}
-
-#[test]
-fn an_answer_reading_table_that_still_names_a_language_loads_and_ignores_it() {
-  use receiver_policy::answer_reading::AnswerReading;
-
-  let policy =
-    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../policy/answer-reading.toml"))
-      .expect("the answer-reading policy reads");
-  let text = format!("{policy}\n[language]\njudged_from = 4\n");
-  let parsed: AnswerReading = toml::from_str(&text).expect("the old language keys load");
-
-  assert_eq!(parsed.language.map(|language| language.judged_from), Some(4));
 }

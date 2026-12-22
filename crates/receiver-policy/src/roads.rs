@@ -6,12 +6,10 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-/// A dialect: the longest one message holds where it bounds one, and what a writer is told its marks become.
+/// A dialect: what a writer is told its marks become.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dialect {
-  #[serde(default)]
-  pub text_limit: Option<usize>,
   pub writing: String,
 }
 
@@ -33,10 +31,7 @@ pub struct Record {
   pub shows: String,
   pub document_kept: String,
   pub voice_kept: String,
-  pub caption_kept: String,
   pub audio_kept: String,
-  pub voice_source: String,
-  pub audio_source: String,
   pub dialect: Dialect,
 }
 

@@ -6,9 +6,6 @@
 # of.
 transcript_tail_chars = 40000
 
-# What a room's own speaker is named in a transcript, beside the agent's own name.
-room_speaker = "room"
-
 # The span within which a handoff asked again for the same agent is not asked of its session, in minutes: the one
 # kept stands in, and the asking is logged with how many have come in a row.
 again_minutes = 5

@@ -33,7 +33,6 @@ pub fn holds_any(ranges: &[Span], character: char) -> bool {
 pub struct Scripts {
   pub hangul_letters: Vec<Span>,
   pub syllables: Span,
-  pub kana_letters: Vec<Span>,
   pub wide_letters: Vec<Span>,
 }
 

@@ -1,6 +1,5 @@
 //! What each harness provider declares, as far as the receiver reads it to compose a conversation's rounds
-//! (docs/policy.md): how a send goes in and is read back, how a full session is handed over, when a touch is due,
-//! and the words its program writes that are its own.
+//! (docs/policy.md): how a full session is handed over, when a touch is due and how long its cache keeps.
 
 use std::collections::BTreeMap;
 
@@ -15,21 +14,10 @@ pub enum Handover {
   Handoff,
 }
 
-/// How a send of a standing program goes in and is read back.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Record {
-  Transcript,
-  Endpoint,
-  Rollout,
-  Loop,
-}
-
-/// What one provider declares.
+/// What one provider declares./// What one provider declares.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Provider {
-  pub record: Record,
   pub handover: Handover,
   /// How long a session stands idle before the touch is due on it, in minutes, where the provider keeps a cache.
   #[serde(default)]
@@ -38,9 +26,6 @@ pub struct Provider {
   /// expired, neither touched nor woken, and replaced by its next round.
   #[serde(default)]
   pub cache_minutes: Option<u64>,
-  /// The words its program writes into a round that are its own, never the agent's.
-  #[serde(default)]
-  pub own_words: Vec<String>,
 }
 
 /// Every provider, by its key.

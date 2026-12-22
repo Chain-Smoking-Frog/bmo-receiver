@@ -28,8 +28,6 @@ pub struct Resolution {
   pub state: State,
   /// Every event whose ancestors are all at hand, in the room's order.
   pub order: Vec<EventId>,
-  /// The messages that count and were not redacted, in the room's order.
-  pub messages: Vec<EventId>,
   valid: BTreeSet<EventId>,
   authentic: BTreeSet<EventId>,
 }
@@ -547,24 +545,6 @@ pub fn resolve(room: RoomId, events: &[Event]) -> Result<Resolution, Error> {
 
   let pass = graph.settle(first);
   let state = (*graph.state(&pass.power)).clone();
-  let valid_nodes = &pass.valid;
-  let counted = |kind: Kind| {
-    graph
-      .nodes
-      .iter()
-      .zip(valid_nodes)
-      .filter(move |(node, valid)| **valid && node.kind() == kind)
-  };
-  let redacted: BTreeSet<EventId> = counted(Kind::Redact)
-    .filter_map(|(node, _)| {
-      serde_json::from_value::<RedactContent>(node.copies[0].body.content.clone()).ok()
-    })
-    .map(|content| content.event)
-    .collect();
-  let messages = counted(Kind::Message)
-    .map(|(node, _)| node.id)
-    .filter(|id| !redacted.contains(id))
-    .collect();
   let valid = graph
     .nodes
     .iter()
@@ -574,7 +554,6 @@ pub fn resolve(room: RoomId, events: &[Event]) -> Result<Resolution, Error> {
   Ok(Resolution {
     state,
     order: graph.nodes.iter().map(|node| node.id).collect(),
-    messages,
     valid: valid.collect(),
     authentic: graph.authentic(),
   })

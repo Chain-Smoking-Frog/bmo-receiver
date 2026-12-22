@@ -39,8 +39,6 @@ pub struct LostNotice {
 pub struct Handover {
   /// How much of an old conversation a transcript keeps, in UTF-16 units.
   pub transcript_tail_chars: usize,
-  /// What a room's own speaker is named in a transcript.
-  pub room_speaker: String,
   /// The span within which a handoff asked again for the same agent is not asked of its session, in minutes.
   pub again_minutes: i64,
   /// The folder under the data root an agent's handoffs are kept in, `{agent}` its name.

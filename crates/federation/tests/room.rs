@@ -145,11 +145,14 @@ impl Room {
   }
 
   pub fn texts(&self, resolution: &Resolution) -> Vec<String> {
-    let text = |id: &EventId| {
-      let event = self.events.iter().find(|event| event.id().unwrap() == *id).unwrap();
-      event.body.content["text"].as_str().unwrap().to_owned()
-    };
-    let mut texts: Vec<String> = resolution.messages.iter().map(text).collect();
+    let mut texts: Vec<String> = resolution
+      .order
+      .iter()
+      .filter(|id| resolution.is_valid(id))
+      .map(|id| self.events.iter().find(|event| event.id().unwrap() == *id).unwrap())
+      .filter(|event| event.body.kind == Kind::Message)
+      .map(|event| event.body.content["text"].as_str().unwrap().to_owned())
+      .collect();
     texts.sort();
     texts
   }
@@ -205,7 +208,6 @@ pub fn same_in_any_order(room: &Room, times: usize) {
           let other = resolve(room.id, order).expect("a room");
           assert_eq!(other.state, whole.state);
           assert_eq!(other.order, whole.order);
-          assert_eq!(other.messages, whole.messages);
           assert!(whole.order.iter().all(|id| other.is_valid(id) == whole.is_valid(id)));
         }
       });

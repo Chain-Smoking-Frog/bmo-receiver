@@ -41,7 +41,6 @@ pub struct Touch {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChatHealth {
-  pub outage_lifted: Notice,
   pub rest_lifted: Notice,
   pub order: Order,
   pub touch: Touch,
