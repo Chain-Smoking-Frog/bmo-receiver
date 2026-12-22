@@ -271,8 +271,6 @@ async fn words_another_account_says_carry_nothing_granted_to_the_owner() {
   let room = group(&stood.port, BEA).await;
   let beas = identity(&stood.port, BEA).await;
 
-  stood.standing.web.modelling();
-
   // The owner's setting command, typed by another account, is words like any other.
   let command = said(&stood.port, room, BEA, "Bea", "photos:on").await;
 

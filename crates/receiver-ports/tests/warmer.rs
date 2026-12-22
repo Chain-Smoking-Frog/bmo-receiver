@@ -1,12 +1,12 @@
 //! The cache warmer's port against a stand-in of the warmer's published routes (the warmer's `docs/api.md`).
 
-use receiver_ports::warmer::{HttpWarmer, Target, Used, Warmer};
+use receiver_ports::warmer::{HttpWarmer, Target, Warmer};
 use serde_json::json;
 
 use crate::stand_in::{StandIn, call};
 
 #[tokio::test]
-async fn the_consumer_its_target_and_a_use_go_out_as_the_warmer_publishes_them_behind_its_token() {
+async fn the_consumer_and_its_target_go_out_as_the_warmer_publishes_them_behind_its_token() {
   let unit = StandIn::start().await;
   let warmer = HttpWarmer::new(&unit.peer("t"));
 
@@ -16,7 +16,6 @@ async fn the_consumer_its_target_and_a_use_go_out_as_the_warmer_publishes_them_b
     json!({ "id": 1, "name": "receiver", "url": "http://r/warmer/ping", "createdAt": 1 }),
   );
   unit.answer("PUT /consumers/receiver/targets/chat-touch", 201, json!({ "id": 2 }));
-  unit.answer("POST /consumers/receiver/targets/chat-touch/uses", 201, json!({ "at": 2000 }));
 
   let target = Target {
     kind: "chat-touch".to_owned(),
@@ -36,18 +35,6 @@ async fn the_consumer_its_target_and_a_use_go_out_as_the_warmer_publishes_them_b
 
   warmer.register("receiver", "http://r/warmer/ping?token=t").await.unwrap();
   warmer.target("receiver", "chat-touch", &target).await.unwrap();
-  warmer
-    .used(
-      "receiver",
-      "chat-touch",
-      Used {
-        at: Some(2_000),
-        started_at: Some(1_000),
-      },
-    )
-    .await
-    .unwrap();
-
   assert_eq!(
     unit.took(),
     [
@@ -68,11 +55,6 @@ async fn the_consumer_its_target_and_a_use_go_out_as_the_warmer_publishes_them_b
           "failureTouches": false,
           "honoursIdleOverride": true,
         }))
-      ),
-      call(
-        "POST /consumers/receiver/targets/chat-touch/uses",
-        "",
-        Some(json!({ "at": 2000, "startedAt": 1000 }))
       ),
     ]
   );

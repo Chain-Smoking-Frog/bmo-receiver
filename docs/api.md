@@ -1356,10 +1356,10 @@ and in this repository's delivery report.
 | Unit | What the receiver reaches it for |
 |---|---|
 | the agency | supervisors, roles and repositories, sessions and their sends, events and hooks, the rest and whether a supervisor's road answers through it, a room's holdings, the supervisors added and removed, a supervisor's reset, a run's log, a room forgotten, a session's loaded documents, the deployment's documents |
-| bmo-job | a room's holdings, the questions the owner answers in his chat, the items a round filed, the queue moved |
-| the gate | a round's reference, the brain's index, a room's judgements, a new supervisor's gate options |
-| the brain | the agent's brain, whether a consolidation is due for a round, a session's fold reported |
-| the web unit | the account model: a sender's user, a user's senders, a fixed line rendered |
+| bmo-job | the questions the owner answers in his chat, the queue moved |
+| the gate | the brain's index, a room's judgements, a new supervisor's gate options |
+| the brain | the agent's brain, a session's fold reported |
+| the web unit | a sender's user, a user's senders, a fixed line rendered |
 | the cache warmer | the consumer and its one target, the chat touch |
 | each chat service | every provider route of the protocol, through `bmo-chat-client`, its avatar routes among them for the profile pictures the receiver keeps and serves |
 

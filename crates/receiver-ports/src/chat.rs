@@ -14,7 +14,7 @@ use bmo_chat_client::{
   AccountRoomsQuery, AttachedQuery, AvatarsQuery, ChatAttached, ChatAvatar, ChatAvatarKind, ChatContact,
   ChatDeclaration, ChatHealth, ChatMediaRequest, ChatMembers, ChatPatience, ChatPicture,
   ChatProviderClient, ChatSendRequest, ChatSent, ChatStartRequest, ClientFailure, ContactsQuery,
-  DialectChecked, DialectReading, MessageFile, Page, PeopleQuery, ProviderRoom, RealClock,
+  MessageFile, Page, PeopleQuery, ProviderRoom, RealClock,
 };
 use futures_util::future::BoxFuture;
 
@@ -37,10 +37,6 @@ pub trait Chat: Send + Sync {
     &'a self,
     request: &'a ChatMediaRequest,
   ) -> BoxFuture<'a, ChatAnswer<Page<MessageFile>>>;
-
-  fn dialect_read<'a>(&'a self, text: &'a str) -> BoxFuture<'a, ChatAnswer<DialectReading>>;
-
-  fn dialect_check<'a>(&'a self, markup: &'a str) -> BoxFuture<'a, ChatAnswer<DialectChecked>>;
 
   /// What the service says of the room: whether it holds it, the agent's number there, its kind, the person
   /// of a one-to-one and its title.
@@ -82,17 +78,6 @@ pub trait Chat: Send + Sync {
     Box::pin(async { Ok(()) })
   }
 
-  /// Whether the room is the service's.
-  fn room_owns(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<bool>>;
-
-  /// The sender number the agent's own words carry in the room.
-  fn room_identity(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>>;
-
-  /// The one person in a one-to-one with the agent.
-  fn room_private_of(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>>;
-
-  fn room_title(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<String>>>;
-
   /// The room a person, by their number on the service, is reached in unprompted.
   fn private_room(&self, person: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>>;
 
@@ -133,14 +118,6 @@ impl Chat for ChatProviderClient {
     Box::pin(ChatProviderClient::message_files(self, request))
   }
 
-  fn dialect_read<'a>(&'a self, text: &'a str) -> BoxFuture<'a, ChatAnswer<DialectReading>> {
-    Box::pin(async move { ChatProviderClient::dialect_reading(self, text).await })
-  }
-
-  fn dialect_check<'a>(&'a self, markup: &'a str) -> BoxFuture<'a, ChatAnswer<DialectChecked>> {
-    Box::pin(async move { ChatProviderClient::dialect_check(self, markup).await })
-  }
-
   fn room(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ProviderRoom>> {
     Box::pin(ChatProviderClient::room(self, chat_id))
   }
@@ -174,34 +151,6 @@ impl Chat for ChatProviderClient {
 
   fn accounts_changed(&self) -> BoxFuture<'_, ChatAnswer<()>> {
     Box::pin(async move { ChatProviderClient::accounts_changed(self).await })
-  }
-
-  fn room_owns(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<bool>> {
-    Box::pin(async move {
-      match ChatProviderClient::room(self, chat_id).await {
-        Ok(room) => Ok(room.owns),
-        Err(ClientFailure::Answered { status: 404, .. }) => Ok(false),
-        Err(why) => Err(why),
-      }
-    })
-  }
-
-  fn room_identity(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
-    Box::pin(async move { ChatProviderClient::room(self, chat_id).await.map(|room| room.identity) })
-  }
-
-  fn room_private_of(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
-    Box::pin(async move { ChatProviderClient::room(self, chat_id).await.map(|room| room.private_to) })
-  }
-
-  fn room_title(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<String>>> {
-    Box::pin(async move {
-      match ChatProviderClient::room(self, chat_id).await {
-        Ok(room) => Ok(room.title),
-        Err(ClientFailure::Answered { status: 404, .. }) => Ok(None),
-        Err(why) => Err(why),
-      }
-    })
   }
 
   fn private_room(&self, person: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
@@ -291,14 +240,6 @@ impl Chat for Retried {
     retried!(self, chat => chat.message_files(request))
   }
 
-  fn dialect_read<'a>(&'a self, text: &'a str) -> BoxFuture<'a, ChatAnswer<DialectReading>> {
-    retried!(self, chat => chat.dialect_read(text))
-  }
-
-  fn dialect_check<'a>(&'a self, markup: &'a str) -> BoxFuture<'a, ChatAnswer<DialectChecked>> {
-    retried!(self, chat => chat.dialect_check(markup))
-  }
-
   fn room(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ProviderRoom>> {
     retried!(self, chat => chat.room(chat_id))
   }
@@ -332,22 +273,6 @@ impl Chat for Retried {
 
   fn accounts_changed(&self) -> BoxFuture<'_, ChatAnswer<()>> {
     retried!(self, chat => chat.accounts_changed())
-  }
-
-  fn room_owns(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<bool>> {
-    retried!(self, chat => chat.room_owns(chat_id))
-  }
-
-  fn room_identity(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
-    retried!(self, chat => chat.room_identity(chat_id))
-  }
-
-  fn room_private_of(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
-    retried!(self, chat => chat.room_private_of(chat_id))
-  }
-
-  fn room_title(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<String>>> {
-    retried!(self, chat => chat.room_title(chat_id))
   }
 
   fn private_room(&self, person: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {

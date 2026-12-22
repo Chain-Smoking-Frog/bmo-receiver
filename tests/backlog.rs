@@ -87,7 +87,6 @@ async fn a_restart_serves_each_room_from_the_line_that_wakes_its_agent_once_and_
   let now = bmo_receiver::now_ms();
   let cold = now - (CHAT_ROUND.backlog.within_minutes + 1) * 60_000;
 
-  round.standing.web.watching(&[ROOM_B, ROOM]);
   // Both rooms name the agent and another beside it, since a chat service's group room naming nobody is answered
   // by nobody, and two answerers wait for their calls as a group room's do.
   round.standing.agency.registering(vec![
@@ -144,7 +143,7 @@ async fn a_restart_serves_each_room_from_the_line_that_wakes_its_agent_once_and_
 
   assert_eq!(round.session.prompts().len(), 2, "the read marks hold every line served");
 
-  // A room the console does not watch is served too: the backlog is every room's, not the open windows'.
+  // A line kept after the restart's pass is served by the next.
   round
     .scratch
     .run(
@@ -153,7 +152,6 @@ async fn a_restart_serves_each_room_from_the_line_that_wakes_its_agent_once_and_
       vec![ROOM_B.into(), OWNER.into(), now.into()],
     )
     .await;
-  round.standing.web.watching(&[ROOM]);
 
   resume_backlog(&round.standing.receiver, &round.runner).await.unwrap();
 

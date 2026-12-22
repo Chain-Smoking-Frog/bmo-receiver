@@ -4,7 +4,7 @@ This repository is the chat receiver, `bmo-receiver`: what becomes of a message 
 it over. It owns the rooms and their messages, the rights and windows of each room, the envelope a round
 goes out in (the room's context, the round's scope, the queue and the quiet instructions), and the waking of the
 agents a room's words, a quiet instruction or a job's end calls for. It reaches every chat service through the
-base library `bmo-chat-client`, hands rounds' sends to the agency's sessions, sends the envelope to the gate, and is
+base library `bmo-chat-client`, hands rounds' sends to the agency's sessions, reads the gate's index and writes judgements to it, and is
 read by the brain, bmo-job and the console over HTTP. The tools bound to it, `send` and `wait`, are this
 repository's, under `tools/`, each with its `tool.toml`.
 

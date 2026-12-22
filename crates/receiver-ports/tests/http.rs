@@ -8,11 +8,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
-use receiver_ports::http::Done;
 use receiver_ports::{Caller, Patience, Peer, PortFailure, Wait};
 use serde_json::json;
 
-use crate::stand_in::StandIn;
+use crate::stand_in::{Done, StandIn};
 
 #[tokio::test]
 async fn a_call_carries_the_units_token_and_a_unit_given_none_is_called_with_no_header() {

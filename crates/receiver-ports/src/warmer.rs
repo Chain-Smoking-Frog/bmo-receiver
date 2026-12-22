@@ -1,5 +1,5 @@
-//! The cache warmer's port: the receiver registered as a consumer with its hook, its chat touch registered as a
-//! target, and each use of the target reported (`docs/boundary-api.md`, 「The cache warmer」;
+//! The cache warmer's port: the receiver registered as a consumer with its hook, and its chat touch registered
+//! as a target (`docs/boundary-api.md`, 「The cache warmer」;
 //! the warmer's `docs/api.md`). The bodies are the warmer's published shapes: camelCase keys, epoch milliseconds,
 //! and the bearer token the configuration holds for it, as every route takes.
 
@@ -33,16 +33,6 @@ pub struct Target {
   pub used_at: Option<i64>,
 }
 
-/// A use of a target's prefix: when it was last written and when the work that used it began.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Used {
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub at: Option<i64>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub started_at: Option<i64>,
-}
-
 /// Every call the receiver makes on the cache warmer.
 pub trait Warmer: Send + Sync {
   /// The consumer registered, or its hook moved.
@@ -55,9 +45,6 @@ pub trait Warmer: Send + Sync {
     target: &'a str,
     declared: &'a Target,
   ) -> BoxFuture<'a, Answer<()>>;
-
-  /// A use of the target's prefix reported.
-  fn used<'a>(&'a self, consumer: &'a str, target: &'a str, used: Used) -> BoxFuture<'a, Answer<()>>;
 }
 
 /// The cache warmer over HTTP.
@@ -96,15 +83,6 @@ impl Warmer for HttpWarmer {
       self
         .caller
         .done(Method::PUT, &["consumers", consumer, "targets", target], declared)
-        .await
-    })
-  }
-
-  fn used<'a>(&'a self, consumer: &'a str, target: &'a str, used: Used) -> BoxFuture<'a, Answer<()>> {
-    Box::pin(async move {
-      self
-        .caller
-        .done(Method::POST, &["consumers", consumer, "targets", target, "uses"], &used)
         .await
     })
   }

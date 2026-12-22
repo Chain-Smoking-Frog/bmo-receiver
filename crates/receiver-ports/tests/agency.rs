@@ -4,7 +4,7 @@ use futures_util::StreamExt;
 
 use receiver_ports::agency::{
   Agency, Delivery, Event, FieldRefusal, Forgotten, HttpAgency, LiveAsk, LiveEvent, Load, NewSupervisor,
-  Output, Removal, RestKind, Run, Said, Scope, SendAsk, SendRoom, Switches, TypedLine,
+  Output, Removal, RestKind, Said, Scope, SendAsk, SendRoom, TypedLine,
 };
 use serde_json::json;
 
@@ -80,7 +80,6 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
     200,
     json!({ "items": [{ "id": 4, "text": "a line" }], "more": false }),
   );
-  unit.answer("GET /runs/7", 200, json!({ "id": 7, "startedAt": 1_700_000 }));
   unit.answer(
     "GET /runs",
     200,
@@ -155,12 +154,6 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
     .unwrap();
   assert_eq!(agency.run_log("run-1", Some(3)).await.unwrap()[0]["id"], 4);
   assert_eq!(
-    agency.run(7).await.unwrap(),
-    Some(Run {
-      started_at: 1_700_000
-    })
-  );
-  assert_eq!(
     agency.round_runs("round:-7:1:1").await.unwrap(),
     [9, 8],
     "newest first, as the agency answers"
@@ -217,7 +210,6 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
         Some(json!({ "url": "http://receiver/agency/hooks/room-title", "token": "t" }))
       ),
       call("GET /log-lines", "run=run-1&after=3", None),
-      call("GET /runs/7", "", None),
       call("GET /runs", "round=round%3A-7%3A1%3A1", None),
       call("PATCH /runs/9", "", Some(json!({ "messageId": 12 }))),
     ]
@@ -447,25 +439,7 @@ async fn a_passed_rest_reads_its_empty_answer_and_a_road_for_no_supervisor_is_re
 }
 
 #[tokio::test]
-async fn a_run_reads_the_moment_it_began_and_one_the_agency_holds_none_of_reads_as_none() {
-  let unit = StandIn::start().await;
-  let agency = HttpAgency::new(&unit.peer("t"));
-
-  unit.answer("GET /runs/7", 200, json!({ "id": 7, "agentName": "agent-a", "startedAt": 1_700_000 }));
-  unit.answer("GET /runs/8", 404, json!({ "error": "No run is numbered 8." }));
-
-  assert_eq!(
-    agency.run(7).await.unwrap(),
-    Some(Run {
-      started_at: 1_700_000
-    })
-  );
-  assert_eq!(agency.run(8).await.unwrap(), None);
-  assert_eq!(unit.took(), [call("GET /runs/7", "", None), call("GET /runs/8", "", None)]);
-}
-
-#[tokio::test]
-async fn a_sessions_loads_are_read_kept_whole_and_forgotten_by_its_id() {
+async fn a_sessions_loads_are_read_whole_and_forgotten_by_its_id() {
   let unit = StandIn::start().await;
   let agency = HttpAgency::new(&unit.peer("t"));
   let load = |path: &str, version: &str| Load {
@@ -476,23 +450,17 @@ async fn a_sessions_loads_are_read_kept_whole_and_forgotten_by_its_id() {
     json!([{ "path": "docs/a.md", "version": "v1" }, { "path": "room-context/-7", "version": "f" }]);
 
   unit.answer("GET /session-loads/s-1", 200, json!({ "sessionId": "s-1", "documents": documents }));
-  unit.answer("PUT /session-loads/s-1", 200, json!({ "sessionId": "s-1", "documents": documents }));
   unit.answer_empty("DELETE /session-loads/s-1", 204);
 
   let loads = agency.loads("s-1").await.unwrap();
 
   assert_eq!(loads, [load("docs/a.md", "v1"), load("room-context/-7", "f")]);
 
-  agency.keep_loads("s-1", &loads).await.unwrap();
   agency.forget_loads("s-1").await.unwrap();
 
   assert_eq!(
     unit.took(),
-    [
-      call("GET /session-loads/s-1", "", None),
-      call("PUT /session-loads/s-1", "", Some(json!({ "documents": documents }))),
-      call("DELETE /session-loads/s-1", "", None),
-    ]
+    [call("GET /session-loads/s-1", "", None), call("DELETE /session-loads/s-1", "", None),]
   );
 }
 
@@ -803,58 +771,6 @@ async fn the_sessions_listed_read_each_scope_the_agency_names() {
     ["agent", "room", "own-room", "role", "conversation"]
   );
   assert_eq!(Scope::OwnRoom { room: -5 }.room(), Some(-5), "an own room's scope names its room");
-}
-
-// "a switch its settings do not say, a supervisor the agency does not know ... reads as on"
-#[tokio::test]
-async fn a_supervisor_s_switches_are_read_off_its_settings_each_on_where_they_do_not_say_it() {
-  let unit = StandIn::start().await;
-  let agency = HttpAgency::new(&unit.peer("t"));
-  let on = Switches {
-    brain_on: true,
-    reference_on: true,
-  };
-
-  unit.answer(
-    "GET /supervisors/agent-a/settings",
-    200,
-    json!({ "name": "agent-a", "settings": { "brainOn": true, "referenceOn": false } }),
-  );
-  unit.answer(
-    "GET /supervisors/agent-b/settings",
-    200,
-    json!({ "name": "agent-b", "settings": { "brainOn": false } }),
-  );
-  unit.answer("GET /supervisors/agent-c/settings", 200, json!({ "name": "agent-c", "settings": {} }));
-  unit.answer(
-    "GET /supervisors/no-agent/settings",
-    404,
-    json!({ "code": "not-found", "error": "No supervisor is named no-agent." }),
-  );
-
-  let reference_off = agency.switches("agent-a").await.unwrap();
-
-  assert_eq!(
-    reference_off,
-    Switches {
-      brain_on: true,
-      reference_on: false
-    }
-  );
-  assert!(
-    !reference_off.brain_reaches(),
-    "the reference off closes the brain as the brain off does"
-  );
-  assert_eq!(
-    agency.switches("agent-b").await.unwrap(),
-    Switches {
-      brain_on: false,
-      reference_on: true
-    }
-  );
-  assert_eq!(agency.switches("agent-c").await.unwrap(), on, "a field not answered reads as on");
-  assert_eq!(agency.switches("no-agent").await.unwrap(), on, "a supervisor not known reads as on");
-  assert!(on.brain_reaches());
 }
 
 #[tokio::test]

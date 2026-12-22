@@ -77,7 +77,7 @@ from the one 「The tool host」 below finds; the voice engine's base address an
 deployment speaks briefings, a configuration without it speaking none; the brain's base address and token under
 `brain`, where the deployment names it apart from the brain's own `env/brain.env` under the data root
 (`BRAIN_ADDRESS` and `BRAIN_TOKEN`), which stands in where the configuration names none, a deployment with
-neither telling no round of a due consolidation and reporting no fold (「The brain」 below); and each chat service's
+neither reporting no fold (「The brain」 below); and each chat service's
 road name with its base address and token. The configuration sets no limit on a file's size: an
 `attachment_bytes` it names is read and ignored, so a file that still names one loads, and so is a `tones`, since
 no room carries a tone layer.
@@ -240,7 +240,6 @@ room's matter.
 |---|---|---|---|
 | the supervisors | `GET /supervisors` | | `items`, every supervisor with its row's fields — its `label`, `aliases`, `sessionScope`, `promptShape`, `repository`, `voice`, `ownerAccount`, the account it belongs to, and the `provider`, `model` and `effort` its road goes out on — and `more`; every supervisor listed stands, and is read as awake; kept for a short span (`docs/receiver.md`, 「What is kept for a moment」) |
 | a supervisor | `GET /supervisors/{supervisorName}` | | the supervisor's row as the list answers it, of which the receiver reads `seeded`, whether the deployment seeds it; 404 where no supervisor has the name, read as none. Asked afresh, never kept, before a supervisor is taken out (`docs/api.md`, 「Supervisors」) |
-| a supervisor's settings | `GET /supervisors/{supervisorName}/settings` | | the supervisor's settings page, of which the receiver reads `settings.brainOn` and `settings.referenceOn`, whether its brain and its reference are on, either off carrying no brain into its rounds; a field it does not answer, a 404 or an agency that does not answer reads as on. Asked afresh, never kept, as a round composes its send (`docs/instruction.md`, 「A supervisor whose brain or reference is off」). |
 | a supervisor's reset point | `GET /supervisors/{supervisorName}/reset-point` | | `supervisor` and `resetPoint`, the moment in epoch milliseconds its last reset cut its rounds off at, or null where it was never reset; 404 where no supervisor has the name, read as none. Asked afresh, never kept, by every send for its agent's reset point (`docs/wake.md`, 「An agent's reset」) |
 | a supervisor's typed line | `GET /supervisors/{supervisorName}/typed-line` | | `line`, null or the line a person typed into the supervisor's program that the program is on now: `startedAt` and `typedBy`, the account that alone reaches the pane, null where no one account does; 404 or an agency that does not answer reads as none. Asked afresh, never kept, by the acting-account route (`docs/api.md`, 「Supervisors」) |
 | the roles | `GET /roles` | | `roles`, each its `name`, `label`, `description` and `bundles` (each its `name`), which the owner's roster and a role's send read |
@@ -254,7 +253,6 @@ room's matter.
 | a round's send | `POST /sessions/{sessionId}/messages` | `prompt`, the context: `room` (the room's `chatId` alone), `via`, the road the send answers on where not the room's own, `answers`, the messages the send answers, `began`, when the send took its words, `round`, the name of the round the send belongs to, or one of its own for a send outside any round, `files`, the stored files of the room the prompt names (`docs/room-files.md`, 「Message files」), `key`, the carrying's own key, the round's name and the send's place in it, under which a repeat attaches to the send standing, and `handoff`, true on a send of the session's handover, the situation notes written ahead of it and the closing send, left out otherwise; no base persona, which the agency takes from the agent's brain | `SendEnd`: `delivery`, `run`, `outcome`, `ending`, `answer`, `answers` (`text` and `opened`, `handed` or `program`), `reason` and `engineError`, answered once the send ends, a cut connection being no end of the send (`docs/bmo-window.md`, 「Quiet instruction」); 409 `session-busy` where the session already carries a send, which the receiver waits out on the events and asks again |
 | read a session | `GET /sessions/{sessionId}` | | `id`, `agentName`, `scope`, `provider`, `model`, `place`, `generation`, `context` (what the session carries: `carried` against its `window`, which the fold is judged from, and the send's token counts), `foldRatio`, `foldsItself`, whether the session's program carries its own fold, in which case the receiver folds it never (`docs/wake.md`), `supervisor` or `role`, the row the session runs for, the other null, and `prefixChangeReason` where it names why the session's prefix changed, which tells the receiver whether the session's head moved, and `handoffLost`, true where the agency opened the session or its generation without the handoff it was owed, which opens its first send on the transcript, `handoffSkipped`, true where it left that handoff unasked on purpose, so nothing is told as lost, and `replacementOwed`, why the agency owes a replacement it makes itself (`docs/unified-bmo.md`, 「Replacing the session」) |
 | push words | `POST /sessions/{sessionId}/words` | `words`, `files`, the stored files the pushed words name in each room they came from, and `answers`, the numbers of the room messages the pushed words carry, left out where they carry none | `said` |
-| interrupt a run | `POST /sessions/{sessionId}/interrupt` | nothing | `run`, `sessionId`, `state`, `waiting`, `outcome`, `ending` |
 | fold a session | `POST /sessions/{sessionId}/folds` | | `sessionId`, `at` |
 | end a session | `DELETE /sessions/{sessionId}` | | nothing |
 | give back what a stopped receiver held | `DELETE /slot-requests?owner=` | `owner`, a slot's own key as the store's `double_slots` kept it | what was given back: the request, its reservation and the role session bound to it, whose running send the agency cuts; asked once, as the receiver starts, for each key that table held before the migration that drops it (`docs/receiver.md`) |
@@ -269,8 +267,6 @@ room's matter.
 | a session's loads | `GET /session-loads/{sessionId}` | | `sessionId`, `documents`, each `path` and `version` |
 | a session's loads kept | `PUT /session-loads/{sessionId}` | `documents`, every load the session now holds | `sessionId`, `documents` |
 | a session's loads forgotten | `DELETE /session-loads/{sessionId}` | | nothing |
-| a run | `GET /runs/{id}` | | the run's row, its `startedAt` in epoch milliseconds |
-| the runs under way | `GET /runs?live=true&limit=500` | | `items`, the runs still open, newest first, each its `id`, `name`, `startedAt` and `round`, which `quiet` reads |
 | the jobs under way | `GET /jobs?running=true&limit=500` | | `items`, the jobs starting or running, newest first, each its `id`, `roleName`, the role it runs as, `repositoryName`, the repository it runs in, or null for a checkout no repository holds any longer, `workerName`, the checkout of it the job runs in, `itemId` and `startedAt`, which `quiet --with-jobs` reads |
 | a round's runs | `GET /runs?round=` | | `items`, the runs the round's sends opened, each its `id`, newest first; the round's last run is the one with the highest id, whatever the order |
 | an answer attached to its run | `PATCH /runs/{runId}` | `messageId` alone | the run |
@@ -322,21 +318,16 @@ over them by path.
 ### The brain
 
 Its `docs/boundary-api.md`, in camelCase and behind its token, at the `brain` the configuration names or the
-address its `env/brain.env` gives. The receiver reaches it for the two moments the brain's consolidation answers
-to (the brain's `docs/design.md`, 「Consolidation」), to tell it which senders are one person's (`docs/receiver.md`,
-「One person's senders in the brain」) and to link a person to the voice they claimed (`docs/messages.md`, 「Claiming
-a voice」), and for nothing else the agent reads or writes: what the agent remembers
-it writes with its own brain tool, and the rest a send is handed of the brain is the gate's choice (「The gate」
-below).
+address its `env/brain.env` gives. The receiver reaches it to report a session's fold (the brain's
+`docs/design.md`, 「Consolidation」), to tell it which senders are one person's (`docs/receiver.md`, 「One person's
+senders in the brain」) and to link a person to the voice they claimed (`docs/messages.md`, 「Claiming a voice」), and
+for nothing else the agent reads or writes: what the agent remembers it writes with its own brain tool, and what a
+send is handed of the brain is the gate's choice (「The gate」 below).
 
 | Call | Route | Sends | Answers |
 |---|---|---|---|
 | the agent's brain | `GET /brains?agentKey=&limit=2` | the round's agent | `items`, of which the receiver reads `id`: the one brain registered for the agent; none, or more than one, is read as no brain, and the calls below are not made |
-| whether a consolidation is due | `GET /brains/{brainId}/consolidation` | | `unconsolidatedImportance`, `consolidationDue`, `threshold` and `unconsolidatedCount`, of which the receiver reads `consolidationDue`; a reading with no effect on the brain |
 | a fold reported | `POST /brains/{brainId}/folds` | `sessionKey`, the agency's id of the session folded | `clearedCount` |
-| a person's subject | `GET /brains/{brainId}/subjects?type=person&key=&limit=1` | the person's sender number | `items`, of which the receiver reads `id` and `name`: none where the brain holds nothing of them, and a name where one of their records is a `name` memory |
-| whether the brain holds records of a person | `GET /brains/{brainId}/memories?subjectId=&status=active&limit=1` | the person's subject | `items`: none where no live record is about them |
-| whom memories are about | `GET /brains/{brainId}/memories?ids=&limit=` | the memories a session loaded, at most 200 | `items`, of which the receiver reads each one's `subjects`, `type` and `key`: the people of type `person` |
 | a claimed voice linked, and the name of a person first heard by it | `POST /brains/{brainId}/memories` | `type` (`fact` for the link, `name` for the name), `text`, `actorName` (the agent), `key` (`voiceprint:<print key>` or `voiceprint-name:<print key>`), `subjects`: the person's sender number | 201; 409 where a live memory holds the key, which is left as it is |
 | the link of a voice ended | `GET /brains/{brainId}/memories?key=&status=active&record=false`, then `PATCH /brains/{brainId}/memories/{memoryId}` | the link's key; `status` `invalidated`, `actorName` | `items`, of which the receiver reads each `id` |
 | one person's keys | `POST /person-joins` | `keys`: the sender numbers of one person, two to 50, the standing one first | `joined`, the rows changed: `subjects`, `subjectLinks`, `keys` |
@@ -344,7 +335,6 @@ below).
 - **The agent's brain is kept for the process,** by the agent's name, once a lookup has found it: the next
   call for the agent uses the kept id and asks no lookup. A call on a kept id that the brain answers 404 lets
   the id go, so the next call for the agent looks it up again; a lookup that finds no brain keeps nothing.
-- **Due:** the agent's own brain says whether a consolidation is due; no send of the receiver carries it.
 - **The fold:** once the agency answers a fold the receiver asked of a session (`docs/wake.md`, 「The room's queue
   and the round」), the receiver reports it for the session's agent, so the marks the brain keeps of what it
   handed that session clear. The receiver reports the same fold when it releases a generation the agency opened
@@ -355,15 +345,15 @@ below).
   the send's tools as `BMO_RUN_NAME`, which the brain's tool reports its own `brain_fold` under. No run's name
   outlives its send, so none names the session a fold ends; the session's id is the one key that stays the same
   across its sends.
-- **Offered once.** A call on the brain is never offered again, a refused connection included: neither the due
-  line nor a fold's report is worth holding a send or a fold for.
+- **Offered once.** A call on the brain is never offered again, a refused connection included: a fold's
+  report is not worth holding a fold for.
 
 What the brain reads of the receiver it reads over this service's own routes (`docs/api.md`), and its documents
 stand under the brain root a document reload reads.
 
 ### bmo-job
 
-Its `docs/api.md`, snake_case. The receiver reads a room's holdings and the items a round filed, reads and answers
+Its `docs/api.md`, snake_case. The receiver reads and answers
 the questions of a job the owner answers in his chat, and tells the queue it moved.
 
 ### A declared holder
@@ -393,11 +383,10 @@ read the receiver makes of another unit's store (`docs/receiver.md`, 「A room g
 ### The gate
 
 Its `docs/api.md` and `docs/boundary-api.md`, in the common format: camelCase keys and epoch milliseconds. The
-receiver hands it the round's envelope and the words on their way in and out, every body in the gate's own shape:
+receiver reads its index and writes a room's judgements to it, every body in the gate's own shape:
 
 | Call | Route | Sends | Answers |
 |---|---|---|---|
-| a round's reference | `POST /reference/selected` | `roomId`, `messageId?`, `lines`, `speakerIds`, `situation?` (`agentName`, `roomKind`, `events` each `kind` and `itemId?`, `nowAt`), `holds?`, `round?`, `peopleSpoke`, `answered?`, `records`, and `audience`, the room's for the round's agent (`docs/receiver.md`, 「Whether someone outside the company sits in a room」) | `entries`, each `path`, `text`, `source` and `holds?`: what attaches with no pick, which the gate hands the brain to count; the receiver puts each in the send whole, as the round's core. A selection that fails costs a round carrying no events its reference alone; one whose envelope carried events fails the round, so the rows that brought them are given back rather than settled unread (`docs/bmo-window.md`, 「Quiet instruction」) |
 | a room's index | `GET /reference/index?room=&session=&agent=&audience=` | | `groups`, each `group` (`system-documents`, `situation-rules`, `knowledge`, `people`, `room-memories`, `organisation`), `unread`, the entries the session's loads do not hold, `hint` or null, and `entries`, each `slug`, `holds`, `path` and `memoryId?`; the receiver reads `group`, `unread` and `hint` into the index the room's block carries when the session opens, and an entry's `slug`, `holds`, `path` and `memoryId` into a round's reads (`docs/instruction.md`, 「The round log」) |
 | a judgement | `POST /judgements` | `roomId`, `messageId?`, `gateName`, `verdict`, `detail?`, `ms?`, `round?` | 201, the judgement as written |
 | a round's judgements attached | `POST /judgements/attached` | `roomId`, `messageId`, `since` in epoch milliseconds | 204 |
@@ -452,7 +441,7 @@ none stands. Where no socket can be named, nothing is heard of it.
 
 ### The web unit
 
-Its `docs/boundary.md` and `docs/openapi.json`, in the common format: the account model, a sender's user, a user
+Its `docs/boundary.md` and `docs/openapi.json`, in the common format: a sender's user, a user
 and its senders, whether the entry check lets one user let another into a room or take them out
 (`POST /checks/entry` with `room`, `actor`, `user` and `act`, read for `allowed`, relayed by
 `GET /rooms/{roomId}/accounts/{account}/entry`), a fixed line's
@@ -463,9 +452,7 @@ whether it is attached and whether the account has left (`GET /users/{user}/node
 「Whether someone outside the company sits in a room」), an organisation unit's name and its people
 (`GET /units/{unit}`, read for its `name`, its `members` and the `user` of each of its `concurrent` posts, each
 user an account's key as decimal text, its `members` still holding an account that has left, so letting a unit in
-reads each person's `GET /users/{user}/node` for its `left`), and the rooms the console has open:
-`GET /watching` answers `rooms` and the moment the console last reported, which the restart's backlog reads before
-it serves an open room. The port reads the model as `inForce`. The delegation chain's setting `chat.services` is resolved for the account a
+reads each person's `GET /users/{user}/node` for its `left`). The delegation chain's setting `chat.services` is resolved for the account a
 supervisor's registration names through bmo-chat's `bmo-chain` client, at the same address and token
 (`GET /chain/kinds/chat.services/resolve?person=`, read for its `value`, a list of chat service keys, where its
 `layers` hold a link's word; with none the `value` is the setting's declared default and narrows nothing, as 404
@@ -484,7 +471,7 @@ read (`docs/receiver.md`, 「A person's messenger account」).
 
 Its relation store, the one place the receiver learns who may do what (`docs/receiver.md`, 「Who may do what」),
 each call under the receiver's token with its key in `Caller-Key`: `POST /relations/check` with `subject`, `relation` and `object`, read for
-`allowed`; `POST /relations/checks` with `checks`, read for `allowed` in the same order; `POST /relations/subjects`
+`allowed`; `POST /relations/subjects`
 with `relation` and `object`, read for `subjects`, the subjects holding it by a tuple of their own and by no rule;
 and `PUT` and `DELETE /relations` with one tuple, answering 204. A platform administrator is a `user:<account>`
 holding `admin` on `platform:root`. The receiver asks `admin` on `receiver/room:<chat>` (the chat id signed as the
@@ -523,15 +510,13 @@ sound of a speech alone: listeners read a summary's sound, and every briefing's 
 ### The cache warmer
 
 Its `docs/api.md`, in camelCase and behind its token: `PUT /consumers/{consumer}` with `url`, the consumer's
-target-ping hook; `PUT /consumers/{consumer}/targets/chat-touch` with the target's clocks, `ttlMs` among them; and
-`POST /consumers/{consumer}/targets/chat-touch/uses`, a use of the target reported with `at?` and `startedAt?`.
+target-ping hook; and `PUT /consumers/{consumer}/targets/chat-touch` with the target's clocks, `ttlMs` among them.
 
 ### The chat services
 
 Every provider route of bmo-chat's `docs/protocol.md`, through `bmo-chat-client`: `GET /declaration`,
 `GET /health`, `POST /sends`, `GET /rooms/{roomId}/messages/{messageId}/files` (a replied-to picture, and a row
-filled in later, `docs/room-files.md`, 「Files filled in later」), `POST /dialect/readings`,
-`POST /dialect/checks`, the room routes, `GET /rooms` for the rooms of a service's account, `GET /contacts` for
+filled in later, `docs/room-files.md`, 「Files filled in later」), the room routes, `GET /rooms` for the rooms of a service's account, `GET /contacts` for
 its contacts, `POST /rooms` to start a conversation on it, `GET /people/{personId}/private-room` for a person's
 one-to-one with the service's account, and `GET /avatars`,
 `GET /attached-person` for the sender a person's messenger account attaches as (`docs/receiver.md`, 「A person's
@@ -636,11 +621,10 @@ Statements the receiver makes that a sibling's document does not yet match, each
   `POST /rooms/owner-spoke`, `POST /people/names`, `POST /promises/waits`, `POST /rooms/own-number` and
   `POST /owner/notice` answer 404 `no-route`, and the message read carries no snake_case `sent_at`. The gate's
   port asks those routes and reads those fields until it moves onto the ones above.
-- **The gate's reference entries** name no `holds` on a piece of the round's core and no `memoryId` on an entry of
-  its index. The receiver reads either where the gate gives it; until the gate states them, a core piece the index
-  does not list is named by the receiver's policy word for its `source`, and a piece's memory is read off the two
-  path forms the gate builds for one memory, `memories/<id>` and `memories/<room>/memory-<id>`, so a knowledge
-  piece or a rule filed under a path of its own names no memory (`docs/instruction.md`, 「The round log」).
+- **The gate's index entries** name no `memoryId`. The receiver reads it where the gate gives it; until the gate
+  states it, a piece's memory is read off the two path forms the gate builds for one memory, `memories/<id>` and
+  `memories/<room>/memory-<id>`, so a knowledge piece or a rule filed under a path of its own names no memory
+  (`docs/instruction.md`, 「The round log」).
 - **The testbed's deployment record** names its commit, subject, time, backup and version, and no deploy
   message. The receiver reads `message` where a record carries one and stands in the subject where it does not
   (「The deployments」).

@@ -1,4 +1,4 @@
-//! The web unit's port: the account model, a sender's user, a user, an organisation unit's people, the chat services
+//! The web unit's port: a sender's user, a user, an organisation unit's people, the chat services
 //! the delegation chain lets an account use, a person's messenger account on each, and the words of a fixed line (`docs/boundary-api.md`, 「The web
 //! unit」). The web unit's `docs/boundary.md` states these routes in the common wire format, so every body here is
 //! camelCase.
@@ -86,16 +86,6 @@ pub struct Relation {
   pub object: String,
 }
 
-#[derive(Serialize)]
-struct RelationChecks<'a> {
-  checks: &'a [Relation],
-}
-
-#[derive(Deserialize)]
-struct RelationsAllowed {
-  allowed: Vec<bool>,
-}
-
 /// The subjects asked for: those holding a relation on an object.
 #[derive(Serialize)]
 struct HoldersOf<'a> {
@@ -110,22 +100,14 @@ struct Holders {
 
 /// Every call the receiver makes on the web unit.
 pub trait Web: Send + Sync {
-  /// Whether the account model is in force.
-  fn model_in_force(&self) -> BoxFuture<'_, Answer<bool>>;
-
   /// The user a sender is linked to, or none where none is linked.
   fn user_of_sender(&self, sender: i64) -> BoxFuture<'_, Answer<Option<String>>>;
-
-  fn user<'a>(&'a self, user: &'a str) -> BoxFuture<'a, Answer<User>>;
 
   /// The senders linked to a user, in the order the model gives them.
   fn senders_of_user<'a>(&'a self, user: &'a str) -> BoxFuture<'a, Answer<Vec<i64>>>;
 
   /// A fixed line's words in a language.
   fn render<'a>(&'a self, line: &'a Render) -> BoxFuture<'a, Answer<String>>;
-
-  /// The rooms the console has open now, from the web unit's watching route.
-  fn watched_rooms(&self) -> BoxFuture<'_, Answer<Vec<i64>>>;
 
   /// The machine a user's account is bound to and whether the hub has it attached.
   fn node_of<'a>(&'a self, user: &'a str) -> BoxFuture<'a, Answer<UserNode>>;
@@ -179,19 +161,6 @@ pub trait Web: Send + Sync {
   /// no relations holds none.
   fn relation_allowed<'a>(&'a self, _relation: &'a Relation) -> BoxFuture<'a, Answer<bool>> {
     Box::pin(async { Ok(false) })
-  }
-
-  /// Each relation asked at once, answered in the order asked.
-  fn relations_allowed<'a>(&'a self, relations: &'a [Relation]) -> BoxFuture<'a, Answer<Vec<bool>>> {
-    Box::pin(async move {
-      let mut allowed = Vec::with_capacity(relations.len());
-
-      for relation in relations {
-        allowed.push(self.relation_allowed(relation).await?);
-      }
-
-      Ok(allowed)
-    })
   }
 
   /// Every subject the store holds the relation on the object for, as `user:<id>` or `unit:<id>`; none from a web
@@ -349,13 +318,6 @@ pub struct UserNode {
   pub left: bool,
 }
 
-impl UserNode {
-  /// Whether the account stands: not left, and bound to no machine or to one that is attached.
-  pub fn stands(&self) -> bool {
-    !self.left && (self.agent.is_none() || self.attached)
-  }
-}
-
 /// The web unit over HTTP.
 #[derive(Debug, Clone)]
 pub struct HttpWeb {
@@ -405,12 +367,6 @@ impl HttpWeb {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Model {
-  in_force: bool,
-}
-
-#[derive(Deserialize)]
 struct Linked {
   user: Option<String>,
 }
@@ -425,21 +381,7 @@ struct Rendered {
   text: String,
 }
 
-#[derive(Deserialize)]
-struct Watching {
-  #[serde(default)]
-  rooms: Vec<i64>,
-}
-
 impl Web for HttpWeb {
-  fn model_in_force(&self) -> BoxFuture<'_, Answer<bool>> {
-    Box::pin(async move {
-      let model: Model = self.caller.get(&["accounts", "model"], &[]).await?;
-
-      Ok(model.in_force)
-    })
-  }
-
   fn user_of_sender(&self, sender: i64) -> BoxFuture<'_, Answer<Option<String>>> {
     Box::pin(async move {
       let linked: Option<Linked> =
@@ -447,10 +389,6 @@ impl Web for HttpWeb {
 
       Ok(linked.and_then(|linked| linked.user))
     })
-  }
-
-  fn user<'a>(&'a self, user: &'a str) -> BoxFuture<'a, Answer<User>> {
-    Box::pin(async move { self.caller.get(&["users", user], &[]).await })
   }
 
   fn senders_of_user<'a>(&'a self, user: &'a str) -> BoxFuture<'a, Answer<Vec<i64>>> {
@@ -466,14 +404,6 @@ impl Web for HttpWeb {
       let rendered: Rendered = self.caller.post(&["words", "render"], line).await?;
 
       Ok(rendered.text)
-    })
-  }
-
-  fn watched_rooms(&self) -> BoxFuture<'_, Answer<Vec<i64>>> {
-    Box::pin(async move {
-      let watching: Watching = self.caller.get(&["watching"], &[]).await?;
-
-      Ok(watching.rooms)
     })
   }
 
@@ -510,31 +440,6 @@ impl Web for HttpWeb {
       self.caller.token_given()?;
 
       let checked: UnitAllowed = self.caller.post(&["relations", "check"], relation).await?;
-
-      Ok(checked.allowed)
-    })
-  }
-
-  fn relations_allowed<'a>(&'a self, relations: &'a [Relation]) -> BoxFuture<'a, Answer<Vec<bool>>> {
-    Box::pin(async move {
-      if relations.is_empty() {
-        return Ok(Vec::new());
-      }
-
-      self.caller.token_given()?;
-
-      let checked: RelationsAllowed = self
-        .caller
-        .post(&["relations", "checks"], &RelationChecks { checks: relations })
-        .await?;
-
-      // An answer of another count than the checks asked is no answer to them.
-      if checked.allowed.len() != relations.len() {
-        return Err(PortFailure::Undecodable {
-          url: self.caller.url(&["relations", "checks"])?.to_string(),
-          why: format!("{} checks were asked and {} answered", relations.len(), checked.allowed.len()),
-        });
-      }
 
       Ok(checked.allowed)
     })

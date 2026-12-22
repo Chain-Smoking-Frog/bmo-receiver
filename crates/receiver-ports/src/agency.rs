@@ -617,13 +617,6 @@ pub struct Load {
   pub version: String,
 }
 
-/// A run as the agency keeps its row, of which the receiver reads the moment it began, in epoch milliseconds.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Run {
-  pub started_at: i64,
-}
-
 /// A run still open, as the list of runs answers it: its id, its unit's name and when it started.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -714,13 +707,6 @@ pub trait Agency: Send + Sync {
   /// no supervisor has the name.
   fn road_answers<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<bool>>;
 
-  /// A supervisor's brain and reference switches, as its settings say (docs/instruction.md, 「A supervisor
-  /// whose brain or reference is off」): each on where they do not say it, where no supervisor has the name,
-  /// and on an agency that keeps no such setting.
-  fn switches<'a>(&'a self, _supervisor: &'a str) -> BoxFuture<'a, Answer<Switches>> {
-    Box::pin(async { Ok(Switches::default()) })
-  }
-
   /// The line a person typed into the supervisor's program that it is on now; none where it is on none, where no
   /// supervisor has the name, and on an agency that reads no such line.
   fn typed_line<'a>(&'a self, _supervisor: &'a str) -> BoxFuture<'a, Answer<Option<TypedLine>>> {
@@ -758,9 +744,6 @@ pub trait Agency: Send + Sync {
 
   fn state<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<SessionState>>;
 
-  /// The run a session is working cut short.
-  fn interrupt<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
-
   fn fold<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
 
   fn end<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
@@ -784,9 +767,6 @@ pub trait Agency: Send + Sync {
     Box::pin(async { Ok(None) })
   }
 
-  /// A run's row by its id; none where the agency holds none.
-  fn run(&self, id: i64) -> BoxFuture<'_, Answer<Option<Run>>>;
-
   /// The ids of the runs a round's sends opened, in the order the agency answers them, newest first.
   fn round_runs<'a>(&'a self, round: &'a str) -> BoxFuture<'a, Answer<Vec<i64>>>;
 
@@ -801,9 +781,6 @@ pub trait Agency: Send + Sync {
 
   /// The documents a session was handed in full, each at the version it read.
   fn loads<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<Vec<Load>>>;
-
-  /// A session's loads kept, every one it now holds in place of those it held.
-  fn keep_loads<'a>(&'a self, session: &'a str, loads: &'a [Load]) -> BoxFuture<'a, Answer<()>>;
 
   fn forget_loads<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
 
@@ -977,46 +954,6 @@ struct SupervisorRoad {
   answers: bool,
 }
 
-/// A supervisor as its settings page answers it, of which the receiver reads its two switches.
-#[derive(Deserialize)]
-struct SupervisorSettingsPage {
-  #[serde(default)]
-  settings: Option<Switches>,
-}
-
-/// A supervisor's switches over what of its brain reaches its rounds, each on where its settings do not
-/// say it (docs/instruction.md, 「A supervisor whose brain or reference is off」).
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct Switches {
-  /// Whether its brain is on.
-  #[serde(default = "on")]
-  pub brain_on: bool,
-  /// Whether its rounds are given their reference.
-  #[serde(default = "on")]
-  pub reference_on: bool,
-}
-
-impl Default for Switches {
-  fn default() -> Self {
-    Switches {
-      brain_on: true,
-      reference_on: true,
-    }
-  }
-}
-
-impl Switches {
-  /// Whether the brain reaches the supervisor's rounds: both switches on, since either off closes it.
-  pub fn brain_reaches(self) -> bool {
-    self.brain_on && self.reference_on
-  }
-}
-
-fn on() -> bool {
-  true
-}
-
 impl Agency for HttpAgency {
   fn supervisors(&self) -> BoxFuture<'_, Answer<Agents>> {
     Box::pin(self.caller.get(&["supervisors"], &[]))
@@ -1051,15 +988,6 @@ impl Agency for HttpAgency {
       let road: SupervisorRoad = self.caller.get(&["supervisors", supervisor, "road"], &[]).await?;
 
       Ok(road.answers)
-    })
-  }
-
-  fn switches<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<Switches>> {
-    Box::pin(async move {
-      let page: Option<SupervisorSettingsPage> =
-        self.caller.found(&["supervisors", supervisor, "settings"], &[]).await?;
-
-      Ok(page.and_then(|page| page.settings).unwrap_or_default())
     })
   }
 
@@ -1142,12 +1070,6 @@ impl Agency for HttpAgency {
     })
   }
 
-  fn interrupt<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
-    Box::pin(async move {
-      self.caller.done(Method::POST, &["sessions", session, "interrupt"], &Nothing {}).await
-    })
-  }
-
   fn fold<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
     Box::pin(
       async move { self.caller.done(Method::POST, &["sessions", session, "folds"], &Nothing {}).await },
@@ -1202,10 +1124,6 @@ impl Agency for HttpAgency {
 
       Ok(lines.items.into_iter().map(run_line).collect())
     })
-  }
-
-  fn run(&self, id: i64) -> BoxFuture<'_, Answer<Option<Run>>> {
-    Box::pin(async move { self.caller.found(&["runs", &id.to_string()], &[]).await })
   }
 
   fn open_block<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<Option<OpenBlock>>> {
@@ -1264,15 +1182,6 @@ impl Agency for HttpAgency {
       let read: Documents<Vec<Load>> = self.caller.get(&["session-loads", session], &[]).await?;
 
       Ok(read.documents)
-    })
-  }
-
-  fn keep_loads<'a>(&'a self, session: &'a str, loads: &'a [Load]) -> BoxFuture<'a, Answer<()>> {
-    Box::pin(async move {
-      self
-        .caller
-        .done(Method::PUT, &["session-loads", session], &Documents { documents: loads })
-        .await
     })
   }
 

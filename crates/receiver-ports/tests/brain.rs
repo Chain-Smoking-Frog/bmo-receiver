@@ -14,27 +14,20 @@ fn one_brain(unit: &StandIn, id: i64) {
   );
 }
 
-fn consolidation(due: bool) -> serde_json::Value {
-  json!({ "unconsolidatedImportance": 151, "consolidationDue": due, "threshold": 150, "unconsolidatedCount": 20 })
-}
-
 #[tokio::test]
-async fn the_due_state_and_a_fold_go_out_as_the_brain_publishes_them_behind_its_token() {
+async fn a_fold_goes_out_as_the_brain_publishes_it_behind_its_token() {
   let unit = StandIn::start().await;
   let brain = HttpBrain::new(&unit.peer("t"));
 
   one_brain(&unit, 9);
-  unit.answer("GET /brains/9/consolidation", 200, consolidation(true));
   unit.answer("POST /brains/9/folds", 200, json!({ "clearedCount": 4 }));
 
-  assert_eq!(brain.due("agent-a").await.unwrap(), Some(true));
   assert_eq!(brain.fold("agent-a", "session-1").await.unwrap(), Some(4));
 
   assert_eq!(
     unit.took(),
     [
       call("GET /brains", "agentKey=agent-a&limit=2", None),
-      call("GET /brains/9/consolidation", "", None),
       call("POST /brains/9/folds", "", Some(json!({ "sessionKey": "session-1" }))),
     ],
     "the agent's brain is looked up once and kept"
@@ -48,30 +41,18 @@ async fn a_kept_brain_the_brain_answers_404_for_is_let_go_and_looked_up_again() 
   let brain = HttpBrain::new(&unit.peer("t"));
 
   one_brain(&unit, 9);
-  unit.answer(
-    "GET /brains/9/consolidation",
-    404,
-    json!({ "code": "not-found", "message": "No such brain." }),
-  );
+  unit.answer("POST /brains/9/folds", 404, json!({ "code": "not-found", "message": "No such brain." }));
 
-  assert_eq!(brain.due("agent-a").await.unwrap(), None, "a brain gone is no brain");
+  assert_eq!(brain.fold("agent-a", "session-1").await.unwrap(), None, "a brain gone is no brain");
 
   one_brain(&unit, 10);
-  unit.answer("GET /brains/10/consolidation", 200, consolidation(false));
+  unit.answer("POST /brains/10/folds", 200, json!({ "clearedCount": 4 }));
 
-  assert_eq!(brain.due("agent-a").await.unwrap(), Some(false));
+  assert_eq!(brain.fold("agent-a", "session-1").await.unwrap(), Some(4));
 
   let routes: Vec<String> = unit.took().into_iter().map(|(route, _, _)| route).collect();
 
-  assert_eq!(
-    routes,
-    [
-      "GET /brains",
-      "GET /brains/9/consolidation",
-      "GET /brains",
-      "GET /brains/10/consolidation"
-    ]
-  );
+  assert_eq!(routes, ["GET /brains", "POST /brains/9/folds", "GET /brains", "POST /brains/10/folds"]);
 }
 
 #[tokio::test]
@@ -80,7 +61,7 @@ async fn an_agent_with_no_brain_or_more_than_one_has_none_and_nothing_is_kept() 
   let brain = HttpBrain::new(&unit.peer("t"));
 
   unit.answer("GET /brains", 200, json!({ "items": [], "more": false }));
-  assert_eq!(brain.due("agent-a").await.unwrap(), None);
+  assert_eq!(brain.fold("agent-a", "session-1").await.unwrap(), None);
 
   unit.answer("GET /brains", 200, json!({ "items": [{ "id": 9 }, { "id": 10 }], "more": false }));
   assert_eq!(brain.fold("agent-a", "session-1").await.unwrap(), None);
@@ -102,7 +83,7 @@ async fn a_brain_that_does_not_listen_ends_the_call_at_once() {
     token: "t".to_owned(),
     old_token: None,
   });
-  let failure = brain.due("agent-a").await.unwrap_err();
+  let failure = brain.fold("agent-a", "session-1").await.unwrap_err();
 
   assert!(matches!(failure, PortFailure::Unreachable { .. }), "{failure:?}");
 }

@@ -3,41 +3,30 @@
 
 use bmo_chat_client::{ChatAccountWay, ChatMessengerAccount};
 use receiver_ports::http::{Peer, PortFailure};
-use receiver_ports::web::{HttpWeb, Offered, OrganisationUnit, Relation, Render, User, Web};
+use receiver_ports::web::{HttpWeb, Offered, OrganisationUnit, Relation, Render, Web};
 use serde_json::{Map, json};
 
 use crate::stand_in::{StandIn, call};
 
 #[tokio::test]
-async fn the_account_model_a_user_and_a_fixed_line_go_out_as_the_receiver_states_them() {
+async fn a_senders_user_and_a_fixed_line_go_out_as_the_receiver_states_them() {
   let unit = StandIn::start().await;
   let web = HttpWeb::new(&unit.peer("t"));
 
-  unit.answer("GET /accounts/model", 200, json!({ "inForce": true }));
   unit.answer("GET /senders/42/user", 200, json!({ "user": "user-a" }));
   unit.answer(
     "GET /senders/43/user",
     404,
     json!({ "code": "not_found", "error": "No user is linked." }),
   );
-  unit.answer("GET /users/user-a", 200, json!({ "user": "user-a", "administrator": true }));
   unit.answer("POST /words/render", 200, json!({ "text": "Resting until nine." }));
 
-  assert!(web.model_in_force().await.unwrap());
   assert_eq!(web.user_of_sender(42).await.unwrap().as_deref(), Some("user-a"));
   assert_eq!(
     web.user_of_sender(43).await.unwrap(),
     None,
     "a sender linked to no user is found as none"
   );
-  assert_eq!(
-    web.user("user-a").await.unwrap(),
-    User {
-      user: "user-a".to_owned(),
-      administrator: true,
-    }
-  );
-
   let mut fields = Map::new();
 
   fields.insert("until".to_owned(), json!(32_400));
@@ -53,10 +42,8 @@ async fn the_account_model_a_user_and_a_fixed_line_go_out_as_the_receiver_states
   assert_eq!(
     unit.took(),
     [
-      call("GET /accounts/model", "", None),
       call("GET /senders/42/user", "", None),
       call("GET /senders/43/user", "", None),
-      call("GET /users/user-a", "", None),
       call(
         "POST /words/render",
         "",
@@ -296,21 +283,13 @@ async fn the_relation_calls_go_out_in_the_account_services_shape() {
     relation: "owner".to_owned(),
     object: "receiver/room:-1001".to_owned(),
   };
-  let admin = Relation {
-    subject: "user:7".to_owned(),
-    relation: "admin".to_owned(),
-    object: "platform:root".to_owned(),
-  };
 
   unit.answer("POST /relations/check", 200, json!({ "allowed": true }));
-  unit.answer("POST /relations/checks", 200, json!({ "allowed": [true, false] }));
   unit.answer("POST /relations/subjects", 200, json!({ "subjects": ["user:7", "unit:3"] }));
   unit.answer_empty("PUT /relations", 204);
   unit.answer_empty("DELETE /relations", 204);
 
   assert!(web.relation_allowed(&room).await.unwrap());
-  assert_eq!(web.relations_allowed(&[room.clone(), admin.clone()]).await.unwrap(), [true, false]);
-  assert_eq!(web.relations_allowed(&[]).await.unwrap(), Vec::<bool>::new(), "no checks ask nothing");
   assert_eq!(web.relation_holders("admin", "platform:root").await.unwrap(), ["user:7", "unit:3"]);
   web.relation_written(&room).await.unwrap();
   web.relation_removed(&room).await.unwrap();
@@ -321,14 +300,6 @@ async fn the_relation_calls_go_out_in_the_account_services_shape() {
     unit.took(),
     [
       call("POST /relations/check", "", Some(tuple.clone())),
-      call(
-        "POST /relations/checks",
-        "",
-        Some(json!({ "checks": [
-          tuple.clone(),
-          { "subject": "user:7", "relation": "admin", "object": "platform:root" },
-        ] }))
-      ),
       call(
         "POST /relations/subjects",
         "",
@@ -351,13 +322,11 @@ async fn a_relation_call_with_no_token_is_not_made_and_refuses() {
   };
 
   unit.answer("POST /relations/check", 200, json!({ "allowed": true }));
-  unit.answer("POST /relations/checks", 200, json!({ "allowed": [true] }));
   unit.answer("POST /relations/subjects", 200, json!({ "subjects": ["user:7"] }));
   unit.answer_empty("PUT /relations", 204);
   unit.answer_empty("DELETE /relations", 204);
 
   assert!(matches!(web.relation_allowed(&room).await, Err(PortFailure::NoToken { .. })));
-  assert!(web.relations_allowed(std::slice::from_ref(&room)).await.is_err());
   assert!(web.relation_holders("owner", "receiver/room:-1001").await.is_err());
   assert!(web.relation_written(&room).await.is_err());
   assert!(web.relation_removed(&room).await.is_err());
@@ -373,7 +342,7 @@ async fn a_relation_call_with_no_token_is_not_made_and_refuses() {
 }
 
 #[tokio::test]
-async fn a_relation_check_answered_with_a_failure_an_unreadable_body_or_the_wrong_count_refuses() {
+async fn a_relation_check_answered_with_a_failure_or_an_unreadable_body_refuses() {
   let unit = StandIn::start().await;
   let web = HttpWeb::new(&unit.peer("t"));
   let room = Relation {
@@ -383,17 +352,8 @@ async fn a_relation_check_answered_with_a_failure_an_unreadable_body_or_the_wron
   };
 
   unit.answer("POST /relations/check", 503, json!({ "code": "not-ready", "error": "Not yet." }));
-  unit.answer("POST /relations/checks", 200, json!({ "allowed": [true, true] }));
 
   assert!(web.relation_allowed(&room).await.is_err(), "a store that does not answer refuses");
-  assert!(
-    matches!(
-      web.relations_allowed(std::slice::from_ref(&room)).await,
-      Err(PortFailure::Undecodable { .. })
-    ),
-    "two answers to one check are no answer"
-  );
-
   unit.answer("POST /relations/check", 200, json!({ "allowed": "yes" }));
 
   assert!(matches!(web.relation_allowed(&room).await, Err(PortFailure::Undecodable { .. })));

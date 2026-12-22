@@ -69,20 +69,7 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
 - **The transcript is not the message's words.** The archived text stays the service's voice mark and its caption; the
   transcript stands on its own column and the console reads it under the player.
 
-## A supervisor whose brain or reference is off
-
-- **A supervisor's brain switch and reference switch are the agency's settings,** `brainOn` and `referenceOn` among
-  its settings (the agency's `docs/supervisors.md`, 「Its settings」), both read by the receiver from the one settings
-  page, asked afresh as a round composes its send; a switch its settings do not say, a supervisor the agency does not
-  know, or an agency that does not answer reads as on, so every round runs as it did.
-- **Where either is off, nothing of the brain reaches the supervisor's rounds from the receiver:** the reference switch
-  off closes what the receiver carries exactly as the brain switch off does, since the index and the core are the
-  round's reference: the round carries no index, no hint and no due line (`docs/bmo-window.md`, 「What every round
-  carries」), the round's core is not asked of the gate's reference selection, and a round carries no thread.
-- **The tools that reach the brain are the agency's to leave out** of the supervisor's session record under the same
-  switch (the agency's `docs/supervisors.md`).
-
-## The situation note
+## The situation note## The situation note
 
 - **The note is an analysis of the room, and it sends nothing.** Its send writes the note and nothing else: it
   answers nobody, and nothing of it goes to a room. It says what the room is about, what has been talked about and

@@ -450,7 +450,7 @@ pub struct Units {
   pub voice: Option<Arc<dyn VoiceEngine>>,
   /// The listening tool, where the tool host stands: a deployment without it hears no voice note.
   pub hearing: Option<Arc<dyn Hearing>>,
-  /// The brain, where the deployment names it: a deployment without it tells no round of a due consolidation and
+  /// The brain, where the deployment names it: a deployment without it
   /// reports no fold.
   pub brain: Option<Arc<dyn BrainUnit>>,
   /// The units declared holders of rows naming a room, each asked at the address its declaration names.

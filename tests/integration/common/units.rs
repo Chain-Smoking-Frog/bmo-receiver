@@ -15,8 +15,7 @@ use bmo_chat_client::{
   ChatDialectLimits, ChatHealth, ChatMediaRequest, ChatMember, ChatMembers, ChatMessengerAccount,
   ChatModeStanding, ChatNumberRanges, ChatNumberSpace, ChatNumbering, ChatPicture, ChatReach, ChatReadMode,
   ChatReceiver, ChatSend, ChatSendRequest, ChatSent, ChatStart, ChatStartRequest, ChatVerb, ChatVoice,
-  ClientFailure, ContactsQuery, DialectChecked, DialectReading, FileBody, MessageFile, Page, PeopleQuery,
-  ProviderRoom, RoomQuery,
+  ClientFailure, ContactsQuery, FileBody, MessageFile, Page, PeopleQuery, ProviderRoom, RoomQuery,
 };
 
 use bmo_receiver::chat::conversation::{Answering, HeardMessage};
@@ -33,21 +32,21 @@ use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
   Agency, Agent, Agents, Delivery, Event, Events, FieldRefusal, Forgotten, KeptEvents, LiveAsk, LiveEvent,
   LiveEvents, Load, NewSupervisor, OpenRun, Output, Passed, PersonGround, Removal, Repository, ResetPoint,
-  Rest, RestKind, Role, Run, RunGround, RunLine, RunningJob, Said, Scope, SendAsk, Session, SessionState,
-  Switches, TypedLine, UnitGround,
+  Rest, RestKind, Role, RunGround, RunLine, RunningJob, Said, Scope, SendAsk, Session, SessionState,
+  TypedLine, UnitGround,
 };
-use receiver_ports::brain::{BrainUnit, Joined, Known};
+use receiver_ports::brain::{BrainUnit, Joined};
 use receiver_ports::chat::{Chat, ChatAnswer, ChatServices};
-use receiver_ports::gate::{Audience, Entry, Envelope, Gate, IndexGroup, Judgement};
+use receiver_ports::gate::{Audience, Gate, IndexGroup, Judgement};
 use receiver_ports::hearing::{Heard as HearingHeard, Hearing};
 use receiver_ports::holders::{Holders, Holding};
 use receiver_ports::http::{Answer, PortFailure, WireError};
-use receiver_ports::job::{Chosen, ItemRow, Job, Moved, OpenQuestion, RoomHolding, Talked};
+use receiver_ports::job::{Chosen, Job, Moved, OpenQuestion, Talked};
 use receiver_ports::room_moves::{Followers, MovedRoom, MovedRows};
 use receiver_ports::voice::{Briefing, Conversion, NewBriefing, NewConversion, Print, VoiceEngine};
-use receiver_ports::warmer::{Target, Used, Warmer};
+use receiver_ports::warmer::{Target, Warmer};
 use receiver_ports::web::{
-  Declined, Designed, EntryCheck, Offered, OrganisationUnit, Relation, Render, User, UserNode, Verdict, Web,
+  Declined, Designed, EntryCheck, Offered, OrganisationUnit, Relation, Render, UserNode, Verdict, Web,
 };
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
@@ -739,14 +738,6 @@ impl Chat for StandInChat {
     })
   }
 
-  fn dialect_read<'a>(&'a self, _text: &'a str) -> BoxFuture<'a, ChatAnswer<DialectReading>> {
-    not_asked("to read its dialect")
-  }
-
-  fn dialect_check<'a>(&'a self, _markup: &'a str) -> BoxFuture<'a, ChatAnswer<DialectChecked>> {
-    not_asked("to check its dialect")
-  }
-
   fn room(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ProviderRoom>> {
     self.rooms_asked.fetch_add(1, Ordering::SeqCst);
 
@@ -1007,28 +998,6 @@ impl Chat for StandInChat {
     })
   }
 
-  fn room_owns(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<bool>> {
-    let owns = self.owns.contains(&chat_id);
-
-    Box::pin(async move { Ok(owns) })
-  }
-
-  fn room_identity(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
-    let identity = self.identity_of(chat_id);
-
-    Box::pin(async move { Ok(identity) })
-  }
-
-  fn room_private_of(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
-    let person = self.private.get(&chat_id).copied();
-
-    Box::pin(async move { Ok(person) })
-  }
-
-  fn room_title(&self, _chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<String>>> {
-    Box::pin(async { Ok(None) })
-  }
-
   fn private_room(&self, person: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
     if let Some(refused) = self.refusing(&format!("people/{person}/private-room")) {
       return refused;
@@ -1093,11 +1062,6 @@ pub type IndexAsked = (i64, Option<String>, Option<String>, Audience);
 /// the agent copied from.
 #[derive(Default)]
 pub struct StandInGate {
-  /// The entries the reference selection answers, and how many times it was asked.
-  pub entries: Mutex<Vec<Entry>>,
-  pub referred: Mutex<usize>,
-  /// Every envelope the reference selection was handed, in order.
-  pub envelopes: Mutex<Vec<Envelope>>,
   pub judged: Mutex<Vec<Judgement>>,
   pub attached: Mutex<Vec<(i64, i64, i64)>>,
   pub copied: Mutex<Vec<(String, String)>>,
@@ -1132,15 +1096,6 @@ impl Gate for StandInGate {
     })
   }
 
-  fn reference<'a>(&'a self, envelope: &'a Envelope) -> BoxFuture<'a, Answer<Vec<Entry>>> {
-    *self.referred.lock().unwrap() += 1;
-    self.envelopes.lock().unwrap().push(envelope.clone());
-
-    let entries = self.entries.lock().unwrap().clone();
-
-    Box::pin(async move { Ok(entries) })
-  }
-
   fn judge<'a>(&'a self, judgement: &'a Judgement) -> BoxFuture<'a, Answer<()>> {
     self.judged.lock().unwrap().push(judgement.clone());
 
@@ -1160,18 +1115,15 @@ impl Gate for StandInGate {
   }
 }
 
-/// The web unit: the account model's links a test gives it, whether that model stands in force at
-/// all, and a fixed line rendered as its code and the language asked; nothing else is asked.
+/// The web unit: the account model's links a test gives it, and a fixed line rendered as its code and the language asked; nothing else is asked.
 pub struct StandInWeb {
   pub users: Mutex<BTreeMap<i64, String>>,
-  pub model: Mutex<bool>,
   // The names the web unit says are the administrator's.
   pub admins: Mutex<BTreeSet<String>>,
   // The relation tuples its relation store holds, exactly as written.
   pub relations: Mutex<BTreeSet<Relation>>,
   // Whether it serves no relation route yet, answering each 404 as a web unit before them does.
   pub relations_unserved: Mutex<bool>,
-  pub watched: Mutex<Vec<i64>>,
   // The machine each user's account is bound to, and whether it is attached.
   pub nodes: Mutex<BTreeMap<String, UserNode>>,
   // The users whose machine standing it does not answer.
@@ -1214,11 +1166,9 @@ impl StandInWeb {
   pub fn new() -> Self {
     StandInWeb {
       users: Mutex::default(),
-      model: Mutex::default(),
       admins: Mutex::default(),
       relations: Mutex::default(),
       relations_unserved: Mutex::default(),
-      watched: Mutex::default(),
       nodes: Mutex::default(),
       unread_nodes: Mutex::default(),
       heads: Mutex::default(),
@@ -1315,11 +1265,6 @@ impl StandInWeb {
     self.links_down.store(true, Ordering::SeqCst);
   }
 
-  /// The rooms the console has open, as the web unit answers.
-  pub fn watching(&self, rooms: &[i64]) {
-    *self.watched.lock().unwrap() = rooms.to_vec();
-  }
-
   /// The name the web unit answers for as the administrator's, and its relation store holds as a platform
   /// administrator.
   pub fn admin(&self, name: String) {
@@ -1391,11 +1336,6 @@ impl StandInWeb {
       })
   }
 
-  /// The account model stands in force: a user's own thread is followed.
-  pub fn modelling(&self) {
-    *self.model.lock().unwrap() = true;
-  }
-
   pub fn linking(&self, sender: i64, user: String) {
     self.users.lock().unwrap().insert(sender, user.to_owned());
   }
@@ -1453,12 +1393,6 @@ fn unanswered(path: &str) -> PortFailure {
 }
 
 impl Web for StandInWeb {
-  fn model_in_force(&self) -> BoxFuture<'_, Answer<bool>> {
-    let in_force = *self.model.lock().unwrap();
-
-    Box::pin(async move { Ok(in_force) })
-  }
-
   fn user_of_sender(&self, sender: i64) -> BoxFuture<'_, Answer<Option<String>>> {
     if *self.down.lock().unwrap() || self.links_down.load(Ordering::SeqCst) {
       return Box::pin(async move { Err(unanswered(&format!("senders/{sender}/user"))) });
@@ -1467,21 +1401,6 @@ impl Web for StandInWeb {
     let user = self.users.lock().unwrap().get(&sender).cloned();
 
     Box::pin(async move { Ok(user) })
-  }
-
-  fn user<'a>(&'a self, user: &'a str) -> BoxFuture<'a, Answer<User>> {
-    if *self.down.lock().unwrap() {
-      return Box::pin(async move { Err(unanswered(&format!("users/{user}"))) });
-    }
-
-    let known = self.admins.lock().unwrap().contains(user);
-
-    Box::pin(async move {
-      Ok(User {
-        user: user.to_owned(),
-        administrator: known,
-      })
-    })
   }
 
   fn relation_allowed<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<bool>> {
@@ -1600,12 +1519,6 @@ impl Web for StandInWeb {
 
   fn render<'a>(&'a self, line: &'a Render) -> BoxFuture<'a, Answer<String>> {
     Box::pin(async move { Ok(format!("{} in {}", line.code, line.language)) })
-  }
-
-  fn watched_rooms(&self) -> BoxFuture<'_, Answer<Vec<i64>>> {
-    let rooms = self.watched.lock().unwrap().clone();
-
-    Box::pin(async move { Ok(rooms) })
   }
 
   fn node_of<'a>(&'a self, user: &'a str) -> BoxFuture<'a, Answer<UserNode>> {
@@ -1928,8 +1841,6 @@ pub struct StandInAgency {
   pub roles: Mutex<Vec<Role>>,
   /// The repositories it lists.
   pub repositories: Mutex<Vec<Repository>>,
-  // The runs it holds, each its id and the moment it began, in epoch seconds.
-  pub runs: Mutex<BTreeMap<i64, i64>>,
   // Every round whose runs it was asked for, and every message attached to a run, as the run and the message.
   pub rounds_asked: Mutex<Vec<String>>,
   /// The sessions a fold was asked of.
@@ -1960,8 +1871,6 @@ pub struct StandInAgency {
   pub carrier: Mutex<Option<Arc<dyn Agency>>>,
   /// The supervisors whose settings switch their brain off, where a test names any.
   pub brain_off: Mutex<BTreeSet<String>>,
-  /// The supervisors whose settings switch their reference off, where a test names any.
-  pub reference_off: Mutex<BTreeSet<String>>,
   /// Whether no session stands to start, its program gone: a start answers 404.
   pub none_standing: Mutex<bool>,
   /// The typed line every supervisor's program is on, where a test sets one.
@@ -1979,7 +1888,6 @@ impl StandInAgency {
       refusing: Mutex::default(),
       removal_refused: Mutex::default(),
       brain_off: Mutex::default(),
-      reference_off: Mutex::default(),
       none_standing: Mutex::default(),
       resets: Mutex::default(),
       pushes: Mutex::default(),
@@ -2009,7 +1917,6 @@ impl StandInAgency {
       forgotten: Mutex::default(),
       roles: Mutex::default(),
       repositories: Mutex::default(),
-      runs: Mutex::default(),
       rounds_asked: Mutex::default(),
       folds: Mutex::default(),
       open: Mutex::default(),
@@ -2181,15 +2088,6 @@ impl Agency for StandInAgency {
         })) as LiveEvents
       })
     })
-  }
-
-  fn switches<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<Switches>> {
-    let switches = Switches {
-      brain_on: !self.brain_off.lock().unwrap().contains(supervisor),
-      reference_on: !self.reference_off.lock().unwrap().contains(supervisor),
-    };
-
-    Box::pin(async move { Ok(switches) })
   }
 
   fn supervisors(&self) -> BoxFuture<'_, Answer<Agents>> {
@@ -2395,10 +2293,6 @@ impl Agency for StandInAgency {
     Box::pin(async { Ok(()) })
   }
 
-  fn interrupt<'a>(&'a self, _session: &'a str) -> BoxFuture<'a, Answer<()>> {
-    not_asked_agency("an interrupt")
-  }
-
   fn fold<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
     self.folds.lock().unwrap().push(session.to_owned());
     Box::pin(async { Ok(()) })
@@ -2453,14 +2347,6 @@ impl Agency for StandInAgency {
     Box::pin(async move { session.run_log().await })
   }
 
-  fn run(&self, id: i64) -> BoxFuture<'_, Answer<Option<Run>>> {
-    let run = self.runs.lock().unwrap().get(&id).map(|started_at| Run {
-      started_at: *started_at,
-    });
-
-    Box::pin(async move { Ok(run) })
-  }
-
   fn round_runs<'a>(&'a self, round: &'a str) -> BoxFuture<'a, Answer<Vec<i64>>> {
     self.rounds_asked.lock().unwrap().push(round.to_owned());
 
@@ -2498,12 +2384,6 @@ impl Agency for StandInAgency {
     let kept = self.loads.lock().unwrap().get(session).cloned().unwrap_or_default();
 
     Box::pin(async move { Ok(kept) })
-  }
-
-  fn keep_loads<'a>(&'a self, session: &'a str, loads: &'a [Load]) -> BoxFuture<'a, Answer<()>> {
-    self.loads.lock().unwrap().insert(session.to_owned(), loads.to_vec());
-
-    Box::pin(async { Ok(()) })
   }
 
   fn forget_loads<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
@@ -2692,15 +2572,13 @@ impl Agency for StandInAgency {
   }
 }
 
-/// bmo-job: the questions of its jobs that wait in a room, the items it holds open and every answer it was asked
-/// to settle.
+/// bmo-job: the questions of its jobs that wait in a room and every answer it was asked to settle.
 pub struct StandInJob {
   pub open: Mutex<BTreeMap<i64, Vec<OpenQuestion>>>,
   pub settled: Mutex<Vec<Chosen>>,
   pub talked: Mutex<Vec<Talked>>,
   pub talk_refusal: Mutex<Option<String>>,
   pub moved: Mutex<Vec<Moved>>,
-  pub items: Mutex<Vec<ItemRow>>,
 }
 
 impl StandInJob {
@@ -2711,13 +2589,7 @@ impl StandInJob {
       talked: Mutex::default(),
       talk_refusal: Mutex::default(),
       moved: Mutex::default(),
-      items: Mutex::default(),
     }
-  }
-
-  /// The open items bmo-job holds, as it keeps them.
-  pub fn filing(&self, items: Vec<ItemRow>) {
-    *self.items.lock().unwrap() = items.clone();
   }
 
   pub fn asking(&self, chat_id: i64, question: OpenQuestion) {
@@ -2747,14 +2619,6 @@ fn not_asked_job<T>(what: &str) -> BoxFuture<'_, Answer<T>> {
 }
 
 impl Job for StandInJob {
-  fn holdings(&self, _chat_id: i64) -> BoxFuture<'_, Answer<Vec<RoomHolding>>> {
-    not_asked_job("a room's holdings")
-  }
-
-  fn items(&self) -> BoxFuture<'_, Answer<Vec<ItemRow>>> {
-    Box::pin(async { Ok(self.items.lock().unwrap().clone()) })
-  }
-
   fn open_questions(&self, chat_id: i64) -> BoxFuture<'_, Answer<Vec<OpenQuestion>>> {
     let open = self.open.lock().unwrap().get(&chat_id).cloned().unwrap_or_default();
 
@@ -3082,14 +2946,10 @@ impl StandInVoice {
 /// The brain stand-in's number for every agent's one brain.
 pub const BRAIN: i64 = 9;
 
-/// The brain as a test sets it: every agent's brain is `BRAIN`, whether a consolidation is due is what the test
-/// says, and every fold reported is kept, by the brain and the session key. It keeps people only once a test says
-/// what it holds of them: what it holds of each person by key, and whom each memory is about.
+/// The brain as a test sets it: every agent's brain is `BRAIN`, and every fold reported is kept, by the brain and
+/// the session key.
 pub struct StandInBrain {
-  pub due: Mutex<bool>,
   pub folds: Mutex<Vec<(i64, String)>>,
-  pub people: Mutex<Option<HashMap<String, Known>>>,
-  pub about: Mutex<HashMap<i64, Vec<String>>>,
   pub joins: Mutex<Vec<Vec<String>>>,
   /// Every voice link written: the agent, the person's key, the print's key and the fact.
   pub voice_links: Mutex<Vec<(String, String, String, String)>>,
@@ -3102,22 +2962,12 @@ pub struct StandInBrain {
 impl StandInBrain {
   pub fn new() -> Self {
     Self {
-      due: Mutex::new(false),
       folds: Mutex::default(),
-      people: Mutex::default(),
-      about: Mutex::default(),
       joins: Mutex::default(),
       voice_links: Mutex::default(),
       voice_names: Mutex::default(),
       voice_unlinks: Mutex::default(),
     }
-  }
-
-  /// From now on it keeps people, holding what `known` names of each and nothing of anyone else.
-  pub fn knowing(&self, known: &[(&str, Known)]) {
-    let held = known.iter().map(|(key, known)| ((*key).to_owned(), *known)).collect();
-
-    *self.people.lock().unwrap() = Some(held);
   }
 
   /// Every join of a person's keys told since the last call, in order, the keys after the first sorted.
@@ -3170,38 +3020,10 @@ impl BrainUnit for StandInBrain {
     Box::pin(async { Ok(()) })
   }
 
-  fn due<'a>(&'a self, _agent: &'a str) -> BoxFuture<'a, Answer<Option<bool>>> {
-    let due = *self.due.lock().unwrap();
-
-    Box::pin(async move { Ok(Some(due)) })
-  }
-
   fn fold<'a>(&'a self, _agent: &'a str, session_key: &'a str) -> BoxFuture<'a, Answer<Option<i64>>> {
     self.folds.lock().unwrap().push((BRAIN, session_key.to_owned()));
 
     Box::pin(async { Ok(Some(0)) })
-  }
-
-  fn person<'a>(&'a self, _agent: &'a str, key: &'a str) -> BoxFuture<'a, Answer<Option<Known>>> {
-    let known = self
-      .people
-      .lock()
-      .unwrap()
-      .as_ref()
-      .map(|people| people.get(key).copied().unwrap_or_default());
-
-    Box::pin(async move { Ok(known) })
-  }
-
-  fn people_of<'a>(
-    &'a self,
-    _agent: &'a str,
-    memories: &'a [i64],
-  ) -> BoxFuture<'a, Answer<Option<Vec<String>>>> {
-    let about = self.about.lock().unwrap();
-    let people = memories.iter().flat_map(|id| about.get(id).cloned().unwrap_or_default()).collect();
-
-    Box::pin(async move { Ok(Some(people)) })
   }
 
   fn join_person<'a>(&'a self, keys: &'a [String]) -> BoxFuture<'a, Answer<Joined>> {
@@ -3590,7 +3412,6 @@ impl Elsewhere for StandInFollowers {
 pub struct StandInWarmer {
   pub registered: Mutex<Vec<(String, String)>>,
   pub targets: Mutex<Vec<(String, Target)>>,
-  pub uses: Mutex<Vec<(String, String, Used)>>,
 }
 
 impl StandInWarmer {
@@ -3598,7 +3419,6 @@ impl StandInWarmer {
     Self {
       registered: Mutex::default(),
       targets: Mutex::default(),
-      uses: Mutex::default(),
     }
   }
 
@@ -3610,11 +3430,6 @@ impl StandInWarmer {
   /// The targets registered, each by its name and declaration.
   pub fn targets(&self) -> Vec<(String, Target)> {
     self.targets.lock().unwrap().clone()
-  }
-
-  /// Each use reported, in order.
-  pub fn used(&self) -> Vec<(String, String, Used)> {
-    self.uses.lock().unwrap().clone()
   }
 }
 
@@ -3635,14 +3450,6 @@ impl Warmer for StandInWarmer {
   ) -> BoxFuture<'a, Answer<()>> {
     Box::pin(async {
       self.targets.lock().unwrap().push((target.to_owned(), declared.clone()));
-
-      Ok(())
-    })
-  }
-
-  fn used<'a>(&'a self, consumer: &'a str, target: &'a str, used: Used) -> BoxFuture<'a, Answer<()>> {
-    Box::pin(async move {
-      self.uses.lock().unwrap().push((consumer.to_owned(), target.to_owned(), used));
 
       Ok(())
     })

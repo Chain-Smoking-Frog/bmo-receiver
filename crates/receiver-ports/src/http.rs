@@ -696,12 +696,6 @@ fn chain(error: &reqwest::Error) -> String {
   words
 }
 
-/// The answer of a call that says only whether it was done.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub struct Done {
-  pub ok: bool,
-}
-
 /// The body of a call that sends nothing.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Nothing {}

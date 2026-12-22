@@ -222,3 +222,9 @@ impl Drop for StandIn {
 pub fn call(route: &str, query: &str, body: Option<Value>) -> (String, String, Option<Value>) {
   (route.to_owned(), query.to_owned(), body)
 }
+
+/// The answer of a call that says only whether it was done.
+#[derive(Debug, serde::Deserialize)]
+pub struct Done {
+  pub ok: bool,
+}

@@ -454,7 +454,6 @@ read from the brain itself.
   goes in only where no room is owed a note. The touch answers `warmed` where a send of either kind went in.
 - **It is never beside another send:** while any room is in a conversation or a compaction it answers `busy`;
   while the default answerer keeps a session per room, or its provider is off, resting or down, it answers `skipped`.
-- **Every send of the session reports its use** to the warmer, so a session in use is never pinged.
 - **A session past its cache lifetime is not touched:** once its last send is older than the lifetime its provider
   declares (`providers.toml`, `cache_minutes`, else `keepalive_idle_minutes`), waking it would pay its whole prefix again for nothing, so
   the touch answers `skipped` with `expired`, no fold is started for it, and no housekeeping instruction opens a

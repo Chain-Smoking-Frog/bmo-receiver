@@ -13,7 +13,6 @@ use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room, rows};
 use receiver_policy::chat_round::CHAT_ROUND;
-use receiver_ports::gate::{Entry, Source};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
@@ -132,14 +131,6 @@ impl Round {
         vec![OTHER.into(), AGENT.into()],
       )
       .await;
-
-    *standing.gate.entries.lock().unwrap() = vec![Entry {
-      path: "knowledge/plans".to_owned(),
-      text: "the plan for the week".to_owned(),
-      source: Source::Knowledge,
-      fragment: None,
-      holds: None,
-    }];
 
     let receiver = standing.receiver.clone();
     let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);

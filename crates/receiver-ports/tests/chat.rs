@@ -20,17 +20,6 @@ async fn a_road_named_in_the_configuration_is_reached_through_the_chat_client() 
   );
 
   unit.answer("GET /health", 200, json!({ "ready": true, "reason": null, "version": "0.1.0" }));
-  unit.answer(
-    "GET /rooms/-7",
-    200,
-    json!({
-      "id": -7,
-      "owns": true,
-      "identity": null,
-      "privateTo": null,
-      "title": "a room"
-    }),
-  );
   unit.answer("GET /people/42/private-room", 200, json!({ "roomId": -7 }));
 
   assert!(chats.road("road-b").is_none(), "a road the configuration does not list is none");
@@ -39,18 +28,11 @@ async fn a_road_named_in_the_configuration_is_reached_through_the_chat_client() 
   let road = chats.road("road-a").unwrap();
 
   assert_eq!(road.health().await.unwrap(), ChatHealth::ready("0.1.0"));
-  assert!(road.room_owns(-7).await.unwrap());
-  assert_eq!(road.room_title(-7).await.unwrap().as_deref(), Some("a room"));
   assert_eq!(road.private_room(42).await.unwrap(), Some(-7));
 
   assert_eq!(
     unit.took(),
-    [
-      call("GET /health", "", None),
-      call("GET /rooms/-7", "", None),
-      call("GET /rooms/-7", "", None),
-      call("GET /people/42/private-room", "", None),
-    ]
+    [call("GET /health", "", None), call("GET /people/42/private-room", "", None),]
   );
   assert!(
     unit
@@ -118,22 +100,18 @@ async fn a_run_of_calls_on_a_road_goes_over_the_one_connection_its_client_keeps(
   );
 
   unit.answer("GET /health", 200, json!({ "ready": true, "reason": null, "version": "0.1.0" }));
-  unit.answer(
-    "GET /rooms/-7",
-    200,
-    json!({ "id": -7, "owns": true, "identity": null, "privateTo": null, "title": "a room" }),
-  );
+  unit.answer("GET /people/42/private-room", 200, json!({ "roomId": -7 }));
   unit.answer("POST /sends", 200, json!({ "messageId": 7 }));
 
   let road = chats.road("road-a").unwrap();
 
-  // Each round makes a call the room list makes, a send, a health read and a call answered with a failure, so a
+  // Each round makes a private room lookup, a send, a health read and a call answered with a failure, so a
   // connection held past any of them would show as one more.
   for _ in 0..100 {
-    assert_eq!(road.room_title(-7).await.unwrap().as_deref(), Some("a room"));
+    assert_eq!(road.private_room(42).await.unwrap(), Some(-7));
     assert_eq!(road.send(&text("hello")).await.unwrap().message_id, Some(7));
     assert_eq!(road.health().await.unwrap(), ChatHealth::ready("0.1.0"));
-    assert!(road.room_owns(-8).await.is_err(), "a room with no fixture is answered 500");
+    assert!(road.private_room(43).await.is_err(), "a person with no fixture is answered 500");
   }
 
   assert_eq!(unit.calls().len(), 400);
