@@ -147,15 +147,13 @@ such a family is kept for; each key is named by the code that writes it, and the
 | Key | Value | Kept by |
 |---|---|---|
 | `default_answerer` | no longer read: the platform's own BMO is the configuration's `agent` (`docs/api.md`, 「Supervisors」) | the start, `PUT /default-answerer` |
-| `photos_look` | `on` while the agent opens the pictures rooms store; absent otherwise | the photos switch |
+| `photos_look` | `on` while the agent opens the pictures rooms store; absent otherwise | nothing the receiver serves |
 | `voice_briefing` | `off` while voice briefings are switched off | the voice switch |
 | `voice_briefing_autoplay` | `off` while a briefing does not play by itself | the voice switch |
 | `record_room_mark` | the lowest room number the record ever gave, so a number once given is never given again (`docs/rooms.md`, 「A room's number」) | the record's room numbering |
 | `record_sender_mark` | the lowest sender number the record gave a person whose row has since been taken, so the number is never handed to anybody again (`docs/receiver.md`, 「An account's removal」) | an account's removal, read by the record's sender numbering |
 | `private_rooms_adopted` | `done` once the one start that assigns each BMO's own room to the owner its registration names has read the agency (`docs/receiver.md`, 「Console rooms and accounts」) | the settling of private rooms at start |
 | `restart_reason` | what a deployment recorded before the receiver stopped: its purpose and the items going live, taken once at start-up | the restart |
-| `job_board_messages` | the messages a job's board left standing in rooms, as JSON | the board left when a job ends |
-| `job_board_message_id` | the older single form of the same, read once and cleared | the board left when a job ends |
 | `console_pinned_rooms` | the rooms the console stands over the rest, as a JSON list of room numbers in the owner's order; a room's removal takes its number out, and a number the record no longer has stands for nothing | the console's pinned order (`docs/boundary-api.md`, 「The pinned order」), read by the console's room list |
 | `room_holder:<unit>` | a unit declared a holder of rows naming a room: its API base and its holdings, as JSON | the holder's declaration (`PUT /room-holders/{unit}`) |
 | `<agent>_active_route` | the road an agent's one chat session stands on, as JSON, with the tail of what the session answered in each room, the transcript a replacement falls back on | the chat session |

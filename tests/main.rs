@@ -33,6 +33,5 @@ mod repository;
 mod room_files;
 mod shape;
 mod talk;
-mod text;
 mod tool_env;
 mod web_address;

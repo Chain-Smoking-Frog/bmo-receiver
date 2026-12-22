@@ -19,14 +19,6 @@ use crate::receiver::{Inbound, Receiver, files, rows};
 use crate::store::settings::get;
 use crate::{all, one};
 
-/// An instant as the room's transcript writes one: ISO 8601 in UTC, with its milliseconds.
-pub fn iso_instant(milliseconds: i64) -> String {
-  DateTime::from_timestamp_millis(milliseconds)
-    .unwrap_or_default()
-    .format("%Y-%m-%dT%H:%M:%S%.3fZ")
-    .to_string()
-}
-
 /// An instant as a line writes one: the month and day, the hour and minute, at the policy's fixed offset from UTC.
 pub fn clock(milliseconds: i64) -> String {
   let line = &CHAT_ROUND.line;

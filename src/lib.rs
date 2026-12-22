@@ -40,7 +40,6 @@ pub mod routes;
 pub mod run_lines;
 pub mod service_start;
 pub mod store;
-pub mod text;
 pub mod tool_env;
 pub mod tools_heard;
 pub mod verbs;

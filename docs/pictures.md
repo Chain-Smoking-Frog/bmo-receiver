@@ -47,9 +47,6 @@ receiver keeps the pictures and decides what a session is shown.
   picture is handed over with the send.
 - **A picture the road said did not go is left out of the archive,** and keeping never fails a send: the picture
   is already in the room by the time it runs. An album keeps the pictures that went, in their order.
-- **A row that holds an address and no picture** is repaired by `bmo archive photo-repair`, which reads the
-  address out of each such row, redraws what it finds as JPEG laid on white and files it under the message. It
-  prints what it would try and writes nothing without `--write`, and it leaves the text of a repaired row alone.
 
 ## Pictures received
 
@@ -201,9 +198,7 @@ receiver keeps the pictures and decides what a session is shown.
 - **A room says its own word and keeps it whatever the rest do;** a room that has said nothing follows the
   default.
 - **Where it is switched:** the owner switches a room from inside it (`photos:on`, `photos:off` or the words of
-  the policy, the way the operating notices are switched) and from the shell for any room:
-  `bmo room photos look on|off --chat <id>`, `look default --chat <id>` to take a room's word off again,
-  `look on|off` with no room for the default, and `status` for what every room is doing and why.
+  the policy, the way the operating notices are switched).
 - **Where it is kept:** a room's word is a row in the receiver's `photo_chats` table and the default is the
   `photos_look` setting; every run reads them as it builds its prompt.
 - **While it is off,** a message with a picture reaches the session carrying only the one-line note that the image

@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::js::{SPACE, chars, is_space, text};
+use crate::js::{SPACE, is_space, text};
 use receiver_policy::scripts::SCRIPTS;
 
 // The Hangul letters as a regular expression character class's body.
@@ -179,9 +179,4 @@ pub fn web_addresses(text: &[char]) -> Vec<FoundAddress> {
   }
 
   found
-}
-
-/// The addresses a text names, read off its characters.
-pub fn web_addresses_in(text: &str) -> Vec<FoundAddress> {
-  web_addresses(&chars(text))
 }

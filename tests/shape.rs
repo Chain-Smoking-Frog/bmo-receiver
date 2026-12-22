@@ -1,14 +1,9 @@
-//! The lines a session reads: an instant written as the transcript shows one and as a line shows one, the head of a
+//! The lines a session reads: an instant written as a line shows one, the head of a
 //! message line with the fields it carries, and the words of a line indented so no person's words can open a line
 //! of the system's (docs/messages.md, 「The line grammar」).
 
 use bmo_receiver::chat::live::Aloud;
-use bmo_receiver::chat::shape::{ShapeLine, clock, iso_instant, shape_line, time_field};
-
-#[test]
-fn an_instant_is_written_as_the_bun_bot_writes_one() {
-  assert_eq!(iso_instant(1_760_000_000_000), "2025-10-09T08:53:20.000Z");
-}
+use bmo_receiver::chat::shape::{ShapeLine, clock, shape_line, time_field};
 
 #[test]
 fn a_line_s_time_is_written_at_a_fixed_offset_from_utc() {

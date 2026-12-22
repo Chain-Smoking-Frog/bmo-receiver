@@ -1,8 +1,7 @@
-//! The web addresses of `src/web_address.rs`: where an address ends, and the links and bare addresses a text
-//! holds.
+//! The web addresses of `src/web_address.rs`: where an address ends, and what a markdown link is.
 
 use bmo_receiver::js::chars;
-use bmo_receiver::web_address::{address_as_written, markdown_link_at, web_addresses_in};
+use bmo_receiver::web_address::{address_as_written, markdown_link_at};
 
 #[test]
 fn an_address_ends_where_the_sentence_takes_over() {
@@ -18,17 +17,6 @@ fn an_address_ends_where_the_sentence_takes_over() {
     address_as_written(&format!("https://example.com/{}", korean.trim())),
     "https://example.com/",
   );
-}
-
-#[test]
-fn a_link_and_a_bare_address_are_found_in_order() {
-  let found = web_addresses_in("see [docs](https://a.example/x) and https://b.example/y.");
-
-  assert_eq!(
-    found.iter().map(|one| one.url.as_str()).collect::<Vec<_>>(),
-    ["https://a.example/x", "https://b.example/y"],
-  );
-  assert_eq!(found[0].start, 11);
 }
 
 #[test]

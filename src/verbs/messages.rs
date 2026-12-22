@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use bmo_chat_client::{
   AlbumItem, ChatSend, ChatSendRequest, ChatSticker, FileBody, FileItem, MissedPictureReason,
 };
+use reqwest::Client;
 use room_calls::procedures;
 
 use receiver_policy::files::FILES;
@@ -16,7 +17,6 @@ use crate::data_root::DataRoot;
 use crate::receiver::labels;
 use crate::roads::providers::FileLimit;
 use crate::verbs::VerbError;
-use crate::verbs::photo_repair::fetched;
 use crate::verbs::room_files::{Asking, room_file_refusal, room_stores};
 use crate::verbs::sends::{NotSent, Sends};
 use room_calls::reach::{OUTSIDE, Reach};
@@ -664,6 +664,21 @@ fn labelled_name(source: &PictureSource) -> String {
     .unwrap_or_else(|| "picture".to_owned());
 
   format!("{stem}.jpg")
+}
+
+/// The bytes behind an address: a web address fetched, a file of the data root read.
+async fn fetched(address: &str) -> Result<Vec<u8>, String> {
+  if address.starts_with("http://") || address.starts_with("https://") {
+    let answer = Client::new().get(address).send().await;
+    let bytes = match answer {
+      Ok(answer) => answer.bytes().await,
+      Err(why) => Err(why),
+    };
+
+    Ok(bytes.map(|held| held.to_vec()).unwrap_or_default())
+  } else {
+    Ok(std::fs::read(address).unwrap_or_default())
+  }
 }
 
 /// A procedure document as the room it is read in may use it: the sections and lines for a verb that room's
