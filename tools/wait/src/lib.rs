@@ -9,13 +9,10 @@ use std::time::{Duration, SystemTime};
 use chrono::{DateTime, SecondsFormat, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::process::Command;
 
-use tool_call::{Answer, Asked, Entry, Handed, MadeSchema, input_schema};
-
-/// The catalogue's capability every entry is shown by.
-const CATALOGUE: &[&str] = &["room.tools"];
+use tool_call::{Answer, Entry, Handed, answer_calls, input_schema};
 
 // A watch runs a command of the caller's, which may reach anything.
 const REACHES_OUT: &[(&str, bool)] = &[("open_world", true)];
@@ -48,41 +45,15 @@ pub struct WaitInput {
   pub note: String,
 }
 
-const fn entry(
-  name: &'static str,
-  description: &'static str,
-  input: &'static str,
-  schema: MadeSchema,
-  hints: &'static [(&'static str, bool)],
-) -> Entry {
-  Entry {
-    namespace: "bmo",
-    name,
-    title: None,
-    description,
-    input,
-    input_schema: schema,
-    output: None,
-    capabilities: CATALOGUE,
-    hints,
-    grant: None,
-  }
-}
-
 /// Every entry the executable answers, as its manifest declares them: one wait, which carries a reminder and
 /// a watch on a check alike.
-pub const ENTRIES: &[Entry] = &[entry(
+pub const ENTRIES: &[Entry] = &[Entry::bound(
   "wait",
   "Wait some seconds or until a moment, or run a shell check until it exits 0, then answer with the note.",
   "wait.json",
   input_schema::<WaitInput>,
   REACHES_OUT,
 )];
-
-fn read<T: serde::de::DeserializeOwned>(name: &str, arguments: Value) -> Result<T, Answer> {
-  serde_json::from_value(arguments)
-    .map_err(|why| Answer::failure(format!("invalid arguments: {name}: {why}")))
-}
 
 // A moment as the answer names it, in UTC to the second.
 fn moment(at: SystemTime) -> String {
@@ -204,7 +175,7 @@ pub async fn call(name: &str, arguments: Value) -> Answer {
   let asked = async {
     Ok::<Answer, Answer>(match name {
       "wait" => {
-        let input: WaitInput = read(name, arguments)?;
+        let input: WaitInput = tool_call::arguments(name, arguments)?;
 
         match (input.check.is_some(), input.seconds, input.until.as_deref()) {
           (true, None, None) => watch(input).await,
@@ -223,18 +194,5 @@ pub async fn call(name: &str, arguments: Value) -> Answer {
 /// One request answered: a call of an entry by its full name, resource requests answered as a tool that serves
 /// none, and any other kind refused.
 pub async fn answer(handed: Handed) -> Result<Value, String> {
-  let answered = match handed.asked {
-    Asked::Call {
-      entry: asked,
-      arguments,
-    } => match asked.strip_prefix("bmo/") {
-      Some(name) if ENTRIES.iter().any(|entry| entry.name == name) => call(name, arguments).await,
-      _ => Answer::failure(format!("this executable holds no entry {asked}")),
-    },
-    Asked::ResourcesList => return Ok(json!({ "resources": [] })),
-    Asked::ResourcesRead { .. } => return Ok(json!({ "error": "this executable serves no resources" })),
-    Asked::Other => return Err("this executable answers calls alone".to_owned()),
-  };
-
-  serde_json::to_value(answered).map_err(|why| format!("the answer could not be written: {why}"))
+  answer_calls(handed, ENTRIES, |_, name, arguments| async move { call(&name, arguments).await }).await
 }

@@ -53,3 +53,9 @@ impl Answer {
       .join("\n")
   }
 }
+
+/// The arguments of the entry `name` as its input type, or the failure saying why they do not read.
+pub fn arguments<T: serde::de::DeserializeOwned>(name: &str, arguments: Value) -> Result<T, Answer> {
+  serde_json::from_value(arguments)
+    .map_err(|why| Answer::failure(format!("invalid arguments: {name}: {why}")))
+}

@@ -32,6 +32,29 @@ pub struct Entry {
 }
 
 impl Entry {
+  /// An entry as every tool bound to the receiver declares one: in the `bmo` namespace, shown by the catalogue's
+  /// room capability, with no title, output schema or grant.
+  pub const fn bound(
+    name: &'static str,
+    description: &'static str,
+    input: &'static str,
+    input_schema: MadeSchema,
+    hints: &'static [(&'static str, bool)],
+  ) -> Self {
+    Self {
+      namespace: "bmo",
+      name,
+      title: None,
+      description,
+      input,
+      input_schema,
+      output: None,
+      capabilities: &["room.tools"],
+      hints,
+      grant: None,
+    }
+  }
+
   /// The entry's full name, as a call names it.
   pub fn full_name(&self) -> String {
     format!("{}/{}", self.namespace, self.name)

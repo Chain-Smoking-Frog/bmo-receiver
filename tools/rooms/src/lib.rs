@@ -12,136 +12,114 @@ use room_calls::verbs::{self, Noun, Request};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tool_call::{Answer, Asked, Entry, Handed, MadeSchema, Session, input_schema};
+use tool_call::{Answer, Entry, Handed, Session, answer_calls, input_schema};
 
-const CATALOGUE: &[&str] = &["room.tools"];
 const REACHES_OUT: &[(&str, bool)] = &[("open_world", true)];
 const READS: &[(&str, bool)] = &[("read_only", true)];
 // What a name keeps unescaped as one segment of a path: a supervisor's own name reads as it is.
 const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_');
 
-const fn entry(
-  name: &'static str,
-  description: &'static str,
-  input: &'static str,
-  schema: MadeSchema,
-  hints: &'static [(&'static str, bool)],
-) -> Entry {
-  Entry {
-    namespace: "bmo",
-    name,
-    title: None,
-    description,
-    input,
-    input_schema: schema,
-    output: None,
-    capabilities: CATALOGUE,
-    hints,
-    grant: None,
-  }
-}
-
 /// Every entry the executable answers, as its manifest declares them.
 pub const ENTRIES: &[Entry] = &[
-  entry(
+  Entry::bound(
     "room_open",
     "Open an agent room on the record alone, with the supervisors that answer it.",
     "open.json",
     input_schema::<OpenInput>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "room_list",
     "Read the rooms a supervisor answers, each with its number and title.",
     "list.json",
     input_schema::<ListInput>,
     READS,
   ),
-  entry(
+  Entry::bound(
     "room_supervisor_add",
     "Name one more supervisor to answer a room, leaving the others as they are.",
     "supervisor.json",
     input_schema::<SupervisorInput>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "room_supervisor_remove",
     "Take one supervisor off the supervisors that answer a room, leaving the others as they are.",
     "supervisor.json",
     input_schema::<SupervisorInput>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "answer_watch_open",
     "Wait for a person's answer in a room: their words there wake you until you close the watch.",
     "answer_watch_open.json",
     input_schema::<WatchInput>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "answer_watch_list",
     "Read the answer watches you keep, each with what was asked and what to do once answered.",
     "answer_watch_list.json",
     input_schema::<WatchListInput>,
     READS,
   ),
-  entry(
+  Entry::bound(
     "answer_watch_close",
     "Close an answer watch, once the awaited answer has come or is no longer wanted.",
     "answer_watch_close.json",
     input_schema::<WatchCloseInput>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "room_add",
     "Add a chat-service room, or list a provider's rooms and contacts.",
     "add.json",
     input_schema::<AddInput>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "room",
     "A room you read: list, show, set its title, lock or pinned place, or remove it, previewed first.",
     "verb.json",
     input_schema::<Request>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "room_member",
     "A room's members by account: list, show one's rights, add or remove one, and set its rights one at a time.",
     "verb.json",
     input_schema::<Request>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "room_answerer",
     "The supervisors standing in a room: list them, or set one answering there on or off.",
     "verb.json",
     input_schema::<Request>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "avatar",
     "The picture set on a room, a person or an agent: set it from a file, or remove it.",
     "verb.json",
     input_schema::<Request>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "notice_switch",
     "The owner's private chat's notice switches: list them, or set one on or off.",
     "verb.json",
     input_schema::<Request>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "default_answerer",
     "The supervisor answering every room naming none: show it, or set another.",
     "verb.json",
     input_schema::<Request>,
     REACHES_OUT,
   ),
-  entry(
+  Entry::bound(
     "message",
     "A room's messages: list, search or narrow to the pinned ones, show one, or remove one.",
     "verb.json",
@@ -480,20 +458,8 @@ async fn worked(receiver: &Receiver, agent: Option<&str>, noun: Noun, arguments:
 
 /// One request answered: a call of an entry by its full name.
 pub async fn answer(handed: Handed) -> Result<Value, String> {
-  let answered = match handed.asked {
-    Asked::Call {
-      entry: asked,
-      arguments,
-    } => match asked.strip_prefix("bmo/") {
-      Some(name) if ENTRIES.iter().any(|entry| entry.name == name) => {
-        call(&handed.session, name, arguments).await
-      }
-      _ => Answer::failure(format!("this executable holds no entry {asked}")),
-    },
-    Asked::ResourcesList => return Ok(json!({ "resources": [] })),
-    Asked::ResourcesRead { .. } => return Ok(json!({ "error": "this executable serves no resources" })),
-    Asked::Other => return Err("this executable answers calls alone".to_owned()),
-  };
-
-  serde_json::to_value(answered).map_err(|why| format!("the answer could not be written: {why}"))
+  answer_calls(handed, ENTRIES, |session, name, arguments| async move {
+    call(&session, &name, arguments).await
+  })
+  .await
 }

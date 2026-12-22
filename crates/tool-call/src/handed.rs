@@ -5,8 +5,10 @@ use std::future::Future;
 use std::process::ExitCode;
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use crate::answer::Answer;
+use crate::manifest::Entry;
 use crate::session::Session;
 
 /// The protocol version the receiver's tools speak.
@@ -64,6 +66,29 @@ pub fn read_handed_with(input: impl std::io::Read, data_root: Option<String>) ->
   }
 
   Ok(handed)
+}
+
+/// One request answered: a call of one of `entries` by its full name, handed to `call` under its name alone,
+/// resource requests answered as a tool that serves none, and any other kind refused.
+pub async fn answer_calls<F, Answered>(handed: Handed, entries: &[Entry], call: F) -> Result<Value, String>
+where
+  F: FnOnce(Session, String, Value) -> Answered,
+  Answered: Future<Output = Answer>,
+{
+  let answered = match handed.asked {
+    Asked::Call {
+      entry: asked,
+      arguments,
+    } => match entries.iter().find(|entry| entry.full_name() == asked) {
+      Some(entry) => call(handed.session, entry.name.to_owned(), arguments).await,
+      None => Answer::failure(format!("this executable holds no entry {asked}")),
+    },
+    Asked::ResourcesList => return Ok(json!({ "resources": [] })),
+    Asked::ResourcesRead { .. } => return Ok(json!({ "error": "this executable serves no resources" })),
+    Asked::Other => return Err("this executable answers calls alone".to_owned()),
+  };
+
+  serde_json::to_value(answered).map_err(|why| format!("the answer could not be written: {why}"))
 }
 
 /// A placed executable's whole `main`: its request read off standard input, answered by `answer`, and the answer
