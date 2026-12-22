@@ -8,8 +8,8 @@ use http::StatusCode;
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 use receiver_codes::draws::{DrawAsked, DrawLine, DrawResult};
 use receiver_codes::{
-  AvatarRefusal, Code, Fact, FederationRefusal, FileFillRefusal, FileUnsent, FixedLine, HandoverCause,
-  HealthFact, MessageActRefusal, OwnerSendRefusal, ReceiverError, Refused, RemovalLeft, RoomAccountRefusal,
+  AvatarRefusal, Code, FederationRefusal, FileFillRefusal, FileUnsent, FixedLine, HandoverCause,
+  HealthFact, MessageActRefusal, OwnerSendRefusal, Refused, RemovalLeft, RoomAccountRefusal,
   RoomAdditionRefusal, RoomMembersRefusal, RoomReadRefusal, RoomRemovalRefusal, RoomRemovalWarning,
   RoundOpening, RunTitle, SendRefusal, SessionReason, SettingFact, SkipReason, SupervisorFact,
   SupervisorRefusal, TalkRefusal, VoiceFact, VoiceRefusal,
@@ -146,18 +146,18 @@ fn every_code_is_kebab_case_and_unique_across_the_families() {
 
 #[test]
 fn a_refusal_answers_its_code_its_status_and_an_english_sentence() {
-  let refusal = ReceiverError::from(SendRefusal::VerbRefused {
+  let refusal = SendRefusal::VerbRefused {
     road: "road-a".to_owned(),
     verb: ChatCapability::Sticker,
-  });
+  };
 
   assert_eq!(refusal.code(), "verb-refused");
   assert_eq!(refusal.status(), StatusCode::CONFLICT);
   assert_eq!(refusal.to_string(), "the road road-a does not perform `sticker`");
-  assert_eq!(ReceiverError::from(TalkRefusal::Limit).status(), StatusCode::TOO_MANY_REQUESTS);
-  let unlisted = ReceiverError::from(RoomAdditionRefusal::RoomsUnlisted {
+  assert_eq!(TalkRefusal::Limit.status(), StatusCode::TOO_MANY_REQUESTS);
+  let unlisted = RoomAdditionRefusal::RoomsUnlisted {
     label: "the road-a road".to_owned(),
-  });
+  };
   assert_eq!(
     (unlisted.code(), unlisted.status(), unlisted.to_string()),
     (
@@ -166,7 +166,7 @@ fn a_refusal_answers_its_code_its_status_and_an_english_sentence() {
       "the road-a road does not list the rooms of its account".to_owned()
     )
   );
-  assert_eq!(ReceiverError::from(TalkRefusal::Outage).code(), "outage");
+  assert_eq!(TalkRefusal::Outage.code(), "outage");
   assert_eq!(
     OwnerSendRefusal::NoneSent {
       unsent: vec![FileUnsent::Empty {
@@ -180,10 +180,10 @@ fn a_refusal_answers_its_code_its_status_and_an_english_sentence() {
 
 #[test]
 fn a_fact_is_its_code_and_fields_on_the_wire_and_english_for_its_agent() {
-  let fact = Fact::Health(HealthFact::HandoffLost {
+  let fact = HealthFact::HandoffLost {
     agent: "agent-a".to_owned(),
     reason: "the window filled".to_owned(),
-  });
+  };
 
   assert_eq!(fact.code(), "handoff-lost");
   assert_eq!(
@@ -195,10 +195,10 @@ fn a_fact_is_its_code_and_fields_on_the_wire_and_english_for_its_agent() {
     "The session of agent-a was replaced (the window filled), and neither its handoff nor a transcript of it \
      could be carried to the new session, which starts remembering none of the rooms' recent conversation"
   );
-  assert_eq!(Fact::Voice(VoiceFact::BriefingOff).code(), "briefing-off");
+  assert_eq!(VoiceFact::BriefingOff.code(), "briefing-off");
   assert_eq!(
-    serde_json::from_value::<Fact>(json!({ "code": "briefing-on" })).unwrap(),
-    Fact::Voice(VoiceFact::BriefingOn)
+    serde_json::from_value::<VoiceFact>(json!({ "code": "briefing-on" })).unwrap(),
+    VoiceFact::BriefingOn
   );
   assert_eq!(
     RoomRemovalWarning::Answerers {

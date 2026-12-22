@@ -6,10 +6,9 @@ family. No code carries a sentence in a room's language.
 
 - **Four families:**
   - **Refusals** are answered as the route's family answers a refusal (`docs/boundary-api.md`, 「Wire
-    conventions」): the status, the code and one English sentence for the caller. `ReceiverError` gathers every
-    area's refusals, and each answers its own status.
+    conventions」): the status, the code and one English sentence for the caller. Each answers its own status.
   - **Facts** are what the receiver hands a room's agent as a quiet instruction, to say in its own words: the code
-    and its fields, with the English the agent reads. `Fact` gathers every area's facts.
+    and its fields, with the English the agent reads.
   - **Fixed lines** are the few lines a room hears that no session says (`docs/voiced-notices.md`, 「Lines that
     stay fixed」): the code and its fields, which the web unit's language packs render in the room's language and
     the receiver's policy sentence stands in for where they cannot; a person never reads the code or its fields.

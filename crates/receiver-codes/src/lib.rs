@@ -7,7 +7,6 @@
 use std::fmt::Display;
 
 use http::StatusCode;
-use serde::{Deserialize, Serialize};
 
 /// Implements [`Code`] for each family as the kebab-case name of its variant.
 macro_rules! coded {
@@ -83,105 +82,6 @@ pub trait Code {
 /// A refusal, which answers its own status beside its code and its English sentence.
 pub trait Refused: Code + Display {
   fn status(&self) -> StatusCode;
-}
-
-/// Every refusal the receiver answers, each area's under its own variant.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum ReceiverError {
-  #[error(transparent)]
-  Federation(#[from] FederationRefusal),
-  #[error(transparent)]
-  FileFill(#[from] FileFillRefusal),
-  #[error(transparent)]
-  Supervisor(#[from] SupervisorRefusal),
-  #[error(transparent)]
-  OwnerSend(#[from] OwnerSendRefusal),
-  #[error(transparent)]
-  RoomAccount(#[from] RoomAccountRefusal),
-  #[error(transparent)]
-  RoomAddition(#[from] RoomAdditionRefusal),
-  #[error(transparent)]
-  RoomMembers(#[from] RoomMembersRefusal),
-  #[error(transparent)]
-  RoomRead(#[from] RoomReadRefusal),
-  #[error(transparent)]
-  RoomRemoval(#[from] RoomRemovalRefusal),
-  #[error(transparent)]
-  Send(#[from] SendRefusal),
-  #[error(transparent)]
-  Talk(#[from] TalkRefusal),
-  #[error(transparent)]
-  Voice(#[from] VoiceRefusal),
-}
-
-impl ReceiverError {
-  fn inner(&self) -> &dyn Refused {
-    match self {
-      Self::Federation(refusal) => refusal,
-      Self::FileFill(refusal) => refusal,
-      Self::Supervisor(refusal) => refusal,
-      Self::OwnerSend(refusal) => refusal,
-      Self::RoomAccount(refusal) => refusal,
-      Self::RoomAddition(refusal) => refusal,
-      Self::RoomMembers(refusal) => refusal,
-      Self::RoomRead(refusal) => refusal,
-      Self::RoomRemoval(refusal) => refusal,
-      Self::Send(refusal) => refusal,
-      Self::Talk(refusal) => refusal,
-      Self::Voice(refusal) => refusal,
-    }
-  }
-}
-
-impl Code for ReceiverError {
-  fn code(&self) -> &'static str {
-    self.inner().code()
-  }
-}
-
-impl Refused for ReceiverError {
-  fn status(&self) -> StatusCode {
-    self.inner().status()
-  }
-}
-
-/// Every fact the receiver hands a room's agent to say in its own words, read back by its code alone. Its
-/// `Display` is the English the agent reads in its quiet instruction.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum Fact {
-  Supervisor(SupervisorFact),
-  Health(HealthFact),
-  Voice(VoiceFact),
-  Setting(SettingFact),
-}
-
-impl Fact {
-  fn inner(&self) -> &dyn Code {
-    match self {
-      Self::Supervisor(fact) => fact,
-      Self::Health(fact) => fact,
-      Self::Voice(fact) => fact,
-      Self::Setting(fact) => fact,
-    }
-  }
-}
-
-impl Code for Fact {
-  fn code(&self) -> &'static str {
-    self.inner().code()
-  }
-}
-
-impl Display for Fact {
-  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    match self {
-      Self::Supervisor(fact) => fact.fmt(f),
-      Self::Health(fact) => fact.fmt(f),
-      Self::Voice(fact) => fact.fmt(f),
-      Self::Setting(fact) => fact.fmt(f),
-    }
-  }
 }
 
 /// A list laid out for an English sentence, its members joined by commas.
