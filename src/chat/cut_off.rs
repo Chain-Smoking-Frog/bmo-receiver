@@ -120,10 +120,7 @@ pub async fn cut_off(receiver: &Receiver, runner: &Runner, event: &Value) {
   let mut cut = super::conversation::CutOff::default();
 
   for conversations in runner.lanes(agent) {
-    let lane = conversations.cut_off();
-
-    cut.instructions.extend(lane.instructions);
-    cut.going.extend(lane.going);
+    cut.instructions.extend(conversations.cut_off().instructions);
   }
 
   if cut.instructions.is_empty() {

@@ -33,11 +33,4 @@ fn an_own_room_s_lane_starts_its_session_at_the_own_room_scope_whatever_the_supe
   assert_eq!(Lane::own("agent-a", 42).scope(false, 42), Scope::OwnRoom { room: 42 });
   assert_eq!(Lane::main("agent-a").scope(true, 42), Scope::Agent);
   assert_eq!(Lane::main("agent-a").scope(false, 42), Scope::Room { room: 42 });
-  assert_eq!(
-    Lane::own("agent-a", 42).home(Some(7)),
-    Some(42),
-    "an own lane answers its own room where none is named"
-  );
-  assert_eq!(Lane::main("agent-a").home(Some(7)), Some(7));
-  assert_eq!(Lane::main("agent-a").home(None), None, "the main lane has no home of its own");
 }

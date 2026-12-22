@@ -418,34 +418,6 @@ pub trait Runner: Send + Sync {
   }
 }
 
-/// The conversations where none stand: no round is taken.
-pub struct NoRunner;
-
-impl Runner for NoRunner {
-  fn hand<'a>(
-    &'a self,
-    _agent: &'a str,
-    _files: &'a [Inbound],
-    message: &'a Inbound,
-    _room: Room,
-    _opens_window: bool,
-    _window_only: bool,
-  ) -> BoxFuture<'a, bool> {
-    Box::pin(async {
-      eprintln!(
-        "chat {}: no conversations stand to take message {}",
-        message.chat_id, message.message_id
-      );
-
-      false
-    })
-  }
-
-  fn forget(&self, _chat_id: i64) -> BoxFuture<'_, ()> {
-    Box::pin(async {})
-  }
-}
-
 /// The deployment's names, as the configuration gives them (docs/boundary-api.md, 「Configuration」).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Deployment {

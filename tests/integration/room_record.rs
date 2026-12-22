@@ -230,14 +230,12 @@ async fn a_copy_is_read_off_its_own_schema_and_its_record_taken_in_one_write() {
 }
 
 #[test]
-fn a_key_is_built_matched_and_written_as_sql_by_its_shape() {
+fn a_key_is_built_and_matched_by_its_shape() {
   assert_eq!(SHAPE.key(-7, &["agent-a"]), "shape_of:agent-a:-7");
   assert!(SHAPE.matches("shape_of:agent-a:-7", -7));
   assert!(!SHAPE.matches("shape_of:agent-a:-7", 7));
   assert!(!SHAPE.matches("shape_of:-7", -7));
   assert!(!SHAPE.matches("shape_of:agent-a:-7:more", -7));
-  assert_eq!(SHAPE.sql(&["$1", "m.chat_id"]), "'shape_of:' || $1 || ':' || m.chat_id");
-  assert_eq!(SHAPE.like(&[Some("agent-a"), None]), "shape_of:agent-a:%");
 }
 
 #[test]

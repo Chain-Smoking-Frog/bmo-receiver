@@ -265,19 +265,6 @@ pub async fn touch(
   }
 }
 
-/// The warmer's ping answered: the touch of the default answerer's one session, where the ping is of that target.
-pub async fn ping(conversations: &Conversations, ping: &Ping) -> TouchAnswer {
-  if !ping.is_chat_touch() {
-    return TouchAnswer {
-      outcome: TouchOutcome::Skipped,
-      code: Some(SkipReason::NotChatTouch),
-      reason: Some("the ping is not of the chat touch".to_owned()),
-    };
-  }
-
-  conversations.touch(Some(ping.bound_ms)).await
-}
-
 // The default answerer's conversations take the warmer's touch, behind whatever round is running.
 impl crate::chat::conversation::Touching for Conversations {
   fn touch<'a>(

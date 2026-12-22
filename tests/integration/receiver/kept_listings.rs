@@ -251,12 +251,10 @@ fn each_reading_holds_its_own_answer_where_the_listing_does_not_stand_ready() {
   assert_eq!(
     (
       Asked::By("the route /rooms/{roomId}/leaders").holds(),
-      Asked::Round.holds(),
       Asked::Matching.holds(),
     ),
-    (Holds::Kept, Holds::Kept, Holds::Kept),
-    "every other reading answers what stands kept and calls nobody in beyond it, the round reading another room for
-     the words it hands in among them"
+    (Holds::Kept, Holds::Kept),
+    "every other reading answers what stands kept and calls nobody in beyond it"
   );
   assert_eq!(
     Asked::Screen("the route /rooms/{roomId}/members").holds(),

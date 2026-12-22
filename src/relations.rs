@@ -156,15 +156,6 @@ pub async fn owns_room(receiver: &Receiver, account: i64, chat: i64) -> Result<b
   on_room(receiver, account, OWNER, chat).await
 }
 
-/// The subjects the receiver's own data names a room's owners now: the accounts and units that lead the
-/// supervisors it names, the account it is private to, and the account that added it from a chat service. A room whose supervisors the agency does not answer is a
-/// call that did not reach, never a room no one owns.
-pub async fn room_owners(receiver: &Receiver, chat: i64) -> Result<Vec<String>, String> {
-  let named = room_answerers(receiver, chat).await?;
-
-  owners_among(receiver, chat, &named).await
-}
-
 /// The agents the room names as its answerers, awake and not turned off there, as the agency answers them now.
 async fn room_answerers(
   receiver: &Receiver,

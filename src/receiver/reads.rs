@@ -196,22 +196,6 @@ impl Page {
       }),
     })
   }
-
-  /// The message as every reader of a room is handed it, without the files the screen carries beside it.
-  pub fn message(&self) -> Message {
-    Message {
-      chat_id: self.chat_id,
-      message_id: self.message_id,
-      sender_id: self.sender_id,
-      sender_name: self.sender_name.clone(),
-      sent_at: self.sent_at,
-      text: self.text.clone(),
-      reply_to_message_id: self.reply_to_message_id,
-      quoted_passage: self.quoted_passage.clone(),
-      agent_name: self.agent_name.clone(),
-      voice: self.voice.clone(),
-    }
-  }
 }
 
 /// The room's messages not in an agent's book yet, oldest first, sent at or after `since` where it is given.

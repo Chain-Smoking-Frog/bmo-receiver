@@ -73,14 +73,12 @@ pub trait Hooks: Send + Sync + 'static {
   fn typing(&self, agent: &str, chat_id: i64, on: bool) -> BoxFuture<'_, ()>;
 }
 
-/// Why a round's send did not answer: it was stopped, the road closed it for a limit or an outage, it failed
-/// outright, or the session's engine ended it with an error, of the kind the engine named where it named one.
+/// Why a round's send did not answer: it was stopped, it failed outright, or the session's engine ended it with an
+/// error, of the kind the engine named where it named one.
 /// The agency carries the send and answers with its fault; the rest of the road's reason is the agency's to tell.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
   Stopped,
-  Limit,
-  Outage,
   Transport(String),
   Failed(String),
   Engine {
@@ -126,8 +124,6 @@ impl Failure {
   pub fn reason(&self) -> String {
     match self {
       Failure::Stopped => "stopped".to_owned(),
-      Failure::Limit => "limit".to_owned(),
-      Failure::Outage => "outage".to_owned(),
       Failure::Transport(why)
       | Failure::Failed(why)
       | Failure::Engine { reason: why, .. }
@@ -270,7 +266,6 @@ pub trait Health: Send + Sync {
     chat_id: i64,
     failure: &'a Failure,
   ) -> BoxFuture<'a, ()>;
-  fn orders(&self, receiver: &Receiver);
 }
 
 /// What a round's answer went out as, where it went out: the number of its message and its words.
@@ -590,21 +585,6 @@ impl From<Said> for AsideOutcome {
   }
 }
 
-/// A quiet instruction with the row it came as and the events its delivery carries.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Quiet {
-  pub id: i64,
-  pub text: String,
-  pub events: Vec<SituationEvent>,
-}
-
-/// What came into a room while its round waited, taken now for the round that waited.
-#[derive(Clone, Debug, Default)]
-pub struct Waiting {
-  pub words: Vec<Inbound>,
-  pub quiet: Vec<Quiet>,
-}
-
 impl Conv {
   // When the earliest of the words it holds, those queued, was sent, in epoch milliseconds.
   fn earliest_held(&self) -> Option<i64> {
@@ -836,9 +816,6 @@ struct State {
   speakers: HashMap<i64, Value>,
   // The round each room stands as in the live picture while it runs, which the words it takes move on.
   pictured: HashMap<i64, u64>,
-  // The agent's own runs going now, by name with the room each runs for, which a reset or a room's removal
-  // stands its cancellation over.
-  going: HashMap<String, i64>,
   // The messages of each room that reached the session on its open window alone, which the agent judges first.
   // The words a failed round left unread in each room, which the room's next conversation opens on.
   given_back: HashMap<i64, GivenBack>,
@@ -963,29 +940,15 @@ impl State {
   }
 }
 
-/// A run of an agent's own named as going until this is dropped.
-pub struct Going {
-  conversations: Conversations,
-  run: String,
-}
-
-impl Drop for Going {
-  fn drop(&mut self) {
-    self.conversations.state().going.remove(&self.run);
-  }
-}
-
 /// Every room's queue of an agent's conversations kept gathering until this is dropped.
 pub struct QueueHold {
   _held: tokio::sync::OwnedRwLockWriteGuard<()>,
 }
 
-/// What a reset cut off of an agent's conversations: the rows of the quiet instructions let go unread, and the
-/// runs of its own going then.
+/// What a reset cut off of an agent's conversations: the rows of the quiet instructions let go unread.
 #[derive(Debug, Default)]
 pub struct CutOff {
   pub instructions: Vec<i64>,
-  pub going: Vec<String>,
 }
 
 // What a round of the pump keeps of itself: the rows it settles, and the words it took with the read mark as it
@@ -1141,21 +1104,10 @@ impl Conversations {
     self.state().queue.get(&chat_id).cloned().unwrap_or_default()
   }
 
-  /// A run of the agent's own in a room named as going until what this answers is dropped
-  /// (docs/wake.md, 「An agent's reset」).
-  pub fn going(&self, run: &str, chat_id: i64) -> Going {
-    self.state().going.insert(run.to_owned(), chat_id);
-
-    Going {
-      conversations: self.clone(),
-      run: run.to_owned(),
-    }
-  }
-
   /// Everything waiting for the agent's rounds in every room let go unread, as its reset cuts it off: the words the
   /// queue gathers, those a conversation holds or waits on and those a push took for a working round the agency
-  /// has not answered for, and its quiet instructions, among them a push's, whose rows it answers with the runs of
-  /// its own going now (docs/wake.md, 「An agent's reset」).
+  /// has not answered for, and its quiet instructions, among them a push's, whose rows it answers with
+  /// for the reset to settle (docs/wake.md, 「An agent's reset」).
   pub fn cut_off(&self) -> CutOff {
     let mut state = self.state();
     let mut rooms: Vec<i64> = state.queue.drain().map(|(chat_id, _)| chat_id).collect();
@@ -1178,18 +1130,13 @@ impl Conversations {
       }
     }
 
-    let going = state.going.keys().cloned().collect();
-
     drop(state);
 
     for chat_id in rooms {
       self.0.receiver.news().drop_queued(chat_id);
     }
 
-    CutOff {
-      instructions,
-      going,
-    }
+    CutOff { instructions }
   }
 
   /// Everything the agent keeps of a room forgotten, as the room's registration is removed (docs/receiver.md,
@@ -3970,18 +3917,6 @@ impl Follower {
       self.slot,
       json!({ "type": "run-progress", "chatId": self.chat_id, "messageId": message, "progress": picture }),
     );
-  }
-
-  // The paragraphs pushed into the round's send so far, in the order they went in.
-  pub fn pushed(&self) -> Vec<String> {
-    self
-      .conversations
-      .state()
-      .active
-      .get(&self.chat_id)
-      .and_then(|conv| conv.carried.as_ref())
-      .map(|carried| carried.pushed.clone())
-      .unwrap_or_default()
   }
 }
 

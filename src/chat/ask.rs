@@ -6,7 +6,6 @@
 //! fresh one's first send. What the send's run leaves in the agency's log is drawn into the room's picture of
 //! the round as it goes.
 
-use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -41,20 +40,9 @@ use crate::run_lines::thinking_of;
 // starting from cold at once is the shape of abuse.
 const LAUNCH_GAP: Duration = Duration::from_secs(10);
 
-static OPENED: Mutex<u64> = Mutex::new(0);
-
 // The events a round's send is followed by: its naming, its end, the prompt changing under it, and what it
 // waits for while its program is held back (the agency's `docs/api.md`, 「sessions」).
 const RUN_KINDS: &[&str] = &["session.changed", "system-prompt-changed"];
-
-/// A fresh name for one run of a room's conversation, since two runs of a room can open in the same moment.
-pub fn chat_run_name(chat_id: i64) -> String {
-  let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
-
-  *opened += 1;
-
-  format!("chat:{chat_id}:{}:{}", now_ms(), *opened)
-}
 
 // A room whose registration is removed is a room the receiver has not launched for, should it come again.
 fn forget_room(receiver: &Receiver, room: i64) -> BoxFuture<'_, ()> {

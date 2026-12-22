@@ -702,27 +702,6 @@ impl RunProgress {
       .with_request_output(true, used("output_tokens")),
     )
   }
-
-  /// What of the picture the room's screens draw, as one word: a change in it is worth an event at once.
-  pub fn drawn(&self) -> String {
-    let mut parts = vec![
-      self.phase.to_owned(),
-      self.tool.clone().unwrap_or_default(),
-      self.dropped_actions.to_string(),
-    ];
-
-    parts.extend(self.actions.iter().map(|action| {
-      format!(
-        "{}:{}:{}",
-        action.kind,
-        action.name.as_deref().unwrap_or_default(),
-        action.state.as_deref().unwrap_or_default()
-      )
-    }));
-    parts.extend(self.said.iter().map(|line| format!("{}:{}", line.before, line.text)));
-
-    parts.join("|")
-  }
 }
 
 fn number(value: &Json) -> Option<i64> {

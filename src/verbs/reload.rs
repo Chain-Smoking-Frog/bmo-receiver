@@ -122,16 +122,6 @@ impl Places {
 
     pathdiff(&whole, &tree)
   }
-
-  /// The file a named document is read from: a whole path as it stands, a tree's under the tree where one is
-  /// named; none for a tree's document where none is.
-  pub fn file(&self, path: &str) -> Option<PathBuf> {
-    if Path::new(path).is_absolute() {
-      return Some(PathBuf::from(path));
-    }
-
-    self.tree.as_ref().map(|tree| tree.join(path))
-  }
 }
 
 // One path relative to another, both whole, as Node's `relative` words it.

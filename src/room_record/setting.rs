@@ -105,35 +105,6 @@ impl RoomSetting {
     format!("{}{}", self.prefix, self.filled(&room, others).join(":"))
   }
 
-  /// The key as a SQL expression, each part given as an expression in the order the shape names them, the room's
-  /// among them.
-  pub fn sql(&self, parts: &[&str]) -> String {
-    assert_eq!(parts.len(), self.parts.len(), "{} takes {:?}", self.prefix, self.parts);
-
-    let mut said = format!("'{}'", self.prefix);
-
-    for (at, part) in parts.iter().enumerate() {
-      if at > 0 {
-        said.push_str(" || ':'");
-      }
-
-      said.push_str(" || ");
-      said.push_str(part);
-    }
-
-    said
-  }
-
-  /// A LIKE pattern for the keys whose parts are those given, `None` standing for any; the room's part is given
-  /// among them in the order the shape names them.
-  pub fn like(&self, parts: &[Option<&str>]) -> String {
-    assert_eq!(parts.len(), self.parts.len(), "{} takes {:?}", self.prefix, self.parts);
-
-    let parts: Vec<&str> = parts.iter().map(|part| part.unwrap_or("%")).collect();
-
-    format!("{}{}", self.prefix, parts.join(":"))
-  }
-
   /// Whether a key is of this kind and names the room.
   pub fn matches(&self, key: &str, room: i64) -> bool {
     let Some(rest) = key.strip_prefix(self.prefix) else { return false };

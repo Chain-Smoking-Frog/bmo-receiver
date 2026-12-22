@@ -565,19 +565,6 @@ async fn a_setting_is_set_read_taken_and_forgotten() {
   assert_eq!(settings::get(db, "photos_look").await.unwrap(), None);
 }
 
-#[tokio::test]
-async fn the_numbers_of_a_family_of_keys_are_read_in_order_and_its_prefix_matched_as_written() {
-  let database = Scratch::new().await;
-  let db = database.db();
-
-  for key in ["mark_12", "mark_3", "mark_x", "markA9", "other_4"] {
-    settings::set(db, key, "1").await.unwrap();
-  }
-
-  // The underscore in the prefix is matched as itself, so `markA9` is no member of the family.
-  assert_eq!(settings::numbered(db, "mark_").await.unwrap(), [3, 12]);
-}
-
 #[test]
 fn a_pool_closes_no_connection_for_its_age_or_for_standing_idle() {
   let pool = pool::pool(4);

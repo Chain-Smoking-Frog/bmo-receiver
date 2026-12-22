@@ -488,8 +488,6 @@ pub async fn mark_removed(db: &DatabaseConnection, room: i64) -> Result<(), Faul
 pub enum Concerned {
   /// An account, by its number.
   Account(i64),
-  /// A sender, by the account the web unit links it to.
-  Sender(i64),
   /// Every platform administrator, by the accounts the relation store names so: what concerns the deployment as
   /// a whole.
   Administrator,
@@ -499,7 +497,6 @@ impl std::fmt::Display for Concerned {
   fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     match self {
       Self::Account(account) => write!(out, "account {account}"),
-      Self::Sender(sender) => write!(out, "sender {sender}"),
       Self::Administrator => out.write_str("the administrators"),
     }
   }
@@ -531,16 +528,10 @@ pub async fn concerned_rooms(receiver: &Receiver, who: Concerned, what: &str) ->
 
       return rooms;
     }
-    Concerned::Account(account) => Ok(Some(account)),
-    Concerned::Sender(sender) => account_of_sender(receiver, sender).await,
-  };
-  let room = match account {
-    Ok(Some(account)) => private_room_found(receiver, account).await,
-    Ok(None) => Ok(None),
-    Err(why) => Err(why.to_string()),
+    Concerned::Account(account) => account,
   };
 
-  match room {
+  match private_room_found(receiver, account).await {
     Ok(room) => found(room, who, what).into_iter().collect(),
     Err(why) => {
       println!(
@@ -560,7 +551,7 @@ pub async fn agents_private_room(receiver: &Receiver, agent: &str) -> Option<i64
       println!("bmo-receiver: the private room of {agent}'s owner was not read: {why}");
       None
     }),
-    Concerned::Sender(_) | Concerned::Administrator => None,
+    Concerned::Administrator => None,
   }
 }
 
@@ -569,7 +560,7 @@ pub async fn agents_private_room(receiver: &Receiver, agent: &str) -> Option<i64
 pub async fn agents_or_deployments_private_room(receiver: &Receiver, agent: &str) -> Option<i64> {
   match concerned_with(receiver, agent).await {
     Concerned::Account(_) => agents_private_room(receiver, agent).await,
-    Concerned::Sender(_) | Concerned::Administrator => {
+    Concerned::Administrator => {
       agents_private_room(receiver, &receiver.default_answerer()).await
     }
   }

@@ -9,9 +9,6 @@ use sea_orm::ConnectionTrait;
 
 use crate::store::Fault;
 
-/// The settings key the setting is kept under.
-pub const KEY: &str = "default_answerer";
-
 /// The setting as the process holds it: read from the store as the receiver starts and moved by the console.
 #[derive(Clone, Debug)]
 pub struct DefaultAnswerer(Arc<RwLock<String>>);

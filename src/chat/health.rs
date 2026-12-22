@@ -203,13 +203,6 @@ impl crate::chat::conversation::Health for RoomHealth {
       }
     })
   }
-
-  /// The rows just written are the room's next round's: the pass is handed to it now.
-  fn orders(&self, receiver: &Receiver) {
-    if let Some(pass) = receiver.pass() {
-      pass.kick();
-    }
-  }
 }
 
 /// The failure orders, as the conversations' own clock looks them over.

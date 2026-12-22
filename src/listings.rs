@@ -70,16 +70,12 @@ pub enum Asked {
   Screen(&'static str),
   /// The wake judging whom a message in the room reaches.
   Wake,
-  /// A round reading a room, other than its own, for the round it answers.
-  Round,
   /// A room's audience, read for a round's window.
   Audience,
   /// The check of who governs a room.
   Governing,
   /// A send going out into the room.
   Send,
-  /// A conversation started for a person.
-  Start,
   /// A line the receiver says in a room.
   Notice,
   /// A quiet instruction looking for the agent that takes it.
@@ -100,12 +96,8 @@ impl Asked {
       Self::Audience | Self::Governing => Holds::Current,
       // A screen shows the list itself, so it is given the ask's own end rather than a list it does not have.
       Self::Screen(_) => Holds::Screen,
-      // Every other reading answers what stands kept and calls nobody in beyond it. A round reading another room
-      // for the round it answers decides whose words are handed into it, which is a reading and not a placing of
-      // words before the room.
-      Self::By(_) | Self::Round | Self::Start | Self::Notice | Self::Instruction | Self::Matching => {
-        Holds::Kept
-      }
+      // Every other reading answers what stands kept and calls nobody in beyond it.
+      Self::By(_) | Self::Notice | Self::Instruction | Self::Matching => Holds::Kept,
     }
   }
 }
@@ -138,11 +130,9 @@ impl fmt::Display for Asked {
     match self {
       Self::By(whose) | Self::Screen(whose) => out.write_str(whose),
       Self::Wake => out.write_str("a wake"),
-      Self::Round => out.write_str("a round"),
       Self::Audience => out.write_str("the audience"),
       Self::Governing => out.write_str("the governing check"),
       Self::Send => out.write_str("a send"),
-      Self::Start => out.write_str("a start"),
       Self::Notice => out.write_str("a notice"),
       Self::Instruction => out.write_str("an instruction"),
       Self::Matching => out.write_str("the sender match"),
@@ -279,11 +269,6 @@ impl<T> Read<T> {
       Self::Listed(value, at) => Some((value, at)),
       Self::Failed(_) | Self::Pending | Self::Aged => None,
     }
-  }
-
-  /// Whether this reading has no list and none failed: the list is being read.
-  pub fn pending(&self) -> bool {
-    matches!(self, Self::Pending)
   }
 }
 

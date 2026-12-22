@@ -45,10 +45,6 @@ pub trait Rooms: Send + Sync {
 
   /// Whether the rest closes the agent's own road, so no round of its could take a row in any room until it lifts.
   fn road_rests(&self, agent: &str) -> BoxFuture<'_, bool>;
-
-  /// Whether a round of the agent's stands in any room now, so an expired row it could still take is held for it
-  /// rather than let go.
-  fn busy(&self, agent: &str) -> bool;
 }
 
 impl Rooms for Runner {
@@ -80,10 +76,6 @@ impl Rooms for Runner {
     let conversations: Conversations = self.of(agent);
 
     Box::pin(async move { conversations.road_rests().await })
-  }
-
-  fn busy(&self, agent: &str) -> bool {
-    self.lanes(agent).iter().any(Conversations::busy)
   }
 }
 
@@ -1105,10 +1097,6 @@ impl Rooms for Holding<'_> {
     }
 
     self.rooms.road_rests(agent)
-  }
-
-  fn busy(&self, agent: &str) -> bool {
-    self.rooms.busy(agent)
   }
 }
 

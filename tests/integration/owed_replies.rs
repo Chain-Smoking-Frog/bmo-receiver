@@ -52,10 +52,6 @@ impl Rooms for Recorded {
   fn road_rests(&self, _agent: &str) -> BoxFuture<'_, bool> {
     Box::pin(async { false })
   }
-
-  fn busy(&self, _agent: &str) -> bool {
-    false
-  }
 }
 
 // The state a row stands in: whether it is handed, whether it is settled, how often its text reached a send that

@@ -40,26 +40,6 @@ pub async fn take(db: &impl ConnectionTrait, key: &str) -> Result<Option<String>
   Ok(row.map(|row| row.try_get::<String>("", "value")).transpose()?)
 }
 
-/// The numbers after a prefix on every key that carries it, in order: the members a family of keys is
-/// kept for.
-pub async fn numbered(db: &impl ConnectionTrait, prefix: &str) -> Result<Vec<i64>, Fault> {
-  let rows = all(
-    db,
-    r#"SELECT "key" FROM "settings" WHERE "key" LIKE $1 ESCAPE '\'"#,
-    vec![format!("{}%", prefix.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")).into()],
-  )
-  .await?;
-  let mut numbers: Vec<i64> = rows
-    .iter()
-    .filter_map(|row| row.try_get::<String>("", "key").ok())
-    .filter_map(|key| key.strip_prefix(prefix).and_then(|rest| rest.parse().ok()))
-    .collect();
-
-  numbers.sort_unstable();
-
-  Ok(numbers)
-}
-
 /// Every key carrying a prefix, each with its value and with what follows the prefix: the members a family of
 /// keys is kept for, named by what they carry beside the prefix.
 pub async fn named(db: &impl ConnectionTrait, prefix: &str) -> Result<Vec<(String, String)>, Fault> {

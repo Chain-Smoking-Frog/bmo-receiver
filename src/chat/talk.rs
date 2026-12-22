@@ -36,8 +36,6 @@ pub struct TalkRequest {
 pub enum TalkFailure {
   /// The rest closes the default answerer's road.
   Resting,
-  Limit,
-  Outage,
   Other(String),
 }
 
@@ -68,11 +66,6 @@ impl Standing {
 
   pub fn taker(&self) -> Option<std::sync::Arc<dyn Talking>> {
     self.taker.get().cloned()
-  }
-
-  /// Where one talk stands now.
-  pub fn state(&self, key: &str) -> TalkState {
-    self.states().get(key).cloned().unwrap_or_default()
   }
 
   /// The talk taken into a message send, where it is not on one already: whether it was.
@@ -280,11 +273,9 @@ pub fn general_request(
   }
 }
 
-/// A round's failure as the talk reads it: a limit, an outage, or the reason beside it, a stop among them.
+/// A round's failure as the talk reads it: the reason it gives, a stop among them.
 fn failure_of(failure: Failure) -> TalkFailure {
   match failure {
-    Failure::Limit => TalkFailure::Limit,
-    Failure::Outage => TalkFailure::Outage,
     Failure::Stopped => TalkFailure::Other("stopped".to_owned()),
     Failure::Transport(why)
     | Failure::Failed(why)

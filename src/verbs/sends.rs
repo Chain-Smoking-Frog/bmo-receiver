@@ -131,26 +131,6 @@ impl Sends {
     })
   }
 
-  /// The room's own road for a send of a verb in the road's own voice, whatever road the caller named: where a
-  /// line the room's record could not take must still reach the room.
-  pub async fn room_road(&self, chat_id: i64, verb: &str) -> Result<Going, VerbError> {
-    self.writable(chat_id).await?;
-
-    let Some(road) = self.receiver.roads().answering(chat_id, None).await? else {
-      return Err(VerbError::Refused(no_road(chat_id)));
-    };
-    let facts = self.receiver.roads().facts(&road).await;
-
-    if !facts.can(verb) {
-      return Err(VerbError::Refused(verb_refusal(&facts.label, verb)));
-    }
-
-    Ok(Going {
-      road,
-      speaker: None,
-    })
-  }
-
   /// The verbs the road that answers in a room performs, which says what a document read there may teach.
   pub async fn answering_can(&self, chat_id: i64) -> Result<Vec<String>, VerbError> {
     let Some(road) = self.receiver.roads().sending(chat_id, self.via.as_deref()).await? else {
@@ -557,28 +537,6 @@ impl Sends {
     let roles = self.receiver.units().agency.roles().await.unwrap_or_default();
 
     roles.iter().find(|role| role.name == agent).is_some_and(|role| role.gives(&ROLES.send))
-  }
-}
-
-/// Whether an agent answers in a room: a room that names it among its awake answerers; for a room that names
-/// nobody, the supervisor its private person owns where one stands, and otherwise the default answerer.
-pub async fn answers(receiver: &Receiver, agent: &str, chat_id: i64) -> bool {
-  let default = wake::agents::default_designated(receiver).await.ok();
-  let named = wake::agents::named_designated(receiver, chat_id, crate::listings::Asked::Send)
-    .await
-    .ok();
-
-  match named.as_deref() {
-    Some([]) => {
-      wake::agents::private_answerer(receiver, chat_id)
-        .await
-        .ok()
-        .flatten()
-        .is_some_and(|owner| owner.name == agent)
-        || default.as_ref().is_some_and(|default| default.name == agent)
-    }
-    Some(named) => named.iter().any(|one| one.name == agent),
-    None => default.as_ref().is_some_and(|default| default.name == agent),
   }
 }
 

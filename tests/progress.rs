@@ -451,7 +451,6 @@ fn a_progress_line_is_cut_and_only_the_current_one_is_kept() {
     vec![("Step 6.", 4)],
     "every newer step takes the place of the one before it"
   );
-  assert_ne!(read.drawn(), RunProgress::default().drawn());
 }
 
 // The line shown is the step the round is on: it stands while the call it led runs, and ends when the step does.
