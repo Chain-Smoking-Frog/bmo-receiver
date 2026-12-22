@@ -555,6 +555,8 @@ async fn words_a_working_round_refused_are_recorded_and_call_a_round_of_their_ow
     "the words stand in the record while they are handed to a round that is about to refuse them"
   );
 
+  // Refused words are offered again at once, and an offer after the first is held by nothing.
+  *rounds.standing.agency.held_pushes.lock().unwrap() = None;
   held.notify_one();
   rounds.session.let_go();
   until("the round the refused words open", || rounds.session.prompts().len() > 1).await;
