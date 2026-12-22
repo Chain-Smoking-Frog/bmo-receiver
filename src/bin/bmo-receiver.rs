@@ -94,24 +94,6 @@ enum Command {
     #[arg(long, value_name = "words")]
     title: String,
   },
-  /// Moves the old archive's exported rows into this store (docs/store.md, TODO #1923).
-  Import {
-    /// The export directory the item's export hand wrote.
-    #[arg(long, value_name = "dir")]
-    export: PathBuf,
-    /// The PostgreSQL database written.
-    #[arg(long, value_name = "url")]
-    database: String,
-    /// The prefix the old archive's paths carry in the two path columns, rewritten to the data root.
-    #[arg(long, value_name = "prefix")]
-    stale_root: String,
-    /// The data root those files stand under here, whose relative layout the old paths keep.
-    #[arg(long, value_name = "dir")]
-    data_root: PathBuf,
-    /// Reads, checks and counts everything, and writes nothing.
-    #[arg(long)]
-    dry_run: bool,
-  },
   /// A line said in a room, through the running receiver.
   Room {
     #[command(subcommand)]
@@ -544,46 +526,6 @@ async fn main() -> ExitCode {
     _ => {}
   }
 
-  // The import reads its own arguments and never the deployment's configuration.
-  if let Command::Import {
-    ref export,
-    ref database,
-    ref stale_root,
-    ref data_root,
-    dry_run,
-  } = cli.command
-  {
-    let roots = bmo_receiver::import::Roots::new(stale_root.clone(), data_root.clone());
-    let ended = match bmo_receiver::import::run(database, export, dry_run, &roots).await {
-      Ok(report) => {
-        for moved in &report.tables {
-          println!(
-            "{} -> {}: {} exported, {} written",
-            moved.source, moved.target, moved.exported, moved.written
-          );
-        }
-        println!(
-          "{} at snapshot {} read {}: {} rows sampled, {} failures",
-          if report.dry_run { "dry run" } else { "import" },
-          report.snapshot,
-          report.read_at,
-          report.sample.checked,
-          report.sample.failures.len()
-        );
-        for failure in &report.sample.failures {
-          eprintln!("  {failure}");
-        }
-        if report.sample.failures.is_empty() { 0 } else { 1 }
-      }
-      Err(why) => {
-        eprintln!("bmo-receiver: {why}");
-        1
-      }
-    };
-
-    return ExitCode::from(ended);
-  }
-
   let settings = config::path(cli.config.as_deref());
   let config = match Config::read(&settings) {
     Ok(config) => config,
@@ -645,8 +587,8 @@ async fn main() -> ExitCode {
     Command::Sticker(args) => Ok(answered(command::sticker(&config, cli.via.clone(), args).await)),
     Command::Draw { word } => Ok(answered(command::draw(&config, cli.via.clone(), word).await)),
     Command::Handoff(args) => Ok(answered(command::handoff(&config, args).await)),
-    Command::Routes | Command::Nouns | Command::Import { .. } => {
-      unreachable!("routes, nouns and the import are answered before the configuration is read")
+    Command::Routes | Command::Nouns => {
+      unreachable!("routes and nouns are answered before the configuration is read")
     }
   };
 

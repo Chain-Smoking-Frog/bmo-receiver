@@ -424,7 +424,7 @@ why = "The tool host tells a room that a call it ran in the background ended."
 # No relation stands for the accesses below: they are not between two principals of the web unit, or their relation
 # is the callee's own, declared in its own namespace.
 #
-# no relation: the receiver's CLI commands (owner-room, private-rooms, quiet, import, deliver-waiting, tool-env, draw
+# no relation: the receiver's CLI commands (owner-room, private-rooms, quiet, deliver-waiting, tool-env, draw
 #   verify) work on the database directly, guarded by whoever holds the configuration file on the host.
 # no relation: the placed tools (rooms, send) and this binary's commands in an agent's round call the routes under the
 #   agency's key, judged by the `service:agency` lines above; this binary's commands in a shell standing in no round call

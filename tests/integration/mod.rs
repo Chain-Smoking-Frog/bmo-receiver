@@ -31,7 +31,6 @@ mod handed_sends;
 mod handoff_lines;
 mod handoffs;
 mod handovers;
-mod import;
 mod instruction_lines;
 mod kept;
 mod kept_lines;
