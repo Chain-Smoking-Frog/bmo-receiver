@@ -520,7 +520,10 @@ async fn words_in_a_room_no_road_carries_say_so() {
   assert_eq!(road.sent().len(), 0);
   assert_eq!(
     line["items"][0]["undelivered"],
-    json!([{ "provider": "", "reason": "no-road", "code": null, "detail": null, "files": [] }])
+    json!([{
+      "provider": "", "reason": "no-road", "code": null, "detail": null, "files": [],
+      "state": "held", "unsure": false, "resend": false
+    }])
   );
 }
 
