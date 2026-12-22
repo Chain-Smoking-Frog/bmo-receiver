@@ -199,6 +199,8 @@ struct SessionMember {
   #[serde(default)]
   handoff_lost: bool,
   #[serde(default)]
+  handoff_skipped: bool,
+  #[serde(default)]
   replacement_owed: Option<String>,
 }
 
@@ -225,6 +227,7 @@ impl SessionMember {
       role: self.role.filter(|role| !role.is_empty()),
       prefix_change_reason: self.prefix_change_reason.filter(|why| !why.trim().is_empty()),
       handoff_lost: self.handoff_lost,
+      handoff_skipped: self.handoff_skipped,
       replacement_owed: self.replacement_owed.filter(|why| !why.trim().is_empty()),
     }
   }
@@ -268,6 +271,10 @@ pub struct SendAsk {
   /// second.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub key: Option<String>,
+  /// The send belongs to a handover of the session it goes into: a situation note written ahead of the handoff, or
+  /// the closing send itself.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub handoff: bool,
 }
 
 /// Whether the program took a send's words or refused them while it waits on a person.
@@ -326,6 +333,9 @@ pub struct SessionState {
   /// then opens on the receiver's transcript.
   #[serde(default, rename = "handoffLost")]
   pub handoff_lost: bool,
+  /// Whether the agency left that handoff unasked on purpose, so nothing is told as lost.
+  #[serde(default, rename = "handoffSkipped")]
+  pub handoff_skipped: bool,
   /// Why the agency owes a replacement of the session that it makes itself, where it owes one.
   #[serde(default, rename = "replacementOwed")]
   pub replacement_owed: Option<String>,

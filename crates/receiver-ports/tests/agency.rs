@@ -23,6 +23,8 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
     "model": "m",
     "place": null,
     "generation": 2,
+    "handoffLost": true,
+    "handoffSkipped": true,
     "context": { "carried": 90_000, "window": 1_000_000 },
     "foldRatio": 0.15,
     "supervisor": "agent-a",
@@ -114,12 +116,20 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
     round: Some("round:-7:1:1".to_owned()),
     key: Some("round:-7:1:1:-7:1000".to_owned()),
     files: vec!["/data/collected/-7/plan.xlsx".to_owned()],
+    handoff: false,
   };
 
   assert_eq!(agency.send(&send).await.unwrap(), Delivery::Blocked);
+  let closing = SendAsk {
+    handoff: true,
+    ..send.clone()
+  };
+
+  assert_eq!(agency.send(&closing).await.unwrap(), Delivery::Blocked);
   let state = agency.state("agent-a@-7").await.unwrap();
 
   assert_eq!(state.provider.as_deref(), Some("claude-code"));
+  assert!(state.handoff_lost && state.handoff_skipped);
   assert_eq!((state.supervisor.as_deref(), state.role.as_deref()), (Some("agent-a"), None));
   assert_eq!(
     (state.context["carried"].as_i64(), state.context["window"].as_i64(), state.fold_ratio),
@@ -180,6 +190,20 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
           "round": "round:-7:1:1",
           "key": "round:-7:1:1:-7:1000",
           "files": ["/data/collected/-7/plan.xlsx"],
+        }))
+      ),
+      call(
+        "POST /sessions/agent-a@-7/messages",
+        "",
+        Some(json!({
+          "prompt": "words",
+          "room": { "chatId": -7 },
+          "answers": [11],
+          "began": 1000,
+          "round": "round:-7:1:1",
+          "key": "round:-7:1:1:-7:1000",
+          "files": ["/data/collected/-7/plan.xlsx"],
+          "handoff": true,
         }))
       ),
       call("GET /sessions/agent-a@-7", "", None),

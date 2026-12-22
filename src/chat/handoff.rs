@@ -158,6 +158,7 @@ async fn closing_send(receiver: &Receiver, agent: &str, session: &str, chat_id: 
     round: Some(rounds::of_round(chat_id)),
     files: vec![],
     key: None,
+    handoff: true,
   };
   let agency = receiver.units().agency.clone();
   // Whoever holds the agent's round for this handoff waits on the agency from here on.
@@ -218,10 +219,9 @@ pub fn carried_note(note: &Note) -> String {
   super::instructions::plain(&chat.tag, &words, now_ms())
 }
 
-/// The note a fresh session opens on where the session it replaced left no handoff: the transcript the receiver
-/// keeps of what the agent answered — a room's own answers for a room's own session — or, where none is kept,
-/// the word that nothing was recovered, the owner told once (docs/unified-bmo.md, 「Replacing the session」).
-pub async fn fallback(receiver: &Receiver, agent: &str, room: Option<i64>, reason: SessionReason) -> Note {
+/// What the receiver keeps of a replaced session: the transcript of what the agent answered — a room's own answers
+/// for a room's own session — or, where none is kept, that nothing was recovered.
+pub async fn recorded(receiver: &Receiver, agent: &str, room: Option<i64>) -> Note {
   let db = receiver.db();
   let kept = match room {
     Some(chat_id) => super::cache::room_transcript(db, agent, chat_id).await,
@@ -230,12 +230,20 @@ pub async fn fallback(receiver: &Receiver, agent: &str, room: Option<i64>, reaso
 
   match kept {
     Ok(Some(kept)) => Note::Carried(kept),
-    Ok(None) | Err(_) => {
-      tell_lost(receiver, agent, reason).await;
-
-      Note::Lost
-    }
+    Ok(None) | Err(_) => Note::Lost,
   }
+}
+
+/// The note a fresh session opens on where the session it replaced left no handoff: the recorded one, the owner told
+/// once where nothing was recovered (docs/unified-bmo.md, 「Replacing the session」).
+pub async fn fallback(receiver: &Receiver, agent: &str, room: Option<i64>, reason: SessionReason) -> Note {
+  let note = recorded(receiver, agent, room).await;
+
+  if matches!(note, Note::Lost) {
+    tell_lost(receiver, agent, reason).await;
+  }
+
+  note
 }
 
 /// The person the supervisor concerns told, once in their private room, that nothing of a replaced session could be

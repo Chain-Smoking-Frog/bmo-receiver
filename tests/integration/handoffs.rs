@@ -204,6 +204,7 @@ async fn a_handoff_send_that_meets_the_session_in_a_send_waits_for_it_to_end() {
           round: None,
           files: vec![],
           key: None,
+          handoff: false,
         })
         .await
     })
@@ -619,6 +620,7 @@ async fn a_round_refused_because_the_session_is_in_another_send_waits_for_it_and
           round: None,
           files: vec![],
           key: None,
+          handoff: false,
         })
         .await
     })

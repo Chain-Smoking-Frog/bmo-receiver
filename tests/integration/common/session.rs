@@ -48,12 +48,14 @@ pub struct StandInSession {
   prefix_change: Mutex<Option<String>>,
   // Whether its state says the agency opened it without the handoff it was owed.
   handoff_lost: Mutex<bool>,
+  handoff_skipped: Mutex<bool>,
   // Why the agency owes a replacement of its own, as its state names it, where a test sets it.
   replacement_owed: Mutex<Option<String>>,
   // The generation its state names: none until a test sets one.
   generation: Mutex<serde_json::Value>,
-  // The provider its state names.
+  // The provider and model its state names.
   provider: Mutex<String>,
+  model: Mutex<String>,
   // The tokens its state says it carries, of a window of 200,000, and whether its program carries its own fold.
   carried: Mutex<i64>,
   folds_itself: Mutex<bool>,
@@ -103,6 +105,8 @@ impl StandInSession {
       working_for: Mutex::new(Duration::ZERO),
       prefix_change: Mutex::default(),
       handoff_lost: Mutex::default(),
+      handoff_skipped: Mutex::default(),
+      model: Mutex::new("model-a".to_owned()),
       replacement_owed: Mutex::default(),
       generation: Mutex::new(json!(null)),
       logged: Mutex::default(),
@@ -198,6 +202,21 @@ impl StandInSession {
   /// Its state says, from now on, whether the agency opened it without the handoff it was owed.
   pub fn handoff_lost(&self, lost: bool) {
     *self.handoff_lost.lock().unwrap() = lost;
+  }
+
+  /// Its state says, from now on, whether that handoff was left unasked on purpose.
+  pub fn handoff_skipped(&self, skipped: bool) {
+    *self.handoff_skipped.lock().unwrap() = skipped;
+  }
+
+  /// Its state names this model from now on.
+  pub fn now_on_model(&self, model: &str) {
+    *self.model.lock().unwrap() = model.to_owned();
+  }
+
+  /// Its state names no replacement the agency owes from now on.
+  pub fn replacement_made(&self) {
+    *self.replacement_owed.lock().unwrap() = None;
   }
 
   /// Its state names this reason for a replacement the agency owes from now on.
@@ -356,7 +375,7 @@ impl StandInSession {
     let state = SessionState {
       session: self.id.clone(),
       provider: Some(self.provider.lock().unwrap().clone()),
-      model: Some("model-a".to_owned()),
+      model: Some(self.model.lock().unwrap().clone()),
       place: json!(null),
       generation: self.generation.lock().unwrap().clone(),
       context: json!({ "carried": *self.carried.lock().unwrap(), "window": 200000 }),
@@ -366,6 +385,7 @@ impl StandInSession {
       role: None,
       prefix_change_reason: self.prefix_change.lock().unwrap().clone(),
       handoff_lost: *self.handoff_lost.lock().unwrap(),
+      handoff_skipped: *self.handoff_skipped.lock().unwrap(),
       replacement_owed: self.replacement_owed.lock().unwrap().clone(),
     };
 

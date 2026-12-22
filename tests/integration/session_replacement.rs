@@ -240,6 +240,33 @@ async fn a_replacement_the_agency_says_it_owes_is_left_to_the_agency() {
 }
 
 #[tokio::test]
+async fn a_moved_model_the_agency_owes_a_replacement_for_is_not_replaced_by_the_receiver() {
+  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+
+  unified.round(1, "the first words").await;
+  unified.session.now_on_model("model-b");
+  unified.session.replacement_owed("the model moved");
+  unified.round(2, "the second words").await;
+
+  assert!(unified.standing.agency.ended().is_empty(), "the agency makes the replacement");
+  assert_eq!(
+    unified.session.prompts().len(),
+    2,
+    "no handoff is asked: {:?}",
+    unified.session.prompts()
+  );
+
+  unified.session.replacement_made();
+  unified.round(3, "the third words").await;
+
+  assert!(
+    unified.standing.agency.ended().is_empty(),
+    "the model the last send went on moves nothing"
+  );
+  assert_eq!(unified.session.prompts().len(), 3, "{:?}", unified.session.prompts());
+}
+
+#[tokio::test]
 async fn a_session_opened_before_with_no_record_of_its_head_is_replaced_and_one_never_opened_is_not() {
   let opened = Unified::on(StandInSession::new(SESSION, ANSWER).at_generation(3)).await;
 
@@ -440,6 +467,37 @@ async fn a_session_the_agency_opened_without_its_handoff_and_no_transcript_opens
   let told = unified.lost_notices().await;
 
   assert_eq!(told.len(), 1, "{told:?}");
+}
+
+#[tokio::test]
+async fn a_handoff_the_agency_skipped_opens_on_the_transcript_and_tells_the_owner_nothing() {
+  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+
+  unified.round(1, "the first words").await;
+  unified.session.handoff_lost(true);
+  unified.session.handoff_skipped(true);
+  unified.round(2, "the second words").await;
+
+  let prompts = unified.session.prompts();
+  let first = prompts.last().unwrap();
+
+  assert_eq!(session_words(first), Some("new session, no handoff"), "{first}");
+  assert!(unified.lost_notices().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_handoff_the_agency_skipped_with_no_transcript_tells_the_owner_nothing() {
+  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+
+  unified.session.handoff_lost(true);
+  unified.session.handoff_skipped(true);
+  unified.round(1, "the first words").await;
+
+  let prompts = unified.session.prompts();
+  let first = prompts.last().unwrap();
+
+  assert_eq!(session_words(first), Some("new session, nothing recovered"), "{first}");
+  assert!(unified.lost_notices().await.is_empty());
 }
 
 #[tokio::test]

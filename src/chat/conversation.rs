@@ -211,6 +211,8 @@ pub struct Asking {
   /// The send is tried once: one the agency does not take fails at once rather than being sent again, since a fold
   /// waits on it.
   pub once: bool,
+  /// The round belongs to a handover of the session it goes into, which its send says.
+  pub handoff: bool,
 }
 
 /// What carries a composed round into the agent's session and answers with what the session said. The agency
@@ -2656,6 +2658,7 @@ impl Conversations {
       context: composed.context.clone(),
       standing: false,
       once: false,
+      handoff: false,
     };
 
     let mut log = super::round_log::Log::new(&receiver, round, chat_id, self.agent());
@@ -3026,6 +3029,7 @@ impl Conversations {
       context: vec![],
       standing: true,
       once: true,
+      handoff: false,
     };
     let held = Held {
       lane: self.lane().to_owned(),
@@ -4104,6 +4108,8 @@ async fn update_note(
     context: vec![],
     standing: true,
     once: false,
+    // A session is named for the notes written ahead of its handover alone.
+    handoff: session.is_some(),
   };
   let held = Held {
     lane: agent.to_owned(),

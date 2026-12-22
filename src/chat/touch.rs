@@ -240,6 +240,7 @@ pub async fn touch(
     context: vec![],
     standing: false,
     once: false,
+    handoff: false,
   };
   let held = Held {
     lane: agent.to_owned(),

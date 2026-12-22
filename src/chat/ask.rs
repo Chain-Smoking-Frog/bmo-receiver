@@ -298,6 +298,7 @@ fn send_of(asking: &Asking, session: &Session, prompt: &str, files: Vec<String>)
     round: Some(rounds::of_round(asking.chat_id)),
     files,
     key: Some(key_of(asking)),
+    handoff: asking.handoff,
   }
 }
 
@@ -522,8 +523,9 @@ impl Carry {
       session: Some(started_id.clone()),
       transcript: None,
     };
-    // A round that goes on the session as it stands judges no replacement.
-    let judged = unified && !asking.standing;
+    // A round that goes on the session as it stands judges no replacement, and one the agency owes is its own to
+    // make.
+    let judged = unified && !asking.standing && standing.replacement_owed.is_none();
     let reason = if judged {
       reset_reason(db, agent, &asked, &standing)
         .await
@@ -613,7 +615,13 @@ impl Carry {
     // 「Replacing the session」).
     let lost = match &note {
       None if standing.handoff_lost && !clean => {
-        Some(handoff::fallback(receiver, agent, (!unified).then_some(chat_id), SessionReason::Asked).await)
+        let room = (!unified).then_some(chat_id);
+
+        Some(if standing.handoff_skipped {
+          handoff::recorded(receiver, agent, room).await
+        } else {
+          handoff::fallback(receiver, agent, room, SessionReason::Asked).await
+        })
       }
       _ => None,
     };

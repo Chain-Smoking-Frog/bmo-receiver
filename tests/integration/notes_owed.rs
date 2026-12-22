@@ -60,6 +60,11 @@ fn said(chat_id: i64, sender: i64, message_id: i64, text: &str) -> Inbound {
   }
 }
 
+// Which of the sends the session carried were marked as a handover's.
+fn marked(session: &StandInSession) -> Vec<bool> {
+  session.sends.lock().unwrap().iter().map(|send| send.handoff).collect()
+}
+
 async fn until(what: &str, holds: impl Fn() -> bool) {
   let waited = tokio::time::timeout(Duration::from_secs(60), async {
     while !holds() {
@@ -273,6 +278,11 @@ async fn a_handoff_writes_the_notes_owed_first_and_the_fresh_session_reads_them_
     prompts[2]
   );
   assert!(handoff_path(&prompts[3]).is_some(), "then it is asked for its handoff: {}", prompts[3]);
+  assert_eq!(
+    marked(&two.session),
+    [false, false, true, true],
+    "the note and the handoff are marked as the handover's, the rounds are not"
+  );
   assert_eq!(two.standing.agency.ended(), [SESSION]);
   assert_eq!(two.note_of(OWNER).await, [OWNERS_NOTE]);
 
@@ -339,6 +349,7 @@ async fn a_touch_writes_the_notes_owed_and_the_keepalive_prompt_goes_in_only_whe
     "with no note owed the keepalive prompt goes in: {}",
     prompts[2]
   );
+  assert_eq!(marked(&two.session), [false; 3], "a note written outside a handover is not marked");
 }
 
 #[tokio::test]
