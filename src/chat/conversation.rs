@@ -2409,8 +2409,7 @@ impl Conversations {
   }
 
   // A round that failed, wherever in it the failure came from: it ends the conversation the way a failed run
-  // does, a stop with nothing of the failure road, a limit or an outage with its rest, a cut with its
-  // continuation, any other with its order.
+  // does, a stop with nothing of the failure road, a cut with its continuation, any other with its order.
   async fn fail_round(&self, chat_id: i64, failure: Failure) {
     self.shown_typing(chat_id, false).await;
 
