@@ -38,19 +38,6 @@ fn leading_integer(text: &str) -> Option<i64> {
   digits.parse::<i64>().ok().and_then(|number| number.checked_mul(sign))
 }
 
-// A registration's number, none where the field is blank. Anything else is refused, never read as none: the
-// recording would go to another ear than the one asked for.
-fn registration(written: &str) -> Result<Option<i64>, Refusal> {
-  if written.is_empty() {
-    return Ok(None);
-  }
-
-  match written.parse::<i64>() {
-    Ok(number) if number > 0 => Ok(Some(number)),
-    _ => Err(refused(StatusCode::BAD_REQUEST, "bad-request", "hearing is a speech service's number")),
-  }
-}
-
 // Whether the room is one the receiver serves: one its record holds a title or a message for, or one it keeps as
 // an account's private room, anyone's alike.
 pub(crate) async fn known(receiver: &Receiver, chat_id: i64) -> Result<bool, Refusal> {
@@ -266,14 +253,14 @@ pub(super) struct FilesForm {
   caption: String,
   reply: Option<String>,
   voice: bool,
-  /// The moment a live talk was switched on, in epoch milliseconds.
-  pub since: Option<i64>,
-  /// The language a live talk is spoken in, as its code.
-  pub language: Option<String>,
-  /// Words that alone make a live talk's recording pass unkept, such as a listener's murmurs of assent.
+  /// The live talk a part was said in, by its name.
+  pub talk: Option<String>,
+  /// The part as the voice engine told it, as JSON.
+  pub part: Option<String>,
+  /// The agent's voice the part was said over, as JSON.
+  pub cut: Option<String>,
+  /// Words that alone make a live talk's part pass unkept, such as a listener's murmurs of assent.
   pub passing: Vec<String>,
-  /// The registered speech service a live talk's recording is heard by; none for the engine's own.
-  pub hearing: Option<i64>,
   given: Vec<Incoming>,
 }
 
@@ -307,22 +294,14 @@ pub(super) async fn files_form(mut form: Multipart, data_root: &DataRoot) -> Res
     match name.as_str() {
       "account" => read.account = leading_integer(&field.text().await.map_err(unreadable)?),
       "name" => read.name = Some(field.text().await.map_err(unreadable)?),
-      "language" => {
-        let code = field.text().await.map_err(unreadable)?;
-
-        read.language = Some(code.trim().to_owned()).filter(|code| !code.is_empty());
-      }
+      "talk" => read.talk = Some(field.text().await.map_err(unreadable)?),
+      "part" => read.part = Some(field.text().await.map_err(unreadable)?),
+      "cut" => read.cut = Some(field.text().await.map_err(unreadable)?),
       "passing" => {
         let words = field.text().await.map_err(unreadable)?;
 
         read.passing = words.split(',').map(str::to_owned).collect();
       }
-      "hearing" => {
-        let written = field.text().await.map_err(unreadable)?;
-
-        read.hearing = registration(written.trim())?;
-      }
-      "since" => read.since = leading_integer(&field.text().await.map_err(unreadable)?),
       "text" | "caption" => read.caption = field.text().await.map_err(unreadable)?,
       "replyTo" => read.reply = Some(field.text().await.map_err(unreadable)?),
       "voice" => {

@@ -12,8 +12,8 @@ use receiver_client::sent_under;
 use serde_json::Value;
 
 use dotenvy::from_path_iter;
-use reqwest::Client;
 use reqwest::header::CONTENT_TYPE;
+use reqwest::{Client, Method};
 
 /// The env file under the data root the receiver's `tool-env` verb writes as it is deployed.
 pub const ENV_FILE: &str = "env/receiver.env";
@@ -100,6 +100,26 @@ impl Service {
     body: &Value,
     within: Duration,
   ) -> Result<(u16, Value), String> {
+    self.answered(Method::POST, path, body, within).await
+  }
+
+  /// One `PUT` to the receiver, under the same key and bound as a `POST`.
+  pub async fn put_answered(
+    &self,
+    path: &str,
+    body: &Value,
+    within: Duration,
+  ) -> Result<(u16, Value), String> {
+    self.answered(Method::PUT, path, body, within).await
+  }
+
+  async fn answered(
+    &self,
+    method: Method,
+    path: &str,
+    body: &Value,
+    within: Duration,
+  ) -> Result<(u16, Value), String> {
     if self.token.is_none() && self.agency_key.is_none() {
       return Err(format!(
         "{TOKEN_VARIABLE} is set nowhere this call reads and no {AGENCY_KEY_FILE} stands, so the receiver cannot \
@@ -125,7 +145,7 @@ impl Service {
       .map_err(|why| format!("no client for the receiver: {why}"))?;
     let written = serde_json::to_string(body).unwrap_or_default();
     let request = client
-      .post(format!("{}{}", self.address.trim(), path))
+      .request(method, format!("{}{}", self.address.trim(), path))
       .header(CONTENT_TYPE, "application/json")
       .body(written);
     let token = self.token.as_deref().unwrap_or_default();

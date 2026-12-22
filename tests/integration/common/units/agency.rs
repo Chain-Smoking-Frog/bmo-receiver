@@ -58,10 +58,6 @@ pub fn registration(name: &str, label: &str, words: Vec<&str>, window: Option<i6
 /// where a test sets one, every push it was asked with what it says of it (a push failing where it says
 /// nothing), and the session its rounds go on where a test stands one.
 pub struct StandInAgency {
-  /// What each live turn it is asked answers, in order: its events as the test sends them, or a refusal.
-  pub live: Mutex<VecDeque<Result<mpsc::UnboundedReceiver<LiveEvent>, PortFailure>>>,
-  /// Every live turn it was asked, the supervisor and the ask, in order.
-  pub live_asked: Mutex<Vec<(String, LiveAsk)>>,
   pub session: Mutex<Option<Arc<StandInSession>>>,
   /// Every owner whose slots it was asked to give back, in order.
   pub double_releases: Mutex<Vec<String>>,
@@ -85,6 +81,8 @@ pub struct StandInAgency {
   /// Whether its output read reaches nothing at all, as an agency that is not there does. Where the read reaches
   /// the session it stands, it answers that send's standing as the session knows it.
   pub output_unreachable: std::sync::atomic::AtomicBool,
+  /// Whether each push asked to be read at once, in the order of `pushes`.
+  pub pushed_now: Mutex<Vec<bool>>,
   /// Where a test holds pushes: each one, once recorded, answers only after the test lets one go here.
   pub held_pushes: Mutex<Option<Arc<tokio::sync::Notify>>>,
   /// Where a test holds output reads: each one, once recorded, answers only after the test lets one go here.
@@ -152,8 +150,6 @@ pub struct StandInAgency {
 impl StandInAgency {
   pub fn new() -> Self {
     StandInAgency {
-      live: Mutex::default(),
-      live_asked: Mutex::default(),
       session: Mutex::default(),
       double_releases: Mutex::default(),
       removals: Mutex::default(),
@@ -169,6 +165,7 @@ impl StandInAgency {
       run_gone: Mutex::default(),
       output_reads: Mutex::default(),
       output_unreachable: std::sync::atomic::AtomicBool::new(false),
+      pushed_now: Mutex::default(),
       held_pushes: Mutex::default(),
       held_outputs: Mutex::default(),
       streams_stay_open: std::sync::atomic::AtomicBool::new(false),
@@ -344,20 +341,6 @@ fn agency_down<T: Send + 'static>(path: &str) -> BoxFuture<'static, Answer<T>> {
 }
 
 impl Agency for StandInAgency {
-  fn live_answer<'a>(&'a self, supervisor: &'a str, ask: &'a LiveAsk) -> BoxFuture<'a, Answer<LiveEvents>> {
-    self.live_asked.lock().unwrap().push((supervisor.to_owned(), ask.clone()));
-
-    let scripted = self.live.lock().unwrap().pop_front().expect("a live answer the test scripted");
-
-    Box::pin(async move {
-      scripted.map(|events| {
-        Box::pin(futures_util::stream::unfold(events, |mut events| async move {
-          events.recv().await.map(|event| (event, events))
-        })) as LiveEvents
-      })
-    })
-  }
-
   fn supervisors(&self) -> BoxFuture<'_, Answer<Agents>> {
     self.agents_asked.fetch_add(1, Ordering::SeqCst);
 
@@ -761,10 +744,12 @@ impl Agency for StandInAgency {
     words: &'a str,
     files: &'a [String],
     answers: &'a [i64],
+    now: bool,
   ) -> BoxFuture<'a, Answer<Said>> {
     self.pushes.lock().unwrap().push((session.to_owned(), words.to_owned()));
     self.pushed_files.lock().unwrap().push(files.to_vec());
     self.pushed_answers.lock().unwrap().push(answers.to_vec());
+    self.pushed_now.lock().unwrap().push(now);
 
     let said = *self.saying.lock().unwrap();
     let held = self.held_pushes.lock().unwrap().clone();

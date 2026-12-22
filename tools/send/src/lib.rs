@@ -11,10 +11,10 @@ use serde_json::Value;
 
 use room_calls::{
   bot::Service,
-  line::{Line, UNNAMED_ROOM},
+  line::{Line, NO_ROOM, UNNAMED_ROOM},
   sends::{
     Act, Asker, BriefInput, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput,
-    SpeakInput, StickerInput, Unsent, VoiceInput, ask,
+    SpeakInput, StickerInput, Unsent, VoiceClaimInput, VoiceInput, ask, claim_voice,
   },
 };
 use tool_call::{Answer, Entry, Handed, Session, answer_calls, input_schema};
@@ -57,6 +57,13 @@ pub const ENTRIES: &[Entry] = &[
     "Say your own words aloud as a voice note in your own voice.",
     "speak.json",
     input_schema::<SpeakInput>,
+    REACHES_OUT,
+  ),
+  Entry::bound(
+    "voice_claim",
+    "Save the voice of a live talk's speaker who says it is theirs, by the message they said it in.",
+    "voice_claim.json",
+    input_schema::<VoiceClaimInput>,
     REACHES_OUT,
   ),
   Entry::bound(
@@ -151,6 +158,16 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
         let input: SpeakInput = tool_call::arguments(name, arguments)?;
 
         send(&receiver, &line, input.chat, input.via.clone(), Act::Speak(input)).await
+      }
+      "voice_claim" => {
+        let input: VoiceClaimInput = tool_call::arguments(name, arguments)?;
+        let Some(chat) = input.chat.or(line.chat) else { return Ok(Answer::refusal(NO_ROOM)) };
+        let asker = Asker::of_line(&line, Some(&line.room(chat)));
+
+        match claim_voice(&receiver, &asker, chat, &input).await {
+          Ok(()) => Answer::text("The voice is saved.".to_owned()),
+          Err(why) => said(Err(why)),
+        }
       }
       "brief" => {
         let input: BriefInput = tool_call::arguments(name, arguments)?;

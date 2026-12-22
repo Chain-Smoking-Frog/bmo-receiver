@@ -25,7 +25,7 @@ mod instructions;
 pub mod keys;
 mod line_mends;
 mod lines;
-mod live_turns;
+mod live_talks;
 mod message_acts;
 mod message_files;
 mod mutes;
@@ -419,16 +419,14 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
       "/rooms/{roomId}/word-files",
       persons_words(taking_files(post(accounts::word_files))),
     ),
+    ("POST", "/rooms/{roomId}/live-talks", persons_words(post(live_talks::open))),
+    ("DELETE", "/rooms/{roomId}/live-talks", persons_words(delete(live_talks::close))),
     (
       "POST",
-      "/rooms/{roomId}/live-turns",
-      persons_words(taking_files(post(live_turns::turn))),
+      "/rooms/{roomId}/live-parts",
+      persons_words(taking_files(post(live_talks::part))),
     ),
-    (
-      "PUT",
-      "/rooms/{roomId}/live-turns/{messageId}/said",
-      persons_words(put(live_turns::said)),
-    ),
+    ("PUT", "/rooms/{roomId}/live-parts/{messageId}/claim", put(live_talks::claim)),
     ("POST", "/talks", post(talk)),
     ("POST", "/handoffs/{sessionId}", post(handoffs::hand_off)),
     ("POST", "/handovers/{agentName}", post(handovers::hand_over)),

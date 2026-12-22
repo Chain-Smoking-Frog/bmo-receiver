@@ -3,8 +3,8 @@
 use futures_util::StreamExt;
 
 use receiver_ports::agency::{
-  Agency, Delivery, Event, FieldRefusal, Forgotten, HttpAgency, LiveAsk, LiveEvent, Load, NewSupervisor,
-  Output, Removal, RestKind, Said, Scope, SendAsk, SendRoom, TypedLine,
+  Agency, Delivery, Event, FieldRefusal, Forgotten, HttpAgency, Load, NewSupervisor, Output, Removal,
+  RestKind, Said, Scope, SendAsk, SendRoom, TypedLine,
 };
 use serde_json::json;
 
@@ -373,7 +373,7 @@ async fn words_pushed_into_a_working_send_read_each_answer_the_agency_gives() {
   {
     unit.answer("POST /sessions/agent-a@-7/words", 201, json!({ "words": "more words", "said": said }));
 
-    assert_eq!(agency.push("agent-a@-7", "more words", &files, &[41, 43]).await.unwrap(), read);
+    assert_eq!(agency.push("agent-a@-7", "more words", &files, &[41, 43], true).await.unwrap(), read);
   }
 
   unit.answer(
@@ -383,7 +383,7 @@ async fn words_pushed_into_a_working_send_read_each_answer_the_agency_gives() {
   );
 
   assert_eq!(
-    agency.push("agent-a@-7", "more words", &[], &[]).await.unwrap_err().code(),
+    agency.push("agent-a@-7", "more words", &[], &[], false).await.unwrap_err().code(),
     Some("unknown-session")
   );
   assert_eq!(
@@ -392,7 +392,7 @@ async fn words_pushed_into_a_working_send_read_each_answer_the_agency_gives() {
       "POST /sessions/agent-a@-7/words",
       "",
       Some(
-        json!({ "words": "more words", "files": ["/data/collected/-7/plan.xlsx"], "answers": [41, 43] })
+        json!({ "words": "more words", "files": ["/data/collected/-7/plan.xlsx"], "answers": [41, 43], "now": true })
       )
     )
   );
@@ -787,39 +787,4 @@ async fn a_double_s_slot_a_store_left_is_given_back_by_the_owner_release_under_i
   assert_eq!(took.len(), 1, "{took:?}");
   assert_eq!(took[0].0, "DELETE /slot-requests");
   assert!(took[0].1.contains("owner=delegate%3Aagent-a%3A42%3A7"), "{took:?}");
-}
-
-#[tokio::test]
-async fn a_live_answer_reads_a_passed_turn_and_a_claim_with_or_without_a_name() {
-  let unit = StandIn::start().await;
-
-  unit.answer_events(
-    "POST /supervisors/agent-a/live-answers",
-    concat!(
-      "event: passed\ndata: {}\n\n",
-      "event: claimed\ndata: {\"name\":null}\n\n",
-      "event: claimed\ndata: {\"name\":\"Mina\"}\n\n",
-      "event: misheard\ndata: {\"heard\":\"ice cream\",\"meant\":\"I scream\"}\n\n",
-      "event: misheard\ndata: {\"heard\":\"ice cream\"}\n\n",
-      "event: ended\ndata: {}\n\n",
-    ),
-  );
-
-  let agency = HttpAgency::new(&unit.peer("t"));
-  let events: Vec<LiveEvent> =
-    agency.live_answer("agent-a", &LiveAsk::default()).await.unwrap().collect().await;
-
-  assert_eq!(
-    events,
-    [
-      LiveEvent::Passed,
-      LiveEvent::Claimed(None),
-      LiveEvent::Claimed(Some("Mina".to_owned())),
-      LiveEvent::Misheard {
-        heard: "ice cream".to_owned(),
-        meant: "I scream".to_owned()
-      },
-      LiveEvent::Ended
-    ]
-  );
 }

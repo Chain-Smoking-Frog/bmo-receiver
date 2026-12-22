@@ -296,6 +296,8 @@ pub enum AsideOutcome {
 pub struct Offer {
   pub words: String,
   pub answers: Vec<i64>,
+  /// Whether the working program reads them at once rather than at its next step: a live talk's part is among them.
+  pub now: bool,
 }
 
 /// What a working round is offered words through: the words that came for the lane's rooms, composed, where it

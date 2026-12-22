@@ -19,15 +19,16 @@ use crate::receiver::{Inbound, Receiver, files, rows};
 use crate::store::settings::get;
 use crate::{all, one};
 
+// An instant in `format`, at the policy's fixed offset from UTC.
+fn written_at(milliseconds: i64, format: &str) -> String {
+  let shifted = milliseconds.saturating_add(CHAT_ROUND.line.utc_offset_minutes.saturating_mul(60_000));
+
+  DateTime::from_timestamp_millis(shifted).unwrap_or_default().format(format).to_string()
+}
+
 /// An instant as a line writes one: the month and day, the hour and minute, at the policy's fixed offset from UTC.
 pub fn clock(milliseconds: i64) -> String {
-  let line = &CHAT_ROUND.line;
-  let shifted = milliseconds.saturating_add(line.utc_offset_minutes.saturating_mul(60_000));
-
-  DateTime::from_timestamp_millis(shifted)
-    .unwrap_or_default()
-    .format(&line.time_format)
-    .to_string()
+  written_at(milliseconds, &CHAT_ROUND.line.time_format)
 }
 
 /// The time field a line carries at the end of its head.
@@ -54,7 +55,11 @@ pub fn indented(words: &str) -> String {
 /// One line as the session reads it: the head's fields, the time, then the colon and the words, the notes
 /// each on a line of its own at the first column.
 pub fn line(fields: &str, sent_at: i64, words: &str, notes: &[String]) -> String {
-  let head = format!("{fields}{}{}", time_field(sent_at), CHAT_ROUND.line.colon);
+  timed_line(fields, &time_field(sent_at), words, notes)
+}
+
+fn timed_line(fields: &str, time: &str, words: &str, notes: &[String]) -> String {
+  let head = format!("{fields}{time}{}", CHAT_ROUND.line.colon);
   let mut written = format!("{head}{}", indented(words)).trim_end().to_owned();
 
   for note in notes {
@@ -158,17 +163,19 @@ pub fn album_note(send: &Send<'_>) -> Option<String> {
   })
 }
 
-/// One message's line: when it was said, in which room, its number, who said it, what it replies to, the length
-/// of its voice and its words.
+/// One message's line: when it was said, in which room, its number, who said it, what it replies to, whether
+/// and how long it was said aloud, how it was said in a live talk and its words.
 pub struct ShapeLine<'a> {
   pub sent_at: i64,
   pub chat_id: i64,
   pub message_id: i64,
   pub sender: &'a str,
   pub reply_to: Option<i64>,
+  /// Whether the words were said aloud and written down by machine.
+  pub voice: bool,
   pub audio_seconds: Option<&'a str>,
-  /// How it was said in a live talk, where it was.
-  pub aloud: Option<&'a live::Aloud>,
+  /// How it was said, where it is a part of a live talk.
+  pub live: Option<&'a live::Part>,
   pub text: &'a str,
   pub notes: &'a [String],
 }
@@ -180,6 +187,7 @@ pub fn shape_line(line: &ShapeLine<'_>) -> String {
     &shape.head,
     &[
       ("chat", &line.chat_id.to_string()),
+      ("voice", if line.voice { &shape.voice } else { "" }),
       ("user", sender),
       ("message", &line.message_id.to_string()),
     ],
@@ -193,17 +201,35 @@ pub fn shape_line(line: &ShapeLine<'_>) -> String {
     fields.push_str(&fill_marks(&shape.audio, &[("seconds", seconds)]));
   }
 
-  if let Some(aloud) = line.aloud {
-    fields.push_str(if aloud.kind == live::LIVE_HANDED { &shape.aloud_handed } else { &shape.aloud });
+  let Some(part) = line.live else {
+    return self::line(&fields, line.sent_at, line.text, line.notes);
+  };
+
+  fields.push_str(&shape.live);
+
+  if let Some(after) = part.after_ms {
+    let seconds = format!("{:.1}", after as f64 / 1_000.0);
+
+    fields.push_str(&fill_marks(&shape.after, &[("seconds", &seconds)]));
   }
 
-  let answer = line
-    .aloud
-    .and_then(|aloud| aloud.answer.as_deref())
-    .map(|text| fill_marks(&shape.aloud_answer, &[("text", text)]));
-  let notes: Vec<String> = line.notes.iter().cloned().chain(answer).collect();
+  if part.more {
+    fields.push_str(&shape.more);
+  }
 
-  self::line(&fields, line.sent_at, line.text, &notes)
+  let cut = part.cut.as_ref().map(|cut| {
+    fill_marks(
+      &shape.cut,
+      &[("id", &cut.message_id.to_string()), ("seconds", &format!("{:.1}", cut.seconds))],
+    )
+  });
+  let notes: Vec<String> = cut.into_iter().chain(line.notes.iter().cloned()).collect();
+  let time = fill_marks(
+    &CHAT_ROUND.line.time,
+    &[("at", &written_at(line.sent_at, &CHAT_ROUND.line.live_time_format))],
+  );
+
+  timed_line(&fields, &time, line.text, &notes)
 }
 
 /// Whether the agent looks at the pictures of a room: the room's own switch, the deployment's otherwise.
@@ -370,7 +396,7 @@ impl Reading<'_> {
     };
     let seconds = heard.as_ref().map(|(seconds, _)| seconds.as_str());
     let sender = line_sender(self.receiver, message).await;
-    let aloud = live::spoken_aloud(self.receiver.db(), message).await?;
+    let part = live::part_of(self.receiver.db(), message.chat_id, message.message_id).await?;
 
     Ok(shape_line(&ShapeLine {
       sent_at: message.sent_at,
@@ -378,8 +404,9 @@ impl Reading<'_> {
       message_id: message.message_id,
       sender: &sender,
       reply_to: message.reply_to_message_id,
+      voice: heard.is_some(),
       audio_seconds: seconds,
-      aloud: aloud.as_ref(),
+      live: part.as_ref(),
       text: &text,
       notes: &notes,
     }))

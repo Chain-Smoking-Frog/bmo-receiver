@@ -85,8 +85,8 @@ pub fn kind_of(method: &Method, path: &str) -> Kind {
     ["hooks", ..] | ["warmer", ..] => Kind::Hook,
     ["rooms", _, "read-marks"] | ["read-mark-counts"] => Kind::Mark,
     ["sends"] | ["talks"] | ["handoffs", ..] | ["handovers", ..] | ["lines", ..] => Kind::Send,
-    ["rooms", _, "words" | "word-files" | "live-turns"]
-    | ["rooms", _, "live-turns", _, "said"]
+    ["rooms", _, "live-parts", _, "claim"] => Kind::Send,
+    ["rooms", _, "words" | "word-files" | "live-talks" | "live-parts"]
     | ["rooms", _, "messages", _, "forwards"] => Kind::Words,
     ["rooms", _, "messages", _] if *method == Method::PATCH => Kind::Words,
     ["accounts", _, "private-room"] | ["senders", _, "private-room"] => Kind::Room,

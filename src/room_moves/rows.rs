@@ -91,6 +91,7 @@ pub const MERGED: &[(&str, &str)] = &[
   ("line", "COALESCE(o.line, n.line)"),
   ("place", "COALESCE(n.place, o.place)"),
   ("heard_speaker", "COALESCE(o.heard_speaker, n.heard_speaker)"),
+  ("live", "COALESCE(o.live, n.live)"),
   ("heard_unknown", "COALESCE(o.heard_unknown, n.heard_unknown)"),
   (
     "reader_account",

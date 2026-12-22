@@ -9,22 +9,10 @@ pub type Learned = (String, String, Vec<u64>, Option<String>);
 /// state the test gives it, else in the state the test sets for all; a stop ends every briefing of its kind not yet
 /// ended, once the stops the test makes fail have failed. A briefing is taken only once the test lets go of `taking`.
 pub struct StandInVoice {
-  /// What it hears in every recording, none where it cannot be reached.
-  pub hearing: Mutex<Option<receiver_ports::voice::Heard>>,
-  /// Every recording it was handed to hear and the language named for it, in order.
-  pub recordings: Mutex<Vec<(Vec<u8>, Option<String>)>>,
-  /// The talk each recording was heard under, in the order heard.
-  pub talks: Mutex<Vec<Option<String>>>,
-  /// The speech service each recording named, in the order heard.
-  pub services: Mutex<Vec<Option<Service>>>,
-  /// Set by a test, every hearing is refused with it.
-  pub unheard: Mutex<Option<PortFailure>>,
   /// Every learning asked, in order.
   pub learnings: Mutex<Vec<Learned>>,
   /// The prints it keeps, each by its key as the seconds it holds and when its person consented.
   pub prints: Mutex<BTreeMap<String, (f64, i64)>>,
-  /// Every correction asked, in order, as the words heard and those meant.
-  pub corrections: Mutex<Vec<(String, String)>>,
   /// Set by a test, a learning of more than one utterance is refused as one the talk let go.
   pub letting_go: AtomicBool,
   pub briefed: Mutex<Vec<NewBriefing>>,
@@ -55,13 +43,7 @@ pub fn stand_in_sound(briefing_id: i64) -> Vec<u8> {
 impl StandInVoice {
   pub fn new() -> Self {
     Self {
-      hearing: Mutex::default(),
-      recordings: Mutex::default(),
-      talks: Mutex::default(),
-      services: Mutex::default(),
-      unheard: Mutex::default(),
       learnings: Mutex::default(),
-      corrections: Mutex::default(),
       letting_go: AtomicBool::default(),
       prints: Mutex::default(),
       briefed: Mutex::default(),
@@ -106,39 +88,6 @@ impl StandInVoice {
 }
 
 impl VoiceEngine for StandInVoice {
-  fn correct_hearing<'a>(&'a self, heard: &'a str, meant: &'a str) -> BoxFuture<'a, Answer<()>> {
-    self.corrections.lock().unwrap().push((heard.to_owned(), meant.to_owned()));
-
-    Box::pin(async { Ok(()) })
-  }
-
-  fn hear<'a>(
-    &'a self,
-    wav: Vec<u8>,
-    language: Option<&'a str>,
-    talk: Option<&'a str>,
-    service: Option<Service>,
-  ) -> BoxFuture<'a, Answer<receiver_ports::voice::Heard>> {
-    self.recordings.lock().unwrap().push((wav, language.map(str::to_owned)));
-    self.talks.lock().unwrap().push(talk.map(str::to_owned));
-
-    self.services.lock().unwrap().push(service);
-
-    let heard = self.hearing.lock().unwrap().clone();
-    let unheard = self.unheard.lock().unwrap().clone();
-
-    Box::pin(async move {
-      if let Some(refusal) = unheard {
-        return Err(refusal);
-      }
-
-      heard.ok_or_else(|| PortFailure::Transport {
-        url: "http://voice/hearings".to_owned(),
-        why: "the stand-in engine hears nothing".to_owned(),
-      })
-    })
-  }
-
   fn learn<'a>(
     &'a self,
     key: &'a str,

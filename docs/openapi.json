@@ -10595,9 +10595,9 @@
         ]
       }
     },
-    "/rooms/{roomId}/live-turns": {
+    "/rooms/{roomId}/live-parts": {
       "post": {
-        "operationId": "liveTurn",
+        "operationId": "livePart",
         "parameters": [
           {
             "in": "path",
@@ -10605,14 +10605,6 @@
             "required": true,
             "schema": {
               "format": "int64",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "account",
-            "required": false,
-            "schema": {
               "type": "integer"
             }
           }
@@ -10628,10 +10620,8 @@
         "responses": {
           "200": {
             "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string"
-                }
+              "application/json": {
+                "schema": true
               }
             },
             "description": "Answered."
@@ -10644,10 +10634,10 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-route, not-own-room, room-archived, private-room, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-route, no-talk, room-archived, private-room, unkept, upstream-failed, failed"
           }
         },
-        "summary": "One turn of a live voice talk in a supervisor's own room or the speaker's private room, as a form of account, name, since, language, passing, hearing (a registered speech service's number) and one recording, answered as server-sent events: heard, words, handed, then ended or failed, an unheard turn's failure carrying the voice engine's code as its reason.",
+        "summary": "One part of a live talk, as a form of talk, part (the hearing stream's part event as JSON), passing, cut and the part's sound, kept and handed to the room's agents and answered with messageId.",
         "tags": [
           "Sends"
         ],
@@ -10656,17 +10646,18 @@
           "forbidden",
           "bad-request",
           "no-route",
-          "not-own-room",
+          "no-talk",
           "room-archived",
           "private-room",
+          "unkept",
           "upstream-failed",
           "failed"
         ]
       }
     },
-    "/rooms/{roomId}/live-turns/{messageId}/said": {
+    "/rooms/{roomId}/live-parts/{messageId}/claim": {
       "put": {
-        "operationId": "liveTurnSaid",
+        "operationId": "claimLiveVoice",
         "parameters": [
           {
             "in": "path",
@@ -10712,10 +10703,68 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-turn, private-room, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, not-own-round, not-their-part, no-part, unjudged, not-saved, failed"
           }
         },
-        "summary": "A live turn's answer as far as it was heard, its body account and text.",
+        "summary": "The voice that spoke a live talk's part saved as its speaker's, asked by the part's supervisor in its own round, its body asker and name.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-own-round",
+          "not-their-part",
+          "no-part",
+          "unjudged",
+          "not-saved",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/live-talks": {
+      "delete": {
+        "operationId": "closeLiveTalk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, upstream-failed, failed"
+          }
+        },
+        "summary": "The account's live talk switched on at since let go, its body account and since.",
         "tags": [
           "Sends"
         ],
@@ -10723,7 +10772,63 @@
           "unauthorized",
           "forbidden",
           "bad-request",
-          "no-turn",
+          "private-room",
+          "upstream-failed",
+          "failed"
+        ]
+      },
+      "post": {
+        "operationId": "openLiveTalk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-route, not-own-room, room-archived, private-room, upstream-failed, failed"
+          }
+        },
+        "summary": "A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "no-route",
+          "not-own-room",
+          "room-archived",
           "private-room",
           "upstream-failed",
           "failed"

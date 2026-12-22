@@ -164,7 +164,7 @@ async fn a_restart_serves_each_room_from_the_line_that_wakes_its_agent_once_and_
 }
 
 #[tokio::test]
-async fn a_restart_leaves_what_a_live_talk_answered_and_serves_what_it_handed_on() {
+async fn a_restart_serves_the_parts_of_a_live_talk_no_send_read() {
   let round = Group::new(StandInSession::new(SESSION, "here").hiding_situations()).await;
   let now = bmo_receiver::now_ms();
 
@@ -179,8 +179,8 @@ async fn a_restart_leaves_what_a_live_talk_answered_and_serves_what_it_handed_on
     .scratch
     .run(
       r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "kind")
-         VALUES ($1, 2, $2, 'owner', $3, 'agent-a, answered aloud', 'road-a', 'live'),
-                ($1, 3, $2, 'owner', $4, 'agent-a, handed on', 'road-a', 'live-handed')"#,
+         VALUES ($1, 2, $2, 'owner', $3, 'agent-a, the first part', 'road-a', 'live'),
+                ($1, 3, $2, 'owner', $4, 'agent-a, the second part', 'road-a', 'live')"#,
       vec![ROOM.into(), OWNER.into(), (now - 4_000).into(), (now - 3_000).into()],
     )
     .await;
@@ -188,7 +188,7 @@ async fn a_restart_leaves_what_a_live_talk_answered_and_serves_what_it_handed_on
 
   resume_backlog(&round.standing.receiver, &round.runner).await.unwrap();
 
-  assert_eq!(round.session.answered(), [vec![3]]);
+  assert_eq!(round.session.answered(), [vec![2, 3]]);
 
   round.runner.default_answerer().close(ROOM).await;
 }

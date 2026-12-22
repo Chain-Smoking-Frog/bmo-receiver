@@ -2,7 +2,7 @@
 //! 「Briefings」).
 
 use receiver_ports::voice::{
-  Briefing, Conversion, HttpVoice, NewBriefing, NewConversion, Print, Service, VoiceEngine,
+  Briefing, Conversion, HttpVoice, NewBriefing, NewConversion, Print, VoiceEngine,
 };
 use serde_json::json;
 
@@ -159,46 +159,6 @@ async fn a_learning_names_the_talk_and_utterances_with_a_consent_only_where_one_
         "",
         Some(json!({ "talk": "-600-0", "utterances": [8] }))
       ),
-    ]
-  );
-}
-
-#[tokio::test]
-async fn a_correction_goes_out_under_the_misheard_words_with_what_was_meant() {
-  let unit = StandIn::start().await;
-  let voice = HttpVoice::new(&unit.peer("t"));
-
-  unit.answer(
-    "PUT /hearing-corrections/ice%20cream",
-    200,
-    json!({ "heard": "ice cream", "meant": "I scream" }),
-  );
-
-  assert_eq!(voice.correct_hearing("ice cream", "I scream").await, Ok(()));
-  assert_eq!(
-    unit.took(),
-    [call("PUT /hearing-corrections/ice%20cream", "", Some(json!({ "meant": "I scream" })))]
-  );
-}
-
-#[tokio::test]
-async fn a_hearing_names_a_service_and_its_account_only_where_one_is_chosen() {
-  let unit = StandIn::start().await;
-  let voice = HttpVoice::new(&unit.peer("t"));
-
-  unit.answer("POST /hearings", 200, json!({ "text": "hello" }));
-
-  for service in [None, Some(Service { id: 7, account: 3 })] {
-    voice.hear(b"{}".to_vec(), Some("en"), Some("talk"), service).await.unwrap();
-  }
-
-  let took: Vec<_> = unit.calls().into_iter().map(|call| (call.query, call.owner_key)).collect();
-
-  assert_eq!(
-    took,
-    [
-      ("language=en&talk=talk".to_owned(), None),
-      ("language=en&talk=talk&service=7".to_owned(), Some("3".to_owned())),
     ]
   );
 }

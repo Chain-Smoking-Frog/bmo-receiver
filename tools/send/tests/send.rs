@@ -18,7 +18,7 @@ use tempfile::tempdir;
 use room_calls::line::UNNAMED_ROOM;
 use room_calls::sends::{
   BriefInput, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput, SpeakInput,
-  StickerInput, VoiceInput,
+  StickerInput, VoiceClaimInput, VoiceInput,
 };
 use send_tool::{ENTRIES, call};
 use tool_call::{Session, differences, input_schema};
@@ -531,7 +531,8 @@ async fn a_send_naming_no_room_is_refused_without_asking_even_in_a_rooms_own_rou
     ("random_draw", json!({ "shape": "dice" })),
   ];
 
-  assert_eq!(sends.len(), ENTRIES.len());
+  // Every entry but the claim, which acts in the round's own room where it names none.
+  assert_eq!(sends.len(), ENTRIES.len() - 1);
 
   for (name, arguments) in sends {
     let answered = call(&session, name, arguments).await;
@@ -587,4 +588,28 @@ async fn the_executable_answers_one_request_on_its_standard_streams() {
     json!({ "content": [{ "type": "text", "text": "sent" }], "isError": false }),
   );
   assert_eq!(routes_of(&book), Vec::from(["/sends"]));
+}
+
+#[tokio::test]
+async fn a_voice_is_claimed_on_the_parts_route_in_the_rounds_own_room_where_none_is_named() {
+  let book = Book::default();
+  let base = stood(book.clone()).await;
+  let data = tempdir().unwrap();
+  write_env(data.path(), base);
+  let session = record(data.path(), "agent-a", ROOM, "road-a", 1_000);
+
+  let answered = call(&session, "voice_claim", json!({ "message": "900", "name": "Jun" })).await;
+
+  assert_eq!(schema_of("voice_claim.json"), input_schema::<VoiceClaimInput>());
+  assert!(!answered.is_error, "{}", answered.plain());
+  let (route, body) = asked_of(&book);
+
+  assert_eq!(route, format!("/rooms/{ROOM}/live-parts/900/claim"));
+  assert_eq!(
+    body,
+    json!({
+      "asker": { "room": ROOM, "via": "road-a", "agentName": "agent-a", "began": 1_000, "by": format!("chat:{ROOM}") },
+      "name": "Jun",
+    }),
+  );
 }

@@ -1,0 +1,30 @@
+{
+  "description": "A voice claimed by the one who spoke a part of a live talk.",
+  "additionalProperties": false,
+  "properties": {
+    "chat": {
+      "description": "The room the part was said in, by chat id; the round's own where absent.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "message": {
+      "description": "The part's message, by its number in the room, as a string of digits.",
+      "pattern": "^-?[0-9]+$",
+      "type": "string"
+    },
+    "name": {
+      "description": "The name the speaker gave, where they are not the account speaking in the talk.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "message"
+  ],
+  "type": "object"
+}

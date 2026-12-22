@@ -162,8 +162,10 @@ and when a room sees it typing.
 
 ## The line grammar
 
-- **A message reaches a session as one line.** `[chat:<room>][user:<sender>][message:<id>]`, then `[reply:<id>]` where
-  it replies to a message and `[audio:<n>s]` where it is a voice message, then `[time:MM-DD HH:MM]`, then `: ` and
+- **A message reaches a session as one line.** `[chat:<room>]`, then `[voice]` where its words were said aloud and
+  written down by machine, then `[user:<sender>][message:<id>]`, then `[reply:<id>]` where it replies to a message and
+  `[audio:<n>s]` where it is a voice message, then `[live]`, `[after:<n>s]` and `[more]` where it is a part of a live
+  talk (「The live talk」), then `[time:MM-DD HH:MM]`, with seconds on a live part, then `: ` and
   its words. Nothing else opens a line: no send head, block head, end line or marker. The head's brackets are data
   and are read only at the very front of a line.
 - **The sender is the message's sender number.** Where the message names none and keeps an agent's words, the number
@@ -198,61 +200,49 @@ and when a room sees it typing.
 A live voice talk is held in a supervisor's own room or the speaker's private room (`docs/api.md`, 「The live
 talk」).
 
-- **A turn's recording is heard by the voice engine** and kept as the person's voice message with its transcript,
-  so it is not heard again. A recording of nothing but the caller's `passing` words is kept no more than
-  silence is.
-- **The answer is the agency's live answer** (agency's `docs/supervisors.md`, 「The live talk」), kept as the
-  supervisor's message with no round: the one exception to words going into a room only as a round's `say`.
-- **Both lines are of the kind `live`.** A person's line that was handed on, or could not be answered, is
-  `live-handed` instead.
-- **Every turn but side talk wakes the room's agents once the answer is kept,** so the supervisor hears the whole
-  talk and may step in; side talk the agent let pass wakes nobody. The live answer's own ask carries every line of the
-  room since the talk began as the talk, whoever said it and however.
-- **A round reads a person's live line as `[aloud]`, or `[aloud:handed]` where it was handed on or could not be
-  answered, which the round answers.** What the live answer said aloud stands under that line as a `said aloud:` note
-  and as no line of its own, so a session that never wrote it still reads it, and one read of a send that rode into a
-  working round carries it. A restart's backlog passes over `live` lines.
-- **The answer is cut down to what was heard** by `said`: nothing heard leaves no answer. The room's other chat
-  providers keep the answer as it was first carried to them.
+- **The voice engine's hearing stream decides where a part ends and hears it;** the receiver is handed the part's
+  words and sound and does not hear it again. A part of nothing but the caller's `passing` words is kept no more
+  than silence is.
+- **A part is one message,** the person's voice message of the kind `live` with its words as its transcript, kept
+  and handed to the room's agents at once, a talk's parts one at a time. No answer is waited on: the supervisor's
+  own round reads it and answers as it answers any words.
+- **A part's line says how it was said:** `[live]`, `[after:<n>s]` the silence since the speaker's part before,
+  where the talk had one, and `[more]` where the speaker did not sound finished or was speaking on. A part said over
+  the agent's voice carries the note `cut: he spoke over your message <id> after <n>s of it` under its words.
+- **A working send takes a part at once:** words pushed into it that hold a part ask the program to read them now
+  rather than at its next step (agency's `docs/agent-control.md`, 「Words that arrive while a send is working」).
+- **A part no send read is answered after a restart** as any unread words are. Its sound leads up to no later words.
 
 ## Who spoke
 
-- **A live turn is heard under a talk,** named by its room and the moment the talk began, so the voice engine tells
-  who spoke and holds an unrecognised voice's number only for as long as the talk goes on.
+- **A talk is named by its room and the moment it began,** so the voice engine tells who spoke and holds an
+  unrecognised voice's number only for as long as the talk goes on.
 - **A recognised voice is shown beside the sender, never instead of them.** The message's `sender_id`, `sender_name`
-  and everything judged from them, the owner's rights included, stay those of the account that sent the recording. The
+  and everything judged from them, the owner's rights included, stay those of the account that holds the talk. The
   message's `heard_speaker` is the shown name of the person the voice belongs to. `heard_unknown`, the number of an
-  unrecognised voice within its talk, is carried only by lines that already hold one: a live turn sets none.
+  unrecognised voice within its talk, is carried only by lines that already hold one: a part sets none.
 - **Only another account's voice is shown.** A voice recognised as another account's shows its person's name; the
   sender's own voice and an unrecognised voice leave both null, however many voices the talk has heard.
-- **The agent is told in words that grant nothing:** a live turn's line and a round's note for the message carry the
-  policy's `voice_heard_as` or `voice_heard_unknown` phrase, which says the voice was only recognised.
+- **The agent is told in words that grant nothing:** a part's line carries the policy's `voice_heard_as` phrase,
+  which says the voice was only recognised.
 
 ## Claiming a voice
 
-A voice print is made from a live talk alone, out of what a person said to the agent (the voice's
+A voice print is made from a live talk alone, out of what a person said in it (the voice's
 `docs/boundary-api.md`, 「Voice prints」).
 
-- **The live answer says how a turn was taken:** `passed` for talk not meant for the agent, `claimed` for a speaker
-  saying the voice is theirs, with their name where they are not the talk's account.
-- **A passed turn feeds nothing:** it is handed on to nobody and its voice goes into no print and no link; neither
-  does a turn whose answer did not come to its end.
-- **An answered turn's utterance is held under its voice** of the talk, and a recognised voice's print takes it in at
-  once.
+- **A recognised voice's print takes in each part's utterance at once.** An unrecognised voice is saved only when it
+  is claimed.
+- **The room's supervisor claims a voice** with `bmo/voice_claim`, naming the part its speaker said it in, with the
+  name they gave where they are not the talk's account. Only that supervisor's own working round is taken, and only
+  while the running service holds the part.
 - **A claim saves the voice** under the account's number, or for another person under `sender:<id>`, a record identity
-  made for them with their name. What the voice said to the agent in the talk is learned with the policy's
+  made for them with their name. What the voice said in the talk is learned with the policy's
   `spoken_claim_consent`. A voice recognised as another person's, or too short to be judged, is saved as nobody's.
 - **A saved voice is linked to the person** in the agent's brain as a fact about them, and recorded in `voice_links`.
 - **A saved voice is listed and deleted by its account** (`docs/api.md`, `GET /accounts/{account}/voices`): the
   delete ends the brain's link, deletes the print and removes the record.
 - **None of this grants anything:** a voice only recognised holds no right.
-
-## Correcting a mishearing
-
-- **The live answer says which word was misheard:** `misheard` with the word as `heard` and what was `meant`.
-- **The pair is recorded with the voice engine** as a hearing correction, which applies to every later hearing.
-- **Only an answered turn corrects:** not a passed one, one whose answer did not come to its end, or one in a voice
-  recognised as another account's or person's.
 
 ## Every kind of message
 
@@ -288,8 +278,7 @@ A voice print is made from a live talk alone, out of what a person said to the a
 
 ## What an agent can send back
 
-- **Words go into a room only as a `say` of the agent's own round,** a live talk's answer alone excepted
-  (「The live talk」). The round's send text goes out as no message: it stands in the round log alone, and
+- **Words go into a room only as a `say` of the agent's own round.** The round's send text goes out as no message: it stands in the round log alone, and
   every round ends as a silent one does, its read mark kept and its room answered. A `say` of the working
   round puts its words into the room it names, its own or another the agent answers, through that room's
   gates, and everything that follows the room's answer going out follows that send: the room's window, its

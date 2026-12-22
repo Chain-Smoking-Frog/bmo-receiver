@@ -531,7 +531,7 @@ pub struct Receiver {
   loops: Arc<crate::chat::loops::Loops>,
   loop_pace: LoopPace,
   moves: Arc<crate::room_moves::Moves>,
-  live_turns: crate::chat::live::Turns,
+  live_talks: crate::chat::live::Talks,
   live_voices: crate::chat::voices::Voices,
 }
 
@@ -691,7 +691,7 @@ impl Receiver {
       loops: Arc::default(),
       loop_pace: LoopPace::default(),
       moves: Arc::default(),
-      live_turns: Default::default(),
+      live_talks: Default::default(),
       live_voices: Default::default(),
     }
   }
@@ -1162,9 +1162,9 @@ impl Receiver {
     &self.live_voices
   }
 
-  /// The latest turns of the live talks.
-  pub fn live_turns(&self) -> &crate::chat::live::Turns {
-    &self.live_turns
+  /// The live talks held open.
+  pub fn live_talks(&self) -> &crate::chat::live::Talks {
+    &self.live_talks
   }
 
   /// Where the receiver's news is heard.

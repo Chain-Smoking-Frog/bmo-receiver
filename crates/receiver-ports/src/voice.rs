@@ -1,11 +1,10 @@
 //! The voice engine's port: a briefing taken in and read, its sound fetched and its line named, the briefings a line
 //! holds looked up, and the briefings of one kind stopped, in every room or in one, a voice print learned, read and
-//! deleted, and a misheard word's correction recorded (`docs/boundary-api.md`, 「The voice engine」; the voice's
+//! deleted (`docs/boundary-api.md`, 「The voice engine」; the voice's
 //! `docs/boundary-api.md`, 「Briefings」). Bodies are camelCase, behind the bearer token the configuration holds for
 //! it.
 
 use futures_util::future::BoxFuture;
-use reqwest::Method;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
@@ -35,29 +34,6 @@ pub struct NewBriefing {
   pub key: Option<String>,
   /// The agent whose line it speaks, kept with the line as given.
   pub asked_by: String,
-}
-
-/// A speech service registered with the engine, and the account whose turn it hears.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Service {
-  pub id: i64,
-  pub account: i64,
-}
-
-/// What the engine heard in a sound.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-pub struct Heard {
-  /// Empty where no speech was heard.
-  #[serde(default)]
-  pub text: String,
-  #[serde(default)]
-  pub seconds: Option<f64>,
-  /// What the hearing took, as the engine says it.
-  #[serde(default)]
-  pub timings: serde_json::Value,
-  /// Who spoke, where the hearing named a talk and the engine could tell.
-  #[serde(default)]
-  pub speaker: Option<Speaker>,
 }
 
 /// Who spoke in a recording, as the engine judged it. It names a key and never a person.
@@ -126,11 +102,6 @@ struct Learning<'a> {
   consent: Option<&'a str>,
 }
 
-#[derive(Serialize)]
-struct Correction<'a> {
-  meant: &'a str,
-}
-
 /// A briefing's line, named or let go.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -154,17 +125,6 @@ struct Stop<'a> {
 
 /// Every call the receiver makes on the voice engine.
 pub trait VoiceEngine: Send + Sync {
-  /// The words of one recording, a WAV, in the language of the code given, else in the one the engine detects. With a
-  /// `talk`, an opaque name the caller gives the conversation, the engine also tells who spoke. With a `service`, the
-  /// engine asks that service, as the account may use it, and refuses with a code where it cannot.
-  fn hear<'a>(
-    &'a self,
-    wav: Vec<u8>,
-    language: Option<&'a str>,
-    talk: Option<&'a str>,
-    service: Option<Service>,
-  ) -> BoxFuture<'a, Answer<Heard>>;
-
   /// Utterances a talk heard taken into the print of `key`; a key with no print yet needs the version of the
   /// consent the person gave.
   fn learn<'a>(
@@ -180,9 +140,6 @@ pub trait VoiceEngine: Send + Sync {
 
   /// The print under `key` deleted; a key with none is left as it is.
   fn delete_print<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Answer<()>>;
-
-  /// The words `heard` kept as a mishearing of `meant`, which every later hearing writes instead.
-  fn correct_hearing<'a>(&'a self, heard: &'a str, meant: &'a str) -> BoxFuture<'a, Answer<()>>;
 
   /// A line's spoken words put to the engine's check, answered 422 `unconverted-run` where they fail it. The engine
   /// asks no model and keeps nothing.
@@ -233,27 +190,6 @@ impl HttpVoice {
 }
 
 impl VoiceEngine for HttpVoice {
-  fn hear<'a>(
-    &'a self,
-    wav: Vec<u8>,
-    language: Option<&'a str>,
-    talk: Option<&'a str>,
-    service: Option<Service>,
-  ) -> BoxFuture<'a, Answer<Heard>> {
-    Box::pin(async move {
-      let query: Vec<(&str, String)> = language
-        .map(|code| ("language", code.to_owned()))
-        .into_iter()
-        .chain(talk.map(|talk| ("talk", talk.to_owned())))
-        .chain(service.map(|service| ("service", service.id.to_string())))
-        .collect();
-      let headers: Vec<_> =
-        service.map(|service| ("owner-key", service.account.to_string())).into_iter().collect();
-
-      self.caller.post_bytes(&["hearings"], &query, "audio/wav", wav, &headers).await
-    })
-  }
-
   fn learn<'a>(
     &'a self,
     key: &'a str,
@@ -283,14 +219,6 @@ impl VoiceEngine for HttpVoice {
         Err(failure) if failure.status() == Some(404) => Ok(()),
         deleted => deleted,
       }
-    })
-  }
-
-  fn correct_hearing<'a>(&'a self, heard: &'a str, meant: &'a str) -> BoxFuture<'a, Answer<()>> {
-    Box::pin(async move {
-      let correction = Correction { meant };
-
-      self.caller.done(Method::PUT, &["hearing-corrections", heard], &correction).await
     })
   }
 

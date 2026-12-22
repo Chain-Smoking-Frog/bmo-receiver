@@ -1528,13 +1528,13 @@ pub fn openapi() -> Value {
   );
   add!(
     "POST",
-    "/rooms/{roomId}/live-turns",
-    "liveTurn",
+    "/rooms/{roomId}/live-talks",
+    "openLiveTalk",
     "Sends",
-    "One turn of a live voice talk in a supervisor's own room or the speaker's private room, as a form of account, name, since, language, passing, hearing (a registered speech service's number) and one recording, answered as server-sent events: heard, words, handed, then ended or failed, an unheard turn's failure carrying the voice engine's code as its reason.",
-    vec![path_parameter("roomId"), parameter("account", "integer", false)],
+    "A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name.",
+    vec![path_parameter("roomId")],
     Some(generator.subschema_for::<Value>()),
-    vec![(200, Some(json!({ "text/event-stream": { "schema": { "type": "string" } } })))],
+    vec![(200, json_answer::<Value>(&mut generator))],
     vec![
       "unauthorized",
       "forbidden",
@@ -1548,21 +1548,55 @@ pub fn openapi() -> Value {
     ]
   );
   add!(
-    "PUT",
-    "/rooms/{roomId}/live-turns/{messageId}/said",
-    "liveTurnSaid",
+    "DELETE",
+    "/rooms/{roomId}/live-talks",
+    "closeLiveTalk",
     "Sends",
-    "A live turn's answer as far as it was heard, its body account and text.",
-    vec![path_parameter("roomId"), path_parameter("messageId")],
+    "The account's live talk switched on at since let go, its body account and since.",
+    vec![path_parameter("roomId")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut generator))],
+    vec!["unauthorized", "forbidden", "bad-request", "private-room", "upstream-failed", "failed"]
+  );
+  add!(
+    "POST",
+    "/rooms/{roomId}/live-parts",
+    "livePart",
+    "Sends",
+    "One part of a live talk, as a form of talk, part (the hearing stream's part event as JSON), passing, cut and the part's sound, kept and handed to the room's agents and answered with messageId.",
+    vec![path_parameter("roomId")],
     Some(generator.subschema_for::<Value>()),
     vec![(200, json_answer::<Value>(&mut generator))],
     vec![
       "unauthorized",
       "forbidden",
       "bad-request",
-      "no-turn",
+      "no-route",
+      "no-talk",
+      "room-archived",
       "private-room",
+      "unkept",
       "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
+    "PUT",
+    "/rooms/{roomId}/live-parts/{messageId}/claim",
+    "claimLiveVoice",
+    "Sends",
+    "The voice that spoke a live talk's part saved as its speaker's, asked by the part's supervisor in its own round, its body asker and name.",
+    vec![path_parameter("roomId"), path_parameter("messageId")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut generator))],
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-own-round",
+      "not-their-part",
+      "no-part",
+      "unjudged",
+      "not-saved",
       "failed"
     ]
   );

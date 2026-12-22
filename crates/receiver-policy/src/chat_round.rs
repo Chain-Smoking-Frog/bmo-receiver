@@ -48,6 +48,8 @@ pub struct Line {
   /// How the time is written, as a chrono format string, and the bracketed field it stands in, `{at}` the time.
   pub time_format: String,
   pub time: String,
+  /// How the time of a part said in a live talk is written.
+  pub live_time_format: String,
   /// What the words' own later lines are indented with.
   pub indent: String,
   /// The separator between a line's head and its words.
@@ -58,18 +60,21 @@ pub struct Line {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shape {
-  /// The head of a message's line: `{chat}`, `{user}` and `{message}`.
+  /// The head of a message's line: `{chat}`, `{voice}` the voice mark or nothing, `{user}` and `{message}`.
   pub head: String,
   /// The fields that follow the head where the message carries them: `{id}` the message it replies to and
   /// `{seconds}` the length of a voice message.
   pub reply: String,
   pub audio: String,
-  /// The field of a line said in a live talk.
-  pub aloud: String,
-  /// The field of a live talk's line that was handed on or could not be answered there.
-  pub aloud_handed: String,
-  /// The note holding what a live talk's answer said aloud to a person's line.
-  pub aloud_answer: String,
+  /// The mark of words said aloud and written down by machine.
+  pub voice: String,
+  /// The fields of a part said in a live talk: that it was one, `{seconds}` the silence before it, and that its
+  /// speaker had not finished.
+  pub live: String,
+  pub after: String,
+  pub more: String,
+  /// The note of a part said over the agent's voice: `{id}` the message and `{seconds}` how far it was heard.
+  pub cut: String,
   /// The sender a line names where neither the message nor the agent's record names one.
   pub unknown: String,
   pub album: String,

@@ -36,21 +36,25 @@ span = "#{first}–#{last}"
 utc_offset_minutes = 540
 time_format = "%m-%d %H:%M"
 time = "[time:{at}]"
+# The time of a part said in a live talk, to the second.
+live_time_format = "%m-%d %H:%M:%S"
 indent = "  "
 colon = ": "
 
 # One message's line (docs/messages.md, 「The line grammar」): its head fields, and the notes that stand at the first
 # column right under its words.
 [shape]
-head = "[chat:{chat}][user:{user}][message:{message}]"
+head = "[chat:{chat}]{voice}[user:{user}][message:{message}]"
 reply = "[reply:{id}]"
 audio = "[audio:{seconds}s]"
-# A line said in a live talk, which the agent's own live answer already answered aloud.
-aloud = "[aloud]"
-# A line of a live talk the live answer handed on or could not answer, which the round answers.
-aloud_handed = "[aloud:handed]"
-# The note under a live talk's line holding what the live answer said aloud to it.
-aloud_answer = "said aloud: {text}"
+# Words said aloud and written down by machine.
+voice = "[voice]"
+# A part said in a live talk: the silence before it, and that its speaker had not finished.
+live = "[live]"
+after = "[after:{seconds}s]"
+more = "[more]"
+# The note under a part said over the agent's voice, naming the message and how far it was heard.
+cut = "cut: he spoke over your message {id} after {seconds}s of it"
 unknown = "unknown"
 album = "album: sent together with {ids}"
 album_pictures = "album: {count} pictures"

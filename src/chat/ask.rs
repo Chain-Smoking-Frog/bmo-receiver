@@ -1156,7 +1156,12 @@ fn cut_unheard(followed: &mut Followed, session: &str) {
 /// The words that came for the lane's rooms while its round works, offered to its send and settled on what the
 /// agency said became of them; a look with no words asks the agency nothing, and `unasked` says so.
 pub async fn pushed(agency: &dyn Agency, session: &str, aside: &dyn Aside) -> Offered {
-  let Some(Offer { words, answers }) = aside.offer().await else {
+  let Some(Offer {
+    words,
+    answers,
+    now,
+  }) = aside.offer().await
+  else {
     return Offered {
       unasked: true,
       ..Offered::default()
@@ -1164,7 +1169,7 @@ pub async fn pushed(agency: &dyn Agency, session: &str, aside: &dyn Aside) -> Of
   };
   let mut run_gone = false;
   let files = aside.files(&words).await;
-  let said = match agency.push(session, &words, &files, &answers).await {
+  let said = match agency.push(session, &words, &files, &answers, now).await {
     Ok(said) => said,
     Err(why) => {
       eprintln!("session {session}: words for the working send did not go in: {why}");

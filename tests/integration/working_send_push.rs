@@ -26,6 +26,7 @@ impl Offering {
       words: Mutex::new(words.map(|words| Offer {
         words: words.to_owned(),
         answers: ANSWERS.to_vec(),
+        now: false,
       })),
       settled: Mutex::default(),
     }

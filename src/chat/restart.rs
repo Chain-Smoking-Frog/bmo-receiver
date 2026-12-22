@@ -399,13 +399,10 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
     // number says nothing where a person's account carries the agent's lines too (docs/messages.md,
     // 「The archive」).
     let agents = rows::agent_message_ids(db, chat_id, &after).await.unwrap_or_default();
-    // What stayed in a live talk was answered there.
-    let aloud = crate::chat::live::stayed_live(db, chat_id, &after).await.unwrap_or_default();
-
     for message in after {
       let sender = message.sender_id;
 
-      if agents.contains(&message.message_id) || aloud.contains(&message.message_id) {
+      if agents.contains(&message.message_id) {
         continue;
       }
 

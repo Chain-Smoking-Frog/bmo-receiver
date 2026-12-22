@@ -515,11 +515,11 @@ async fn files_leading_up(
     .position(|one| one.message_id == inbound.message_id)
     .map_or(&earlier[..], |at| &earlier[..at]);
   let mut files = Vec::new();
-  // What was said in a live talk was answered there, so it leads up to no later words.
-  let aloud = crate::chat::live::stayed_live(archive, inbound.chat_id, before).await?;
+  // The sound of a part said in a live talk is its own words, handed once, so it leads up to no later words.
+  let spoken = crate::chat::live::live_lines(archive, inbound.chat_id, before).await?;
 
   for one in before {
-    let leads = !aloud.contains(&one.message_id)
+    let leads = !spoken.contains(&one.message_id)
       && one.sender_id == Some(sender)
       && one.message_id != inbound.message_id
       && (inbound.sent_at - WAKE.file_lead_seconds * 1_000..=inbound.sent_at).contains(&one.sent_at);

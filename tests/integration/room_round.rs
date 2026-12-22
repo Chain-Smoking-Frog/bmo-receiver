@@ -32,6 +32,7 @@ use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{owner_said as said, owners_room, timings, until};
+use crate::integration::common::queue::as_console;
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
   ADDRESS, AGENT, BRAIN, OWNER, OWNERS_ACCOUNT, ROUND_RUN, StandInChat, Standing, deployment, owned_by,
@@ -2204,4 +2205,60 @@ async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
     .await;
 
   assert_eq!(kept, [ANSWER.to_owned()], "the send's text stayed out of the room all the same");
+}
+
+#[tokio::test]
+async fn live_parts_said_while_the_send_works_are_pushed_in_order_once_each_to_be_read_at_once() {
+  const PARTS: [&str; 2] = ["the first part", "the second part"];
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  round.hear(1, FIRST).await;
+  until("the first send", || round.session.working()).await;
+  round.hear(2, LATER).await;
+  until("the typed words pushed", || round.pushes().len() == 1).await;
+
+  let routes = routes(round.standing.receiver.clone(), as_console(TOKEN));
+  let posted = async |uri: String, kind: &str, body: String| {
+    let request = Request::post(uri)
+      .header("authorization", format!("Bearer {TOKEN}"))
+      .header("content-type", kind)
+      .body(Body::from(body))
+      .unwrap();
+    let answer = routes.clone().oneshot(request).await.unwrap();
+    let status = answer.status();
+    let body = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+
+    assert!(status.is_success(), "{status} {}", String::from_utf8_lossy(&body));
+  };
+  let talk = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0 }).to_string();
+
+  posted(format!("/rooms/{OWNER}/live-talks"), "application/json", talk).await;
+
+  for (at, text) in PARTS.iter().enumerate() {
+    let heard = json!({ "text": text, "from": 0, "to": 16_000, "more": false });
+    let part = |name: &str, value: &str| {
+      format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+    };
+    let body = format!(
+      "{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"{at}.wav\"\r\n\
+       content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",
+      part("talk", &format!("{OWNER}-0")),
+      part("part", &heard.to_string()),
+    );
+
+    // The send is still working, so the part is answered with no answer of the agent's waited on.
+    posted(format!("/rooms/{OWNER}/live-parts"), "multipart/form-data; boundary=line", body).await;
+    until("the part pushed", || round.pushes().iter().any(|(_, words)| words.contains(text))).await;
+  }
+
+  let words: String = round.pushes().into_iter().map(|(_, words)| words).collect::<Vec<_>>().join("\n");
+  let at: Vec<usize> = PARTS.iter().map(|text| words.find(text).unwrap()).collect();
+
+  assert!(at[0] < at[1], "{words}");
+  assert!(PARTS.iter().all(|text| words.matches(text).count() == 1), "{words}");
+  assert_eq!(*round.standing.agency.pushed_now.lock().unwrap(), [false, true, true]);
+
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
 }

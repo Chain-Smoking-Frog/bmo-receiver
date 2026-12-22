@@ -31,7 +31,7 @@ of its own.
   credential the configuration names under `[console]` for the console relay alone (`docs/boundary-api.md`,
   「Configuration」). Either reaches every route but the routes that file a person's words: `POST /rooms/{roomId}/words`,
   `POST /rooms/{roomId}/word-files`, an edit (`PATCH /rooms/{roomId}/messages/{messageId}`), a forward
-  (`POST /rooms/{roomId}/messages/{messageId}/forwards`) and the two of 「The live talk」. Those take the console's token, or the key of a unit that
+  (`POST /rooms/{roomId}/messages/{messageId}/forwards`) and the three of 「The live talk」 that open a talk, let it go and take a part. Those take the console's token, or the key of a unit that
   holds `receiver/words:*`, and a call under the receiver's own is refused 403 `forbidden` before anything is read or written, so no shell holding the receiver's
   token speaks in a room as a person; a deployment naming no console token refuses them to every caller. The cache
   warmer's ping is one of the routes outside the bearer check, with the federation's: its URL carries the receiver's token as `token`, since
@@ -734,25 +734,23 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body | Answers |
 |---|---|---|
-| `POST /rooms/{roomId}/live-turns` | a form: `account`, `name`, `since` (the moment the talk was switched on, epoch milliseconds), `language?` (the code of the language spoken, else the rooms' language), `passing?` (words separated by commas), `hearing?` (the number of a speech service registered with the voice engine, which then hears the recording for that account) and one `file` that is a WAV | server-sent events, below |
-| `PUT /rooms/{roomId}/live-turns/{messageId}/said` | `account`, `text` (the answer as far as it was heard) | `answerId`, the message the answer stands under, or null where none does |
+| `POST /rooms/{roomId}/live-talks` | `account`, `name` (the account's shown name), `since` (the moment the talk was switched on, epoch milliseconds) | `talk`, the talk's name, `<roomId>-<since>` |
+| `DELETE /rooms/{roomId}/live-talks` | `account`, `since` | nothing; the account's talk switched on then is let go, and no other |
+| `POST /rooms/{roomId}/live-parts` | a form: `talk`, `part` (the `part` event of the voice engine's hearing stream, as JSON), `passing?` (words separated by commas), `cut?` (`{messageId, seconds}` as JSON, the agent's voice the part was said over) and one `file`, the part's sound | `messageId`, the message the part is kept as, or null where it left nothing |
+| `PUT /rooms/{roomId}/live-parts/{messageId}/claim` | `asker`, as `POST /sends` takes it, `name?` | nothing; the voice that spoke the part is saved (`docs/messages.md`, 「Claiming a voice」) |
 
-- **A turn is taken in a supervisor's own room, answered by that supervisor, or in the speaker's own private room or
+- **A talk is opened in a supervisor's own room, answered by that supervisor, or in the speaker's own private room or
   a shared room of one person and one supervisor whose one person is the speaker (`personAndSupervisor`), answered by
-  the agent that speaks there**, 403 `not-own-room` anywhere else.
-- **The events:** `heard {messageId, text, hearMs, heardSpeaker, heardUnknown}`, then `words {text}` as the answer is written and `handed
-  {request}` where it is handed on, then `ended {answerId, firstWordMs}` or `failed {code}`. A recording with no
-  speech, or one whose every word is among `passing` (case and punctuation aside), is `heard` with the text heard
-  and a null `messageId`, then `ended`, and leaves nothing. `heardSpeaker` and `heardUnknown` are who the voice
-  engine told the speaker was (`docs/messages.md`, 「Who spoke」): `heardSpeaker` null where nothing is shown,
-  `heardUnknown` always null on a turn.
-- **A turn the agency passes,** talk not meant for the agent, is `heard` then `ended` and wakes nobody; every other turn wakes the room's agents once its answer is kept, and a turn handed on or not answered is marked so for them (`docs/messages.md`, 「The live talk」); a claim
-  of a voice adds no event (`docs/messages.md`, 「Claiming a voice」).
-- **`failed` codes** are the agency's (`refused`, `full`, `slow`, or its refusal's, `live-off` among
-  them) and the receiver's own: `unheard` and `unkept`, where nothing was kept, and `unread`, `unreachable` and
-  `cut`. `unheard` also carries `reason`, the code the voice engine refused with, or null where it gave none.
-- **A caller that lets go** cuts the answering; what was said stays in the room.
-- **`said`** takes the number `heard` gave; 404 `no-turn` for a turn the running service no longer holds.
+  the agent that speaks there**, 403 `not-own-room` anywhere else. It is checked there once and held by the running
+  service.
+- **A part is taken under the held talk of the room in the path,** and speaks as that talk's account; 404 `no-talk`
+  where none is held, after which the caller opens the talk again. 500 `unkept` where the part was not kept.
+- **A part is answered once it is in the room and handed to its agents,** with no answer of theirs waited on
+  (`docs/messages.md`, 「The live talk」). A part of no words, or whose every word is among `passing` (case and
+  punctuation aside), leaves nothing.
+- **A claim is taken from the part's own supervisor in a working round of its own:** 403 `not-own-round` or
+  `not-their-part` otherwise, 404 `no-part` for a part the running service no longer holds, 409 `unjudged` where the
+  voice was not judged and 409 `not-saved` where it was not saved.
 
 ## Sends
 

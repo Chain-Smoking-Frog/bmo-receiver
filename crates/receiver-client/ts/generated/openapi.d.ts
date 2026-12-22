@@ -1415,7 +1415,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/rooms/{roomId}/live-turns": {
+    "/rooms/{roomId}/live-parts": {
         parameters: {
             query?: never;
             header?: never;
@@ -1424,15 +1424,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One turn of a live voice talk in a supervisor's own room or the speaker's private room, as a form of account, name, since, language, passing, hearing (a registered speech service's number) and one recording, answered as server-sent events: heard, words, handed, then ended or failed, an unheard turn's failure carrying the voice engine's code as its reason. */
-        post: operations["liveTurn"];
+        /** One part of a live talk, as a form of talk, part (the hearing stream's part event as JSON), passing, cut and the part's sound, kept and handed to the room's agents and answered with messageId. */
+        post: operations["livePart"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/rooms/{roomId}/live-turns/{messageId}/said": {
+    "/rooms/{roomId}/live-parts/{messageId}/claim": {
         parameters: {
             query?: never;
             header?: never;
@@ -1440,10 +1440,28 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** A live turn's answer as far as it was heard, its body account and text. */
-        put: operations["liveTurnSaid"];
+        /** The voice that spoke a live talk's part saved as its speaker's, asked by the part's supervisor in its own round, its body asker and name. */
+        put: operations["claimLiveVoice"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rooms/{roomId}/live-talks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name. */
+        post: operations["openLiveTalk"];
+        /** The account's live talk switched on at since let go, its body account and since. */
+        delete: operations["closeLiveTalk"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7804,11 +7822,9 @@ export interface operations {
             };
         };
     };
-    liveTurn: {
+    livePart: {
         parameters: {
-            query?: {
-                account?: number;
-            };
+            query?: never;
             header?: never;
             path: {
                 roomId: number;
@@ -7827,10 +7843,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": string;
+                    "application/json": unknown;
                 };
             };
-            /** @description A refusal or failure: unauthorized, forbidden, bad-request, no-route, not-own-room, room-archived, private-room, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, no-route, no-talk, room-archived, private-room, unkept, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -7841,7 +7857,7 @@ export interface operations {
             };
         };
     };
-    liveTurnSaid: {
+    claimLiveVoice: {
         parameters: {
             query?: never;
             header?: never;
@@ -7866,7 +7882,77 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description A refusal or failure: unauthorized, forbidden, bad-request, no-turn, private-room, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-own-round, not-their-part, no-part, unjudged, not-saved, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    openLiveTalk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, no-route, not-own-room, room-archived, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    closeLiveTalk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, private-room, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

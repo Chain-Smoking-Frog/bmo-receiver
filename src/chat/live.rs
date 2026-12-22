@@ -1,38 +1,169 @@
-//! A live voice talk on the record (docs/messages.md, 「The live talk」): the kinds its lines stand under, the talk
-//! and the room's lines a turn is asked with, and the one writer of each turn's answer.
+//! A live voice talk on the record (docs/messages.md, 「The live talk」): the talks held open, and what is kept of
+//! each part said in one.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
-use receiver_ports::agency::{LiveAsk, LiveLine};
 use sea_orm::DatabaseConnection;
+use serde::{Deserialize, Serialize};
 
-use crate::receiver::speech::KeptLine;
-use crate::receiver::{Inbound, Receiver, rows};
-use crate::roads::providers::Carried;
-use crate::roads::record::{self, Act};
+use crate::receiver::Inbound;
+use crate::roads::providers::SaidBy;
 use crate::{Fault, all, one, run};
 
-/// The kind of a line said in a live talk, which the talk itself answered or is answering.
+/// The kind of a part said in a live talk.
 pub const LIVE: &str = "live";
 
-/// The kind of a person's line in a live talk that was handed to the supervisor's own round.
-pub const LIVE_HANDED: &str = "live-handed";
+// The kind older rows of a live talk were handed on under.
+const LIVE_HANDED: &str = "live-handed";
 
-// The turns a later word of what was heard can still reach.
-const TURNS: usize = 64;
+// The talks held open at once.
+const TALKS: usize = 64;
 
-/// The line kept under `kind`.
-pub async fn mark(db: &DatabaseConnection, chat_id: i64, message_id: i64, kind: &str) -> Result<(), Fault> {
+/// The agent's voice a part was said over: its message and how many seconds of it were heard.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Cut {
+  pub message_id: i64,
+  pub seconds: f64,
+}
+
+/// How a part of a live talk was said.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Part {
+  /// The silence between the speaker's part before and this one; none for a talk's first.
+  pub after_ms: Option<u64>,
+  /// Whether the speaker did not sound finished, or was speaking on already.
+  pub more: bool,
+  pub cut: Option<Cut>,
+}
+
+/// The line kept as a part of a live talk.
+pub async fn keep_part(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  part: &Part,
+) -> Result<(), Fault> {
+  let part = serde_json::to_string(part).map_err(|why| Fault::new(why.to_string()))?;
+
   run(
     db,
-    r#"UPDATE "messages" SET "kind" = $3 WHERE "chat_id" = $1 AND "message_id" = $2"#,
-    vec![chat_id.into(), message_id.into(), kind.into()],
+    r#"UPDATE "messages" SET "kind" = $3, "live" = $4 WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![chat_id.into(), message_id.into(), LIVE.into(), part.into()],
   )
   .await
   .map(drop)
+}
+
+/// How a line was said in a live talk, none for a line that is no part of one.
+pub async fn part_of(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+) -> Result<Option<Part>, Fault> {
+  let row = one(
+    db,
+    r#"SELECT "live" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 AND "live" IS NOT NULL"#,
+    vec![chat_id.into(), message_id.into()],
+  )
+  .await?;
+  let Some(row) = row else {
+    return Ok(None);
+  };
+  let part: String = row.try_get("", "live")?;
+
+  serde_json::from_str(&part).map(Some).map_err(|why| Fault::new(why.to_string()))
+}
+
+/// Whether a part of a live talk is among `messages`, whichever rooms they are of; one not read counts as none.
+pub async fn holds_part(db: &DatabaseConnection, messages: &[Inbound]) -> bool {
+  for message in messages {
+    if matches!(part_of(db, message.chat_id, message.message_id).await, Ok(Some(_))) {
+      return true;
+    }
+  }
+
+  false
+}
+
+/// The lines among `messages` of one room that were said in a live talk.
+pub async fn live_lines(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  messages: &[Inbound],
+) -> Result<HashSet<i64>, Fault> {
+  let Some(first) = messages.iter().map(|message| message.sent_at).min() else {
+    return Ok(HashSet::new());
+  };
+  let rows = all(
+    db,
+    r#"SELECT "message_id" FROM "messages" WHERE "chat_id" = $1 AND "sent_at" >= $2 AND "kind" IN ($3, $4)"#,
+    vec![chat_id.into(), first.into(), LIVE.into(), LIVE_HANDED.into()],
+  )
+  .await?;
+
+  rows.iter().map(|row| Ok(row.try_get("", "message_id")?)).collect()
+}
+
+/// A live talk held open: who speaks in it, in which room and to whom.
+pub struct Talk {
+  pub room: i64,
+  pub account: i64,
+  pub supervisor: String,
+  /// The sender its parts are kept under, the name beside them and who the room's other providers are told said
+  /// them.
+  pub sender_id: i64,
+  pub name: String,
+  pub said_by: SaidBy,
+  /// Held while a part is kept and handed to the room, so a talk's parts go in one at a time.
+  pub order: tokio::sync::Mutex<()>,
+}
+
+// Each talk under its name.
+type Held = VecDeque<(String, Arc<Talk>)>;
+
+/// The live talks held open, the oldest let go past the cap.
+#[derive(Clone, Default)]
+pub struct Talks(Arc<Mutex<Held>>);
+
+impl Talks {
+  fn held(&self) -> std::sync::MutexGuard<'_, Held> {
+    self.0.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  /// The name of the talk switched on in `room` at `since`.
+  pub fn name(room: i64, since: i64) -> String {
+    format!("{room}-{since}")
+  }
+
+  pub fn open(&self, since: i64, talk: Talk) -> String {
+    let name = Self::name(talk.room, since);
+    let mut talks = self.held();
+
+    talks.retain(|(held, _)| *held != name);
+    talks.push_back((name.clone(), Arc::new(talk)));
+
+    if talks.len() > TALKS {
+      talks.pop_front();
+    }
+
+    name
+  }
+
+  pub fn named(&self, name: &str) -> Option<Arc<Talk>> {
+    self.held().iter().find(|(held, _)| held == name).map(|(_, talk)| talk.clone())
+  }
+
+  /// The talk let go, where it is the account's own.
+  pub fn close(&self, room: i64, since: i64, account: i64) {
+    let name = Self::name(room, since);
+
+    self.held().retain(|(held, talk)| *held != name || talk.account != account);
+  }
 }
 
 /// Who a live talk's voice recognised as a line's speaker, kept with the line beside its sender.
@@ -92,255 +223,4 @@ pub async fn voice_phrases(
   }
 
   Ok(phrases)
-}
-
-/// A line's words with the phrase of its voice before them, where it has one.
-fn voiced(phrase: Option<&String>, text: String) -> String {
-  match phrase {
-    Some(phrase) => format!("({phrase}) {text}"),
-    None => text,
-  }
-}
-
-// The kind of every live line among `messages` of one room.
-async fn kinds(
-  db: &DatabaseConnection,
-  chat_id: i64,
-  messages: &[Inbound],
-) -> Result<HashMap<i64, String>, Fault> {
-  let Some(first) = messages.iter().map(|message| message.sent_at).min() else {
-    return Ok(HashMap::new());
-  };
-  let rows = all(
-    db,
-    r#"SELECT "message_id", "kind" FROM "messages" WHERE "chat_id" = $1 AND "sent_at" >= $2 AND "kind" IN ($3, $4)"#,
-    vec![chat_id.into(), first.into(), LIVE.into(), LIVE_HANDED.into()],
-  )
-  .await?;
-
-  rows
-    .iter()
-    .map(|row| Ok((row.try_get("", "message_id")?, row.try_get("", "kind")?)))
-    .collect()
-}
-
-/// How a line was said in a live talk: the kind it stands under and, for a person's line, the words the live answer
-/// to it said aloud.
-pub struct Aloud {
-  pub kind: String,
-  pub answer: Option<String>,
-}
-
-/// How a line was said in a live talk, none for a line said elsewhere. A person's line is answered by the first live
-/// line after it, when that one is an agent's own.
-pub async fn spoken_aloud(db: &DatabaseConnection, message: &Inbound) -> Result<Option<Aloud>, Fault> {
-  let Some(row) = one(
-    db,
-    r#"SELECT "kind", "agent_name" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 AND "kind" IN ($3, $4)"#,
-    vec![message.chat_id.into(), message.message_id.into(), LIVE.into(), LIVE_HANDED.into()],
-  )
-  .await?
-  else {
-    return Ok(None);
-  };
-  let kind: String = row.try_get("", "kind")?;
-  let agent: Option<String> = row.try_get("", "agent_name")?;
-  let answer = match agent {
-    Some(_) => None,
-    None => answer_to(db, message).await?,
-  };
-
-  Ok(Some(Aloud { kind, answer }))
-}
-
-// The words of the agent's live line that follows a person's, before any other live line.
-async fn answer_to(db: &DatabaseConnection, message: &Inbound) -> Result<Option<String>, Fault> {
-  let next = one(
-    db,
-    r#"SELECT n."agent_name", n."kind", n."text" FROM "messages" n
-       JOIN "messages" me ON me."chat_id" = n."chat_id" AND me."message_id" = $2
-       WHERE n."chat_id" = $1 AND n."deleted_at" IS NULL AND n."kind" IN ($3, $4)
-         AND (n."sent_at" > me."sent_at" OR (n."sent_at" = me."sent_at" AND n."message_id" < me."message_id"))
-       ORDER BY n."sent_at", n."message_id" DESC LIMIT 1"#,
-    vec![message.chat_id.into(), message.message_id.into(), LIVE.into(), LIVE_HANDED.into()],
-  )
-  .await?;
-  let Some(next) = next else {
-    return Ok(None);
-  };
-  let agent: Option<String> = next.try_get("", "agent_name")?;
-  let kind: String = next.try_get("", "kind")?;
-
-  if agent.is_none() || kind != LIVE {
-    return Ok(None);
-  }
-
-  let text: String = next.try_get("", "text")?;
-
-  Ok(Some(text).filter(|text| !text.trim().is_empty()))
-}
-
-/// The lines among `messages` that stayed in the live talk: an agent's own among them is one its rounds read, and a
-/// person's is answered already.
-pub async fn stayed_live(
-  db: &DatabaseConnection,
-  chat_id: i64,
-  messages: &[Inbound],
-) -> Result<HashSet<i64>, Fault> {
-  Ok(
-    kinds(db, chat_id, messages)
-      .await?
-      .into_iter()
-      .filter(|(_, kind)| kind == LIVE)
-      .map(|(id, _)| id)
-      .collect(),
-  )
-}
-
-/// What a turn is asked with: every line of the room since `since` as the talk, whoever said it and however, and the
-/// latest lines before it beside it.
-pub async fn ask(
-  receiver: &Receiver,
-  supervisor: &str,
-  since: i64,
-  utterance: &Inbound,
-  said: String,
-) -> Result<LiveAsk, Fault> {
-  let db = receiver.db();
-  let chat_id = utterance.chat_id;
-  let latest = rows::recent_messages(db, chat_id, CHAT_ROUND.recent_messages, "").await?;
-  let agents = rows::agent_lines(db, chat_id, &latest).await?;
-  let voices = voice_phrases(db, chat_id, &latest).await?;
-  let mut ask = LiveAsk {
-    said: voiced(voices.get(&utterance.message_id), said),
-    ..LiveAsk::default()
-  };
-
-  for message in latest {
-    let text = match message.voice_state.as_deref() {
-      Some("failed") => continue,
-      _ => message.transcript.unwrap_or(message.text),
-    };
-
-    if message.message_id == utterance.message_id || text.trim().is_empty() {
-      continue;
-    }
-
-    let line = LiveLine {
-      own: agents.get(&message.message_id).is_some_and(|agent| agent == supervisor),
-      text: voiced(voices.get(&message.message_id), text),
-    };
-
-    if message.sent_at >= since {
-      ask.talk.push(line);
-    } else {
-      ask.recent.push(line);
-    }
-  }
-
-  Ok(ask)
-}
-
-/// One turn's answer as the record holds it.
-pub struct Turn {
-  chat_id: i64,
-  supervisor: String,
-  answer: Option<i64>,
-  // Whether the caller said what was heard, after which nothing else writes the answer.
-  cut: bool,
-}
-
-impl Turn {
-  /// The answer as the model wrote it, unless what was heard of it has been said already: the number it stands
-  /// under.
-  pub async fn written(&mut self, receiver: &Receiver, words: &str) -> Result<Option<i64>, Fault> {
-    if !self.cut && !words.trim().is_empty() {
-      self.keep(receiver, words.trim()).await?;
-    }
-
-    Ok(self.answer)
-  }
-
-  /// The answer as far as it was heard: nothing heard leaves no answer.
-  pub async fn heard(&mut self, receiver: &Receiver, text: &str) -> Result<Option<i64>, Fault> {
-    let db = receiver.db();
-    let text = text.trim();
-
-    self.cut = true;
-
-    match self.answer {
-      Some(answer) if text.is_empty() => {
-        let resends = receiver.data_root().resends();
-
-        record::act(db, self.chat_id, answer, Act::Delete { resends: &resends }).await?;
-        self.answer = None;
-        receiver.news().publish(&crate::events::message_changed(self.chat_id, answer));
-      }
-      Some(answer) => {
-        rows::update_message_text(db, self.chat_id, answer, text).await?;
-        receiver.news().publish(&crate::events::message_changed(self.chat_id, answer));
-      }
-      None if !text.is_empty() => self.keep(receiver, text).await?,
-      None => {}
-    }
-
-    Ok(self.answer)
-  }
-
-  async fn keep(&mut self, receiver: &Receiver, text: &str) -> Result<(), Fault> {
-    let line = KeptLine {
-      chat_id: self.chat_id,
-      text,
-      reply_to: None,
-      sent: None,
-      agent: Some(&self.supervisor),
-      voice: None,
-      line: None,
-    };
-    let answer =
-      receiver.speech().kept_carrying(&line, Carried::words(text)).await.map_err(|why| {
-        Fault::new(format!("the live answer in room {} was not kept: {why}", self.chat_id))
-      })?;
-
-    mark(receiver.db(), self.chat_id, answer, LIVE).await?;
-    self.answer = Some(answer);
-
-    Ok(())
-  }
-}
-
-type Shared = Arc<tokio::sync::Mutex<Turn>>;
-
-// Each turn under its room and the number of what was said.
-type Latest = VecDeque<((i64, i64), Shared)>;
-
-/// The latest turns of the live talks, by the room and the number of what was said.
-#[derive(Clone, Default)]
-pub struct Turns(Arc<Mutex<Latest>>);
-
-impl Turns {
-  /// A turn opened for what was just said, the oldest let go past the cap.
-  pub fn open(&self, chat_id: i64, said: i64, supervisor: &str) -> Shared {
-    let turn = Arc::new(tokio::sync::Mutex::new(Turn {
-      chat_id,
-      supervisor: supervisor.to_owned(),
-      answer: None,
-      cut: false,
-    }));
-    let mut turns = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-
-    turns.push_back(((chat_id, said), turn.clone()));
-
-    if turns.len() > TURNS {
-      turns.pop_front();
-    }
-
-    turn
-  }
-
-  pub fn of(&self, chat_id: i64, said: i64) -> Option<Shared> {
-    let turns = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-
-    turns.iter().find(|(key, _)| *key == (chat_id, said)).map(|(_, turn)| turn.clone())
-  }
 }

@@ -20,6 +20,9 @@ use crate::line::{Line, Room};
 /// The route every send is asked of.
 pub const SENDS_PATH: &str = "/sends";
 
+// How long the receiver is given to save a claimed voice.
+const CLAIMED_WITHIN: Duration = Duration::from_secs(60);
+
 /// How long the receiver is given to answer a call that hands words on or refuses them and sends nothing in the
 /// call itself: a line, a spoken talk.
 pub const HANDED_WITHIN: Duration = Duration::from_secs(60);
@@ -311,6 +314,22 @@ pub struct BriefInput {
   pub emotion: Option<String>,
 }
 
+/// A voice claimed by the one who spoke a part of a live talk.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VoiceClaimInput {
+  /// The room the part was said in, by chat id; the round's own where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub chat: Option<i64>,
+  /// The part's message, by its number in the room, as a string of digits.
+  #[serde(deserialize_with = "message_number")]
+  #[schemars(schema_with = "number_schema")]
+  pub message: i64,
+  /// The name the speaker gave, where they are not the account speaking in the talk.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReactInput {
@@ -592,6 +611,21 @@ pub async fn ask_within(
     receiver.post_answered(SENDS_PATH, &body, within).await.map_err(Unsent::Unreached)?;
 
   answered(SENDS_PATH, status, &said)
+}
+
+/// The claim of the voice of a live talk's part asked of the running receiver, for the room's supervisor.
+pub async fn claim_voice(
+  receiver: &Service,
+  asker: &Asker,
+  room: i64,
+  input: &VoiceClaimInput,
+) -> Result<(), Unsent> {
+  let path = format!("/rooms/{room}/live-parts/{}/claim", input.message);
+  let body = serde_json::json!({ "asker": asker, "name": input.name });
+  let (status, said) =
+    receiver.put_answered(&path, &body, CLAIMED_WITHIN).await.map_err(Unsent::Unreached)?;
+
+  answered(&path, status, &said).map(drop)
 }
 
 /// What the receiver's answer to a send says of it: the lines it said, and the refusal it ended in.

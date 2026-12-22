@@ -1,7 +1,7 @@
 # The sends the agents make into rooms, each asking the running receiver for the send through its routes, as the
 # `bmo` commands doing the same sends ask it (docs/chat-mcp.md, 「How a call runs」): a line said into a room,
 # a picture or an album, a file or an album of files, a voice note, words said aloud, a reaction,
-# a pin, a sticker and a fair draw. Words go into a room only as a `say` of the agent's own round: the receiver
+# a pin, a sticker, a fair draw and the claim of a live talk's voice. Words go into a room only as a `say` of the agent's own round: the receiver
 # sends them straight into the room that round works in or any other room the agent answers, and hands them for
 # another supervisor's room to that supervisor.
 # Every entry is unbounded: a call ends with the receiver's answer, its connection
@@ -72,6 +72,16 @@ name = "speak"
 description = "Say your own words aloud as a voice note in your own voice."
 manual = "speak.md"
 input = "speak.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+unbounded = true
+
+[[entry]]
+namespace = "bmo"
+name = "voice_claim"
+description = "Save the voice of a live talk's speaker who says it is theirs, by the message they said it in."
+manual = "voice_claim.md"
+input = "voice_claim.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]
 unbounded = true
