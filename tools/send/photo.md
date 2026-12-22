@@ -13,6 +13,10 @@ Send one picture, or several as one album, into a room. What you say of the pict
 - `chat` (required): the room, by chat id, this round's own included.
 - `replyTo`: the message this send replies to, by its number in that room, written as a string of
   digits; default: none.
+- `ownerMessage`: only for a picture another room keeps: the number, as a string of digits, of the owner's own
+  message that asked for it or said it is fine, one this round holds (usually a number in this round's room,
+  where `replyTo` is one in the room the send goes into); default: none. Never name a message in which the owner
+  did neither, or somebody else's.
 - `via`: the road to send on; default: the road this round answers on. Pass it only when the room is reached on more
   than one road.
 - `caption`: words under the pictures. In your own round's room a caption is refused; leave it out and put the words
@@ -45,7 +49,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | `a picture to send and the room to send it to` | Pass at least one `url` that is not empty. |
 | `<url> is neither a web address nor a file of the data root`, `... is not a file on this machine`, `... is outside the data root of <agent>` | Pass a web address or a path of a file under the data root. |
 | `path-outside: the path is not one of the caller's own` | That picture stands beyond your account's own folders, which is answered the same whether a file stands there or not. Lay the picture in the room's outbox or pass a web address, and call again. |
-| `the file belongs to the room <room>, so it is not sent here` | Send that room's file only into that room. |
+| `<path> is kept for room <room>, and a room's file goes into another room (chat <chat>) only on the owner's own word ...` | Where the owner asked for that picture here or allowed it, call again with their message's number as `ownerMessage`. Where they may not know it is another room's, ask them once and do as they answer. Where somebody else asked, say it stays in its room. Send nothing else in its place. |
 | `a job never sends a file a room keeps ...` | Make the picture yourself and send that file. |
 | `no picture was sent`, after the `not sent as pictures` lines | Read why each failed; fix those addresses, or say in your answer that the pictures could not be sent. |
 | `the road <road> does not perform ...` | That road carries no pictures. Pass `via` with another road that reaches the room, or say so in your answer. |

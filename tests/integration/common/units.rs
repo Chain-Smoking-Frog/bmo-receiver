@@ -19,7 +19,7 @@ use bmo_chat_client::{
   ProviderRoom, RoomQuery,
 };
 
-use bmo_receiver::chat::conversation::Answering;
+use bmo_receiver::chat::conversation::{Answering, HeardMessage};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::chain::Messengers;
 use bmo_receiver::receiver::{
@@ -2831,6 +2831,7 @@ pub struct Taken {
   next: std::sync::atomic::AtomicI64,
   idle: std::sync::atomic::AtomicBool,
   answering: Mutex<Option<Answering>>,
+  heard: Mutex<(i64, Vec<HeardMessage>)>,
   room_lane: std::sync::atomic::AtomicBool,
   working: Mutex<std::collections::BTreeSet<i64>>,
 }
@@ -2844,6 +2845,7 @@ impl Taken {
       next: std::sync::atomic::AtomicI64::new(1),
       idle: std::sync::atomic::AtomicBool::new(false),
       answering: Mutex::default(),
+      heard: Mutex::default(),
       room_lane: std::sync::atomic::AtomicBool::new(false),
       working: Mutex::default(),
     }
@@ -2873,6 +2875,11 @@ impl Taken {
   /// The round every agent carries now, as its record of it reads: none where no round is carried.
   pub fn carrying(&self, answering: Option<Answering>) {
     *self.answering.lock().unwrap() = answering;
+  }
+
+  /// The people's messages every agent's round answering in `room` holds.
+  pub fn hearing(&self, room: i64, messages: Vec<HeardMessage>) {
+    *self.heard.lock().unwrap() = (room, messages);
   }
 
   pub fn handed(&self) -> Vec<Handed> {
@@ -2962,6 +2969,12 @@ impl Runner for Taken {
 
   fn answering(&self, _agent: &str) -> Option<Answering> {
     self.answering.lock().unwrap().clone()
+  }
+
+  fn heard(&self, _agent: &str, room: i64) -> Vec<HeardMessage> {
+    let heard = self.heard.lock().unwrap();
+
+    if heard.0 == room { heard.1.clone() } else { Vec::new() }
   }
 
   fn room_lane_answering(&self, _agent: &str) -> bool {

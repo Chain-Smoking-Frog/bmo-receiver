@@ -54,6 +54,11 @@
       "description": "The message this send replies to, by its number in the room, as a string of digits.",
       "pattern": "^-?[0-9]+$",
       "type": "string"
+    },
+    "ownerMessage": {
+      "description": "The owner's message that asked for or allowed another room's file, by its number, as a string of digits.",
+      "pattern": "^-?[0-9]+$",
+      "type": "string"
     }
   },
   "required": [

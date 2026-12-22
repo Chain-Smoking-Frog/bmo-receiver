@@ -603,6 +603,7 @@ pub async fn photo(
     pictures,
     caption: args.caption,
     reply_to: None,
+    owner_message: None,
   };
 
   asked_sends::ask(&config.data_root, asked_sends::shell_asker(chat, via, None, "photo"), Act::Photo(input))

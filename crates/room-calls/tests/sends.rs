@@ -101,6 +101,24 @@ fn a_replied_message_is_declared_as_a_plain_string_no_call_has_to_name() {
 }
 
 #[test]
+fn a_picture_or_file_send_may_name_the_owners_message_and_no_other_send_does() {
+  for schema in [schema_for!(PhotoInput), schema_for!(FileInput)] {
+    let schema = schema.to_value();
+    let named = &schema["properties"]["ownerMessage"];
+
+    assert_eq!(named["type"], json!("string"), "{}", schema["title"]);
+    assert_eq!(named["pattern"], json!("^-?[0-9]+$"), "{}", schema["title"]);
+    assert!(
+      !schema["required"]
+        .as_array()
+        .is_some_and(|required| required.contains(&json!("ownerMessage")))
+    );
+  }
+
+  assert!(schema_for!(SayInput).to_value()["properties"].get("ownerMessage").is_none());
+}
+
+#[test]
 fn a_brief_is_written_under_its_tool_with_its_kind_message_and_script() {
   let asked = Asked {
     asker: Asker {
@@ -175,6 +193,7 @@ fn a_file_send_is_written_with_its_files_and_caption() {
       ],
       caption: Some("the two of them".to_owned()),
       reply_to: None,
+      owner_message: None,
     }),
   };
   let written = serde_json::to_value(&asked).unwrap();
@@ -244,6 +263,7 @@ fn a_line_a_spoken_talk_a_voice_note_and_a_caption_hold_words_and_nothing_else_d
       }],
       caption: caption.map(str::to_owned),
       reply_to: None,
+      owner_message: None,
     })
   };
   let say = Act::Say(SayInput {

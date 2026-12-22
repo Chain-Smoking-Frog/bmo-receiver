@@ -13,16 +13,18 @@ use tempfile::tempdir;
 
 use receiver_ports::agency::Agent;
 
+use bmo_receiver::chat::conversation::HeardMessage;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::verbs::VerbError;
 use bmo_receiver::verbs::messages::{Picture, SendFile, file, photo};
+use bmo_receiver::verbs::room_files::Asking;
 use bmo_receiver::verbs::sends::Sends;
 use room_calls::reach::{OUTSIDE, Reach};
 use room_calls::sends::{Act, Asked, Asker, FileInput, FileToSend};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, post, stood_on};
-use crate::integration::common::units::{AGENT, OWNER, StandInChat, standing};
+use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, standing};
 
 const ROOM: i64 = -410;
 const OTHER: i64 = -411;
@@ -89,7 +91,7 @@ async fn a_caller_keeping_the_machine_whole_sends_a_file_from_anywhere_on_it() {
   let (_scratch, road, root, data, sends) = stood(&[ChatCapability::Document]).await;
   let held = wrote(&data.path().join("owner/notes.pdf"), b"pdf");
 
-  let lines = file(&Reach::whole_machine(), &sends, &root, ROOM, &one(&held), None, false).await;
+  let lines = file(&Reach::whole_machine(), &sends, &root, ROOM, &one(&held), None, Asking::Round).await;
 
   assert_eq!(lines.unwrap(), [format!("sent notes.pdf to chat {ROOM}")]);
   assert_eq!(
@@ -109,7 +111,7 @@ async fn an_accounts_own_room_file_goes_and_another_rooms_is_named_by_its_room()
   let own = wrote(&root.collected().join(ROOM.to_string()).join("report.pdf"), b"mine");
   let foreign = wrote(&root.collected().join(OTHER.to_string()).join("report.pdf"), b"theirs");
 
-  let lines = file(&reach, &sends, &root, ROOM, &one(&own), None, false).await;
+  let lines = file(&reach, &sends, &root, ROOM, &one(&own), None, Asking::Round).await;
 
   assert_eq!(lines.unwrap(), [format!("sent report.pdf to chat {ROOM}")]);
   assert!(
@@ -117,7 +119,8 @@ async fn an_accounts_own_room_file_goes_and_another_rooms_is_named_by_its_room()
     "a caller reaching its own folders carries the bytes it opened"
   );
 
-  let Err(VerbError::Refused(why)) = file(&reach, &sends, &root, ROOM, &one(&foreign), None, false).await
+  let Err(VerbError::Refused(why)) =
+    file(&reach, &sends, &root, ROOM, &one(&foreign), None, Asking::Round).await
   else {
     panic!("the file stands in another room's folder");
   };
@@ -140,12 +143,13 @@ async fn an_accounts_own_home_goes_and_the_owners_file_is_refused_alike_whether_
   std::os::unix::fs::symlink(&owner, &link).unwrap();
 
   assert_eq!(
-    file(&reach, &sends, &root, ROOM, &one(&own), None, false).await.unwrap(),
+    file(&reach, &sends, &root, ROOM, &one(&own), None, Asking::Round).await.unwrap(),
     [format!("sent draft.pdf to chat {ROOM}")]
   );
 
   for named in [owner, absent, link] {
-    let Err(VerbError::Refused(why)) = file(&reach, &sends, &root, ROOM, &one(&named), None, false).await
+    let Err(VerbError::Refused(why)) =
+      file(&reach, &sends, &root, ROOM, &one(&named), None, Asking::Round).await
     else {
       panic!("{} is beyond the caller's ground", named.display());
     };
@@ -185,7 +189,7 @@ async fn picture(
   }]
   .to_vec();
 
-  photo(reach, sends, root, ROOM, &pictures, None, false).await
+  photo(reach, sends, root, ROOM, &pictures, None, Asking::Round).await
 }
 
 // The reach of a send is judged by the account the supervisor it names acts as, as the acting-account route
@@ -270,8 +274,130 @@ async fn sent(front: &Front, who: &str, path: &std::path::Path) -> (StatusCode, 
       .to_vec(),
       caption: None,
       reply_to: None,
+      owner_message: None,
     }),
   };
 
   post(front, "/sends", json!(asked)).await
+}
+
+const MEMBER: i64 = 77;
+const OWNERS_MESSAGE: i64 = 10;
+const MEMBERS_MESSAGE: i64 = 11;
+
+// A send of `tool` asked of the running route by the agent's own round working in `round`, into `ROOM`.
+async fn asked_in(
+  front: &Front,
+  round: i64,
+  tool: &str,
+  input: serde_json::Value,
+  job: bool,
+) -> serde_json::Value {
+  let asked = json!({
+    "asker": {
+      "room": ROOM,
+      "via": "road-a",
+      "agentName": AGENT,
+      "by": format!("chat:{round}"),
+      "job": job,
+    },
+    "tool": tool,
+    "input": input,
+  });
+  let (status, answer) = post(front, "/sends", asked).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  answer
+}
+
+// What a photo or file send of another room's file is asked as, naming the message and saying a caption where
+// given.
+fn named(tool: &str, path: &std::path::Path, message: Option<i64>, caption: bool) -> serde_json::Value {
+  let path = path.to_string_lossy();
+  let mut input = if tool == "photo" {
+    json!({ "pictures": [{ "url": path }] })
+  } else {
+    json!({ "files": [{ "path": path }] })
+  };
+
+  if let Some(message) = message {
+    input["ownerMessage"] = json!(message.to_string());
+  }
+
+  if caption {
+    input["caption"] = json!("as asked");
+  }
+
+  input
+}
+
+#[tokio::test]
+async fn another_rooms_file_goes_on_the_owner_s_named_message_alone() {
+  let scratch = Scratch::new().await;
+  let road = Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[ROOM, OTHER])
+      .canning(&[ChatCapability::Document, ChatCapability::Album]),
+  );
+  let front = stood_on(&scratch, OWNER, [road.clone()].to_vec()).await;
+  let taken = front.standing.taken.clone();
+  let root = front.receiver().data_root().clone();
+
+  front.standing.agency.registering([owned(AGENT, OWNERS_ACCOUNT)].to_vec());
+  front.standing.agency.grounding(OWNERS_ACCOUNT, &[front.data.path()]);
+
+  let file = wrote(&root.collected().join(OTHER.to_string()).join("theirs.pdf"), b"theirs");
+  let picture = wrote(&root.images().join(OTHER.to_string()).join("theirs.png"), &png());
+  let heard = |room, message_id, sender| HeardMessage {
+    room,
+    message_id,
+    sender,
+  };
+
+  taken.hearing(ROOM, vec![heard(ROOM, OWNERS_MESSAGE, OWNER), heard(ROOM, MEMBERS_MESSAGE, MEMBER)]);
+
+  for (tool, path) in [("file", &file), ("photo", &picture)] {
+    for caption in [false, true] {
+      let answer =
+        asked_in(&front, ROOM, tool, named(tool, path, Some(MEMBERS_MESSAGE), caption), false).await;
+      let refusal = answer["refusal"].as_str().unwrap_or_default();
+
+      assert!(refusal.contains(&format!("is kept for room {OTHER}")), "{answer}");
+    }
+  }
+
+  for message in [None, Some(12)] {
+    let answer = asked_in(&front, ROOM, "file", named("file", &file, message, false), false).await;
+
+    assert!(answer["refusal"].as_str().unwrap_or_default().contains("ownerMessage"), "{answer}");
+  }
+
+  // A job's send is handed to the room's supervisor, so nothing of it goes out on the call.
+  let job = asked_in(&front, ROOM, "file", named("file", &file, Some(OWNERS_MESSAGE), false), true).await;
+
+  assert!(job["handed"].is_i64(), "{job}");
+  assert!(road.sent().is_empty());
+  assert!(taken.says().is_empty());
+
+  for (tool, path) in [("file", &file), ("photo", &picture)] {
+    for caption in [false, true] {
+      let answer =
+        asked_in(&front, ROOM, tool, named(tool, path, Some(OWNERS_MESSAGE), caption), false).await;
+
+      assert!(answer.get("refusal").is_none(), "{answer}");
+    }
+  }
+
+  assert_eq!(road.sent().len(), 2, "each send with no caption went out on the road");
+  assert_eq!(taken.says().len(), 2, "each captioned send went out as the round's own words");
+
+  // The owner asks from his private chat for the file to go into the group.
+  taken.hearing(OWNER, vec![heard(OWNER, OWNERS_MESSAGE, OWNER)]);
+
+  let answer =
+    asked_in(&front, OWNER, "file", named("file", &file, Some(OWNERS_MESSAGE), false), false).await;
+
+  assert_eq!(answer["lines"], json!([format!("sent theirs.pdf to chat {ROOM}")]), "{answer}");
+  assert_eq!(road.sent().len(), 3);
 }

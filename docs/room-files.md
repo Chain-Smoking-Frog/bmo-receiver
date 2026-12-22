@@ -1,7 +1,7 @@
 # A room's files stay in that room
 
-What a room posted, and what an agent keeps or made for it, is that room's. It never goes into another room as a
-check, a test or an example, and a job never sends it at all. This document also holds how the message-file store
+What a room posted, and what an agent keeps or made for it, is that room's. It goes into another room on the
+owner's own word alone, never as a check, a test or an example, and a job never sends it at all. This document also holds how the message-file store
 keeps what a message carried and whom a kept file wakes, and the tools that put a kept file back.
 
 ## The stores that keep files by room
@@ -11,7 +11,8 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   - the picture store (`images/`), the pictures read off a room's messages;
   - the outboxes (`outbox/`), the files an agent made for a room and has not sent yet.
 - **A file in one of those folders belongs to that room**, whoever's room it is: the owner's private chat is a
-  room like any other, and its files do not go into a group room either.
+  room like any other, and its files do not go into a group room either, unless the owner says so (「The owner's
+  word」).
 - **The folders live as long as the room's registration.** Each store declares its folder as the room's, and the
   three go only with a platform administrator's removal of the room's registration, together with the room's rows of
   kept files (`docs/receiver.md`, 「Removing a room's registration」). No chat service's event, agent's removal
@@ -235,12 +236,25 @@ flowchart TD
   own`, which says nothing of whether the file stands: another account's file, the owner's file and a file that is
   nowhere are answered alike, and so is a link standing inside the caller's own folder that leads out of it. A
   path the ground reaches and that is no file answers the file's own reason.
-- **A file in another room's folder is refused before the ground is asked**, for every caller: the refusal names
-  the room the file is kept for. **Links are followed first** for that rule, so a link made elsewhere that points
+- **A file in another room's folder is refused before the ground is asked**, unless the send goes on the owner's
+  word (「The owner's word」): the refusal names the room the file is kept for. **Links are followed first** for that rule, so a link made elsewhere that points
   into a room's folder is that room's file.
 - **A file in the sending room's own folder goes**, and so does a file outside every store that stands on the
   caller's own ground: a web copy a search made, a picture a tool laid in the room's outbox, a file the caller's
   agent wrote in its work folder.
+
+## The owner's word
+
+- **`photo` and `file` take `ownerMessage`,** the number of the owner's message that asked for another room's file
+  or allowed it. The file goes into another room only where that message is one the asking round holds, said by a
+  person, and that person the owner: a sender the web unit links to the owner's account who carries a platform
+  administrator's standing.
+- **It is looked for in the room the round works in and the room the send goes into;** where both hold a message of
+  that number, each has to be the owner's.
+- **Without it the refusal stands,** as it does for a number the round does not hold, another person's message, a
+  job's send and a send handed to a room's supervisor. A line typed into an agent's program and a console talk hold
+  no message number.
+- **The word lifts the room rule alone:** the path is still judged against the caller's ground.
 
 ## Tools that take a message
 

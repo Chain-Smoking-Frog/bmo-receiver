@@ -17,7 +17,7 @@ use crate::receiver::labels;
 use crate::roads::providers::FileLimit;
 use crate::verbs::VerbError;
 use crate::verbs::photo_repair::fetched;
-use crate::verbs::room_files::{room_file_refusal, room_stores};
+use crate::verbs::room_files::{Asking, room_file_refusal, room_stores};
 use crate::verbs::sends::{NotSent, Sends};
 use room_calls::reach::{OUTSIDE, Reach};
 
@@ -150,13 +150,13 @@ enum PictureSource {
   },
 }
 
-// The pictures as a send takes them: each address and label trimmed, the empty left out, none that a room keeps
-// going into another room or out of a job, and nothing going on where not one picture stands.
+// The pictures as a send takes them: each address and label trimmed, the empty left out, each a room keeps held
+// to the room rule (`room_file_refusal`), and nothing going on where not one picture stands.
 fn taken_pictures(
   pictures: &[Picture],
   chat_id: i64,
   stores: &[PathBuf],
-  job: bool,
+  asking: Asking,
 ) -> Result<Vec<(String, String)>, VerbError> {
   let pictures: Vec<(String, String)> = pictures
     .iter()
@@ -173,7 +173,9 @@ fn taken_pictures(
     return Err(VerbError::Refused("a picture to send and the room to send it to".to_owned()));
   }
 
-  if let Some(refusal) = pictures.iter().find_map(|(url, _)| room_file_refusal(url, chat_id, stores, job)) {
+  if let Some(refusal) =
+    pictures.iter().find_map(|(url, _)| room_file_refusal(url, chat_id, stores, asking))
+  {
     return Err(VerbError::Refused(refusal));
   }
 
@@ -188,7 +190,7 @@ async fn picture_items(
   chat_id: i64,
   pictures: &[(String, String)],
   stores: &[PathBuf],
-  job: bool,
+  asking: Asking,
 ) -> Result<(Vec<AlbumItem>, Vec<String>), VerbError> {
   let mut unlabelled: Vec<String> = vec![];
   let mut items: Vec<AlbumItem> = vec![];
@@ -199,7 +201,7 @@ async fn picture_items(
     // The path a relative address resolved to may stand in another room's store, which the first check could
     // not read from the address as it was written.
     if let PictureSource::Kept { .. } = &source
-      && let Some(refusal) = resolved_room_refusal(data_root, url, chat_id, stores, job)
+      && let Some(refusal) = resolved_room_refusal(data_root, url, chat_id, stores, asking)
     {
       return Err(VerbError::Refused(refusal));
     }
@@ -228,7 +230,7 @@ async fn picture_items(
   Ok((items, unlabelled))
 }
 
-/// One picture, or several as one album: none that a room keeps goes into another room or out of a job, the
+/// One picture, or several as one album: each a room keeps is held to the room rule (`room_file_refusal`), the
 /// road is asked before anything is uploaded, a label is drawn in where one is named, and what did not go is
 /// said by address with why. A web address goes as it stands; a file under the data root goes from the disk, read
 /// only as the send carries it, since no road reaches this machine's data root. Anything else is refused before
@@ -240,12 +242,12 @@ pub async fn photo(
   chat_id: i64,
   pictures: &[Picture],
   reply_to: Option<i64>,
-  job: bool,
+  asking: Asking,
 ) -> Result<Vec<String>, VerbError> {
   let stores = room_stores(data_root);
-  let pictures = taken_pictures(pictures, chat_id, &stores, job)?;
+  let pictures = taken_pictures(pictures, chat_id, &stores, asking)?;
   let road = sends.road(chat_id, "album").await?;
-  let (items, unlabelled) = picture_items(reach, data_root, chat_id, &pictures, &stores, job).await?;
+  let (items, unlabelled) = picture_items(reach, data_root, chat_id, &pictures, &stores, asking).await?;
 
   let sent = sends
     .send(
@@ -308,11 +310,11 @@ pub async fn album(
   chat_id: i64,
   pictures: &[Picture],
   caption: Option<String>,
-  job: bool,
+  asking: Asking,
 ) -> Result<(ChatSend, Vec<String>), VerbError> {
   let stores = room_stores(data_root);
-  let pictures = taken_pictures(pictures, chat_id, &stores, job)?;
-  let (items, unlabelled) = picture_items(reach, data_root, chat_id, &pictures, &stores, job).await?;
+  let pictures = taken_pictures(pictures, chat_id, &stores, asking)?;
+  let (items, unlabelled) = picture_items(reach, data_root, chat_id, &pictures, &stores, asking).await?;
   let mut lines: Vec<String> = vec![];
 
   if !unlabelled.is_empty() {
@@ -358,17 +360,17 @@ fn no_file(path: &str, why: &std::io::Error) -> VerbError {
 }
 
 // A file taken for a send, refused where it is past the largest the room takes (docs/api.md, 「Sends」) or is no
-// file; a file a room's folder holds goes only into that room and out of no job.
+// file; a file a room's folder holds is held to the room rule (`room_file_refusal`).
 async fn taken_file(
   reach: &Reach,
   data_root: &DataRoot,
   chat_id: i64,
   path: &str,
   name: Option<&str>,
-  job: bool,
+  asking: Asking,
   limit: Option<&FileLimit>,
 ) -> Result<TakenFile, VerbError> {
-  if let Some(refusal) = room_file_refusal(path, chat_id, &room_stores(data_root), job) {
+  if let Some(refusal) = room_file_refusal(path, chat_id, &room_stores(data_root), asking) {
     return Err(VerbError::Refused(refusal));
   }
 
@@ -407,7 +409,7 @@ pub async fn file(
   chat_id: i64,
   files: &[SendFile],
   reply_to: Option<i64>,
-  job: bool,
+  asking: Asking,
 ) -> Result<Vec<String>, VerbError> {
   let mut held: Vec<TakenFile> = vec![];
   let limit = sends.file_limit(chat_id).await?;
@@ -417,7 +419,7 @@ pub async fn file(
 
     if !path.is_empty() {
       held.push(
-        taken_file(reach, data_root, chat_id, path, file.name.as_deref(), job, limit.as_ref()).await?,
+        taken_file(reach, data_root, chat_id, path, file.name.as_deref(), asking, limit.as_ref()).await?,
       );
     }
   }
@@ -505,7 +507,7 @@ pub async fn files_album(
   chat_id: i64,
   files: &[SendFile],
   caption: Option<String>,
-  job: bool,
+  asking: Asking,
   limit: Option<&FileLimit>,
 ) -> Result<ChatSend, VerbError> {
   let mut held: Vec<TakenFile> = vec![];
@@ -514,7 +516,7 @@ pub async fn files_album(
     let path = file.path.trim();
 
     if !path.is_empty() {
-      held.push(taken_file(reach, data_root, chat_id, path, file.name.as_deref(), job, limit).await?);
+      held.push(taken_file(reach, data_root, chat_id, path, file.name.as_deref(), asking, limit).await?);
     }
   }
 
@@ -610,17 +612,17 @@ fn absolute_lexical(path: &Path) -> PathBuf {
   std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-// The room a resolved file stands in, refused where it is another room's or a job sends it.
+// The room rule put to where a resolved file stands.
 fn resolved_room_refusal(
   data_root: &DataRoot,
   address: &str,
   chat_id: i64,
   stores: &[PathBuf],
-  job: bool,
+  asking: Asking,
 ) -> Option<String> {
   let path = kept_path(data_root, address).ok()?;
 
-  room_file_refusal(&path.to_string_lossy(), chat_id, stores, job)
+  room_file_refusal(&path.to_string_lossy(), chat_id, stores, asking)
 }
 
 // A picture with its word drawn into it, as the JPEG bytes the road carries: the one picture read whole, since it

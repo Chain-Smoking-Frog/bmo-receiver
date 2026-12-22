@@ -17,6 +17,7 @@ use bmo_receiver::chat::shape::Reading;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Room, rows};
 use bmo_receiver::verbs::messages::{Picture, photo};
+use bmo_receiver::verbs::room_files::Asking;
 use bmo_receiver::verbs::sends::Sends;
 use image::codecs::gif::GifEncoder;
 use image::{Frame, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
@@ -815,7 +816,7 @@ async fn the_message_list_answers_an_agents_album_of_ten_and_a_received_one_with
     })
     .collect();
   let sends = Sends::new(receiver.clone(), None, None);
-  photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, false)
+  photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, Asking::Round)
     .await
     .unwrap();
 

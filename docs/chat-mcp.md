@@ -11,7 +11,7 @@ reminders and watches are `docs/reminders.md`'s. The other tools of the catalogu
 An agent's words reach a room only through these entries (`docs/messages.md`, 「What an agent can send back」): an entry
 that holds words, asked in the agent's own round for the room its round works in or any other room the agent answers,
 goes straight into that room, and one asked for another supervisor's room is handed to that supervisor (`docs/messages.md`,
-「Words handed to the room's supervisor」). An entry takes a message's number (`replyTo`, `message`) as a string of digits, which keeps a
+「Words handed to the room's supervisor」). An entry takes a message's number (`replyTo`, `message`, `ownerMessage`) as a string of digits, which keeps a
 number past 2^53 whole, and declares it with no other type, since a caller reads a value of a union as JSON and
 makes it a number.
 
@@ -20,10 +20,13 @@ makes it a number.
   room the round answers, or any other room the agent answers, it goes out at once; for another supervisor's room
   it is handed to that supervisor.
 - **`photo`**: one picture or an album, each `url` with an optional `label` (`docs/pictures.md`), and an optional
-  `replyTo` naming the message it replies to. A `caption` is words, sent as `say` sends.
+  `replyTo` naming the message it replies to. A `caption` is words, sent as `say` sends. A picture another room
+  keeps goes on the owner's word alone, its message named as `ownerMessage` (`docs/room-files.md`, 「The owner's
+  word」).
 - **`file`**: one file from this machine, or several as one album, each a `path` and an optional `name`, with an
-  optional `replyTo` naming the message it replies to; a `caption` is words, as for `photo`. A file a room's folder holds goes only
-  into that room, and a job sends none of them (`docs/room-files.md`). It is for a file a room saves or opens;
+  optional `replyTo` naming the message it replies to; a `caption` is words, as for `photo`. A file a room's folder holds goes into
+  another room only on the owner's word, its message named as `ownerMessage`, and a job sends none of them
+  (`docs/room-files.md`). It is for a file a room saves or opens;
   a picture a room is to look at goes through `photo`, and the entry's manual says so.
 - **`speak`**: the `text` said aloud, with an optional `spoken` the caller wrote after the engine's mechanical
   conversion and an optional `emotion`: in the room its own round works in, or any other

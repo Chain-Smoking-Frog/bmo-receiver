@@ -31,13 +31,26 @@ use super::{Answered, Served, answered, query, read, refused};
 use crate::chat::conversation::Saying;
 use crate::chat::cut_off;
 use crate::chat::handed;
+use crate::chat::owner_order;
 use crate::chat::quiet_round;
 use crate::chat::relays::{self, Relay};
 use crate::chat::spoken;
 use crate::form::outgoing;
 use crate::receiver::Receiver;
+use crate::verbs::room_files::Asking;
 use crate::verbs::sends::Sends;
 use crate::verbs::{VerbError, draws, messages};
+
+// Whose word a room's file named in this send goes on, `named` being the owner's message the call names.
+async fn asking(receiver: &Receiver, asker: &Asker, named: Option<i64>) -> Asking {
+  if asker.job {
+    Asking::Job
+  } else if owner_order::owners(receiver, asker, named).await {
+    Asking::Owner
+  } else {
+    Asking::Round
+  }
+}
 
 // One send that holds no words carried as its asker, answering the lines it said, or those lines with the refusal
 // it ended in.
@@ -59,8 +72,9 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
 
       let reach = reach(receiver, asker).await?;
 
-      messages::photo(&reach, &sends, receiver.data_root(), chat, &pictures, input.reply_to, asker.job)
-        .await
+      let asking = asking(receiver, asker, input.owner_message).await;
+
+      messages::photo(&reach, &sends, receiver.data_root(), chat, &pictures, input.reply_to, asking).await
     }
     Act::File(input) => {
       let files: Vec<messages::SendFile> = input
@@ -74,7 +88,9 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
 
       let reach = reach(receiver, asker).await?;
 
-      messages::file(&reach, &sends, receiver.data_root(), chat, &files, input.reply_to, asker.job).await
+      let asking = asking(receiver, asker, input.owner_message).await;
+
+      messages::file(&reach, &sends, receiver.data_root(), chat, &files, input.reply_to, asking).await
     }
     Act::React(input) => messages::react(&sends, chat, input.message, &input.emoji).await,
     Act::Pin(input) => messages::pin(&sends, chat, input.message, input.unpin).await,
@@ -152,8 +168,9 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
         })
         .collect();
       let caption = input.caption.as_deref().map(outgoing);
+      let asking = asking(receiver, asker, input.owner_message).await;
       let (send, lines) =
-        messages::album(&reach, receiver.data_root(), chat, &pictures, caption.clone(), asker.job)
+        messages::album(&reach, receiver.data_root(), chat, &pictures, caption.clone(), asking)
           .await
           .map_err(|why| why.to_string())?;
 
@@ -179,13 +196,14 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
         })
         .collect();
       let caption = input.caption.as_deref().map(outgoing);
+      let asking = asking(receiver, asker, input.owner_message).await;
       let send = messages::files_album(
         &reach,
         receiver.data_root(),
         chat,
         &files,
         caption.clone(),
-        asker.job,
+        asking,
         limit.as_ref(),
       )
       .await

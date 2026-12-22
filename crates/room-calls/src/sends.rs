@@ -127,6 +127,15 @@ pub struct PhotoInput {
   )]
   #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
+  /// The owner's message that asked for or allowed another room's file, by its number, as a string of digits.
+  #[serde(
+    rename = "ownerMessage",
+    default,
+    skip_serializing_if = "Option::is_none",
+    deserialize_with = "replied_number"
+  )]
+  #[schemars(schema_with = "number_schema")]
+  pub owner_message: Option<i64>,
 }
 
 /// One file of a file send.
@@ -164,6 +173,15 @@ pub struct FileInput {
   )]
   #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
+  /// The owner's message that asked for or allowed another room's file, by its number, as a string of digits.
+  #[serde(
+    rename = "ownerMessage",
+    default,
+    skip_serializing_if = "Option::is_none",
+    deserialize_with = "replied_number"
+  )]
+  #[schemars(schema_with = "number_schema")]
+  pub owner_message: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

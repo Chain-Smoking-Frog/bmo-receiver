@@ -754,7 +754,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body or query | Answers |
 |---|---|---|
-| `POST /sends` | `asker` (`room?`, `via?`, `agentName?`, `began?`, `by?`, `job`, `from?`), `tool`, `input`; the `say`, `photo`, `file`, `voice`, `sticker` and `talk` acts take an optional `replyTo`, the message in the room the send replies to | `lines`, what the act said, and `refusal` where it ended in one; `handed`, the instruction's number, where it was handed to the room's supervisor |
+| `POST /sends` | `asker` (`room?`, `via?`, `agentName?`, `began?`, `by?`, `job`, `from?`), `tool`, `input`; the `say`, `photo`, `file`, `voice`, `sticker` and `talk` acts take an optional `replyTo`, the message in the room the send replies to; `photo` and `file` take an optional `ownerMessage` (「A photo send」) | `lines`, what the act said, and `refusal` where it ended in one; `handed`, the instruction's number, where it was handed to the room's supervisor |
 | `GET /rooms/{roomId}/send-verbs` | `via` | a page of the verbs of the road a send naming `via` goes out on in the room |
 | `POST /rooms/{roomId}/words` | `account`, `name` (the account's shown name), `text`, `replyTo?`, `mentions?` (people the text names, each `{ offset, length, person }`: a span of `text` as written, in UTF-16 units, and the person's number; the spans are moved to the trimmed text, one that falls outside it or is empty is dropped, and the rest go to the room's chat services as the send's mentions), `quotedPassage?` (the part of the message `replyTo` names that the words quote, one passage; refused 400 `bad-request` without `replyTo`, a blank one is none; the row keeps it as `quotedPassage`, and a chat service that declares `quote` is handed it as the quote of its answer where it holds the message, any other has it put before the words as a block quote, one `> ` line to each line. More quotes than that one stand in `text` as block quotes of their own) | 201, `id`, the message kept |
 | `POST /rooms/{roomId}/word-files` | a form: `account`, `name`, `text?` (the caption), `replyTo?`, up to ten `file` fields, and `voice?` (`true` to send the one file as a voice note) | `id`, `sent` (each `name`, `id`), `checking`, `failed` (each `name` and `reason`, a `FileUnsent` of `docs/codes.md`) |
@@ -813,12 +813,15 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   road to fetch; a file goes from the disk it stands on, read only as the send carries it, and one with a label
   drawn into it goes as the drawn bytes. An address that is neither is refused before anything
   goes, and every picture that did not go is named with why. A picture kept in the room is filed under its
-  message (`docs/pictures.md`, 「A picture an agent sent」).
+  message (`docs/pictures.md`, 「A picture an agent sent」). A picture another room keeps is refused unless
+  `ownerMessage` names the owner's message in the asking round that asked for it or allowed it
+  (`docs/room-files.md`, 「The owner's word」).
 - **A file send** is one document, or several files as one album: each file a `path` on this machine and an
   optional `name`, with an optional `caption`. The files go to the verb the room's road declares, `document` for
   one file and `album` for several, each from the disk it stands on and read only as the send carries it
   (bmo-chat's `docs/protocol.md`, 「Files carried as parts」), never whole in the receiver's memory; a file a room's
-  folder holds goes only into that room, and a job sends none.
+  folder holds goes into another room only on the owner's word, named by `ownerMessage` as for a photo send, and a
+  job sends none.
   A file past the largest the room takes (「A route that takes files」 above) is refused before anything goes, as
   is a voice note's. Each file that went is filed under its message (`docs/room-files.md`, 「Message files」).
 - **A voice note** is an OGG/Opus file at `path`, with its `caption`, what it `said` and the `transcript` read out,
