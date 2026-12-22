@@ -18,7 +18,7 @@ use super::intake::NotTaken;
 use super::{Federation, governance, profiles, store};
 use crate::accounts;
 use crate::now_ms;
-use crate::receiver::files::Handed;
+use crate::receiver::files::{Handed, Source, placed};
 use crate::receiver::{Context, Inbound, Receiver, ownership, rows};
 use crate::roads::record;
 use crate::store::{Fault, one};
@@ -91,7 +91,7 @@ impl Handed for Opened {
   }
 
   async fn filed_at(&self, path: &Path, _spool: &Path) -> io::Result<()> {
-    tokio::fs::write(path, &self.bytes).await
+    placed(path, Source::Bytes(&self.bytes)).await
   }
 }
 

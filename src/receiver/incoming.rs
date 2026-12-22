@@ -12,7 +12,7 @@ use bmo_chat_client::{ChatFileKind, FileBody};
 use tempfile::TempPath;
 use tokio::io::AsyncWriteExt;
 
-use super::files::Handed;
+use super::files::{Handed, Source, placed};
 use crate::data_root::DataRoot;
 
 /// A file being written as it arrives: what of it has come so far.
@@ -131,10 +131,6 @@ impl Handed for Incoming {
   }
 
   async fn filed_at(&self, path: &Path, _spool: &Path) -> io::Result<()> {
-    if tokio::fs::hard_link(&self.path, path).await.is_ok() {
-      return Ok(());
-    }
-
-    tokio::fs::copy(&self.path, path).await.map(drop)
+    placed(path, Source::Linked(&self.path)).await
   }
 }

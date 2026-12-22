@@ -13,6 +13,7 @@ use receiver_policy::roads::ROADS;
 use reqwest::Client;
 
 use crate::data_root::DataRoot;
+use crate::receiver::files::{Source, placed};
 use crate::receiver::{Receiver, pictures};
 use crate::verbs::VerbError;
 use crate::{Fault, all, run};
@@ -75,7 +76,7 @@ async fn filed(data_root: &DataRoot, chat_id: i64, message_id: i64, address: &st
   let place = data_root.images().join(chat_id.to_string()).join(format!("{message_id}.jpg"));
 
   std::fs::create_dir_all(place.parent().unwrap_or(&place)).ok()?;
-  std::fs::write(&place, redrawn).ok()?;
+  placed(&place, Source::Bytes(&redrawn)).await.ok()?;
 
   Some(place.to_string_lossy().into_owned())
 }

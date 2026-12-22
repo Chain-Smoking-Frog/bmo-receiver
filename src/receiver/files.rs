@@ -6,13 +6,16 @@
 //! nobody; a file that could not be kept leaves its row, which a later hand-over of the same file fills, and the
 //! message stands.
 
+use std::fs::Permissions;
 use std::future::Future;
 use std::io;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use bmo_chat_client::{ChatFileKind, FileBody, MessageFile};
 use receiver_policy::roads::ROADS;
 use sea_orm::DatabaseConnection;
+use tokio::io::AsyncWriteExt;
 
 use super::Inbound;
 use super::pictures::{self, Keeping};
@@ -64,16 +67,57 @@ impl Handed for MessageFile {
   // is read whole into memory.
   async fn filed_at(&self, path: &Path, spool: &Path) -> io::Result<()> {
     match &self.bytes {
-      FileBody::Stored(stored) => {
-        if stored.path().starts_with(spool) && tokio::fs::hard_link(stored.path(), path).await.is_ok() {
-          return Ok(());
-        }
-
-        tokio::fs::copy(stored.path(), path).await.map(drop)
+      FileBody::Stored(stored) if stored.path().starts_with(spool) => {
+        placed(path, Source::Linked(stored.path())).await
       }
-      held => tokio::fs::write(path, held.read().await?).await,
+      FileBody::Stored(stored) => placed(path, Source::Copied(stored.path())).await,
+      held => placed(path, Source::Bytes(&held.read().await?)).await,
     }
   }
+}
+
+/// What a kept file is made from.
+pub enum Source<'a> {
+  Bytes(&'a [u8]),
+  /// A file the store owns, given a further name, or copied where it cannot be linked.
+  Linked(&'a Path),
+  /// A file that stays its holder's to change.
+  Copied(&'a Path),
+}
+
+/// The file put at `path`, in a folder that already stands: made under a name of its own beside it and renamed
+/// over it, so a file standing there is replaced and never written into, and its other names keep what they held.
+pub async fn placed(path: &Path, source: Source<'_>) -> io::Result<()> {
+  let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+  let mut names = tempfile::Builder::new();
+
+  // The mode any new file takes under the umask, where a temporary file's own would be its owner's alone.
+  names.prefix(".placing-").permissions(Permissions::from_mode(0o666));
+
+  let linked = match source {
+    Source::Linked(held) => names.make_in(folder, |name| std::fs::hard_link(held, name)).ok(),
+    Source::Bytes(_) | Source::Copied(_) => None,
+  };
+  // Dropping the name removes it where the rename left it: over another name of the same file, it moves nothing.
+  let beside = match (linked, source) {
+    (Some(linked), _) => linked.into_temp_path(),
+    (None, Source::Bytes(bytes)) => {
+      let beside = names.tempfile_in(folder)?.into_temp_path();
+
+      tokio::fs::write(&beside, bytes).await?;
+      beside
+    }
+    (None, Source::Linked(held) | Source::Copied(held)) => {
+      let (file, beside) = names.tempfile_in(folder)?.into_parts();
+      let mut file = tokio::fs::File::from_std(file);
+
+      tokio::io::copy(&mut tokio::fs::File::open(held).await?, &mut file).await?;
+      file.flush().await?;
+      beside
+    }
+  };
+
+  tokio::fs::rename(&beside, path).await
 }
 
 /// What a kept file is, as its row names it, by the type it came under: a picture, a sound, a video, or any other
@@ -162,7 +206,7 @@ async fn written(path: &Path, bytes: &[u8]) -> io::Result<()> {
     tokio::fs::create_dir_all(folder).await?;
   }
 
-  tokio::fs::write(path, bytes).await
+  placed(path, Source::Bytes(bytes)).await
 }
 
 // A file filed at `path`, its folder made where it is missing.

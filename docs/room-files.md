@@ -41,6 +41,8 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   on one disk, and the spool's name for the file goes once the receiver has done with it. Until then it stays
   readable where it arrived, for the hearing of a voice note and for the room's other providers it is carried to.
   A file a chat service hands over inline is written from memory.
+- **A kept file is never written into.** Each is made or linked under a name of its own beside its path and
+  renamed over it, so another name of a file standing there keeps what it held.
 - **A file an agent sent is kept from the send itself.** The bytes a send hands over — a file send's document
   or album, a sound, a voice note — are filed under the message the send is kept as, the way a received file
   is: a picture in the picture store (`docs/pictures.md`, 「A picture an agent sent」),
