@@ -3,7 +3,6 @@
 //! sentence for a path beyond that ground, standing or not. The refusal of a file another room keeps stays as it
 //! was, naming the room it is kept for.
 
-use std::io::Cursor;
 use std::sync::Arc;
 
 use axum::http::StatusCode;
@@ -23,6 +22,7 @@ use room_calls::reach::{OUTSIDE, Reach};
 use room_calls::sends::{Act, Asked, Asker, FileInput, FileToSend};
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::png8 as png;
 use crate::integration::common::queue::{Front, post, stood_on};
 use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, standing};
 
@@ -69,15 +69,6 @@ fn wrote(path: &std::path::Path, bytes: &[u8]) -> std::path::PathBuf {
   std::fs::write(path, bytes).unwrap();
 
   path.to_path_buf()
-}
-
-fn png() -> Vec<u8> {
-  let mut out = Cursor::new(Vec::new());
-
-  image::RgbImage::from_pixel(8, 8, image::Rgb([10, 200, 30]))
-    .write_to(&mut out, image::ImageFormat::Png)
-    .unwrap();
-  out.into_inner()
 }
 
 // The refusal a path beyond the caller's ground is answered, whether it stands, does not stand, or runs out

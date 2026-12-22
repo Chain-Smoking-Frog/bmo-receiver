@@ -13,6 +13,7 @@ use bmo_receiver::receiver::{Context, Inbound, Room, rows};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::voices;
 use crate::integration::common::queue::{added_room_by, get, post, put, stood_on};
 use crate::integration::common::units::{
   OWNER, OWNERS_ACCOUNT, StandInChat, owned_by, registration, standing, woken,
@@ -37,11 +38,6 @@ fn road() -> Arc<StandInChat> {
   road.moding(ChatVoice::BotAccount, ChatModeStanding::Active);
   road.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
   road
-}
-
-// The voice of each send the service was handed, in order.
-fn voices(road: &StandInChat) -> Vec<Option<ChatVoice>> {
-  road.sent().iter().map(|sent| sent.mode).collect()
 }
 
 #[tokio::test]

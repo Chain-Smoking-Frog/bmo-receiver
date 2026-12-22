@@ -20,6 +20,7 @@ use tempfile::TempDir;
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::until;
 use crate::integration::common::units::{OWNER, StandInChat, Standing, standing};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::handover;
@@ -141,17 +142,6 @@ async fn spoken(stood: &Stood, message: i64, person: i64) {
 
 fn told(stood: &Stood, kind: &str) -> Vec<Value> {
   stood.standing.heard.events(kind)
-}
-
-async fn until(what: &str, holds: impl Fn() -> bool) {
-  let waited = tokio::time::timeout(Duration::from_secs(20), async {
-    while !holds() {
-      tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-  })
-  .await;
-
-  assert!(waited.is_ok(), "{what} never came");
 }
 
 async fn rows(stood: &Stood) -> Vec<String> {

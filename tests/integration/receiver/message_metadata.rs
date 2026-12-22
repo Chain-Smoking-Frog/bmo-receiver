@@ -3,14 +3,12 @@
 //! an edit that carries its own and left by one that carries none, kept for no message the record does not hold,
 //! and read back unread beside the message.
 
-use std::sync::Arc;
-
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, put, stood_on};
-use crate::integration::common::units::{OWNER, StandInChat};
+use crate::integration::common::helpers::{message_bench, message_path};
+use crate::integration::common::queue::{Front, get, put};
+use crate::integration::common::units::OWNER;
 
 const ROOM: i64 = -811;
 
@@ -43,19 +41,6 @@ fn handover(_message: i64, words: &str, metadata: Option<Value>, origin: &str) -
   handed
 }
 
-async fn bench() -> (Scratch, Front, Front) {
-  let scratch = Scratch::new().await;
-  let chat = Arc::new(StandInChat::new("road-a").holding(&[ROOM]));
-  let handovers = stood_on(&scratch, OWNER, vec![chat.clone()]).await.handovers();
-  let console = stood_on(&scratch, OWNER, vec![chat]).await;
-
-  (scratch, handovers, console)
-}
-
-fn path(message: i64) -> String {
-  format!("/chat/rooms/{ROOM}/messages/{message}")
-}
-
 async fn read_back(console: &Front, room: i64, message: i64) -> Value {
   let (status, answer) = get(console, &format!("/rooms/{room}/messages/{message}/metadata")).await;
 
@@ -65,18 +50,20 @@ async fn read_back(console: &Front, room: i64, message: i64) -> Value {
 
 #[tokio::test]
 async fn a_message_and_one_carrying_a_file_keep_what_arrived_beside_them() {
-  let (scratch, handovers, console) = bench().await;
+  let (scratch, handovers, console) = message_bench(ROOM).await;
 
   assert_eq!(
-    put(&handovers, &path(1), handover(1, "said", Some(payload("said")), "live")).await.0,
+    put(&handovers, &message_path(ROOM, 1), handover(1, "said", Some(payload("said")), "live"))
+      .await
+      .0,
     StatusCode::CREATED
   );
   let mut carried = handover(2, "a file", Some(payload("a file")), "live");
 
   carried["files"] = json!([{ "id": "1", "name": "a.txt", "mime": "text/plain", "bytes": "aGk=" }]);
-  assert_eq!(put(&handovers, &path(2), carried).await.0, StatusCode::CREATED);
+  assert_eq!(put(&handovers, &message_path(ROOM, 2), carried).await.0, StatusCode::CREATED);
   assert_eq!(
-    put(&handovers, &path(3), handover(3, "plain", None, "live")).await.0,
+    put(&handovers, &message_path(ROOM, 3), handover(3, "plain", None, "live")).await.0,
     StatusCode::CREATED
   );
 
@@ -95,22 +82,30 @@ async fn a_message_and_one_carrying_a_file_keep_what_arrived_beside_them() {
 
 #[tokio::test]
 async fn an_edit_replaces_what_was_kept_and_one_carrying_none_leaves_it() {
-  let (_scratch, handovers, console) = bench().await;
+  let (_scratch, handovers, console) = message_bench(ROOM).await;
 
   assert_eq!(
-    put(&handovers, &path(1), handover(1, "said", Some(payload("said")), "live")).await.0,
+    put(&handovers, &message_path(ROOM, 1), handover(1, "said", Some(payload("said")), "live"))
+      .await
+      .0,
     StatusCode::CREATED
   );
   assert_eq!(
-    put(&handovers, &path(1), handover(1, "said again", Some(payload("said again")), "edit"))
-      .await
-      .0,
+    put(
+      &handovers,
+      &message_path(ROOM, 1),
+      handover(1, "said again", Some(payload("said again")), "edit")
+    )
+    .await
+    .0,
     StatusCode::OK,
   );
   assert_eq!(read_back(&console, ROOM, 1).await, payload("said again"));
 
   assert_eq!(
-    put(&handovers, &path(1), handover(1, "said once more", None, "edit")).await.0,
+    put(&handovers, &message_path(ROOM, 1), handover(1, "said once more", None, "edit"))
+      .await
+      .0,
     StatusCode::OK
   );
   assert_eq!(read_back(&console, ROOM, 1).await, payload("said again"));
@@ -118,12 +113,16 @@ async fn an_edit_replaces_what_was_kept_and_one_carrying_none_leaves_it() {
 
 #[tokio::test]
 async fn a_message_the_record_does_not_hold_keeps_nothing() {
-  let (scratch, handovers, console) = bench().await;
+  let (scratch, handovers, console) = message_bench(ROOM).await;
 
   assert_eq!(
-    put(&handovers, &path(5), handover(5, "never said", Some(payload("never said")), "edit"))
-      .await
-      .0,
+    put(
+      &handovers,
+      &message_path(ROOM, 5),
+      handover(5, "never said", Some(payload("never said")), "edit")
+    )
+    .await
+    .0,
     StatusCode::OK,
   );
   assert_eq!(read_back(&console, ROOM, 5).await, Value::Null);

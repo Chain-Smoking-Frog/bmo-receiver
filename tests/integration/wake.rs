@@ -22,6 +22,7 @@ use receiver_ports::web::UserNode;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::{agent_room as room, inbound, screen_picture as picture};
 
 // The reading every test below asks a room's answerers for: what a message weighs.
 const WAKE: bmo_receiver::listings::Asked = bmo_receiver::listings::Asked::Wake;
@@ -35,43 +36,11 @@ const AGENT_NUMBER: i64 = 7;
 /// A person of a group room who is not the owner.
 const MEMBER: i64 = 4242;
 
-fn room() -> Room {
-  Room {
-    identity: Some(AGENT_NUMBER),
-    private_to: None,
-    sealed: false,
-  }
-}
-
 fn owners_room() -> Room {
   Room {
     identity: Some(AGENT_NUMBER),
     private_to: Some(OWNER),
     sealed: false,
-  }
-}
-
-fn inbound(chat_id: i64, message_id: i64, sender_id: i64, text: &str) -> Inbound {
-  Inbound {
-    chat_id,
-    message_id,
-    sender_id: Some(sender_id),
-    sender_name: "tester".into(),
-    sent_at: 1_760_000_000,
-    text: text.into(),
-    image_path: None,
-    image_state: None,
-    transcript: None,
-    voice_seconds: None,
-    voice_state: None,
-    reply_to_message_id: None,
-    quoted_passage: None,
-    via: "road-a".into(),
-    mode: Some("bot-account".into()),
-    via_reader: None,
-    agents_own: None,
-    reader_account: None,
-    album: None,
   }
 }
 
@@ -158,16 +127,6 @@ async fn sent_file(
   };
 
   standing.receiver.attachment(&message, &context, room, &[file]).await.unwrap();
-}
-
-fn picture() -> MessageFile {
-  MessageFile {
-    id: "1".into(),
-    name: "screen.jpg".into(),
-    mime: "image/jpeg".into(),
-    bytes: vec![0xff, 0xd8].into(),
-    kind: None,
-  }
 }
 
 fn document() -> MessageFile {

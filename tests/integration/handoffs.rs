@@ -18,7 +18,7 @@ use bmo_receiver::chat::conversation::{Timings, Touching};
 use bmo_receiver::chat::handoff::{Asking, pending_key};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
-use bmo_receiver::receiver::{Context, Inbound, Room};
+use bmo_receiver::receiver::{Context, Inbound};
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
 use receiver_codes::SessionReason;
@@ -26,6 +26,7 @@ use receiver_ports::agency::SendAsk;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::{owners_room, timings, until_sends, worded};
 use crate::integration::common::queue::{TOKEN, post, posted_to, stood};
 use crate::integration::common::session::{StandInSession, handoff_path, writing_handoff};
 use crate::integration::common::units::{
@@ -269,14 +270,6 @@ async fn a_handoff_asked_again_within_the_span_does_not_reach_the_session_and_an
   assert_eq!(session.prompts().len(), asked, "the standing session was asked once");
 }
 
-fn owners_room() -> Room {
-  Room {
-    identity: Some(7),
-    private_to: Some(OWNER),
-    sealed: false,
-  }
-}
-
 #[tokio::test]
 async fn the_next_fresh_sessions_first_send_opens_on_the_kept_handoff_then_the_rooms_words() {
   const MISSED: &str = "words said while the handoff was under way";
@@ -360,52 +353,6 @@ async fn the_next_fresh_sessions_first_send_opens_on_the_kept_handoff_then_the_r
     None,
     "the handoff is taken once"
   );
-}
-
-// The round's timings cut to what the tests can wait on: the queue handing over at once, the working send looked
-// at often, and no window or wait running out while a test stands.
-fn timings() -> Timings {
-  Timings {
-    queue: Duration::from_millis(1),
-    window: Some(Duration::from_secs(60)),
-    look: Duration::from_millis(5),
-  }
-}
-
-// Waits, bounded, until the session has carried `wanted` sends and the round that carried them has ended.
-async fn until_sends(runner: &Runner, session: &StandInSession, wanted: usize) {
-  let waited = tokio::time::timeout(Duration::from_secs(20), async {
-    while session.prompts().len() < wanted || !runner.idle() || session.working() {
-      tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-  })
-  .await;
-
-  assert!(waited.is_ok(), "the round never ended");
-}
-
-fn worded(message_id: i64, text: &str) -> Inbound {
-  Inbound {
-    chat_id: OWNER,
-    message_id,
-    sender_id: Some(OWNER),
-    sender_name: "tester".into(),
-    sent_at: 1_760_000_000_000 + message_id,
-    text: text.into(),
-    image_path: None,
-    image_state: None,
-    transcript: None,
-    voice_seconds: None,
-    voice_state: None,
-    reply_to_message_id: None,
-    quoted_passage: None,
-    via: "road-a".into(),
-    mode: Some("bot-account".into()),
-    via_reader: None,
-    agents_own: None,
-    reader_account: None,
-    album: None,
-  }
 }
 
 // A receiver whose default answerer keeps one session across its rooms, stood with documents, a chat service

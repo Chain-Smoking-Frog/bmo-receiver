@@ -26,6 +26,7 @@ use serde_json::Value;
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::screen_picture as picture;
 use crate::integration::common::units::{
   AGENT, OWNER, SENDER, StandInChat, Standing, owned_by, registration, standing, woken,
 };
@@ -296,16 +297,6 @@ fn captioned(caption: &str) -> Context {
     spoken_text: Some(caption.to_owned()),
     carries_file: true,
     ..Context::default()
-  }
-}
-
-fn picture() -> MessageFile {
-  MessageFile {
-    id: "1".into(),
-    name: "screen.jpg".into(),
-    mime: "image/jpeg".into(),
-    bytes: vec![0xff, 0xd8].into(),
-    kind: None,
   }
 }
 

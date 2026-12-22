@@ -10,7 +10,6 @@
 //! the room's road holds, asked by that copy's number and only again by the second the row holds; and a copy the
 //! road answers as nothing is asked the second way, which is where a picture the fault lost comes back.
 
-use std::io::Cursor;
 use std::sync::Arc;
 
 use bmo_chat_client::MessageFile;
@@ -19,10 +18,10 @@ use bmo_receiver::one;
 use bmo_receiver::receiver::line_mends;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::Road;
-use image::{ImageFormat, Rgb, RgbImage};
 use receiver_client::{FillOutcome, LineMend};
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::png4 as png;
 use crate::integration::common::units::{
   AGENT, FilesAnswer, OWNER, SENDER, StandInChat, Standing, standing,
 };
@@ -42,16 +41,6 @@ const AGENT_NUMBER: i64 = -5;
 /// The number the room's chat service answered the misfiled picture under.
 const COPY: i64 = 7_700_001;
 const PICTURE_PATH: &str = "/avatars/set/agent/6167656e742d61.jpg";
-
-fn png() -> Vec<u8> {
-  let mut bytes = Cursor::new(Vec::new());
-
-  RgbImage::from_pixel(4, 4, Rgb([10, 20, 30]))
-    .write_to(&mut bytes, ImageFormat::Png)
-    .unwrap();
-
-  bytes.into_inner()
-}
 
 // One row as the fault and the honest record leave them: road, sender, the name it wears, whose agent it holds,
 // the voice it was kept in and the account that heard it.

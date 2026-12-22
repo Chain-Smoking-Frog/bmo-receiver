@@ -21,6 +21,7 @@ use receiver_ports::agency::{Rest, RestKind};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::until;
 use crate::integration::common::session::{StandInSession, no_stages};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
@@ -39,9 +40,6 @@ const GROUP: i64 = -162;
 
 /// The owner's words in his own chat, whose round the default answerer's session fails.
 const ASKED: &str = "is anyone there";
-
-/// How long a wait on what the rounds do stands before the test fails: each comes within milliseconds.
-const BOUND: Duration = Duration::from_secs(3);
 
 fn said(chat_id: i64, message_id: i64, sender: i64, text: &str) -> Inbound {
   Inbound {
@@ -73,18 +71,6 @@ fn room(private_to: Option<i64>) -> Room {
     private_to,
     sealed: false,
   }
-}
-
-// Waits, bounded, until `holds` does.
-async fn until(what: &str, holds: impl Fn() -> bool) {
-  let waited = tokio::time::timeout(BOUND, async {
-    while !holds() {
-      tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-  })
-  .await;
-
-  assert!(waited.is_ok(), "{what} never came");
 }
 
 /// The receiver's own wake and conversations over the stand-in units, with the rest standing and only the

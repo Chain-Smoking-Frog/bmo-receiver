@@ -13,6 +13,7 @@ use bmo_receiver::receiver::senders::{Matched, match_every, matched};
 use serde_json::Value;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::member;
 use crate::integration::common::queue::{Front, get, stood_on};
 use crate::integration::common::units::{OWNER, StandInChat};
 
@@ -28,14 +29,6 @@ const AGENT: i64 = 9_000_000_000_957;
 const ACCOUNT: i64 = 9_000_000_000_958;
 
 const GREEN: [u8; 3] = [30, 200, 30];
-
-fn member(person: i64, name: &str) -> ChatMember {
-  ChatMember {
-    person: Some(person),
-    name: name.to_owned(),
-    status_message: None,
-  }
-}
 
 // A front on one road that holds the room and lists its members, the room titled so the receiver holds it.
 async fn front(scratch: &Scratch, road: StandInChat, members: Vec<ChatMember>) -> Front {

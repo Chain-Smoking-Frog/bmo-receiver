@@ -56,48 +56,17 @@ use std::sync::Arc;
 
 use bmo_chat_client::{GatheredPatch, MessageFile};
 use bmo_receiver::data_root::DataRoot;
-use bmo_receiver::receiver::{Context, How, Inbound, Room};
+use bmo_receiver::receiver::{Context, How, Inbound};
 use receiver_policy::commands::COMMANDS;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::{agent_room as room, inbound};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, SENDER, StandInChat, Standing, Woken, standing,
 };
 
 /// The agent's number in the rooms of these tests.
 const AGENT_NUMBER: i64 = 7;
-
-fn room() -> Room {
-  Room {
-    identity: Some(AGENT_NUMBER),
-    private_to: None,
-    sealed: false,
-  }
-}
-
-fn inbound(chat_id: i64, message_id: i64, sender_id: i64, text: &str) -> Inbound {
-  Inbound {
-    chat_id,
-    message_id,
-    sender_id: Some(sender_id),
-    sender_name: "tester".into(),
-    sent_at: 1_760_000_000,
-    text: text.into(),
-    image_path: None,
-    image_state: None,
-    transcript: None,
-    voice_seconds: None,
-    voice_state: None,
-    reply_to_message_id: None,
-    quoted_passage: None,
-    via: "road-a".into(),
-    mode: Some("bot-account".into()),
-    via_reader: None,
-    agents_own: None,
-    reader_account: None,
-    album: None,
-  }
-}
 
 // A receiver over a scratch database and data root of its own, reaching one chat service that holds the rooms.
 async fn stood(rooms: &[i64]) -> (Scratch, tempfile::TempDir, Standing) {

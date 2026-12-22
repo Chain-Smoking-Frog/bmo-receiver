@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::cache::{CacheState, Route, expired, set_active_route, state_key};
-use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::instructions::{Cause, Queued, Rooms, deliver_pending, queue};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::touch::{TouchOutcome, touch};
@@ -22,6 +21,7 @@ use receiver_ports::gate::SituationEvent;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::timings;
 use crate::integration::common::session::{StandInSession, writing_handoff};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
@@ -59,14 +59,6 @@ fn agent_standing(scratch: &Scratch, data: &std::path::Path, session: &Arc<Stand
   standing.agency.registering(vec![agent]);
   standing.agency.carrying_on(session.clone());
   standing
-}
-
-fn timings() -> Timings {
-  Timings {
-    queue: Duration::from_millis(1),
-    window: Some(Duration::from_secs(60)),
-    look: Duration::from_millis(5),
-  }
 }
 
 /// Rooms that record each row handed to them and stand no conversation.

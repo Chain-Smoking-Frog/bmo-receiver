@@ -4,42 +4,21 @@
 //! each row asked once, its outcome recorded; a pass bounded, newest first, a dry run asking nothing; a road that
 //! cannot be reached ending the pass with nothing recorded; and a room whose road does not fetch files refused.
 
-use std::io::Cursor;
 use std::sync::Arc;
 
-use bmo_chat_client::{ErrorCode, MessageFile};
+use bmo_chat_client::ErrorCode;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::file_fills::{self, FillRefused};
 use bmo_receiver::receiver::rows;
 use bmo_receiver::{all, one};
-use image::{ImageFormat, Rgb, RgbImage};
 use receiver_client::{FileFill, FillOutcome};
 use receiver_codes::FileFillRefusal;
 use receiver_policy::roads::ROADS;
 
 use super::inbound;
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::{attached as file, png4 as png};
 use crate::integration::common::units::{FilesAnswer, StandInChat, Standing, standing};
-
-fn png() -> Vec<u8> {
-  let mut bytes = Cursor::new(Vec::new());
-
-  RgbImage::from_pixel(4, 4, Rgb([10, 20, 30]))
-    .write_to(&mut bytes, ImageFormat::Png)
-    .unwrap();
-
-  bytes.into_inner()
-}
-
-fn file(id: &str, name: &str, mime: &str, bytes: Vec<u8>) -> MessageFile {
-  MessageFile {
-    id: id.into(),
-    name: name.into(),
-    mime: mime.into(),
-    bytes: bytes.into(),
-    kind: None,
-  }
-}
 
 async fn stood(room: i64, chat: StandInChat) -> (Scratch, tempfile::TempDir, Standing, Arc<StandInChat>) {
   let scratch = Scratch::new().await;

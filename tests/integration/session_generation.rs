@@ -8,16 +8,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
-use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::generation::{self, Standing};
 use bmo_receiver::chat::handoff::pending_key;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
-use bmo_receiver::receiver::{Context, Inbound, Room};
+use bmo_receiver::receiver::{Context, Room};
 use bmo_receiver::store::settings;
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::{a_group, owners_room, said_in as said, timings, until};
 use crate::integration::common::session::{StandInSession, no_stages, session_words};
 use crate::integration::common::units::{
   ADDRESS, AGENT, BRAIN, OWNER, StandInChat, Standing as StandingUnits, deployment, registration, unrun,
@@ -34,65 +34,6 @@ const UNIFIED_SESSION: &str = "agent-a@agent";
 const OTHER: i64 = -7;
 
 const ANSWER: &str = "Here is what was asked.";
-
-fn owners_room() -> Room {
-  Room {
-    identity: Some(7),
-    private_to: Some(OWNER),
-    sealed: false,
-  }
-}
-
-fn a_group() -> Room {
-  Room {
-    identity: None,
-    private_to: None,
-    sealed: false,
-  }
-}
-
-fn said(chat_id: i64, message_id: i64, text: &str) -> Inbound {
-  Inbound {
-    chat_id,
-    message_id,
-    sender_id: Some(OWNER),
-    sender_name: "tester".into(),
-    sent_at: 1_760_000_000 + message_id,
-    text: text.into(),
-    image_path: None,
-    image_state: None,
-    transcript: None,
-    voice_seconds: None,
-    voice_state: None,
-    reply_to_message_id: None,
-    quoted_passage: None,
-    via: "road-a".into(),
-    mode: Some("bot-account".into()),
-    via_reader: None,
-    agents_own: None,
-    reader_account: None,
-    album: None,
-  }
-}
-
-fn timings() -> Timings {
-  Timings {
-    queue: Duration::from_millis(1),
-    window: Some(Duration::from_secs(60)),
-    look: Duration::from_millis(5),
-  }
-}
-
-async fn until(what: &str, holds: impl Fn() -> bool) {
-  let waited = tokio::time::timeout(Duration::from_secs(20), async {
-    while !holds() {
-      tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-  })
-  .await;
-
-  assert!(waited.is_ok(), "{what} never came");
-}
 
 /// The owner's chat with the default answerer's conversations standing on the stand-in units, its session answering
 /// as the test scripts it.

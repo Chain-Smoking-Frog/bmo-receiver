@@ -31,6 +31,7 @@ use receiver_ports::agency::{Agent, Said};
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::{owner_said as said, owners_room, timings, until};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
   ADDRESS, AGENT, BRAIN, OWNER, OWNERS_ACCOUNT, ROUND_RUN, StandInChat, Standing, deployment, owned_by,
@@ -47,61 +48,6 @@ const TOKEN: &str = "the-token";
 
 const FIRST: &str = "the first words";
 const LATER: &str = "words said while the send works";
-
-// The owner's private chat, the room every round of these tests runs in.
-fn owners_room() -> Room {
-  Room {
-    identity: Some(7),
-    private_to: Some(OWNER),
-    sealed: false,
-  }
-}
-
-fn said(message_id: i64, text: &str) -> Inbound {
-  Inbound {
-    chat_id: OWNER,
-    message_id,
-    sender_id: Some(OWNER),
-    sender_name: "tester".into(),
-    sent_at: 1_760_000_000 + message_id,
-    text: text.into(),
-    image_path: None,
-    image_state: None,
-    transcript: None,
-    voice_seconds: None,
-    voice_state: None,
-    reply_to_message_id: None,
-    quoted_passage: None,
-    via: "road-a".into(),
-    mode: Some("bot-account".into()),
-    via_reader: None,
-    agents_own: None,
-    reader_account: None,
-    album: None,
-  }
-}
-
-// The round's timings cut to what the tests can wait on: the queue handing over at once, the working send
-// looked at often, and no window or wait running out while a test stands.
-fn timings() -> Timings {
-  Timings {
-    queue: Duration::from_millis(1),
-    window: Some(Duration::from_secs(60)),
-    look: Duration::from_millis(5),
-  }
-}
-
-// Waits, bounded, until `holds` does.
-async fn until(what: &str, holds: impl Fn() -> bool) {
-  let waited = tokio::time::timeout(Duration::from_secs(20), async {
-    while !holds() {
-      tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-  })
-  .await;
-
-  assert!(waited.is_ok(), "{what} never came");
-}
 
 /// A round of the owner's chat, standing on the receiver's own conversations and the stand-in units, whose
 /// session holds its first send working until words said meanwhile are waiting in the room.

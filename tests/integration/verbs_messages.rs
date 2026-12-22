@@ -1,7 +1,6 @@
 //! The sends of the receiver's verbs over a scratch database (docs/messages.md): the acts on a message, a room's
 //! file kept to its room, pictures and files carried with no caption, and the record's own acts.
 
-use std::io::Cursor;
 use std::sync::Arc;
 
 use bmo_chat_client::{
@@ -20,6 +19,7 @@ use bmo_receiver::verbs::sends::{Sends, verb_refusal};
 use room_calls::reach::Reach;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::png8 as png;
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, SENDER, StandInChat, registration, standing,
 };
@@ -158,15 +158,6 @@ async fn road_standing(
   let sends = Sends::new(standing.receiver.clone(), None, None);
 
   (scratch, road, root, data, sends)
-}
-
-fn png() -> Vec<u8> {
-  let mut out = Cursor::new(Vec::new());
-
-  image::RgbImage::from_pixel(8, 8, image::Rgb([10, 200, 30]))
-    .write_to(&mut out, image::ImageFormat::Png)
-    .unwrap();
-  out.into_inner()
 }
 
 #[tokio::test]

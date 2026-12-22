@@ -9,13 +9,13 @@ use std::sync::Arc;
 
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
-use bmo_chat_client::{ChatAccountWay, ChatMessengerAccount};
 use bmo_receiver::receiver::handover::routes;
 use bmo_receiver::roads::added;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::on_node;
 use crate::integration::common::queue::{Front, get, put, stood_on, stood_waking};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, SENDER, StandInChat, registration,
@@ -38,14 +38,6 @@ const DIRECT: i64 = -700;
 const GROUP: i64 = -701;
 /// The friend's number in the service's people space.
 const FRIEND: i64 = 88;
-
-fn on_node(node: &str) -> ChatMessengerAccount {
-  ChatMessengerAccount {
-    mode: ChatAccountWay::Node,
-    handle: None,
-    node: Some(node.to_owned()),
-  }
-}
 
 // A service that hands rooms over, a person who set their account on it, and another account that set one too.
 async fn front(scratch: &Scratch) -> Front {

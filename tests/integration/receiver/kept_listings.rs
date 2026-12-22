@@ -19,6 +19,7 @@ use bmo_receiver::roads::{Road, providers};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::member;
 use crate::integration::common::queue::{Front, get, stood_keeping_for};
 use crate::integration::common::units::{StandInChat, registration};
 
@@ -42,14 +43,6 @@ fn spans() -> Spans {
     first: Duration::from_millis(120),
     failed: Duration::from_millis(80),
     stale: Duration::from_secs(30),
-  }
-}
-
-fn member(person: i64, name: &str) -> ChatMember {
-  ChatMember {
-    person: Some(person),
-    name: name.to_owned(),
-    status_message: None,
   }
 }
 

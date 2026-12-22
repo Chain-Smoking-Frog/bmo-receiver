@@ -10,26 +10,17 @@ use bmo_chat_client::{
   ChatCapability, ChatReceiver, Deletion, ErrorCode, MessageReads, PersonReactions, ReactionChange,
   ReadChange,
 };
-use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::Room;
 use bmo_receiver::roads::Road;
 use serde_json::{Value, json};
 
 use super::inbound;
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::stood_holding;
 use crate::integration::common::queue::{Front, get, put, stood_on};
-use crate::integration::common::units::{OWNER, StandInChat, Standing, standing};
+use crate::integration::common::units::{OWNER, StandInChat, Standing};
 
 const ROOM: i64 = -121;
-
-async fn stood() -> (Scratch, tempfile::TempDir, Standing) {
-  let scratch = Scratch::new().await;
-  let data = tempfile::tempdir().unwrap();
-  let chat = Arc::new(StandInChat::new("road-a").holding(&[ROOM]));
-  let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![chat]);
-
-  (scratch, data, standing)
-}
 
 async fn said(standing: &Standing, message_id: i64, text: &str) {
   standing
@@ -66,7 +57,7 @@ async fn reactions(scratch: &Scratch, message_id: i64) -> Vec<String> {
 
 #[tokio::test]
 async fn a_reaction_change_sets_each_listed_persons_reaction_and_a_whole_one_takes_the_rest_off() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
 
   said(&standing, 1, "words").await;
   standing
@@ -106,7 +97,7 @@ async fn a_reaction_change_sets_each_listed_persons_reaction_and_a_whole_one_tak
 
 #[tokio::test]
 async fn a_message_deleted_on_the_platform_is_marked_and_keeps_its_words() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
 
   said(&standing, 2, "the words that went").await;
   standing
@@ -132,7 +123,7 @@ async fn a_message_deleted_on_the_platform_is_marked_and_keeps_its_words() {
 
 #[tokio::test]
 async fn a_message_known_by_another_number_is_found_by_who_sent_it_and_when() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
   let sent = inbound(ROOM, 3, 55, "said once");
 
   said(&standing, 3, "said once").await;
@@ -185,7 +176,7 @@ async fn read_count(standing: &Standing, telling: &[&str], message_id: i64) -> O
 
 #[tokio::test]
 async fn a_read_count_stands_newest_per_service_and_every_services_are_counted_together() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
 
   let telling = ["road-a", "road-b"];
 
@@ -264,7 +255,7 @@ async fn a_private_rooms_message_counts_the_records_own_mark_and_none_of_its_ser
 
 #[tokio::test]
 async fn a_read_count_named_by_the_number_a_service_gave_its_copy_counts_the_kept_message() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
 
   said(&standing, 5, "carried there").await;
   scratch

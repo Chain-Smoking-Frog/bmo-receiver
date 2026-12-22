@@ -3,9 +3,10 @@
 //! as the agent the room keeps under its number, else as the default answerer.
 
 use bmo_receiver::receiver::wake::agents::{tag_beginning, untagged, words_untagged};
-use bmo_receiver::receiver::{Context, Inbound, Room};
+use bmo_receiver::receiver::{Context, Inbound};
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::agent_room as room;
 use crate::integration::common::units::{AGENT, SENDER, StandInChat, registration, standing};
 
 const AGENT_NUMBER: i64 = 7;
@@ -35,14 +36,6 @@ fn line(message_id: i64, text: &str) -> Inbound {
     agents_own: None,
     reader_account: None,
     album: None,
-  }
-}
-
-fn room() -> Room {
-  Room {
-    identity: Some(AGENT_NUMBER),
-    private_to: None,
-    sealed: false,
   }
 }
 

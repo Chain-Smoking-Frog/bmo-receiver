@@ -5,18 +5,13 @@
 
 use std::sync::Arc;
 
-use axum::{
-  Router,
-  body::{Body, to_bytes},
-  extract::Request,
-  http::StatusCode,
-};
+use axum::http::StatusCode;
 use bmo_chat_client::{ChatModeStanding, ChatVoice};
-use serde_json::{Value, json};
+use serde_json::json;
 use tempfile::TempDir;
-use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::asked;
 use crate::integration::common::queue::as_console;
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, SENDER, StandInChat, Standing, registration, standing, woken,
@@ -101,18 +96,6 @@ async fn heard(standing: &Standing, message: Inbound) {
   let room = standing.receiver.roads().room_facts(message.chat_id).await.unwrap();
 
   standing.receiver.message(&message, &Context::default(), room).await.unwrap();
-}
-
-async fn asked(port: &Router, path: &str, body: Value) -> (StatusCode, Value) {
-  let request = Request::post(path)
-    .header("authorization", format!("Bearer {TOKEN}"))
-    .body(Body::from(body.to_string()))
-    .unwrap();
-  let answer = port.clone().oneshot(request).await.unwrap();
-  let status = answer.status();
-  let written = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
-
-  (status, serde_json::from_slice(&written).unwrap_or(Value::Null))
 }
 
 #[tokio::test]

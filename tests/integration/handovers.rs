@@ -12,16 +12,16 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::cache::force_key;
-use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::fold::handover_of;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
-use bmo_receiver::receiver::{Context, Inbound, Room};
+use bmo_receiver::receiver::Context;
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::{owners_room, timings, until_sends, worded};
 use crate::integration::common::queue::{TOKEN, post, posted_to, stood};
 use crate::integration::common::session::{StandInSession, handoff_path, writing_handoff};
 use crate::integration::common::units::{
@@ -76,48 +76,6 @@ async fn the_route_writes_the_word_with_the_reason_asked_and_runs_no_send() {
   assert_eq!(settings::get(scratch.db(), &force_key("agent-b")).await.unwrap(), None);
 }
 
-fn owners_room() -> Room {
-  Room {
-    identity: Some(7),
-    private_to: Some(OWNER),
-    sealed: false,
-  }
-}
-
-fn worded(message_id: i64, text: &str) -> Inbound {
-  Inbound {
-    chat_id: OWNER,
-    message_id,
-    sender_id: Some(OWNER),
-    sender_name: "tester".into(),
-    sent_at: 1_760_000_000_000 + message_id,
-    text: text.into(),
-    image_path: None,
-    image_state: None,
-    transcript: None,
-    voice_seconds: None,
-    voice_state: None,
-    reply_to_message_id: None,
-    quoted_passage: None,
-    via: "road-a".into(),
-    mode: Some("bot-account".into()),
-    via_reader: None,
-    agents_own: None,
-    reader_account: None,
-    album: None,
-  }
-}
-
-// The round's timings cut to what the tests can wait on: the queue handing over at once, the working send looked
-// at often, and no window or wait running out while a test stands.
-fn timings() -> Timings {
-  Timings {
-    queue: Duration::from_millis(1),
-    window: Some(Duration::from_secs(60)),
-    look: Duration::from_millis(5),
-  }
-}
-
 // The configuration the verb reads, naming the receiver stood on `listen` and neutral units it never reaches: a
 // handover asks the receiver alone.
 fn settings_file(listen: &str, database: &str, data_root: &Path) -> String {
@@ -165,18 +123,6 @@ async fn listening(app: axum::Router) -> String {
   });
 
   address
-}
-
-// Waits, bounded, until the session has carried `wanted` sends and the round that carried them has ended.
-async fn until_sends(runner: &Runner, session: &StandInSession, wanted: usize) {
-  let waited = tokio::time::timeout(Duration::from_secs(20), async {
-    while session.prompts().len() < wanted || !runner.idle() || session.working() {
-      tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-  })
-  .await;
-
-  assert!(waited.is_ok(), "the round never ended");
 }
 
 // A receiver whose default answerer keeps one session across its rooms, stood with documents, a chat service

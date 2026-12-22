@@ -18,7 +18,7 @@ use bmo_receiver::chat::briefing::{line_opening, speak_summary};
 use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
-use bmo_receiver::receiver::{Context, Inbound, Room};
+use bmo_receiver::receiver::{Context, Inbound};
 use bmo_receiver::routes::routes;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
@@ -29,6 +29,7 @@ use tempfile::tempdir;
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::{owners_room, until};
 use crate::integration::common::queue::{Front, get, post, put, stood};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
@@ -296,17 +297,6 @@ async fn a_lines_full_reading_is_launched_once_then_answered_as_it_stands_and_re
   assert_eq!(relaunched.text, "The backup finished. Nothing else changed.");
 }
 
-async fn until(what: &str, holds: impl Fn() -> bool) {
-  let waited = tokio::time::timeout(Duration::from_secs(20), async {
-    while !holds() {
-      tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-  })
-  .await;
-
-  assert!(waited.is_ok(), "{what} never came");
-}
-
 #[test]
 fn a_line_opens_on_its_first_sentence_or_its_first_two_where_the_first_is_short() {
   assert_eq!(line_opening("Done! More below.\nAnd more."), "Done! More below.");
@@ -314,14 +304,6 @@ fn a_line_opens_on_its_first_sentence_or_its_first_two_where_the_first_is_short(
     line_opening("The nightly backup of every disk on the machine finished. Nothing else changed."),
     "The nightly backup of every disk on the machine finished."
   );
-}
-
-fn owners_room() -> Room {
-  Room {
-    identity: Some(7),
-    private_to: Some(OWNER),
-    sealed: false,
-  }
 }
 
 struct Owner {

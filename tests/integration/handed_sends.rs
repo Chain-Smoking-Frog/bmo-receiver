@@ -6,19 +6,14 @@
 
 use std::sync::Arc;
 
-use axum::{
-  Router,
-  body::{Body, to_bytes},
-  extract::Request,
-  http::StatusCode,
-};
+use axum::{Router, http::StatusCode};
 use sea_orm::ConnectionTrait;
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::alone::alone;
+use crate::integration::common::helpers::asked;
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, SENDER, StandInChat, Standing, registration, standing,
 };
@@ -59,18 +54,6 @@ async fn stood_answering(also_answered: &[i64]) -> (Scratch, Router, Arc<StandIn
   let port = routes(standing.receiver.clone(), TOKEN);
 
   (scratch, port, road, standing, data)
-}
-
-async fn asked(port: &Router, path: &str, body: Value) -> (StatusCode, Value) {
-  let request = Request::post(path)
-    .header("authorization", format!("Bearer {TOKEN}"))
-    .body(Body::from(body.to_string()))
-    .unwrap();
-  let answer = port.clone().oneshot(request).await.unwrap();
-  let status = answer.status();
-  let written = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
-
-  (status, serde_json::from_slice(&written).unwrap_or(Value::Null))
 }
 
 fn say(asker: Value, text: &str) -> Value {

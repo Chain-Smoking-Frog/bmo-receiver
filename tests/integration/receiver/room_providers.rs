@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use axum::{Router, body::Body, extract::Request, http::StatusCode};
+use axum::{Router, http::StatusCode};
 use bmo_chat_client::{
   ChatAccountWay, ChatMessengerAccount, ChatModeStanding, ChatSend, ChatSent, ChatVoice,
 };
@@ -14,10 +14,10 @@ use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::roads::Road;
 use bmo_receiver::roads::providers::{self, Carried, Delivery, SaidBy};
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, TOKEN, get, post, put, read, stood_on};
+use crate::integration::common::helpers::{hand_message, voices};
+use crate::integration::common::queue::{Front, TOKEN, get, post, put, stood_on};
 use crate::integration::common::units::{
   OWNER, OWNERS_ACCOUNT as OWNERS, StandInChat, owned_by, registration,
 };
@@ -52,17 +52,6 @@ async fn declaring(
 // The chat services' hand-over routes over the same receiver.
 fn handovers(front: &Front) -> Router {
   bmo_receiver::receiver::handover::routes(front.receiver(), TOKEN)
-}
-
-// A message handed over on those routes; the status answered.
-async fn hand(routes: &Router, message: i64, body: Value) -> StatusCode {
-  let asked = Request::put(format!("/chat/rooms/{ROOM}/messages/{message}"))
-    .header("authorization", format!("Bearer {TOKEN}"))
-    .header("content-type", "application/json")
-    .body(Body::from(body.to_string()))
-    .unwrap();
-
-  read(routes.clone().oneshot(asked).await.unwrap()).await.0
 }
 
 // A message the chat service hands over, said live in the room.
@@ -151,7 +140,10 @@ async fn a_kept_message_goes_to_every_provider_of_its_room_but_the_ones_it_stand
   assert_eq!(sent[0].mode, None);
 
   // A message the service handed over already stands there, and the record holds it by being the archive.
-  assert_eq!(hand(&handovers(&front), 5, handed("said there", None)).await, StatusCode::CREATED);
+  assert_eq!(
+    hand_message(&handovers(&front), ROOM, 5, handed("said there", None)).await,
+    StatusCode::CREATED
+  );
   assert_eq!(road.sent().len(), 1, "nothing goes back to the road a message came in on");
 
   // A copy the road already carried is not carried to it again.
@@ -196,9 +188,9 @@ async fn a_providers_echo_of_a_carried_message_is_the_message_already_kept() {
   let routes = handovers(&front);
 
   // The service's copy under the number it gave the send, and one naming the send's tag.
-  let by_number = hand(&routes, 900, handed("From the console.", None)).await;
-  let by_tag = hand(&routes, 901, handed("From the console.", Some(&tag))).await;
-  let other = hand(&routes, 902, handed("Another line.", None)).await;
+  let by_number = hand_message(&routes, ROOM, 900, handed("From the console.", None)).await;
+  let by_tag = hand_message(&routes, ROOM, 901, handed("From the console.", Some(&tag))).await;
+  let other = hand_message(&routes, ROOM, 902, handed("Another line.", None)).await;
 
   assert_eq!((by_number, by_tag, other), (StatusCode::OK, StatusCode::OK, StatusCode::CREATED));
   assert_eq!(
@@ -244,7 +236,7 @@ async fn a_message_sent_under_no_number_stands_under_the_one_its_echo_tells() {
   let tag = road.sent()[0].tag.clone().unwrap();
 
   assert_eq!(
-    hand(&handovers(&front), 900, handed("From the console.", Some(&tag))).await,
+    hand_message(&handovers(&front), ROOM, 900, handed("From the console.", Some(&tag))).await,
     StatusCode::OK
   );
   assert_eq!(
@@ -292,7 +284,10 @@ async fn a_message_a_provider_hands_over_names_no_agent_or_voice() {
   let scratch = Scratch::new().await;
   let (front, _road) = front(&scratch).await;
 
-  assert_eq!(hand(&handovers(&front), 5, handed("said in the room", None)).await, StatusCode::CREATED);
+  assert_eq!(
+    hand_message(&handovers(&front), ROOM, 5, handed("said in the room", None)).await,
+    StatusCode::CREATED
+  );
   assert_eq!(
     voiced(&scratch, 5).await,
     "∅|∅",
@@ -322,7 +317,7 @@ async fn a_providers_echo_of_the_receivers_own_send_keeps_the_sends_agent_and_vo
   // The road hands that send back: it is the message already kept, de-duplicated and kept no second time, so
   // the fields the send was archived with still stand.
   assert_eq!(
-    hand(&handovers(&front), 77, handed("answered as the owner", None)).await,
+    hand_message(&handovers(&front), ROOM, 77, handed("answered as the owner", None)).await,
     StatusCode::OK
   );
   assert_eq!(
@@ -381,7 +376,10 @@ async fn a_chosen_list_rules_both_ways_and_names_the_rooms_own_road() {
   );
 
   // What the detached road hands over is not taken, and nothing of the room goes out on it.
-  assert_ne!(hand(&routes, 6, handed("said on the detached road", None)).await, StatusCode::CREATED);
+  assert_ne!(
+    hand_message(&routes, ROOM, 6, handed("said on the detached road", None)).await,
+    StatusCode::CREATED
+  );
   assert!(kept(6).await.is_empty(), "a message a detached road hands over is not kept");
 
   receiver.speech().say(ROOM, "a notice for the room").await.unwrap();
@@ -394,7 +392,10 @@ async fn a_chosen_list_rules_both_ways_and_names_the_rooms_own_road() {
   // Attached again, the road is heard and carried to, and it is the room's own road once it is first.
   put(&front, "/rooms/-100/providers", json!({ "providers": ["road-a", "record"] })).await;
 
-  assert_eq!(hand(&routes, 7, handed("said on the road again", None)).await, StatusCode::CREATED);
+  assert_eq!(
+    hand_message(&routes, ROOM, 7, handed("said on the road again", None)).await,
+    StatusCode::CREATED
+  );
   assert_eq!(kept(7).await, vec!["said on the road again".to_owned()]);
   assert_eq!(roads.own(ROOM).await.unwrap(), Some(Road::Service("road-a".to_owned())));
 }
@@ -545,7 +546,7 @@ async fn a_reply_to_the_services_copy_of_a_line_the_record_numbered_answers_that
 
   reply["replyToMessageId"] = json!(900);
 
-  assert!(hand(&routes, 901, reply).await.is_success());
+  assert!(hand_message(&routes, ROOM, 901, reply).await.is_success());
   assert_eq!(
     scratch
       .texts(r#"SELECT "reply_to_message_id"::text FROM "messages" WHERE "chat_id" = -100 AND "message_id" = 901"#)
@@ -592,11 +593,6 @@ async fn an_answer_goes_out_unfolded_and_keeps_its_words() {
     ],
     "an answer goes out unfolded however long it runs"
   );
-}
-
-// The voice of each send the room's chat service was handed, in order.
-fn voices(road: &StandInChat) -> Vec<Option<ChatVoice>> {
-  road.sent().iter().map(|sent| sent.mode).collect()
 }
 
 #[tokio::test]
@@ -826,7 +822,7 @@ async fn words_a_service_hands_over_go_on_in_the_account_of_the_person_who_said_
     let mut said = handed("hello", None);
 
     said["senderId"] = json!(sender);
-    assert_eq!(hand(&handovers(&front), message, said).await, StatusCode::CREATED);
+    assert_eq!(hand_message(&handovers(&front), ROOM, message, said).await, StatusCode::CREATED);
   }
 
   let carried: Vec<(Option<ChatVoice>, Option<i64>)> =

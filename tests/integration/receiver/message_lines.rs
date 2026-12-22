@@ -4,14 +4,11 @@
 //! served back so, every field standing as it was written; a message handed over with no line stays anyone's
 //! words.
 
-use std::sync::Arc;
-
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, put, stood_on};
-use crate::integration::common::units::{OWNER, StandInChat};
+use crate::integration::common::helpers::message_bench;
+use crate::integration::common::queue::{Front, get, put};
 
 const ROOM: i64 = -812;
 
@@ -39,15 +36,6 @@ fn handover(origin: &str, sender_id: i64, words: &str, line: Option<Value>) -> V
   handed
 }
 
-async fn bench() -> (Scratch, Front, Front) {
-  let scratch = Scratch::new().await;
-  let chat = Arc::new(StandInChat::new("road-a").holding(&[ROOM]));
-  let handovers = stood_on(&scratch, OWNER, vec![chat.clone()]).await.handovers();
-  let console = stood_on(&scratch, OWNER, vec![chat]).await;
-
-  (scratch, handovers, console)
-}
-
 // A hand-over taken: a message said live is created, one read back from the past is held.
 async fn handed(handovers: &Front, message: i64, body: Value) {
   let created = body["origin"] == "live";
@@ -66,7 +54,7 @@ async fn served(console: &Front, message: i64) -> (Value, Value, Value) {
 
 #[tokio::test]
 async fn people_joining_and_a_person_leaving_are_served_back_as_fixed_lines_and_words_as_words() {
-  let (_scratch, handovers, console) = bench().await;
+  let (_scratch, handovers, console) = message_bench(ROOM).await;
   let joined = json!({
     "code": "people-joined",
     "fields": { "people": [person(43, "A newcomer"), person(44, "Another newcomer")], "by": person(42, "A host") },
@@ -92,7 +80,7 @@ async fn people_joining_and_a_person_leaving_are_served_back_as_fixed_lines_and_
 
 #[tokio::test]
 async fn a_line_read_back_from_the_past_is_kept_as_one_whatever_its_code() {
-  let (_scratch, handovers, console) = bench().await;
+  let (_scratch, handovers, console) = message_bench(ROOM).await;
   let unknown = json!({ "code": "no-such-line", "fields": { "count": 3, "note": "as it came" } });
 
   handed(&handovers, 4, handover("history", 42, "something happened", Some(unknown.clone()))).await;
@@ -102,7 +90,7 @@ async fn a_line_read_back_from_the_past_is_kept_as_one_whatever_its_code() {
 
 #[tokio::test]
 async fn a_lines_fields_stand_as_they_were_written() {
-  let (_scratch, handovers, console) = bench().await;
+  let (_scratch, handovers, console) = message_bench(ROOM).await;
   // Assembled at run time, so no tracked file holds a secret-shaped value (docs/PERSONAL-DATA.md).
   let name = format!("named {}{}", "sk", "-abcdefghijklmnopqrstuvwx");
   let left = json!({ "code": "person-left", "fields": { "person": person(43, &name) } });

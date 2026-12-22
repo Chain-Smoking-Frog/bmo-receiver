@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bmo_chat_client::{
-  AttachedQuery, ChatAccountWay, ChatCapability, ChatMessengerAccount, ChatModeStanding, ChatSend,
-  ChatSendRequest, ChatSticker, ChatVerb, ChatVoice, FileBody, FileItem,
+  AttachedQuery, ChatCapability, ChatMessengerAccount, ChatModeStanding, ChatSend, ChatSendRequest,
+  ChatSticker, ChatVerb, ChatVoice, FileBody, FileItem,
 };
 use bmo_receiver::chat::reply::voice_of;
 use bmo_receiver::receiver::chain::Messengers;
@@ -20,20 +20,13 @@ use receiver_ports::chat::{Chat, ChatServices};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::on_node;
 use crate::integration::common::queue::{Front, TOKEN, get, keyed, post, stood_on};
 use crate::integration::common::units::{OWNER, OWNERS_ACCOUNT, StandInChat, StandInWeb, registration};
 
 const ROAD: &str = "chat-a";
 const ROOM: i64 = -810;
 const ANOTHER: i64 = 1;
-
-fn on_node(node: &str) -> ChatMessengerAccount {
-  ChatMessengerAccount {
-    mode: ChatAccountWay::Node,
-    handle: None,
-    node: Some(node.to_owned()),
-  }
-}
 
 // The roads to one chat service, reading people's messenger accounts from `web`.
 fn roads(chat: &Arc<StandInChat>, web: &Arc<StandInWeb>) -> Roads {

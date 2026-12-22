@@ -5,13 +5,13 @@
 
 use std::sync::Arc;
 
-use axum::{Router, body::Body, extract::Request, http::StatusCode};
+use axum::http::StatusCode;
 use bmo_chat_client::ChatSend;
-use serde_json::{Value, json};
-use tower::ServiceExt;
+use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, TOKEN, get, post, put, read, stood_on};
+use crate::integration::common::helpers::hand_message;
+use crate::integration::common::queue::{Front, TOKEN, get, post, put, stood_on};
 use crate::integration::common::units::{OWNER, OWNERS_ACCOUNT, StandInChat};
 
 const ROOM: i64 = -120;
@@ -38,17 +38,6 @@ async fn front(scratch: &Scratch) -> (Front, Arc<StandInChat>, Arc<StandInChat>)
   put(&front, "/rooms/-120/providers", json!({ "providers": ["road-a", "road-b"] })).await;
 
   (front, a, b)
-}
-
-// A message handed over on the chat services' routes; the status answered.
-async fn hand(routes: &Router, message: i64, body: Value) -> StatusCode {
-  let asked = Request::put(format!("/chat/rooms/{ROOM}/messages/{message}"))
-    .header("authorization", format!("Bearer {TOKEN}"))
-    .header("content-type", "application/json")
-    .body(Body::from(body.to_string()))
-    .unwrap();
-
-  read(routes.clone().oneshot(asked).await.unwrap()).await.0
 }
 
 // The words each send to a road carried.
@@ -83,7 +72,7 @@ async fn a_secret_shaped_value_a_chat_service_hands_over_stands_as_written() {
     "room": {},
   });
 
-  assert_eq!(hand(&routes, 5, handed).await, StatusCode::CREATED);
+  assert_eq!(hand_message(&routes, ROOM, 5, handed).await, StatusCode::CREATED);
   assert_eq!(
     scratch
       .texts(r#"SELECT "text" FROM "messages" WHERE "chat_id" = -120 AND "message_id" = 5"#)
@@ -112,7 +101,7 @@ async fn a_secret_shaped_value_a_chat_service_hands_over_stands_as_written() {
     "room": {},
   });
 
-  hand(&routes, 5, edit).await;
+  hand_message(&routes, ROOM, 5, edit).await;
   assert_eq!(
     scratch
       .texts(r#"SELECT "text" FROM "messages" WHERE "chat_id" = -120 AND "message_id" = 5"#)

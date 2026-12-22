@@ -28,19 +28,11 @@ use serde_json::{Value, json};
 
 use super::inbound;
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::{attached as file, stood_holding};
 use crate::integration::common::queue::{get, stood_on};
-use crate::integration::common::units::{StandInChat, Standing, standing};
+use crate::integration::common::units::{StandInChat, Standing};
 
 const ROOM: i64 = -120;
-
-async fn stood() -> (Scratch, tempfile::TempDir, Standing) {
-  let scratch = Scratch::new().await;
-  let data = tempfile::tempdir().unwrap();
-  let chat = Arc::new(StandInChat::new("road-a").holding(&[ROOM]));
-  let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![chat]);
-
-  (scratch, data, standing)
-}
 
 // The room's folder in the message-file store stood in for by a plain file, so no file of the room can be written
 // there until it is taken away.
@@ -51,16 +43,6 @@ fn unwritable(data: &tempfile::TempDir) -> std::path::PathBuf {
   std::fs::write(&blocker, b"").unwrap();
 
   blocker
-}
-
-fn file(id: &str, name: &str, mime: &str, bytes: Vec<u8>) -> MessageFile {
-  MessageFile {
-    id: id.into(),
-    name: name.into(),
-    mime: mime.into(),
-    bytes: bytes.into(),
-    kind: None,
-  }
 }
 
 fn carrying() -> Context {
@@ -175,7 +157,7 @@ async fn image_path(scratch: &Scratch, message_id: i64) -> String {
 
 #[tokio::test]
 async fn a_large_picture_is_brought_inside_its_longest_side_and_filed_as_a_jpeg_under_its_message() {
-  let (scratch, data, standing) = stood().await;
+  let (scratch, data, standing) = stood_holding(ROOM).await;
   let large = noise(2000, 1100);
 
   assert!(
@@ -196,7 +178,7 @@ async fn a_large_picture_is_brought_inside_its_longest_side_and_filed_as_a_jpeg_
 
 #[tokio::test]
 async fn a_transparent_picture_is_laid_on_white_and_filed_as_a_jpeg() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
   let clear = encoded(RgbaImage::from_pixel(8, 8, Rgba([0, 0, 0, 0])).into(), ImageFormat::Png);
 
   handed(&standing, 2, &[file("1", "clear.png", "image/png", clear)]).await;
@@ -237,7 +219,7 @@ async fn message_kind(scratch: &Scratch, message_id: i64) -> String {
 
 #[tokio::test]
 async fn a_sticker_that_moves_is_kept_as_it_came_under_its_own_type_and_marks_its_message_a_sticker() {
-  let (scratch, data, standing) = stood().await;
+  let (scratch, data, standing) = stood_holding(ROOM).await;
   let moving = include_bytes!("../../fixtures/sticker-moving.webp").to_vec();
   let folder = data.path().join(format!("images/{ROOM}"));
 
@@ -277,7 +259,7 @@ fn large_transparent_sticker() -> Vec<u8> {
 
 #[tokio::test]
 async fn an_animation_of_frames_is_kept_as_a_gif_and_a_still_sticker_keeps_its_transparency_as_png() {
-  let (scratch, data, standing) = stood().await;
+  let (scratch, data, standing) = stood_holding(ROOM).await;
   let folder = data.path().join(format!("images/{ROOM}"));
   let gif = moving_gif();
   let still = encoded(
@@ -328,7 +310,7 @@ async fn an_animation_of_frames_is_kept_as_a_gif_and_a_still_sticker_keeps_its_t
 
 #[tokio::test]
 async fn a_small_jpeg_is_kept_as_it_came_and_the_messages_first_picture_names_its_row() {
-  let (scratch, data, standing) = stood().await;
+  let (scratch, data, standing) = stood_holding(ROOM).await;
   let small = encoded(RgbImage::from_pixel(8, 8, Rgb([10, 200, 30])).into(), ImageFormat::Jpeg);
   let opaque = encoded(RgbImage::from_pixel(8, 8, Rgb([200, 10, 30])).into(), ImageFormat::Png);
 
@@ -352,7 +334,7 @@ async fn a_small_jpeg_is_kept_as_it_came_and_the_messages_first_picture_names_it
 
 #[tokio::test]
 async fn a_sound_or_a_video_with_no_name_is_named_for_what_it_is() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
 
   handed(
     &standing,
@@ -378,7 +360,7 @@ async fn a_sound_or_a_video_with_no_name_is_named_for_what_it_is() {
 
 #[tokio::test]
 async fn a_sticker_and_an_animation_keep_their_own_kind_and_a_sticker_file_marks_its_message_a_sticker() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
   let kinded = |id: &str, name: &str, mime: &str, kind: ChatFileKind| MessageFile {
     kind: Some(kind),
     ..file(id, name, mime, b"bytes".to_vec())
@@ -482,7 +464,7 @@ async fn inline_emoticon_pictures_are_kept_as_files_of_a_text_message_and_read_t
 
 #[tokio::test]
 async fn a_file_a_gathering_promised_reads_as_on_its_way_until_it_is_kept_or_fails() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
   let gathering = Context {
     carries_file: true,
     gathering: true,
@@ -532,7 +514,7 @@ async fn file_state(scratch: &Scratch, message_id: i64) -> String {
 
 #[tokio::test]
 async fn the_same_file_handed_over_twice_is_kept_once() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
 
   handed(&standing, 5, &[file("1", "notes.txt", "text/plain", b"first".to_vec())]).await;
 
@@ -554,7 +536,7 @@ async fn the_same_file_handed_over_twice_is_kept_once() {
 async fn a_file_in_the_spool_is_filed_by_a_link_and_a_file_standing_elsewhere_is_copied() {
   use std::os::unix::fs::MetadataExt;
 
-  let (_scratch, data, standing) = stood().await;
+  let (_scratch, data, standing) = stood_holding(ROOM).await;
   let spool = DataRoot::new(data.path()).spool();
   let arrived = spool.join("part-1");
   let elsewhere = data.path().join("report.txt");
@@ -593,7 +575,7 @@ async fn a_file_in_the_spool_is_filed_by_a_link_and_a_file_standing_elsewhere_is
 
 #[tokio::test]
 async fn two_files_of_one_name_in_a_message_are_two_files_filed_apart() {
-  let (scratch, data, standing) = stood().await;
+  let (scratch, data, standing) = stood_holding(ROOM).await;
 
   handed(&standing, 7, &[file("a", "notes.txt", "text/plain", b"first".to_vec())]).await;
 
@@ -620,7 +602,7 @@ async fn two_files_of_one_name_in_a_message_are_two_files_filed_apart() {
 
 #[tokio::test]
 async fn a_row_that_names_no_id_is_taken_by_the_first_file_of_its_name() {
-  let (scratch, data, standing) = stood().await;
+  let (scratch, data, standing) = stood_holding(ROOM).await;
 
   scratch
     .run(
@@ -646,7 +628,7 @@ async fn a_row_that_names_no_id_is_taken_by_the_first_file_of_its_name() {
 #[tokio::test]
 async fn a_file_that_could_not_be_written_keeps_its_row_without_the_file_until_a_later_hand_over_keeps_it()
 {
-  let (scratch, data, standing) = stood().await;
+  let (scratch, data, standing) = stood_holding(ROOM).await;
   let blocker = unwritable(&data);
 
   handed(&standing, 6, &[file("1", "big.bin", "application/octet-stream", b"held".to_vec())]).await;
@@ -673,7 +655,7 @@ async fn a_file_that_could_not_be_written_keeps_its_row_without_the_file_until_a
 
 #[tokio::test]
 async fn a_voice_note_is_heard_before_its_send_and_kept_with_its_transcript() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
 
   standing.hearing.saying("Good morning, the backup finished.", Some(2.5));
   handed_text(&standing, 1, &ROADS.marks.voice, &[voice()]).await;
@@ -696,7 +678,7 @@ async fn a_voice_note_is_heard_before_its_send_and_kept_with_its_transcript() {
 
 #[tokio::test]
 async fn a_voice_note_that_cannot_be_heard_is_one_line_saying_so() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
 
   standing.hearing.failing("the node is down");
   handed_text(&standing, 1, &ROADS.marks.voice, &[voice()]).await;
@@ -710,7 +692,7 @@ async fn a_voice_note_that_cannot_be_heard_is_one_line_saying_so() {
 
 #[tokio::test]
 async fn a_picture_with_no_caption_carries_its_note_and_path() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
   let picture = encoded(RgbImage::from_pixel(8, 8, Rgb([10, 200, 30])).into(), ImageFormat::Jpeg);
 
   scratch
@@ -728,7 +710,7 @@ async fn a_picture_with_no_caption_carries_its_note_and_path() {
 // their number and the other messages it went out with (docs/pictures.md, 「Pictures received」).
 #[tokio::test]
 async fn a_received_album_of_ten_reads_as_one_line_with_every_picture_and_their_number() {
-  let (scratch, _data, standing) = stood().await;
+  let (scratch, _data, standing) = stood_holding(ROOM).await;
   let picture = encoded(RgbImage::from_pixel(8, 8, Rgb([10, 200, 30])).into(), ImageFormat::Jpeg);
 
   scratch
@@ -848,7 +830,7 @@ async fn the_message_list_answers_an_agents_album_of_ten_and_a_received_one_with
 
 #[tokio::test]
 async fn a_picture_that_could_not_be_kept_says_it_was_not_stored() {
-  let (scratch, data, standing) = stood().await;
+  let (scratch, data, standing) = stood_holding(ROOM).await;
   let path = data.path().join(format!("images/{ROOM}/2.jpg"));
 
   std::fs::create_dir_all(&path).unwrap();
@@ -875,7 +857,7 @@ async fn image_path_or_none(scratch: &Scratch, message_id: i64) -> String {
 
 #[tokio::test]
 async fn a_file_and_a_voice_note_with_no_caption_carry_their_notes() {
-  let (_scratch, _data, standing) = stood().await;
+  let (_scratch, _data, standing) = stood_holding(ROOM).await;
 
   handed_text(&standing, 3, "", &[file("1", "notes.txt", "text/plain", b"notes".to_vec())]).await;
   standing.hearing.saying("the backup finished", Some(2.5));
@@ -891,7 +873,7 @@ async fn a_file_and_a_voice_note_with_no_caption_carry_their_notes() {
 
 #[tokio::test]
 async fn a_text_message_is_unchanged() {
-  let (_scratch, _data, standing) = stood().await;
+  let (_scratch, _data, standing) = stood_holding(ROOM).await;
 
   standing
     .receiver
@@ -906,7 +888,7 @@ async fn a_text_message_is_unchanged() {
 
 #[tokio::test]
 async fn a_message_that_carried_nothing_stays_empty() {
-  let (_scratch, _data, standing) = stood().await;
+  let (_scratch, _data, standing) = stood_holding(ROOM).await;
 
   standing
     .receiver
@@ -921,7 +903,7 @@ async fn a_message_that_carried_nothing_stays_empty() {
 
 #[tokio::test]
 async fn a_file_that_could_not_be_written_says_it_was_not_stored() {
-  let (_scratch, data, standing) = stood().await;
+  let (_scratch, data, standing) = stood_holding(ROOM).await;
 
   unwritable(&data);
   handed_text(&standing, 7, "", &[file("1", "big.bin", "application/octet-stream", b"held".to_vec())])
@@ -934,7 +916,7 @@ async fn a_file_that_could_not_be_written_says_it_was_not_stored() {
 
 #[tokio::test]
 async fn the_room_files_words_name_are_the_message_files_and_pictures_of_that_room_alone() {
-  let (scratch, data, standing) = stood().await;
+  let (scratch, data, standing) = stood_holding(ROOM).await;
   let sheet = file("1", "Quarterly plan é.xlsx", "application/vnd.ms-excel", b"sheet".to_vec());
   let picture = encoded(RgbImage::from_pixel(8, 8, Rgb([9, 9, 9])).into(), ImageFormat::Png);
 

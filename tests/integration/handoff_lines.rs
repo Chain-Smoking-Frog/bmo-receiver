@@ -13,13 +13,14 @@ use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::handoff::{carried_key, clean_key, lost_key, pending_key};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
-use bmo_receiver::receiver::{Context, Inbound, Room};
+use bmo_receiver::receiver::Context;
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
 use receiver_policy::handover::HANDOVER;
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::{owners_room, worded};
 use crate::integration::common::queue::{TOKEN, posted_to};
 use crate::integration::common::session::{StandInSession, handoff_path, session_words, writing_handoff};
 use crate::integration::common::units::{
@@ -120,38 +121,6 @@ impl Stood {
 
 fn handed(fields: Value) -> Value {
   json!({ "code": "session-handed-over", "fields": fields })
-}
-
-fn worded(message_id: i64, text: &str) -> Inbound {
-  Inbound {
-    chat_id: OWNER,
-    message_id,
-    sender_id: Some(OWNER),
-    sender_name: "tester".into(),
-    sent_at: 1_760_000_000_000 + message_id,
-    text: text.into(),
-    image_path: None,
-    image_state: None,
-    transcript: None,
-    voice_seconds: None,
-    voice_state: None,
-    reply_to_message_id: None,
-    quoted_passage: None,
-    via: "road-a".into(),
-    mode: Some("bot-account".into()),
-    via_reader: None,
-    agents_own: None,
-    reader_account: None,
-    album: None,
-  }
-}
-
-fn owners_room() -> Room {
-  Room {
-    identity: Some(7),
-    private_to: Some(OWNER),
-    sealed: false,
-  }
 }
 
 #[tokio::test]
