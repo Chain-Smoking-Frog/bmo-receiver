@@ -13,6 +13,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
+use crate::js::units;
 use crate::verbs::VerbError;
 use crate::verbs::sends::{NotSent, Sends};
 use crate::{Fault, now_ms, one, run};
@@ -94,11 +95,6 @@ fn own_fields(shape: &str) -> &'static [&'static str] {
 
 const ALL_FIELDS: [&str; 7] = ["count", "sides", "modifier", "min", "max", "items", "take"];
 
-// A string's length as the tool counts it, in UTF-16 units.
-fn length(text: &str) -> usize {
-  text.encode_utf16().count()
-}
-
 fn present<'a>(args: &'a Map<String, Value>, name: &str) -> Option<&'a Value> {
   args.get(name).filter(|value| !value.is_null())
 }
@@ -127,7 +123,7 @@ fn items_field(args: &Map<String, Value>, least: usize) -> Result<Vec<String>, S
   items
     .iter()
     .map(|item| match item.as_str() {
-      Some(item) if !item.trim().is_empty() && length(item) <= ITEM_LENGTH => Ok(item.to_owned()),
+      Some(item) if !item.trim().is_empty() && units(item) <= ITEM_LENGTH => Ok(item.to_owned()),
       _ => Err(format!("every item must be a non-empty string of at most {ITEM_LENGTH} characters")),
     })
     .collect()
@@ -165,7 +161,7 @@ pub fn read_request(args: &Map<String, Value>) -> Result<Request, String> {
 
   let label = match present(args, "label") {
     None => None,
-    Some(Value::String(label)) if length(label) <= LABEL_LENGTH => {
+    Some(Value::String(label)) if units(label) <= LABEL_LENGTH => {
       Some(label.trim().to_owned()).filter(|label| !label.is_empty())
     }
     Some(_) => return Err(format!("label must be a string of at most {LABEL_LENGTH} characters")),

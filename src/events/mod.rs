@@ -228,11 +228,7 @@ impl Events {
 
   /// A round of this process's own over.
   pub fn end_round(&self, id: u64) {
-    let mut hub = self.hub();
-
-    if hub.rounds.remove(&id).is_some() {
-      hub.redraw();
-    }
+    self.let_go(|hub| hub.rounds.remove(&id).is_some());
   }
 
   /// A room's session being folded by this process, from now.
@@ -245,11 +241,7 @@ impl Events {
 
   /// A room's fold over.
   pub fn end_fold(&self, chat_id: i64) {
-    let mut hub = self.hub();
-
-    if hub.compacting.remove(&chat_id).is_some() {
-      hub.redraw();
-    }
+    self.let_go(|hub| hub.compacting.remove(&chat_id).is_some());
   }
 
   /// A message put into its room's queue for a round of this process's, which stands as the room's queued one
@@ -265,19 +257,23 @@ impl Events {
 
   /// A room's queued message let go unread.
   pub fn drop_queued(&self, chat_id: i64) {
-    let mut hub = self.hub();
-
-    if hub.queued.remove(&chat_id).is_some() {
-      hub.redraw();
-    }
+    self.let_go(|hub| hub.queued.remove(&chat_id).is_some());
   }
 
   /// A room drawn no more, as its registration is removed: neither its fold nor its queued message.
   pub fn forget_room(&self, chat_id: i64) {
-    let mut hub = self.hub();
-    let folding = hub.compacting.remove(&chat_id).is_some();
+    self.let_go(|hub| {
+      let folding = hub.compacting.remove(&chat_id).is_some();
 
-    if hub.queued.remove(&chat_id).is_some() || folding {
+      hub.queued.remove(&chat_id).is_some() || folding
+    });
+  }
+
+  // Something taken off what the screens draw, which are redrawn where it stood there.
+  fn let_go(&self, removed: impl FnOnce(&mut Hub) -> bool) {
+    let mut hub = self.hub();
+
+    if removed(&mut hub) {
       hub.redraw();
     }
   }

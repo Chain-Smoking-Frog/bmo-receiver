@@ -104,26 +104,31 @@ pub fn person(account: impl std::fmt::Display) -> String {
 /// Whether the store says the account governs an object, holding `admin` on it by the store's own rules. An account
 /// named by nothing governs nothing, and the store is not asked; in standalone mode every one governs everything.
 pub async fn governs(receiver: &Receiver, account: &str, object: &str) -> Result<bool, PortFailure> {
-  let account = account.trim();
-
-  if judged(receiver) && account.is_empty() {
-    return Ok(false);
-  }
-
-  allowed(receiver, &tuple(user(account), ADMIN, object)).await
+  holds_on(receiver, account, ADMIN, object).await
 }
 
 /// Whether the store says the account may change an object, holding `editor` on it by the store's own rules: an
 /// owner, an editor, or whoever governs it. An account named by nothing edits nothing, and the store is not asked; in
 /// standalone mode every one edits everything.
 pub async fn edits(receiver: &Receiver, account: &str, object: &str) -> Result<bool, PortFailure> {
+  holds_on(receiver, account, EDITOR, object).await
+}
+
+// Whether the account holds the relation on the object. An account named by nothing holds none, and the store is not
+// asked; in standalone mode every one holds every relation.
+async fn holds_on(
+  receiver: &Receiver,
+  account: &str,
+  held: &str,
+  object: &str,
+) -> Result<bool, PortFailure> {
   let account = account.trim();
 
   if judged(receiver) && account.is_empty() {
     return Ok(false);
   }
 
-  allowed(receiver, &tuple(user(account), EDITOR, object)).await
+  allowed(receiver, &tuple(user(account), held, object)).await
 }
 
 /// The person's own `owner` tuple written where the store does not hold it: an account owns the person it is, so

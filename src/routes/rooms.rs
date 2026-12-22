@@ -100,18 +100,47 @@ pub async fn room(State(served): State<Served>, Path(room): Path<i64>) -> Answer
 // A room as `GET /rooms/{roomId}` answers it.
 async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let db = receiver.db();
-  let registered = rows::is_registered(db, room).await.map_err(store)?;
   let listened = receiver.listens(room).await.map_err(store)?;
-  let work = rows::KeptWorkRoom::of(room, None, registered);
   let shown = reads::shown(db).await.map_err(store)?;
   let line = shown.iter().find(|line| line.chat_id == room);
   let pinned = crate::receiver::pinned::pinned(db).await.map_err(store)?;
   let supervisors = crate::receiver::figures::answerers(db, room).await.map_err(store)?;
-  let senders = reads::senders(db, room).await.map_err(store)?;
   let added = added::is_added(db, room).await.map_err(store)?;
   let privacy = accounts::privacy(receiver, room).await.map_err(reached)?;
+  let known = Known {
+    title: line.and_then(|line| line.title.clone()),
+    message_count: line.map_or(0, |line| line.message_count),
+    last_message_at: line.and_then(|line| line.last_message_at),
+    pinned: pinned.contains(&room),
+    supervisors,
+    listened,
+    added,
+    privacy,
+  };
+
+  room_view(receiver, room, known).await
+}
+
+// What a caller of `room_view` has already read of a room.
+pub(super) struct Known {
+  pub title: Option<String>,
+  pub message_count: i64,
+  pub last_message_at: Option<i64>,
+  pub pinned: bool,
+  pub supervisors: Vec<String>,
+  pub listened: bool,
+  pub added: bool,
+  pub privacy: accounts::Privacy,
+}
+
+// A room in the shape the room list and `GET /rooms/{roomId}` answer it.
+pub(super) async fn room_view(receiver: &Receiver, room: i64, known: Known) -> Result<Value, Refusal> {
+  let db = receiver.db();
+  let registered = rows::is_registered(db, room).await.map_err(store)?;
+  let work = rows::KeptWorkRoom::of(room, None, registered);
+  let senders = reads::senders(db, room).await.map_err(store)?;
   let person_and_supervisor =
-    accounts::person_and_supervisor(receiver, room, privacy).await.map_err(store)?;
+    accounts::person_and_supervisor(receiver, room, known.privacy).await.map_err(store)?;
   let own_program = own_program::own_program(db, room).await.map_err(store)?;
   let on_list = listed::listed(db, room).await.map_err(store)?;
   let holder = held::holder(db, room).await.map_err(store)?;
@@ -122,18 +151,18 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
 
   Ok(json!({
     "id": room,
-    "title": line.and_then(|line| line.title.clone()),
-    "messageCount": line.map_or(0, |line| line.message_count),
-    "lastMessageAt": line.and_then(|line| line.last_message_at),
-    "pinned": pinned.contains(&room),
+    "title": known.title,
+    "messageCount": known.message_count,
+    "lastMessageAt": known.last_message_at,
+    "pinned": known.pinned,
     "senders": senders,
-    "supervisors": supervisors,
+    "supervisors": known.supervisors,
     "registered": registered,
-    "listened": listened,
+    "listened": known.listened,
     "workRoom": work.chat_id,
-    "added": added,
-    "privateOf": privacy.account(),
-    "sealed": privacy.sealed(),
+    "added": known.added,
+    "privateOf": known.privacy.account(),
+    "sealed": known.privacy.sealed(),
     "personAndSupervisor": person_and_supervisor,
     "ownProgram": own_program,
     "listed": on_list,
@@ -346,6 +375,26 @@ fn unread(key: &str, span: std::time::Duration) -> Refusal {
   )
 }
 
+// The page a listing brought, or the refusal of a reading that brought none: `unlisted` where the service says it
+// lists no such thing.
+fn listed_page<T>(
+  receiver: &Receiver,
+  key: &str,
+  listed: Read<T>,
+  unlisted: impl FnOnce() -> Refusal,
+) -> Result<(T, i64), Refusal> {
+  match listed {
+    Read::Listed(page, listed_at) => Ok((page, listed_at)),
+    Read::Failed(denial)
+      if matches!(denial.coded(), Some(ErrorCode::UnsupportedCapability | ErrorCode::NoRoute)) =>
+    {
+      Err(unlisted())
+    }
+    Read::Failed(denial) => Err(unanswered(key, &denial.said)),
+    Read::Pending | Read::Aged => Err(unread(key, receiver.listings().spans().wait)),
+  }
+}
+
 // What the road a room stands on calls itself, the chat service's own label.
 async fn road_label(receiver: &Receiver, key: &str) -> String {
   receiver.roads().facts(&Road::Service(key.to_owned())).await.label
@@ -422,18 +471,11 @@ pub async fn account_rooms(
       move |service| Box::pin(async move { service.account_rooms(&asked).await }),
     )
     .await;
-  let (page, listed_at) = match listed {
-    Read::Listed(page, listed_at) => (page, listed_at),
-    Read::Failed(denial)
-      if matches!(denial.coded(), Some(ErrorCode::UnsupportedCapability | ErrorCode::NoRoute)) =>
-    {
-      return Err(code(&RoomAdditionRefusal::RoomsUnlisted {
-        label: declared.label,
-      }));
-    }
-    Read::Failed(denial) => return Err(unanswered(&key, &denial.said)),
-    Read::Pending | Read::Aged => return Err(unread(&key, receiver.listings().spans().wait)),
-  };
+  let (page, listed_at) = listed_page(&receiver, &key, listed, || {
+    code(&RoomAdditionRefusal::RoomsUnlisted {
+      label: declared.label,
+    })
+  })?;
   let added = added::every(receiver.db()).await.map_err(store)?;
   let choices = keeping::room_choices(receiver.db()).await.map_err(store)?;
   let mut items: Vec<Value> = Vec::with_capacity(page.items.len());
@@ -500,18 +542,11 @@ pub async fn contacts(State(served): State<Served>, Path(key): Path<String>, raw
       move |service| Box::pin(async move { service.contacts(&asked).await }),
     )
     .await;
-  let (page, listed_at) = match listed {
-    Read::Listed(page, listed_at) => (page, listed_at),
-    Read::Failed(denial)
-      if matches!(denial.coded(), Some(ErrorCode::UnsupportedCapability | ErrorCode::NoRoute)) =>
-    {
-      return Err(code(&RoomAdditionRefusal::ContactsUnlisted {
-        label: declared.label,
-      }));
-    }
-    Read::Failed(denial) => return Err(unanswered(&key, &denial.said)),
-    Read::Pending | Read::Aged => return Err(unread(&key, receiver.listings().spans().wait)),
-  };
+  let (page, listed_at) = listed_page(&receiver, &key, listed, || {
+    code(&RoomAdditionRefusal::ContactsUnlisted {
+      label: declared.label,
+    })
+  })?;
   let added = added::every(receiver.db()).await.map_err(store)?;
   let mut items: Vec<Value> = Vec::with_capacity(page.items.len());
 

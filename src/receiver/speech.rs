@@ -114,13 +114,9 @@ impl Speech {
   /// A fixed line said in a room as `say` says a line, in the rooms' language, and kept as the line it was said from
   /// (docs/voiced-notices.md, 「Lines that stay fixed」); nothing where no sentence can be made of it.
   pub async fn say_line(&self, chat_id: i64, line: &FixedLine) -> Result<Option<i64>, NotSaid> {
-    let Some((code, fields)) = code_and_fields(line) else {
+    let Some((text, kept)) = self.sentence(line).await else {
       return Ok(None);
     };
-    let Some(text) = self.rendered_code(&code, fields.clone()).await else {
-      return Ok(None);
-    };
-    let kept = json!({ "code": code, "fields": fields });
 
     self.said_as(chat_id, &text, Some(&kept)).await
   }
@@ -139,13 +135,9 @@ impl Speech {
       return Err(NotSaid::NoRoad { chat_id });
     }
 
-    let Some((code, fields)) = code_and_fields(line) else {
+    let Some((text, kept)) = self.sentence(line).await else {
       return Ok(None);
     };
-    let Some(text) = self.rendered_code(&code, fields.clone()).await else {
-      return Ok(None);
-    };
-    let kept = json!({ "code": code, "fields": fields });
     // Kept in the road's own voice, under the number the room's road gave it where it gave one, as a line nobody
     // asked for is.
     let default = self.default_answerer.name();
@@ -177,6 +169,14 @@ impl Speech {
       .await
       .map(Some)
       .map_err(NotSaid::from)
+  }
+
+  // A fixed line's sentence in the rooms' language, and the line it was said from as the record keeps it.
+  async fn sentence(&self, line: &FixedLine) -> Option<(String, Value)> {
+    let (code, fields) = code_and_fields(line)?;
+    let text = self.rendered_code(&code, fields.clone()).await?;
+
+    Some((text, json!({ "code": code, "fields": fields })))
   }
 
   // A line in a room as `say` says it, kept as the fixed line `line` names where it names one.

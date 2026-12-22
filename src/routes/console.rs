@@ -15,6 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::message_files::{inside, type_of};
+use super::rooms::{Known, room_view};
 use super::writable::Writer;
 use super::{Answered, Refusal, Served, answered, query, read, refused, room_unread, store};
 use crate::accounts::{self, Privacy};
@@ -162,20 +163,6 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     let privacy = private.get(&room.chat_id).copied().unwrap_or(Privacy::Shared);
     let title = reads::title(db, room.chat_id).await.map_err(store)?;
     let supervisors = crate::receiver::figures::answerers(db, room.chat_id).await.map_err(store)?;
-    let senders = reads::senders(db, room.chat_id).await.map_err(store)?;
-    let registered = rows::is_registered(db, room.chat_id).await.map_err(store)?;
-    let work = rows::KeptWorkRoom::of(room.chat_id, None, registered);
-    let own_program = crate::roads::own_program::own_program(db, room.chat_id).await.map_err(store)?;
-    let on_list = crate::roads::listed::listed(db, room.chat_id).await.map_err(store)?;
-    let holder = crate::roads::held::holder(db, room.chat_id).await.map_err(store)?;
-    let avatar_mode = receiver.roads().avatar_on(room.chat_id).await;
-    let brief = crate::roads::brief::brief(db, room.chat_id).await.map_err(store)?;
-    let federated = receiver.roads().federated(room.chat_id).await.map_err(room_unread)?;
-    let pair = crate::receiver::wake::agents::kept_pair(&receiver, room.chat_id)
-      .await
-      .map_err(room_unread)?;
-    let person_and_supervisor =
-      accounts::person_and_supervisor(&receiver, room.chat_id, privacy).await.map_err(store)?;
     let standing = Standing {
       allowed: listen_list.contains(&room.chat_id),
       denied: denied.contains(&room.chat_id),
@@ -183,29 +170,18 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
       supervised: !supervisors.is_empty(),
       pinned: pinned.contains(&room.chat_id),
     };
-    items.push(json!({
-      "id": room.chat_id,
-      "title": title,
-      "messageCount": room.message_count,
-      "lastMessageAt": room.last_message_at,
-      "pinned": pinned.contains(&room.chat_id),
-      "senders": senders,
-      "supervisors": supervisors,
-      "registered": registered,
-      "listened": standing.listened(),
-      "workRoom": work.chat_id,
-      "added": added.contains(&room.chat_id),
-      "privateOf": privacy.account(),
-      "sealed": privacy.sealed(),
-      "personAndSupervisor": person_and_supervisor,
-      "ownProgram": own_program,
-      "listed": on_list,
-      "avatarMode": avatar_mode,
-      "brief": brief,
-      "pair": pair,
-      "federated": federated,
-      "holder": holder,
-    }));
+    let known = Known {
+      title,
+      message_count: room.message_count,
+      last_message_at: room.last_message_at,
+      pinned: standing.pinned,
+      supervisors,
+      listened: standing.listened(),
+      added: standing.added,
+      privacy,
+    };
+
+    items.push(room_view(&receiver, room.chat_id, known).await?);
   }
 
   answered(json!({ "items": items, "more": false }))

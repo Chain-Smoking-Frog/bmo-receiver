@@ -220,15 +220,7 @@ impl Caller {
         .build()
         .expect("a client with no TLS and no proxy always builds");
 
-    Self {
-      base: peer.base.clone(),
-      token: peer.token.clone(),
-      old_token: peer.second_token().map(str::to_owned),
-      told: Arc::default(),
-      key: None,
-      patience: Patience::default(),
-      client,
-    }
+    Self::on(peer, client)
   }
 
   /// The same caller naming itself by `key` in a `Caller-Key` header on every call.
@@ -247,6 +239,10 @@ impl Caller {
       .build()
       .expect("a client on a socket with no TLS and no proxy always builds");
 
+    Self::on(peer, client)
+  }
+
+  fn on(peer: &Peer, client: Client) -> Self {
     Self {
       base: peer.base.clone(),
       token: peer.token.clone(),
