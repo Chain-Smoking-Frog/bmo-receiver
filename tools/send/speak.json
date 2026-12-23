@@ -15,7 +15,7 @@
       ]
     },
     "spoken": {
-      "description": "The spoken words the voice says in their place, where the caller refined the mechanical conversion's reading;\nsaid as the conversion made them where absent.",
+      "description": "The spoken words the voice says in their place, where the caller refined the mechanical conversion's reading;\nsaid as the conversion made them where absent. Required, in the voice language, where `text` is not in the\nlanguage the voice messages are held to.",
       "type": [
         "string",
         "null"

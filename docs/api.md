@@ -1063,7 +1063,8 @@ it for every server; the owner cannot be taken out.
   as it stands there, whichever way `on` stands. It answers at once with the engine's `briefingId` and `making`
   while the engine speaks it, or `ready` once it can be heard; no round writes a script. It is refused 409
   `voiceless` where the line's agent has no voice, 404 `not-found` where the message is no agent's line with
-  words, and 502 `unreachable` where no voice engine is configured or the engine did not answer. The sound is
+  words, 502 `unreachable` where no voice engine is configured or the engine did not answer, and 502 `untranslated`
+  where the line could not be put into the agent's briefing language. The sound is
   the engine's: the console reads it there by the briefing's id. Making one writes a briefing the engine keeps
   for the room in the line's room, so another account's ask in a private room is refused 403 `private-room`.
 

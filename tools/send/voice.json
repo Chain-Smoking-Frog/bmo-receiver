@@ -25,7 +25,7 @@
       ]
     },
     "transcript": {
-      "description": "What was actually read out, where that differs from the caption.",
+      "description": "What was actually read out, where that differs from the caption; required where the voice messages are held\nto one language.",
       "type": [
         "string",
         "null"

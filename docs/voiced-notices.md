@@ -305,6 +305,7 @@ spoken, and the agent writes what is said with the `brief` tool.
 - **It asks the voice, never the switch.** A person asked for it, so it is launched with the whole switch off as
   with it on, and switching the briefing off leaves it waiting or speaking; an agent with no voice is refused
   `voiceless` (`docs/codes.md`, 「VoiceRefusal」).
+  Where a briefing language is set, the reading is in it (「The language a briefing is read in」).
 
 ### What a listener hears
 

@@ -217,7 +217,8 @@ pub struct VoiceInput {
   /// What the note says, where the caption is not it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub said: Option<String>,
-  /// What was actually read out, where that differs from the caption.
+  /// What was actually read out, where that differs from the caption; required where the voice messages are held
+  /// to one language.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub transcript: Option<String>,
   /// The message this send replies to, by its number in the room, as a string of digits.
@@ -279,7 +280,8 @@ pub struct SpeakInput {
   /// The written words: what the room reads of the note.
   pub text: String,
   /// The spoken words the voice says in their place, where the caller refined the mechanical conversion's reading;
-  /// said as the conversion made them where absent.
+  /// said as the conversion made them where absent. Required, in the voice language, where `text` is not in the
+  /// language the voice messages are held to.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub spoken: Option<String>,
   /// The one emotion the words are said with, of those the voice lists; said plainly where absent.
