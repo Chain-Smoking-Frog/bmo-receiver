@@ -65,6 +65,7 @@ fn a_run_the_receiver_carries_counts_by_its_round_and_no_room_or_name_counts() {
 fn every_job_starting_or_running_counts_however_long_it_has_run_named_by_its_repository_and_checkout() {
   let jobs = [
     RunningJob {
+      holder_name: None,
       id: 906_425,
       role_name: Some("worker".to_owned()),
       repository_name: Some("repo-a".to_owned()),
@@ -73,6 +74,7 @@ fn every_job_starting_or_running_counts_however_long_it_has_run_named_by_its_rep
       started_at: Some(NOW - 600 * MINUTE),
     },
     RunningJob {
+      holder_name: None,
       id: 906_426,
       role_name: None,
       repository_name: None,

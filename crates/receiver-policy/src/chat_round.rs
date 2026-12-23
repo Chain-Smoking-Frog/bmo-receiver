@@ -59,6 +59,9 @@ pub struct LiveLane {
   /// `{state}`, `{room}` and `{tools}` of the working session's send.
   pub work_now: String,
   pub work_idle: String,
+  pub work_elsewhere: String,
+  /// How long the running jobs are waited for.
+  pub work_jobs_wait_ms: u64,
   /// `{jobs}` the running jobs.
   pub work_jobs: String,
   pub work_jobs_unread: String,

@@ -236,7 +236,8 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
 - **The working session's `say` and `speak` into the talk's room** are handed to the talk's session to tell. A picture,
   a file or a voice note goes out, and the talk's session is told it did.
 - **Where the working session stands** rides the talk session's sends as `[work]` lines where it changed: what it does,
-  the jobs running and what was handed over and not done. The receiver writes them from what it holds.
+  the jobs the supervisor holds and what was handed over and no round has finished. The receiver writes them from
+  what it holds, telling a room only what the loop's news would.
 - **The talk's end** hands the working session one row: the talk session's summary, or the talk's lines where there is
   none.
 

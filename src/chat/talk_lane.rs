@@ -732,8 +732,15 @@ pub async fn note(receiver: &Receiver, room: i64, resumed: bool) -> Result<Optio
     return Ok(talk);
   }
 
-  // Told with the note whatever it says, and otherwise only where it changed.
-  let work = talk_work::lines(receiver, room, &agent).await?;
+  // Told with the note whatever it says, and otherwise only where it changed. A state not read costs the talk
+  // nothing but its `[work]` lines.
+  let work = match talk_work::lines(receiver, room, &agent).await {
+    Ok(work) => work,
+    Err(why) => {
+      eprintln!("chat {room}: where {agent}'s working session stands was not read: {}", why.detail);
+      return Ok(talk);
+    }
+  };
   let changed = receiver.talk_lanes().worked(room, &work);
 
   Ok(match talk {

@@ -596,6 +596,9 @@ struct OpenRuns {
 #[serde(rename_all = "camelCase")]
 pub struct RunningJob {
   pub id: i64,
+  /// The agent the job is held for.
+  #[serde(default)]
+  pub holder_name: Option<String>,
   #[serde(default)]
   pub role_name: Option<String>,
   /// None for a checkout no repository holds any longer.

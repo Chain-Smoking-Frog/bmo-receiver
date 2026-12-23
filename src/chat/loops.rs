@@ -20,6 +20,12 @@ use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::{News, Receiver, reads, wake};
 
+/// What a room may hear of a lane at work: the room it works in and what it does there, or only that it is busy.
+pub enum Seen {
+  Open(i64, Doing),
+  Elsewhere,
+}
+
 /// The loops under way, shared by every clone of a receiver. Each change is told under the one lock it is made
 /// under, so no `on` can follow the `off` that ended its loop.
 pub struct Loops {
@@ -169,13 +175,17 @@ impl Default for Loops {
 }
 
 impl Loops {
-  /// The room the lane's send that moved last works in and what it does there, none where the lane is at rest.
-  pub fn doing_of(&self, lane: &str) -> Option<(i64, Doing)> {
+  /// What `room` may hear of what the lane does, none where the lane is at rest.
+  pub fn doing_of(&self, lane: &str, room: i64) -> Option<Seen> {
     let held = self.held();
     let running = held.lanes.get(lane)?;
     let last = running.sends.values().max_by_key(|send| send.moved)?;
+    let alone = running.told.get(&room).is_some_and(|told| told.alone);
 
-    Some((last.chat_id, running.doing()))
+    Some(match alone || running.here(room) {
+      true => Seen::Open(last.chat_id, running.doing()),
+      false => Seen::Elsewhere,
+    })
   }
 
   fn held(&self) -> MutexGuard<'_, Held> {

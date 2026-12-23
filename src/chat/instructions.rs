@@ -157,6 +157,9 @@ pub enum TalkTakes {
   Never,
 }
 
+/// The sort of a row that means something to the talk's session alone: it is let go where no talk takes it.
+pub const TALK_ONLY: &str = "talk-only";
+
 /// The lane and room a row is handed to.
 #[derive(Clone, Copy, Debug)]
 pub struct Destination {
@@ -193,6 +196,14 @@ impl Addressed {
 
 /// The rows still pending for a talk's lane given to the lane the room's rounds go on, as that talk ends.
 pub async fn to_the_room(db: &DatabaseConnection, agent: &str, chat_id: i64) -> Result<(), Fault> {
+  run(
+    db,
+    r#"UPDATE "instructions" SET "delivered_at" = $4, "let_go" = $5
+       WHERE "agent" = $1 AND "chat_id" = $2 AND "sort" = $3 AND "lane" IS NOT NULL AND "delivered_at" IS NULL"#,
+    vec![agent.into(), chat_id.into(), TALK_ONLY.into(), now_ms().into(), why::WITHDRAWN.into()],
+  )
+  .await?;
+
   run(
     db,
     r#"UPDATE "instructions" SET "lane" = NULL, "handed_at" = NULL, "session" = NULL, "attempts" = NULL
@@ -854,6 +865,11 @@ pub async fn deliver_pending(
         TalkTakes::Later => continue,
         TalkTakes::Never => {
           to_the_room(db, &row.agent, row.chat_id).await?;
+
+          if row.sort.as_deref() == Some(TALK_ONLY) {
+            continue;
+          }
+
           row.lane = Addressed::Room;
         }
       }

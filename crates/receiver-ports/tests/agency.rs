@@ -514,6 +514,7 @@ async fn the_runs_open_and_the_jobs_running_are_read_off_the_live_lists_newest_f
     [
       RunningJob {
         id: 906_425,
+        holder_name: None,
         role_name: Some("worker".to_owned()),
         repository_name: Some("repo-a".to_owned()),
         worker_name: Some("repo-a-w2".to_owned()),
@@ -522,6 +523,7 @@ async fn the_runs_open_and_the_jobs_running_are_read_off_the_live_lists_newest_f
       },
       RunningJob {
         id: 906_426,
+        holder_name: None,
         role_name: Some("builder".to_owned()),
         repository_name: None,
         worker_name: Some("gone-w1".to_owned()),

@@ -14,7 +14,7 @@ use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Saying;
 use bmo_receiver::chat::instructions::{self, Addressed, Queued};
 use bmo_receiver::chat::runner::Runner;
-use bmo_receiver::chat::{situation, talk_lane};
+use bmo_receiver::chat::{situation, talk_handdown, talk_lane};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Room, Runner as _, rows};
@@ -52,7 +52,12 @@ async fn talking(session: StandInSession, settings: Value, grace: Duration, idle
   crate::integration::common::session::no_stages(scratch.db()).await;
 
   let data = tempfile::tempdir().unwrap();
-  let chat = Arc::new(StandInChat::new("road-a").owners(OWNER).holding(&[WORK]));
+  let chat = Arc::new(
+    StandInChat::new("road-a")
+      .owners(OWNER)
+      .holding(&[WORK])
+      .canning(&[bmo_chat_client::ChatCapability::Voice]),
+  );
   let mut standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
 
   standing.receiver = standing.receiver.keeping_talks_for(grace, idle);
@@ -770,7 +775,7 @@ async fn what_is_handed_over_goes_at_once_until_it_has_failed_too_often() {
 
 #[tokio::test]
 async fn what_the_working_session_says_into_the_talk_s_room_is_told_there_once_by_the_talk() {
-  let talk = talking(answering(), apart(), HELD, HELD).await;
+  let talk = talking(answering().holding_sends(&[2]), apart(), HELD, HELD).await;
 
   talk.open().await;
   talk.reaches(OPENS).await;
@@ -783,8 +788,35 @@ async fn what_the_working_session_says_into_the_talk_s_room_is_told_there_once_b
 
   talk.pass().await;
   talk.reaches("the bench is done").await;
+  until("the round telling it", || talk.session.working()).await;
+  talk.sends(LIVE, "say", "the bench is done").await;
 
+  assert_eq!(talk.lines_saying("the bench is done").await, 1);
   assert_eq!(talk.handed("the bench is done"), [LIVE]);
+  talk.session.let_go();
+}
+
+#[tokio::test]
+async fn once_no_talk_takes_them_words_go_to_the_working_session_and_notices_of_sends_go_nowhere() {
+  let talk = talking(answering(), apart(), SOON, HELD).await;
+  let receiver = talk.front.receiver();
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  talk_handdown::handed_down(&receiver, ROOM, AGENT, "say", "words nobody told")
+    .await
+    .unwrap();
+  talk_handdown::sent(&receiver, ROOM, AGENT, "a file", "the chart").await.unwrap();
+  talk.close().await;
+  until("the talk gone", || !receiver.talk_lanes().stands(ROOM)).await;
+  talk.pass().await;
+  talk.reaches("words nobody told").await;
+  talk.rests().await;
+  talk.pass().await;
+
+  assert_eq!(talk.handed("words nobody told"), [MAIN]);
+  assert!(talk.handed("the chart").is_empty());
 }
 
 #[tokio::test]
@@ -796,9 +828,12 @@ async fn a_send_of_the_talk_s_session_carries_the_working_state_where_it_changed
   talk.reaches("[work] now: idle").await;
   talk.rests().await;
 
-  let job = json!({ "id": 7, "roleName": "coder", "itemId": 12 });
-
-  agency.running.lock().unwrap().push(serde_json::from_value(job).unwrap());
+  for job in [
+    json!({ "id": 7, "holderName": AGENT, "roleName": "coder", "itemId": 12 }),
+    json!({ "id": 8, "holderName": "agent-b", "roleName": "coder", "itemId": 13 }),
+  ] {
+    agency.running.lock().unwrap().push(serde_json::from_value(job).unwrap());
+  }
   talk.part(1, "how is it going").await;
   talk.reaches("job 7 as coder on item 12").await;
   talk.rests().await;
@@ -811,6 +846,7 @@ async fn a_send_of_the_talk_s_session_carries_the_working_state_where_it_changed
     talk.handed("[work]").iter().all(|session| session == LIVE),
     "nothing asks the working session"
   );
+  assert!(talk.handed("job 8").is_empty(), "another agent's job is not told");
 }
 
 #[tokio::test]
@@ -839,4 +875,46 @@ async fn with_no_exchange_nothing_is_queued_and_the_working_session_s_speech_goe
 
   assert_eq!(talk.ever_queued().await, 0);
   assert!(talk.handed("[work]").is_empty());
+}
+
+#[tokio::test]
+async fn work_in_a_room_the_talk_s_room_may_not_see_is_told_only_as_busy() {
+  let settings = json!({ "liveAnswer": "separate", "sessionScope": "agent" });
+  let talk = talking(answering().holding_sends(&[1]), settings, HELD, HELD).await;
+
+  talk.written(WORK, 1, "a long piece of work").await;
+  until("the main lane's send", || talk.session.working()).await;
+  talk.open().await;
+  talk.reaches("[work] now:").await;
+
+  assert_eq!(talk.handed("[work] now: busy elsewhere"), [LIVE]);
+  assert!(talk.handed("in chat -601").is_empty());
+  talk.session.let_go();
+}
+
+#[tokio::test]
+async fn a_voice_note_of_the_working_session_goes_out_at_once_and_the_talk_is_only_told() {
+  let talk = talking(answering().holding_sends(&[2]), apart(), HELD, HELD).await;
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  talk.written(WORK, 1, "send the chart").await;
+  until("the main lane's send", || talk.session.working()).await;
+
+  let file = tempfile::NamedTempFile::new().unwrap();
+
+  std::fs::write(file.path(), "chart").unwrap();
+
+  let asker = json!({ "room": ROOM, "agentName": AGENT, "session": MAIN, "by": format!("chat:{WORK}") });
+  let input = json!({ "path": file.path(), "said": "the chart", "transcript": "the chart" });
+  let body = json!({ "asker": asker, "tool": "voice", "input": input });
+  let (status, answer) = post(&talk.front, "/sends", body).await;
+
+  assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
+  talk.pass().await;
+  talk.reaches("sent a voice note into chat 42").await;
+
+  assert_eq!(talk.handed("sent a voice note into chat 42"), [LIVE]);
+  talk.session.let_go();
 }
