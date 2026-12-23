@@ -92,7 +92,10 @@ impl OwnersChat {
   async fn instruct(&self, text: &str, queued: &Queued<'_>) {
     let id = queue(self.scratch.db(), AGENT, OWNER, text, queued).await.unwrap();
 
-    self.runner.instruct(AGENT, OWNER, text.to_owned(), id, None, vec![]).await;
+    self
+      .runner
+      .instruct(AGENT, Default::default(), OWNER, text.to_owned(), id, None, vec![])
+      .await;
   }
 
   async fn over(&self, prompts: usize) {

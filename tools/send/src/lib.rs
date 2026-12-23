@@ -14,7 +14,8 @@ use room_calls::{
   line::{Line, NO_ROOM, UNNAMED_ROOM},
   sends::{
     Act, Asker, BriefInput, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput,
-    SpeakInput, StickerInput, Unsent, VoiceClaimInput, VoiceInput, ask, claim_voice,
+    SpeakInput, StickerInput, TalkReportInput, Unsent, VoiceClaimInput, VoiceInput, ask, claim_voice,
+    report_talk,
   },
 };
 use tool_call::{Answer, Entry, Handed, Session, answer_calls, input_schema};
@@ -64,6 +65,13 @@ pub const ENTRIES: &[Entry] = &[
     "Save the voice of a live talk's speaker who says it is theirs, by the message they said it in.",
     "voice_claim.json",
     input_schema::<VoiceClaimInput>,
+    REACHES_OUT,
+  ),
+  Entry::bound(
+    "talk_report",
+    "In a live talk's own session, hand the working session asked work, a correction or a cancel, after you have answered.",
+    "talk_report.json",
+    input_schema::<TalkReportInput>,
     REACHES_OUT,
   ),
   Entry::bound(
@@ -166,6 +174,16 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
 
         match claim_voice(&receiver, &asker, chat, &input).await {
           Ok(()) => Answer::text("The voice is saved.".to_owned()),
+          Err(why) => said(Err(why)),
+        }
+      }
+      "talk_report" => {
+        let input: TalkReportInput = tool_call::arguments(name, arguments)?;
+        let Some(chat) = input.chat.or(line.chat) else { return Ok(Answer::refusal(NO_ROOM)) };
+        let asker = Asker::of_line(&line, Some(&line.room(chat)));
+
+        match report_talk(&receiver, &asker, chat, &input).await {
+          Ok(()) => Answer::text("Handed to the working session.".to_owned()),
           Err(why) => said(Err(why)),
         }
       }

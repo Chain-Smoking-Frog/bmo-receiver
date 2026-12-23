@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::cache::{CacheState, Route, expired, set_active_route, state_key};
-use bmo_receiver::chat::instructions::{Cause, Queued, Rooms, deliver_pending, queue};
+use bmo_receiver::chat::instructions::{Addressed, Cause, Queued, Rooms, deliver_pending, queue};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::touch::{TouchOutcome, touch};
 use bmo_receiver::data_root::DataRoot;
@@ -69,6 +69,7 @@ impl Rooms for Recorded {
   fn instruct(
     &self,
     _agent: &str,
+    _lane: Addressed,
     _chat_id: i64,
     _text: String,
     id: i64,
@@ -79,7 +80,7 @@ impl Rooms for Recorded {
     Box::pin(async {})
   }
 
-  fn is_active(&self, _agent: &str, _chat_id: i64) -> bool {
+  fn is_active(&self, _agent: &str, _lane: Addressed, _chat_id: i64) -> bool {
     false
   }
 

@@ -426,6 +426,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
       persons_words(taking_files(post(live_talks::part))),
     ),
     ("PUT", "/rooms/{roomId}/live-parts/{messageId}/claim", put(live_talks::claim)),
+    ("POST", "/rooms/{roomId}/talk-reports", post(live_talks::talk_report)),
     ("POST", "/talks", post(talk)),
     ("POST", "/handoffs/{sessionId}", post(handoffs::hand_off)),
     ("POST", "/handovers/{agentName}", post(handovers::hand_over)),

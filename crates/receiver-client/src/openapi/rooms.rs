@@ -1065,6 +1065,18 @@ pub(super) fn add(document: &mut Document) {
   );
   add!(
     document,
+    "POST",
+    "/rooms/{roomId}/talk-reports",
+    "reportLiveTalk",
+    "Sends",
+    "Asked work, a correction or a cancel handed from a live talk to the supervisor's working session, asked by the talk's own session in its round, its body asker, kind and content.",
+    vec![path_parameter("roomId")],
+    Some(generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(generator))],
+    vec!["unauthorized", "bad-request", "not-talk-session", "exchange-off", "failed"]
+  );
+  add!(
+    document,
     "PUT",
     "/room-holders/{holderName}",
     "declareHolder",

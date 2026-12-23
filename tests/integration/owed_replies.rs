@@ -35,6 +35,7 @@ impl Rooms for Recorded {
   fn instruct(
     &self,
     _agent: &str,
+    _lane: bmo_receiver::chat::instructions::Addressed,
     _chat_id: i64,
     _text: String,
     id: i64,
@@ -45,7 +46,12 @@ impl Rooms for Recorded {
     Box::pin(async {})
   }
 
-  fn is_active(&self, _agent: &str, chat_id: i64) -> bool {
+  fn is_active(
+    &self,
+    _agent: &str,
+    _lane: bmo_receiver::chat::instructions::Addressed,
+    chat_id: i64,
+  ) -> bool {
     self.active.lock().unwrap().contains(&chat_id)
   }
 

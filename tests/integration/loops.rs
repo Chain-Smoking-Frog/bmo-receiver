@@ -279,7 +279,10 @@ async fn a_round_opening_on_another_room_s_relayed_answer_is_never_told_as_here(
   let text = "what another room answered";
   let id = queue(rooms.scratch.db(), AGENT, OWNER, text, &relayed).await.unwrap();
 
-  rooms.runner.instruct(AGENT, OWNER, text.to_owned(), id, None, vec![]).await;
+  rooms
+    .runner
+    .instruct(AGENT, Default::default(), OWNER, text.to_owned(), id, None, vec![])
+    .await;
   until("the send", || rooms.session.working()).await;
 
   assert!(!rooms.told(OWNER).is_empty());

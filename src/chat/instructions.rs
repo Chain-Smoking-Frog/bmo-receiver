@@ -30,10 +30,12 @@ use receiver_ports::gate::SituationEvent;
 
 /// What the pass hands its rows to: each agent's conversations in their rooms.
 pub trait Rooms: Send + Sync {
-  /// A quiet instruction for an agent in a room, with the row it was queued as, the road it names and its events.
+  /// A quiet instruction for an agent in a room, with the row it was queued as, the road it names and its events,
+  /// on the lane the row is addressed to.
   fn instruct(
     &self,
     agent: &str,
+    lane: Addressed,
     chat_id: i64,
     text: String,
     id: i64,
@@ -41,8 +43,13 @@ pub trait Rooms: Send + Sync {
     events: Vec<SituationEvent>,
   ) -> BoxFuture<'_, ()>;
 
-  /// Whether the agent's conversation already stands in the room, so a row for it wakes nothing cold.
-  fn is_active(&self, agent: &str, chat_id: i64) -> bool;
+  /// Whether the agent's conversation already stands in the room on that lane, so a row for it wakes nothing cold.
+  fn is_active(&self, agent: &str, lane: Addressed, chat_id: i64) -> bool;
+
+  /// The room a round of the agent's one session works in now, where that is not `chat_id`.
+  fn working_elsewhere(&self, _agent: &str, _chat_id: i64) -> Option<i64> {
+    None
+  }
 
   /// Whether the rest closes the agent's own road, so no round of its could take a row in any room until it lifts.
   fn road_rests(&self, agent: &str) -> BoxFuture<'_, bool>;
@@ -52,6 +59,7 @@ impl Rooms for Runner {
   fn instruct(
     &self,
     agent: &str,
+    lane: Addressed,
     chat_id: i64,
     text: String,
     id: i64,
@@ -61,18 +69,28 @@ impl Rooms for Runner {
     let agent = agent.to_owned();
 
     Box::pin(async move {
-      let conversations = self.in_room(&agent, chat_id).await;
+      let conversations = match lane {
+        Addressed::Room => self.in_room(&agent, chat_id).await,
+        Addressed::Live => self.of(&Lane::live(&agent, chat_id).key()),
+      };
 
       conversations.instruct(chat_id, text, Some(id), via, events).await
     })
   }
 
-  fn is_active(&self, agent: &str, chat_id: i64) -> bool {
-    // A talk's lane takes no row, so its conversation makes none warm.
-    self
-      .lanes(agent)
-      .iter()
-      .any(|conversations| conversations.live_room().is_none() && conversations.is_active(chat_id))
+  fn is_active(&self, agent: &str, lane: Addressed, chat_id: i64) -> bool {
+    self.lanes(agent).iter().any(|conversations| {
+      conversations.live_room().is_some() == (lane == Addressed::Live) && conversations.is_active(chat_id)
+    })
+  }
+
+  fn working_elsewhere(&self, agent: &str, chat_id: i64) -> Option<i64> {
+    let main = self.standing(agent)?;
+
+    match main.in_round(chat_id) {
+      true => None,
+      false => main.working_room(),
+    }
   }
 
   fn road_rests(&self, agent: &str) -> BoxFuture<'_, bool> {
@@ -109,6 +127,45 @@ fn read_event(text: &str) -> Option<SituationEvent> {
     }
     _ => None,
   }
+}
+
+/// The lane a row is addressed to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Addressed {
+  /// The lane the room's rounds go on.
+  #[default]
+  Room,
+  /// The lane of the live talk standing in the room.
+  Live,
+}
+
+impl Addressed {
+  /// What the row's column keeps it by.
+  pub fn word(self) -> Option<&'static str> {
+    match self {
+      Addressed::Room => None,
+      Addressed::Live => Some("live"),
+    }
+  }
+
+  fn of_word(word: Option<&str>) -> Self {
+    match word {
+      Some("live") => Addressed::Live,
+      _ => Addressed::Room,
+    }
+  }
+}
+
+/// The rows still pending for a talk's lane given to the lane the room's rounds go on, as that talk ends.
+pub async fn to_the_room(db: &DatabaseConnection, agent: &str, chat_id: i64) -> Result<(), Fault> {
+  run(
+    db,
+    r#"UPDATE "instructions" SET "lane" = NULL, "handed_at" = NULL, "session" = NULL, "attempts" = NULL
+       WHERE "agent" = $1 AND "chat_id" = $2 AND "lane" = 'live' AND "delivered_at" IS NULL"#,
+    vec![agent.into(), chat_id.into()],
+  )
+  .await
+  .map(drop)
 }
 
 /// Whether somebody waits on a row (docs/wake.md, 「Quiet instructions」): a room reply opens its round by itself,
@@ -149,6 +206,9 @@ struct Row {
   // None for a row that opens a round; for a rider, until when in epoch milliseconds where it says, and whether
   // any room its session answers may carry it.
   rides: Option<(Option<i64>, bool)>,
+  lane: Addressed,
+  // Whether it is one the talk and the working session pass each other.
+  exchanged: bool,
 }
 
 impl Row {
@@ -164,7 +224,8 @@ impl Row {
 async fn pending(db: &DatabaseConnection) -> Result<Vec<Row>, Fault> {
   let rows = all(
     db,
-    r#"SELECT "id", "agent", "chat_id", "text", "restarts", "sort", "via", "events", "rides", "ride_until", "cause"
+    r#"SELECT "id", "agent", "chat_id", "text", "restarts", "sort", "via", "events", "rides", "ride_until", "cause",
+         "lane", "publisher"
        FROM "instructions" WHERE "delivered_at" IS NULL AND "handed_at" IS NULL ORDER BY "id""#,
     vec![],
   )
@@ -192,6 +253,9 @@ async fn pending(db: &DatabaseConnection) -> Result<Vec<Row>, Fault> {
         .collect(),
       cause: Cause::of_word(&cause),
       rides: (rides != 0).then(|| (row.try_get("", "ride_until").ok().flatten(), rides == 2)),
+      lane: Addressed::of_word(row.try_get::<Option<String>>("", "lane")?.as_deref()),
+      exchanged: row.try_get::<Option<String>>("", "publisher")?.as_deref()
+        == Some(CHAT_ROUND.live_lane.tag.as_str()),
     });
   }
 
@@ -553,6 +617,14 @@ async fn lane_of(receiver: &Receiver, agent: &str, chat_id: i64) -> Lane {
   })
 }
 
+// The key of the lane a row goes to.
+async fn session_key(receiver: &Receiver, row: &Row) -> String {
+  match row.lane {
+    Addressed::Room => lane_of(receiver, &row.agent, row.chat_id).await.key(),
+    Addressed::Live => Lane::live(&row.agent, row.chat_id).key(),
+  }
+}
+
 // A row a restart or a failed round cut off, said as it is handed again.
 fn said_again(row: &Row) {
   if row.restarts > 0 {
@@ -655,7 +727,7 @@ async fn hand(receiver: &Receiver, rooms: &dyn Rooms, row: &Row, chat_id: i64) -
   let text = row.text.clone();
 
   rooms
-    .instruct(&row.agent, chat_id, text, row.id, row.via.clone(), row.events.clone())
+    .instruct(&row.agent, row.lane, chat_id, text, row.id, row.via.clone(), row.events.clone())
     .await;
 
   Ok(())
@@ -686,7 +758,13 @@ pub async fn deliver_pending(
       continue;
     }
 
-    let cold = !rooms.is_active(&row.agent, row.chat_id);
+    // What the two sessions pass each other goes into a round the one session already works in, in any room.
+    let chat_id =
+      match row.exchanged && row.lane == Addressed::Room && unified_session(receiver, &row.agent).await {
+        true => rooms.working_elsewhere(&row.agent, row.chat_id).unwrap_or(row.chat_id),
+        false => row.chat_id,
+      };
+    let cold = !rooms.is_active(&row.agent, row.lane, chat_id);
     let interrupted = row.restarts > 0;
 
     // Housekeeping never wakes a session past its cache lifetime: it waits for a round something else opens. A
@@ -695,7 +773,7 @@ pub async fn deliver_pending(
     if cold
       && !interrupted
       && row.cause == Cause::Housekeeping
-      && super::cache::expired(db, &lane_of(receiver, &row.agent, row.chat_id).await.key()).await?
+      && super::cache::expired(db, &session_key(receiver, &row).await).await?
     {
       continue;
     }
@@ -710,7 +788,7 @@ pub async fn deliver_pending(
     }
 
     said_again(&row);
-    hand(receiver, rooms, &row, row.chat_id).await?;
+    hand(receiver, rooms, &row, chat_id).await?;
   }
 
   Ok(held)
@@ -730,7 +808,7 @@ pub async fn deliver_riders(
   let mut handed = Vec::new();
 
   for row in pending(db).await?.into_iter().filter(|row| row.agent == agent) {
-    let rideable = match row.rides {
+    let rideable = match row.rides.filter(|_| row.lane == Addressed::Room) {
       None => false,
       Some((_, whole_session)) => {
         row.chat_id == chat_id
@@ -757,7 +835,7 @@ pub async fn waiting(db: &DatabaseConnection, agent: &str, chat_id: i64) -> Resu
   one(
     db,
     r#"SELECT 1 AS "one" FROM "instructions"
-       WHERE "agent" = $1 AND "chat_id" = $2 AND "delivered_at" IS NULL LIMIT 1"#,
+       WHERE "agent" = $1 AND "chat_id" = $2 AND "lane" IS NULL AND "delivered_at" IS NULL LIMIT 1"#,
     vec![agent.into(), chat_id.into()],
   )
   .await
@@ -793,15 +871,17 @@ pub async fn give_back(
     )
     .await?;
 
-    let mut values: Vec<Value> = vec![CHAT_ROUND.instructions.failure_limit.into()];
+    let mut values: Vec<Value> =
+      vec![CHAT_ROUND.instructions.failure_limit.into(), CHAT_ROUND.live_lane.tag.as_str().into()];
 
     values.extend(ids.iter().map(|id| (*id).into()));
 
     let spent = all(
       db,
       &format!(
-        r#"SELECT "id" FROM "instructions" WHERE "id" IN ({}) AND "delivered_at" IS NULL AND "failures" >= $1"#,
-        numbered(1, ids)
+        r#"SELECT "id" FROM "instructions" WHERE "id" IN ({}) AND "delivered_at" IS NULL AND "failures" >= $1
+             AND "lane" IS NULL AND "publisher" IS DISTINCT FROM $2"#,
+        numbered(2, ids)
       ),
       values,
     )
@@ -839,7 +919,7 @@ pub async fn give_back(
 pub async fn reconcile(db: &DatabaseConnection, rooms: &dyn Rooms) -> Result<Vec<i64>, Fault> {
   let rows = all(
     db,
-    r#"SELECT "id", "agent", "chat_id" FROM "instructions"
+    r#"SELECT "id", "agent", "chat_id", "lane" FROM "instructions"
        WHERE "handed_at" IS NOT NULL AND "delivered_at" IS NULL AND "rides" <> 2 ORDER BY "id""#,
     vec![],
   )
@@ -851,7 +931,9 @@ pub async fn reconcile(db: &DatabaseConnection, rooms: &dyn Rooms) -> Result<Vec
     let agent: String = row.try_get("", "agent")?;
     let chat_id: i64 = row.try_get("", "chat_id")?;
 
-    if rooms.is_active(&agent, chat_id) {
+    let lane = Addressed::of_word(row.try_get::<Option<String>>("", "lane")?.as_deref());
+
+    if rooms.is_active(&agent, lane, chat_id) {
       continue;
     }
 
@@ -937,6 +1019,8 @@ pub struct Queued<'a> {
   pub run_id: Option<i64>,
   /// The unit that published it, kept with the row; where it names none the first word of its kind is kept.
   pub publisher: Option<&'a str>,
+  /// The lane it is addressed to.
+  pub lane: Addressed,
 }
 
 // How a row rides as its column keeps it: not at all, its own room's rounds, or any room's its session answers.
@@ -966,7 +1050,7 @@ async fn repeated<C: sea_orm::ConnectionTrait>(
     r#"SELECT "id" FROM "instructions"
        WHERE "agent" = $1 AND "chat_id" = $2 AND "text" = $3 AND "sort" IS NOT DISTINCT FROM $4
          AND "publisher" = $5 AND "kind" IS NOT DISTINCT FROM $8
-         AND COALESCE("events", '') = $9 AND "run_id" IS NOT DISTINCT FROM $10
+         AND COALESCE("events", '') = $9 AND "run_id" IS NOT DISTINCT FROM $10 AND "lane" IS NOT DISTINCT FROM $11
          AND ("delivered_at" IS NULL OR ("let_go" = $6 AND "delivered_at" >= $7))
        ORDER BY "id" DESC LIMIT 1"#,
     vec![
@@ -980,6 +1064,7 @@ async fn repeated<C: sea_orm::ConnectionTrait>(
       queued.kind.into(),
       queued.events.join(",").into(),
       queued.run_id.into(),
+      queued.lane.word().into(),
     ],
   )
   .await?;
@@ -1030,16 +1115,23 @@ pub async fn queue_told(
     run(
       &transaction,
       r#"UPDATE "instructions" SET "delivered_at" = $3, "let_go" = $4
-         WHERE "chat_id" = $1 AND "kind" = $2 AND "delivered_at" IS NULL AND "handed_at" IS NULL"#,
-      vec![chat_id.into(), kind.into(), now_ms().into(), why::REPLACED.into()],
+         WHERE "chat_id" = $1 AND "kind" = $2 AND "lane" IS NOT DISTINCT FROM $5 AND "delivered_at" IS NULL
+           AND "handed_at" IS NULL"#,
+      vec![
+        chat_id.into(),
+        kind.into(),
+        now_ms().into(),
+        why::REPLACED.into(),
+        queued.lane.word().into(),
+      ],
     )
     .await?;
   }
 
   let written = one(
     &transaction,
-    r#"INSERT INTO "instructions" ("agent", "chat_id", "text", "created_at", "kind", "via", "events", "rides", "ride_until", "sort", "summary", "agent_only", "run_id", "cause", "publisher")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+    r#"INSERT INTO "instructions" ("agent", "chat_id", "text", "created_at", "kind", "via", "events", "rides", "ride_until", "sort", "summary", "agent_only", "run_id", "cause", "publisher", "lane")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING "id""#,
     vec![
       agent.into(),
@@ -1057,6 +1149,7 @@ pub async fn queue_told(
       queued.run_id.into(),
       cause_of(queued).word().into(),
       publisher.into(),
+      queued.lane.word().into(),
     ],
   )
     .await?;
@@ -1081,17 +1174,22 @@ impl Rooms for Holding<'_> {
   fn instruct(
     &self,
     agent: &str,
+    lane: Addressed,
     chat_id: i64,
     text: String,
     id: i64,
     via: Option<String>,
     events: Vec<SituationEvent>,
   ) -> BoxFuture<'_, ()> {
-    self.rooms.instruct(agent, chat_id, text, id, via, events)
+    self.rooms.instruct(agent, lane, chat_id, text, id, via, events)
   }
 
-  fn is_active(&self, agent: &str, chat_id: i64) -> bool {
-    self.rooms.is_active(agent, chat_id)
+  fn is_active(&self, agent: &str, lane: Addressed, chat_id: i64) -> bool {
+    self.rooms.is_active(agent, lane, chat_id)
+  }
+
+  fn working_elsewhere(&self, agent: &str, chat_id: i64) -> Option<i64> {
+    self.rooms.working_elsewhere(agent, chat_id)
   }
 
   fn road_rests(&self, agent: &str) -> BoxFuture<'_, bool> {

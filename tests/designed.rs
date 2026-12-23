@@ -161,6 +161,7 @@ fn a_route_is_judged_by_the_kind_its_path_is_about_and_a_read_asks_for_viewer_an
     ("DELETE", "/rooms/7/live-talks", Kind::Words),
     ("POST", "/rooms/7/live-parts", Kind::Words),
     ("PUT", "/rooms/7/live-parts/21/claim", Kind::Send),
+    ("POST", "/rooms/7/talk-reports", Kind::Send),
     ("DELETE", "/rooms/7/messages/21", Kind::Room),
     ("GET", "/accounts/5/removal", Kind::Removal),
     ("DELETE", "/accounts/5", Kind::Removal),

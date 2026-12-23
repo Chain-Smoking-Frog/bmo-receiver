@@ -13549,6 +13549,61 @@
         ]
       }
     },
+    "/rooms/{roomId}/talk-reports": {
+      "post": {
+        "operationId": "reportLiveTalk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-talk-session, exchange-off, failed"
+          }
+        },
+        "summary": "Asked work, a correction or a cancel handed from a live talk to the supervisor's working session, asked by the talk's own session in its round, its body asker, kind and content.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-talk-session",
+          "exchange-off",
+          "failed"
+        ]
+      }
+    },
     "/rooms/{roomId}/title": {
       "get": {
         "operationId": "roomTitle",

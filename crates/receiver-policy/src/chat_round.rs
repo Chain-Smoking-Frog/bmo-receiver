@@ -48,6 +48,8 @@ pub struct LiveLane {
   pub summary_row: String,
   /// `{lines}` the talk's lines.
   pub lines_row: String,
+  pub report_row: String,
+  pub report_asked: String,
 }
 
 /// What the `brief` tool answers with: the briefing the engine took for a message, a full reading the line

@@ -356,6 +356,42 @@ pub struct VoiceClaimInput {
   pub name: Option<String>,
 }
 
+/// What a live talk's session hands the working session beside the talk's lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum TalkReportKind {
+  /// Work asked of the agent.
+  Ask,
+  /// Something said before set right.
+  Correction,
+  /// Work asked before called off.
+  Cancel,
+}
+
+impl TalkReportKind {
+  /// The word it travels by.
+  pub fn word(self) -> &'static str {
+    match self {
+      TalkReportKind::Ask => "ask",
+      TalkReportKind::Correction => "correction",
+      TalkReportKind::Cancel => "cancel",
+    }
+  }
+}
+
+/// Work, a correction or a cancel handed from a live talk to the working session.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TalkReportInput {
+  /// The talk's room, by chat id; the round's own where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub chat: Option<i64>,
+  /// What is handed over: `ask`, `correction` or `cancel`.
+  pub kind: TalkReportKind,
+  /// What the working session is to do, set right or call off, in words that stand on their own.
+  pub content: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReactInput {
@@ -677,6 +713,31 @@ pub async fn claim_voice(
   let body = serde_json::json!({ "asker": asker, "name": input.name });
   let (status, said) =
     receiver.put_answered(&path, &body, CLAIMED_WITHIN).await.map_err(Unsent::Unreached)?;
+
+  if (200..300).contains(&status) {
+    return Ok(());
+  }
+
+  Err(match said.get("error").and_then(Value::as_str) {
+    Some(refusal) => Unsent::Refused {
+      lines: Vec::new(),
+      refusal: refusal.to_owned(),
+    },
+    None => Unsent::Untaken(status),
+  })
+}
+
+/// What a live talk's session hands the working session, asked of the running receiver.
+pub async fn report_talk(
+  receiver: &Service,
+  asker: &Asker,
+  room: i64,
+  input: &TalkReportInput,
+) -> Result<(), Unsent> {
+  let path = format!("/rooms/{room}/talk-reports");
+  let body = serde_json::json!({ "asker": asker, "kind": input.kind, "content": input.content });
+  let (status, said) =
+    receiver.post_answered(&path, &body, HANDED_WITHIN).await.map_err(Unsent::Unreached)?;
 
   if (200..300).contains(&status) {
     return Ok(());

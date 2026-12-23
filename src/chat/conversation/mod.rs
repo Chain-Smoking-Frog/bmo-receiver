@@ -984,6 +984,16 @@ impl Conversations {
     self.state().active.values().any(|conv| conv.has_round())
   }
 
+  /// A room a round of the lane works in now, any one of them.
+  pub fn working_room(&self) -> Option<i64> {
+    self
+      .state()
+      .active
+      .iter()
+      .find(|(_, conv)| conv.has_round())
+      .map(|(chat_id, _)| *chat_id)
+  }
+
   /// Whether a round of the agent's is working in the room now, from its first send until its answer goes out.
   pub fn in_round(&self, chat_id: i64) -> bool {
     self.state().active.get(&chat_id).is_some_and(Conv::has_round)

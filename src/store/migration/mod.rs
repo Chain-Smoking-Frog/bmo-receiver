@@ -44,6 +44,7 @@ pub mod m20261222_000093_resends;
 pub mod m20261223_000094_live_parts;
 mod m20261223_000095_folded_echoes;
 mod m20261223_000096_unkept_files;
+mod m20261224_000097_instruction_lane;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -227,6 +228,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261223_000094_live_parts::Migration),
       Box::new(m20261223_000095_folded_echoes::Migration),
       Box::new(m20261223_000096_unkept_files::Migration),
+      Box::new(m20261224_000097_instruction_lane::Migration),
     ]
   }
 }

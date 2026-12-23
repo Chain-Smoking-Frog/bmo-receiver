@@ -12,10 +12,13 @@ use tower::ServiceExt;
 
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Saying;
+use bmo_receiver::chat::instructions::{self, Addressed, Queued};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::{situation, talk_lane};
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Room, Runner as _, rows};
+use receiver_ports::agency::Said;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{said_in, timings, until};
@@ -65,6 +68,8 @@ async fn talking(session: StandInSession, settings: Value, grace: Duration, idle
 
   standing.agency.registering(vec![agent]);
   standing.agency.carrying_on(session.clone());
+  // A push into a working send goes in, as the words a talk's session hears mid-round do.
+  *standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
   receiver.hold_runner(Arc::new(runner.clone()));
 
   rows::allow_chat(scratch.db(), WORK).await.unwrap();
@@ -161,6 +166,53 @@ impl Talking {
 
   async fn rests(&self) {
     until("the rounds' end", || self.runner.idle() && !self.session.working()).await;
+  }
+
+  // One pass over the pending rows, no cold wake held.
+  async fn pass(&self) {
+    let receiver = self.front.receiver();
+
+    instructions::deliver_pending(&receiver, &self.runner, &mut 0, now_ms(), 0)
+      .await
+      .unwrap();
+  }
+
+  // A line the talk's session says in the room, as its `say` does.
+  async fn answers(&self, words: &str) {
+    let saying = Saying {
+      words: words.to_owned(),
+      send: None,
+      reply_to: None,
+      via: None,
+      spoken: None,
+    };
+
+    self.runner.say(AGENT, Some(LIVE), ROOM, ROOM, saying).await.unwrap();
+  }
+
+  // The talk's session handing something over, as its `talk_report` does.
+  async fn hands_over(&self, session: &str, kind: &str, content: &str) -> (StatusCode, Value) {
+    let asker =
+      json!({ "room": ROOM, "agentName": AGENT, "session": session, "by": format!("chat:{ROOM}") });
+    let body = json!({ "asker": asker, "kind": kind, "content": content });
+
+    post(&self.front, &format!("/rooms/{ROOM}/talk-reports"), body).await
+  }
+
+  // The rows the working session is owed that no round of its has taken, each with whether it rides.
+  async fn riding(&self) -> Vec<(String, i64)> {
+    let asked = Statement::from_sql_and_values(
+      DbBackend::Postgres,
+      r#"SELECT "text", "rides" FROM "instructions"
+         WHERE "chat_id" = $1 AND "delivered_at" IS NULL AND "handed_at" IS NULL ORDER BY "id""#,
+      [ROOM.into()],
+    );
+    let rows = self.scratch.db().query_all(asked).await.unwrap();
+
+    rows
+      .iter()
+      .map(|row| (row.try_get("", "text").unwrap(), row.try_get("", "rides").unwrap()))
+      .collect()
   }
 
   // The rows queued for the working session in the talk's room.
@@ -439,4 +491,164 @@ async fn two_rounds_in_one_room_s_agent_are_told_apart_by_the_session_each_call_
 
   talk.session.let_go();
   talk.session.let_go();
+}
+
+#[tokio::test]
+async fn what_was_answered_gathers_in_one_report_that_wakes_nothing() {
+  let talk = talking(answering().holding_sends(&[2, 3]), apart(), HELD, HELD).await;
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+
+  for (part, (words, answer)) in
+    [("how are you", "quite well"), ("and the weather", "rainy")].into_iter().enumerate()
+  {
+    talk.part(part as u64 + 1, words).await;
+    until("the part's send", || !talk.handed(words).is_empty() && talk.session.working()).await;
+    talk.answers(answer).await;
+    talk.session.let_go();
+    talk.rests().await;
+  }
+
+  let waited = tokio::time::timeout(Duration::from_secs(20), async {
+    while !talk.riding().await.iter().any(|(text, _)| text.contains("rainy")) {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  });
+
+  waited.await.expect("both exchanges never gathered");
+
+  let rows = talk.riding().await;
+  let (text, rides) = rows.first().expect("a gathered report");
+
+  assert_eq!((rows.len(), *rides), (1, 2), "{rows:?}");
+
+  for said in ["how are you", "quite well", "and the weather", "rainy"] {
+    assert!(text.contains(said), "{said}: {text}");
+  }
+
+  talk.pass().await;
+  assert!(talk.handed("quite well").iter().all(|session| session == LIVE), "nothing wakes for it");
+
+  // The round it rides hears it, and may set an answer right aloud.
+  instructions::deliver_riders(&talk.front.receiver(), &talk.runner, AGENT, ROOM)
+    .await
+    .unwrap();
+  talk.reaches("quite well").await;
+  until("the round reading it", || talk.handed("quite well").contains(&MAIN.to_owned())).await;
+  assert!(
+    !talk.runner.in_quiet_round(AGENT, Some(MAIN), ROOM),
+    "its say is not refused as a quiet round's"
+  );
+  talk.session.let_go();
+}
+
+#[tokio::test]
+async fn a_cancel_handed_over_joins_the_round_working_in_another_room_without_cutting_it() {
+  let settings = json!({ "liveAnswer": "separate", "sessionScope": "agent" });
+  let talk = talking(answering().holding_sends(&[1, 2]), settings, HELD, HELD).await;
+
+  talk.written(WORK, 1, "a long piece of work").await;
+  until("the main lane's send", || talk.session.working()).await;
+  talk.open().await;
+  until("the talk's send", || talk.session.carried().len() == 2).await;
+
+  let (refused, answer) = talk.hands_over(MAIN, "cancel", "drop the bench").await;
+
+  assert_eq!((refused, answer["code"].as_str()), (StatusCode::FORBIDDEN, Some("not-talk-session")));
+
+  let (status, answer) = talk.hands_over(LIVE, "cancel", "drop the bench").await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  talk.pass().await;
+  talk.reaches("drop the bench").await;
+
+  assert_eq!(talk.handed("drop the bench"), [MAIN]);
+  assert_eq!(*talk.front.standing.agency.pushed_now.lock().unwrap(), [false]);
+
+  talk.session.let_go();
+  talk.session.let_go();
+}
+
+#[tokio::test]
+async fn with_no_exchange_the_talk_hands_nothing_over() {
+  let settings = json!({ "liveAnswer": "separate", "liveExchange": false });
+  let talk = talking(answering().holding_the_first(), settings, HELD, HELD).await;
+
+  talk.open().await;
+  until("the talk's send", || talk.session.working()).await;
+
+  let (status, answer) = talk.hands_over(LIVE, "ask", "the bench").await;
+
+  assert_eq!((status, answer["code"].as_str()), (StatusCode::CONFLICT, Some("exchange-off")));
+  assert!(talk.riding().await.is_empty());
+  talk.session.let_go();
+}
+
+#[tokio::test]
+async fn rows_addressed_to_the_two_lanes_reach_each_its_own_and_are_never_let_go_for_failing() {
+  let talk = talking(answering(), apart(), SOON, HELD).await;
+  let db = talk.scratch.db();
+  let row = |lane| Queued {
+    publisher: Some("live-talk"),
+    lane,
+    ..Queued::default()
+  };
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  instructions::queue(db, AGENT, ROOM, "a result for the talk", &row(Addressed::Live))
+    .await
+    .unwrap();
+
+  let id = instructions::queue(db, AGENT, ROOM, "a report for the work", &row(Addressed::Room))
+    .await
+    .unwrap();
+
+  // Failed past the limit any other row is let go at, and cut off by a restart: still owed.
+  for _ in 0..6 {
+    instructions::give_back(db, "a-round", &[id], true, "the program died").await.unwrap();
+  }
+
+  instructions::requeue_interrupted(db).await.unwrap();
+  talk.pass().await;
+  talk.reaches("a result for the talk").await;
+  talk.reaches("a report for the work").await;
+  talk.rests().await;
+  talk.pass().await;
+
+  assert_eq!(talk.handed("a result for the talk"), [LIVE]);
+  assert_eq!(talk.handed("a report for the work"), [MAIN]);
+
+  // What still waits for the talk's lane when it ends is the working lane's.
+  instructions::queue(db, AGENT, ROOM, "a late result", &row(Addressed::Live))
+    .await
+    .unwrap();
+  talk.close().await;
+
+  let receiver = talk.front.receiver();
+
+  until("the talk gone", || !receiver.talk_lanes().stands(ROOM)).await;
+  talk.pass().await;
+  talk.reaches("a late result").await;
+
+  assert_eq!(talk.handed("a late result"), [MAIN]);
+}
+
+#[tokio::test]
+async fn a_talk_too_short_to_sum_up_is_reported_as_it_ends() {
+  let talk = talking(answering(), apart(), SOON, HELD).await;
+
+  talk.open().await;
+  talk.part(1, "the only thing").await;
+  talk.reaches("the only thing").await;
+  talk.rests().await;
+  talk.close().await;
+
+  let row = talk.row().await;
+
+  assert!(row.contains("the only thing"), "{row}");
+  assert!(talk.handed(SUMMARY_ASK).is_empty());
 }

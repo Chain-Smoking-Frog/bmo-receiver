@@ -10,7 +10,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use bmo_chat_client::ChatFileKind;
 use receiver_ports::voice::Speaker;
-use room_calls::sends::Asker;
+use room_calls::sends::{Asker, TalkReportKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -20,6 +20,8 @@ use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, read, refused, store};
 use crate::Fault;
 use crate::accounts::{self, Privacy};
+use crate::chat::lane::Lane;
+use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
 use crate::chat::{handed, live, talk_lane, voices};
 use crate::listings::Asked;
 use crate::now_ms;
@@ -407,6 +409,68 @@ pub async fn claim(
     }
     voices::Unclaimed::NotSaved(why) => refused(StatusCode::CONFLICT, "not-saved", &why),
   })?;
+
+  answered(json!({}))
+}
+
+#[derive(Deserialize)]
+struct Report {
+  asker: Asker,
+  kind: TalkReportKind,
+  content: String,
+}
+
+/// `POST /rooms/{roomId}/talk-reports`: what a live talk's own session hands the supervisor's working session, sent
+/// at once with what has gathered of the talk.
+pub async fn talk_report(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let asked = read::<Report>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let room = writable.room;
+  let not_talking = || {
+    refused(
+      StatusCode::FORBIDDEN,
+      "not-talk-session",
+      "Only a live talk's own session hands words over",
+    )
+  };
+  let agent = asked.asker.agent_name.as_deref().map(str::trim).ok_or_else(not_talking)?;
+  let talks = asked
+    .asker
+    .session
+    .as_deref()
+    .and_then(|session| Lane::of_session(agent, session))
+    .is_some_and(|lane| lane.live_room() == Some(room));
+
+  if !talks || !handed::own_round(&receiver, &asked.asker) {
+    return Err(not_talking());
+  }
+
+  let (_, setup) = receiver
+    .talk_lanes()
+    .standing_in(room)
+    .filter(|(held, _)| held == agent)
+    .ok_or_else(not_talking)?;
+
+  if !setup.exchange {
+    return Err(refused(
+      StatusCode::CONFLICT,
+      "exchange-off",
+      "The exchange with the working session is off, so nothing is passed to it",
+    ));
+  }
+
+  let content = asked.content.trim();
+
+  if content.is_empty() {
+    return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "What is handed over holds no words"));
+  }
+
+  let sending = Sending::Now(HandedOver {
+    kind: asked.kind.word(),
+    content,
+  });
+
+  talk_report::report(&receiver, room, agent, sending).await.map_err(store)?;
 
   answered(json!({}))
 }

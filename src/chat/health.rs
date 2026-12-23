@@ -103,6 +103,7 @@ pub async fn raise_order(
     via: None,
     run_id: None,
     publisher: None,
+    lane: Default::default(),
   };
 
   queue_row(receiver.db(), answerer, room, &text, &row).await.map(drop)
@@ -140,6 +141,7 @@ pub async fn continue_cut(
     via: None,
     run_id: None,
     publisher: Some(&cut.tag),
+    lane: Default::default(),
   };
 
   queue_row(receiver.db(), agent, chat_id, &text, &row).await

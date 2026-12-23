@@ -1,6 +1,7 @@
 //! How a room's words are gathered, delivered and pumped into its rounds.
 
 use super::*;
+use crate::chat::talk_report::{self, Sending};
 
 impl Conversations {
   // The deadline the window stands until.
@@ -435,6 +436,20 @@ impl Conversations {
     }
   }
 
+  // What a round of a talk's lane answered, gathered for the working session where the two exchange words.
+  async fn report_talk(&self, chat_id: i64) {
+    let receiver = self.receiver();
+    let Some((agent, setup)) = receiver.talk_lanes().standing_in(chat_id) else { return };
+
+    if !setup.exchange || agent != self.agent() {
+      return;
+    }
+
+    if let Err(why) = talk_report::report(&receiver, chat_id, &agent, Sending::Gather).await {
+      eprintln!("chat {chat_id}: what the talk said was not gathered for {agent}: {}", why.detail);
+    }
+  }
+
   pub(super) fn spawn_pump(&self, chat_id: i64) {
     let this = self.clone();
     let mut state = self.state();
@@ -612,9 +627,15 @@ impl Conversations {
       }
 
       self.fail_round(chat_id, failure).await;
-    } else if let Some(conv) = self.state().active.get_mut(&chat_id) {
-      // A round that ended has dealt with the words a failed one gave back.
-      conv.given_back = 0;
+    } else {
+      if let Some(conv) = self.state().active.get_mut(&chat_id) {
+        // A round that ended has dealt with the words a failed one gave back.
+        conv.given_back = 0;
+      }
+
+      if !stopped && self.live_room() == Some(chat_id) {
+        self.report_talk(chat_id).await;
+      }
     }
 
     let settling = record.settling.clone();

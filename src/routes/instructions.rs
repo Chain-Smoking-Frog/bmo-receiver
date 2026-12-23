@@ -242,6 +242,7 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
     via: asked.via.as_deref(),
     run_id: asked.run,
     publisher: asked.publisher.as_deref(),
+    lane: Default::default(),
   };
 
   if let Some(removed) = room.removed {
