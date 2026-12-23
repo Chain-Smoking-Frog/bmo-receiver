@@ -312,7 +312,11 @@ pub async fn renewal_of(receiver: &Receiver, chat_id: i64) -> Result<Update, Fau
 
 /// What an update round answered, kept: the note it wrote, or the note as it stood where it wrote none, with the
 /// row the round read to. The note it wrote where that differs from the one that stood.
-pub async fn written(db: &DatabaseConnection, update: &Update, answer: &str) -> Result<Option<String>, Fault> {
+pub async fn written(
+  db: &DatabaseConnection,
+  update: &Update,
+  answer: &str,
+) -> Result<Option<String>, Fault> {
   let Some(note) = note_from_answer(answer, &update.lines).or(update.old.clone()) else {
     return Ok(None);
   };

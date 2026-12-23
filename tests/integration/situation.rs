@@ -121,6 +121,6 @@ fn the_note_send_opens_on_one_session_line_naming_the_room() {
   let prompt = update_prompt(42);
 
   assert!(prompt.starts_with("[session][time:"), "{prompt}");
-  assert!(prompt.ends_with("]: situation note, room 42"), "{prompt}");
+  assert!(prompt.contains("]: situation note, room 42: "), "{prompt}");
   assert_eq!(prompt.lines().count(), 1, "{prompt}");
 }

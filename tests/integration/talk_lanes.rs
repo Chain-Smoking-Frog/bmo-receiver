@@ -15,10 +15,10 @@ use bmo_receiver::chat::conversation::Saying;
 use bmo_receiver::chat::instructions::{self, Addressed, Queued};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::{room_brief, situation, talk_handdown, talk_lane};
-use bmo_receiver::roads::brief;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Room, Runner as _, rows};
+use bmo_receiver::roads::brief;
 use receiver_ports::agency::Said;
 
 use crate::integration::common::Scratch;
@@ -1062,7 +1062,9 @@ async fn a_talk_session_opened_anew_is_told_the_room_s_brief_again() {
   let talk = talking(answering(), apart(), HELD, HELD).await;
   let receiver = talk.front.receiver();
 
-  brief::set(talk.scratch.db(), ROOM, Some("keep the answers on the bench"), 1).await.unwrap();
+  brief::set(talk.scratch.db(), ROOM, Some("keep the answers on the bench"), 1)
+    .await
+    .unwrap();
 
   // What a session of this name was told before it was cleared away.
   let (_, owed) = room_brief::line(&receiver, AGENT, false, ROOM, LIVE).await.unwrap().unwrap();
