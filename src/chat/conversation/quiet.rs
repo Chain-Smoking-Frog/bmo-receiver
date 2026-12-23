@@ -52,8 +52,14 @@ impl QuietMark {
     conv.said = stood.said || (stood.in_flight && said);
 
     if conv.in_flight {
-      conv.working = stood.working;
-      conv.carried = stood.carried;
+      // A round of the pump that started meanwhile has written its own, which stays.
+      if conv.working.as_ref().is_none_or(|working| working.round == self.round) {
+        conv.working = stood.working;
+      }
+
+      if conv.carried.is_none() {
+        conv.carried = stood.carried;
+      }
     } else {
       conv.working = None;
       conv.carried = None;
@@ -90,35 +96,43 @@ impl Drop for QuietMark {
         .and_then(|conv| conv.carried.take())
     };
 
-    self.release();
-
+    let released = self.release();
     let conversations = self.conversations.clone();
     let chat_id = self.chat_id;
 
-    match carried {
+    let round = self.round.clone();
+
+    tokio::spawn(async move {
       // What was pushed into the abandoned send is settled as a send that never ended.
-      Some(carried) => {
-        let round = self.round.clone();
+      if let Some(carried) = carried {
+        let abandoned = Failure::Transport("the send was abandoned before its end".to_owned());
 
-        tokio::spawn(async move {
-          let abandoned = Failure::Transport("the send was abandoned before its end".to_owned());
-
-          conversations.settle_quiet(chat_id, &round, carried, Some(&abandoned)).await;
-          conversations.pump_pending(chat_id);
-        });
+        conversations.settle_quiet(chat_id, &round, carried, Some(&abandoned)).await;
       }
-      None => conversations.pump_pending(chat_id),
-    }
+
+      if let Some(released) = released {
+        let window = conversations.window_ms().await;
+
+        conversations.settle_released(chat_id, released, window).await;
+      }
+    });
   }
 }
 
 impl Conversations {
-  // The room's conversation as it stood before its quiet round: one the round opened closes unless something was
-  // said or read in it, as does one whose deadline passed while the round stood, and what still waits opens the
-  // room's next round.
+  // The room's conversation as it stood before its quiet round.
   pub(super) async fn stand_again(&self, chat_id: i64, mut mark: QuietMark) {
     let window = self.window_ms().await;
-    let Some(released) = mark.release() else { return };
+
+    if let Some(released) = mark.release() {
+      self.settle_released(chat_id, released, window).await;
+    }
+  }
+
+  // What follows a released quiet round: a conversation the round opened closes unless something was said or read
+  // in it, as does one whose deadline passed while the round stood, and what still waits opens the room's next
+  // round.
+  async fn settle_released(&self, chat_id: i64, released: Released, window: i64) {
     let closes = {
       let mut state = self.state();
       let Some(conv) = state.active.get_mut(&chat_id) else { return };
