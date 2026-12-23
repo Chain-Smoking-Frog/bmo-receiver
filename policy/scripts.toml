@@ -1,5 +1,5 @@
-# The scripts and widths the receiver tells characters by (docs/policy.md): the blocks Hangul is
-# written in, the modern Hangul syllable block, and the ranges a label's width counts as a whole em.
+# The scripts and widths the receiver tells characters by (docs/policy.md): the blocks Hangul and kana
+# are written in, the modern Hangul syllable block, and the ranges a label's width counts as a whole em.
 # A range is its first and last code point, both inclusive, written in hexadecimal.
 
 # The Hangul letters: jamo, compatibility jamo, the syllables and their extended blocks, and the
@@ -17,6 +17,12 @@ hangul_letters = [
 # word is told by.
 syllables = { first = 0xac00, last = 0xd7a3 }
 
+# The kana: Hiragana, then Katakana.
+kana_letters = [
+  { first = 0x3040, last = 0x309f },
+  { first = 0x30a0, last = 0x30ff },
+]
+
 # The letters a label's width counts as a whole em: Hangul jamo, the CJK, kana, Bopomofo and Yi range,
 # the Hangul syllables, the CJK compatibility ideographs, and the halfwidth and fullwidth forms.
 wide_letters = [
@@ -25,4 +31,19 @@ wide_letters = [
   { first = 0xac00, last = 0xd7af },
   { first = 0xf900, last = 0xfaff },
   { first = 0xff00, last = 0xffef },
+]
+
+# The Latin letters: the basic, supplement and extended blocks, and the fullwidth forms.
+latin_letters = [
+  { first = 0x0041, last = 0x024f },
+  { first = 0x1e00, last = 0x1eff },
+  { first = 0xff21, last = 0xff5a },
+]
+
+# The Han characters: the unified ideographs, their extensions and the compatibility ideographs.
+han_letters = [
+  { first = 0x3400, last = 0x4dbf },
+  { first = 0x4e00, last = 0x9fff },
+  { first = 0xf900, last = 0xfaff },
+  { first = 0x20000, last = 0x3ffff },
 ]

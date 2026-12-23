@@ -37,6 +37,13 @@
         "string",
         "null"
       ]
+    },
+    "asIs": {
+      "description": "Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted\noriginal, each written exactly as the words hold it.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     }
   },
   "required": [

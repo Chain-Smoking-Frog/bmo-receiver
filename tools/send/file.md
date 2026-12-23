@@ -12,6 +12,8 @@ to look at goes with `bmo/photo`. What you say of the files goes into your answe
     stand in. A temporary folder your session alone sees stands elsewhere on this machine and is not reached, so
     lay a file you mean to send in your work folder first.
   - `name`: the name the room reads it under; default: the file's own name.
+- `asIs`: phrases of the caption that stay in the language they are in, a translation that was asked for or a quoted
+  original, each written exactly as the caption holds it; default: none. It matters where your messages are held to one language.
 - `chat` (required): the room, by chat id, this round's own included.
 - `replyTo`: the message this send replies to, by its number in that room, written as a string of
   digits; default: none.
@@ -46,6 +48,8 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 
 | Refusal | What to do |
 |---|---|
+| `what goes out here is written in <language> ...` | Write the sentence it names again in that language. A translation that was asked for or a quoted original goes in `asIs`; code and commands go in backticks. |
+| `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the caption holds it, or drop it. |
 | `... was reset after this round began ...` | End the round. Make no other call. |
 | `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | `a file to send and the room to send it to` | Pass at least one `path` that is not empty. |

@@ -266,6 +266,7 @@ async fn sent(front: &Front, who: &str, path: &std::path::Path) -> (StatusCode, 
       caption: None,
       reply_to: None,
       owner_message: None,
+      as_is: vec![],
     }),
   };
 

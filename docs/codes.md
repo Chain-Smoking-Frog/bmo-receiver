@@ -113,6 +113,8 @@ family. No code carries a sentence in a room's language.
 | `brief-emotion` | 400 | `emotion`, `emotions` | `brief` named an emotion outside the set a briefing is said with |
 | `brief-voiceless` | 409 | `agent` | `brief` was asked by an agent whose registration names no voice |
 | `brief-no-engine` | 409 | | `brief` was asked where no voice engine is named |
+| `output-language` | 422 | `language`, `sentence` | words of the agent's own are not in the language its setting holds them to (`docs/answer-checks.md`, 「The language an answer goes out in」), `sentence` the first that is not |
+| `as-is-absent` | 400 | `phrase` | a phrase of `asIs` that the words do not hold |
 
 ### RoomAdditionRefusal
 

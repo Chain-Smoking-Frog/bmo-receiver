@@ -24,6 +24,8 @@ to another room's supervisor.
 - `title`: for a `summary`, one line saying what the briefing is about, in your own words for this briefing.
 - `emotion`: the one emotion the briefing is said with, one of `neutral`, `happy`, `sad`, `surprised`, `angry`,
   `sleepy`, `laughing`, `worried`, `hurt`, `straining`; omit it to be said plainly.
+- `asIs`: phrases of the words that stay in the language they are in, a translation that was asked for or a quoted
+  original, each written exactly as the words hold it; default: none.
 - `chat` (required): the room, by chat id, this round's own included.
 
 ## How to write
@@ -54,6 +56,7 @@ is kept.
 
 | Refusal | What to do |
 |---|---|
+| `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `a briefing is made only in the agent's own round ...` | Call it only from your own round; a job, a shell or another room's turn cannot make one. |
 | `no line <message> of <agent> stands in chat <chat> to brief` | Use a line of your own with words, by its number in its room. |

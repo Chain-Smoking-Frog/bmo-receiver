@@ -40,24 +40,24 @@ use crate::integration::common::units::{
 };
 
 /// What the session's every send ends with.
-const ANSWER: &str = "Here is what was asked.";
+pub(crate) const ANSWER: &str = "Here is what was asked.";
 
 /// The session the default answerer's rounds go on.
-const SESSION: &str = "agent-a@room";
+pub(crate) const SESSION: &str = "agent-a@room";
 
 const TOKEN: &str = "the-token";
 
-const FIRST: &str = "the first words";
+pub(crate) const FIRST: &str = "the first words";
 const LATER: &str = "words said while the send works";
 
 /// A round of the owner's chat, standing on the receiver's own conversations and the stand-in units, whose
 /// session holds its first send working until words said meanwhile are waiting in the room.
-struct Round {
+pub(crate) struct Round {
   _scratch: Scratch,
   _data: tempfile::TempDir,
-  standing: Standing,
-  chat: Arc<StandInChat>,
-  session: Arc<StandInSession>,
+  pub(crate) standing: Standing,
+  pub(crate) chat: Arc<StandInChat>,
+  pub(crate) session: Arc<StandInSession>,
   runner: Runner,
 }
 
@@ -89,7 +89,7 @@ impl Round {
 
   // The round's standing before a word is heard, its session holding the first send working: its news the
   // receiver's own stream where `news` stands, else the recording hearer.
-  async fn stood(timings: Timings, session: StandInSession, news: Option<Arc<Events>>) -> Self {
+  pub(crate) async fn stood(timings: Timings, session: StandInSession, news: Option<Arc<Events>>) -> Self {
     let agent = registration(AGENT, "Agent A", vec![ADDRESS], None);
 
     Round::stood_on(timings, session, news, StandInChat::new("road-a").owners(OWNER), agent).await
@@ -154,7 +154,7 @@ impl Round {
     }
   }
 
-  async fn hear(&self, message_id: i64, text: &str) {
+  pub(crate) async fn hear(&self, message_id: i64, text: &str) {
     self
       .standing
       .receiver
@@ -190,7 +190,7 @@ impl Round {
 
   // A send the agent's own round asks into the room its send works in, as its tools ask it, and what the
   // receiver answered.
-  async fn sends(&self, act: Act) -> Value {
+  pub(crate) async fn sends(&self, act: Act) -> Value {
     let asker = Asker {
       room: Some(OWNER),
       via: Some("road-a".to_owned()),
@@ -217,6 +217,7 @@ impl Round {
         text: text.to_owned(),
         reply: false,
         reply_to: None,
+        as_is: vec![],
       }))
       .await
   }
@@ -2153,6 +2154,7 @@ async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
       text: SAID.to_owned(),
       reply: false,
       reply_to: Some(7),
+      as_is: vec![],
     }))
     .await;
 

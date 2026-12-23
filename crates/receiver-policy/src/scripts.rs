@@ -1,5 +1,5 @@
 //! The scripts and widths the receiver tells characters by (docs/policy.md): the Hangul blocks, the
-//! modern Hangul syllables, and the ranges a label's width counts as a whole em.
+//! modern Hangul syllables, the kana, Latin and Han letters, and the ranges a label's width counts as a whole em.
 
 use serde::Deserialize;
 
@@ -33,7 +33,10 @@ pub fn holds_any(ranges: &[Span], character: char) -> bool {
 pub struct Scripts {
   pub hangul_letters: Vec<Span>,
   pub syllables: Span,
+  pub kana_letters: Vec<Span>,
   pub wide_letters: Vec<Span>,
+  pub latin_letters: Vec<Span>,
+  pub han_letters: Vec<Span>,
 }
 
 crate::part!(pub SCRIPTS: Scripts = "scripts.toml");

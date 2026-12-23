@@ -12,6 +12,8 @@ at once, in the room `chat` names.
   could not read (see "How the voice reads `text`"); default: none, said as the conversion made them.
 - `emotion`: the one emotion the words are said with, of the set the voice lists; default: none, said plainly. Pass
   it only when the person asks for a feeling.
+- `asIs`: phrases of the words that stay in the language they are in, a translation that was asked for or a quoted
+  original, each written exactly as the words hold it; default: none.
 - `chat` (required): the room, by chat id, this round's own included.
 - `replyTo`: the message the note replies to, by its number in the room, written as a string of
   digits; default: none.
@@ -56,6 +58,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 
 | Refusal | What to do |
 |---|---|
+| `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `... was reset after this round began ...` | End the round. Make no other call. |
 | `the spoken words hold ...`, `the spoken words do not say the written ...`, `the spoken words leave out the written word ...` | The engine's check refused your `spoken`; the sentence names the first word that failed. Write that word as `converted` gave it or in the language's own letters, and call again. |
 | `the voice engine did not check the spoken words: ...` | Call again once; if it still fails, send `text` alone or answer in writing. |

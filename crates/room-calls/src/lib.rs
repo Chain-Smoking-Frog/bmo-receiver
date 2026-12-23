@@ -7,6 +7,7 @@ pub mod additions;
 pub mod bot;
 pub mod js;
 pub mod line;
+pub mod output_language;
 pub mod promises;
 pub mod reach;
 pub mod sends;

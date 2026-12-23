@@ -1,0 +1,37 @@
+{
+  "cases": [
+    { "language": "ko", "text": "서버를 다시 시작했습니다." },
+    { "language": "ko", "text": "Claude Code와 Visual Studio Code를 확인해 주세요." },
+    { "language": "ko", "text": "로그는 https://example.com/a.log?x=1 에 있고 `git log --oneline main` 으로 봅니다." },
+    { "language": "ko", "text": "그가 \"I will check it right now\" 라고 했습니다." },
+    { "language": "ko", "text": "원문은 이렇습니다.\n> I will check it right now." },
+    { "language": "ko", "text": "@agent_a src/receiver/mod.rs --all-targets" },
+    { "language": "ko", "text": "OK." },
+    { "language": "ko", "text": "번역: The meeting moved to Friday.", "asIs": ["The meeting moved to Friday."] },
+    { "language": "ko", "text": "번역: The meeting moved to Friday.", "refused": "번역: The meeting moved to Friday." },
+    { "language": "ko", "text": "확인했습니다. I will restart the server now.", "refused": "I will restart the server now." },
+    { "language": "ko", "text": "All done. Check it.", "refused": "All done." },
+    { "language": "ko", "text": "今日は晴れですね。", "refused": "今日は晴れですね。" },
+
+    { "language": "en", "text": "I restarted the server and it answers again." },
+    { "language": "en", "text": "Don't worry, we can't lose it." },
+    { "language": "en", "text": "Ask 김민수 about it when he is back." },
+    { "language": "en", "text": "네. 알겠습니다. 지금 볼게요.", "refused": "네." },
+    { "language": "en", "text": "서버 API 확인 해 PR 올림", "refused": "서버 API 확인 해 PR 올림" },
+    { "language": "en", "text": "Je vais redémarrer le serveur maintenant et je vous préviendrai quand ce sera terminé.", "refused": "Je vais redémarrer le serveur maintenant et je vous préviendrai quand ce sera terminé." },
+
+    { "language": "ja", "text": "サーバーを再起動しました。" },
+    { "language": "ja", "text": "GitHubのPull Requestを確認してください。" },
+    { "language": "ja", "text": "我现在去看看服务器的日志。", "refused": "我现在去看看服务器的日志。" },
+    { "language": "ja", "text": "I restarted the server.", "refused": "I restarted the server." },
+
+    { "language": "zh-CN", "text": "服务器已经重新启动了。" },
+    { "language": "zh-CN", "text": "今日は晴れですね。", "refused": "今日は晴れですね。" },
+    { "language": "zh-CN", "text": "서버를 다시 시작했습니다.", "refused": "서버를 다시 시작했습니다." }
+  ],
+  "round": {
+    "foreign": "I will restart the server now.",
+    "written": "지금 서버를 다시 시작하겠습니다.",
+    "translated": "번역하면 이렇습니다. I will restart the server now."
+  }
+}

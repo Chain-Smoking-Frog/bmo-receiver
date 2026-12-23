@@ -30,6 +30,7 @@ pub async fn talk(
       text,
       reply: args.reply,
       reply_to: args.reply_to,
+      as_is: vec![],
     }),
     Some(voice) => Act::Talk(TalkInput {
       chat: None,

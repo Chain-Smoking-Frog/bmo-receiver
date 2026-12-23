@@ -2,7 +2,7 @@
 
 The readings the code holds a chat answer and the owner's words to: the answer's own sentences, with code and
 anything it quotes set aside, and whether a text waits for something to happen before it can be done. Nothing
-on the send path asks the session again over what a reading finds.
+on the send path asks the session again over what these two readings find.
 
 ## Where the readings stand
 
@@ -21,13 +21,21 @@ on the send path asks the session again over what a reading finds.
 - Everything the machine itself says to a chat session is English: the round's system lines, a quiet instruction
   and the result it carries, and the note a replaced session holds of its own past.
 - English is the language this machine talks to its agents in; it is not the language of the room.
-- **The language an answer is written in is the agent's own judgement.** No round names a language and nothing
-  reads one off a message: the agent answers each person in the language it knows for that person — what the
-  brain holds of them, their country and the language they usually speak, and how the conversation with them has
-  gone — and the agent's manual states the rule. A message carrying commands, paths or code in another language
-  is still the message of the person who wrote it, and what it quotes never decides the language of the answer.
-- **Nothing on the send path reads the language.** No check, stage or withholding reads the language of the
-  answer, and an answer in a language a person does not write goes out as the agent wrote it.
+- **With no setting, the language an answer is written in is the agent's own judgement.** No round names a
+  language and nothing reads one off a message: the agent answers each person in the language it knows for that
+  person, and the agent's manual states the rule. Nothing on the send path reads such an answer's language.
+- **A supervisor's `messageLanguage` holds its written words** (`GET /supervisors/{name}` of the agency, one of
+  `ko`, `en`, `ja` and `zh-CN`), over the person's and the account's language. It is read afresh for each send; while
+  the agency does not answer, the value last read holds, and none where none was read.
+- **What is judged** is a `say`'s words and the caption of a picture, a file or a voice note, where they go straight
+  into a room. A handed order goes out as the words of the supervisor it is handed to, under that one's setting.
+- **What is set aside:** code, quotations, quoted lines, shell lines, links, paths, mentions, and the phrases the
+  call names in `asIs`.
+- **How a sentence is told** (`policy/output-language.toml`): by the scripts its words are written in, where a few
+  foreign words are read as a name. A text with no word of the chosen language gets no such allowance. For English,
+  a long sentence in Latin letters is told apart from other languages by `whatlang`; a short one is not.
+- **A sentence in another language refuses the send** `output-language` and nothing goes out; the session writes it
+  again. Nothing is translated on the way.
 
 ## A promise stands on a record
 

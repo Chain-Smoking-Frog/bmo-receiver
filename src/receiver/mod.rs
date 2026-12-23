@@ -56,6 +56,7 @@ use serde_json::{Value, json};
 
 use crate::Fault;
 use crate::chat::conversation::{Talking, Touching, Typing};
+use crate::chat::output_language::OutputLanguages;
 use crate::chat::talk::Standing;
 use crate::data_root::DataRoot;
 use crate::now_ms;
@@ -498,6 +499,8 @@ pub struct Receiver {
   // How many replacements and handoffs of each agent's session have ended since the service stood, by which a
   // round tells that its session was replaced while it went.
   handovers: Arc<std::sync::Mutex<std::collections::HashMap<String, u64>>>,
+  // The output languages last read of each agent, held to while the agency answers nothing.
+  output_languages: Arc<std::sync::Mutex<std::collections::HashMap<String, OutputLanguages>>>,
   // How many rounds of each agent wait on the agency now, their send gone out and not ended or refused and waited
   // out: a handoff the agency asks from such a send never waits for that round (docs/unified-bmo.md,
   // 「Replacing the session」).
@@ -674,6 +677,7 @@ impl Receiver {
       launches: Arc::default(),
       replacing: Arc::default(),
       handovers: Arc::default(),
+      output_languages: Arc::default(),
       at_agency: Arc::new(tokio::sync::watch::channel(Default::default()).0),
       handing_at_agency: Arc::new(tokio::sync::watch::channel(Default::default()).0),
       sends,
@@ -746,6 +750,20 @@ impl Receiver {
     if told.wait_for(|told| *told).await.is_err() {
       std::future::pending::<()>().await;
     }
+  }
+
+  /// The agent's output languages as last read.
+  pub fn kept_output_languages(&self, agent: &str) -> OutputLanguages {
+    let kept = self.output_languages.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    kept.get(agent).copied().unwrap_or_default()
+  }
+
+  /// The agent's output languages kept as just read.
+  pub fn keep_output_languages(&self, agent: &str, languages: OutputLanguages) {
+    let mut kept = self.output_languages.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    kept.insert(agent.to_owned(), languages);
   }
 
   /// The holder of the agent's round marked as waiting on the agency, until the mark is dropped.

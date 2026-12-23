@@ -84,6 +84,16 @@ pub enum SendRefusal {
   /// `brief` asked where no voice engine is named, so no briefing was made.
   #[error("no voice engine is named, so no briefing was made")]
   BriefNoEngine,
+  /// Words of the agent's own that are not in the language its setting holds them to.
+  #[error(
+    "what goes out here is written in {language}, and this is not: “{sentence}”. Write it again in {language}; a \
+     translation that was asked for or a quoted original goes in asIs exactly as the words hold it, and code and \
+     commands go in backticks"
+  )]
+  OutputLanguage { language: String, sentence: String },
+  /// A phrase of `asIs` the words do not hold.
+  #[error("the words do not hold “{phrase}” as asIs names it: write each phrase exactly as they hold it")]
+  AsIsAbsent { phrase: String },
 }
 
 impl SendRefusal {
@@ -108,8 +118,10 @@ impl SendRefusal {
       | Self::SpeakNoEngine
       | Self::BriefVoiceless { .. }
       | Self::BriefNoEngine => StatusCode::CONFLICT,
-      Self::SpeakEmotion { .. } | Self::BriefEmotion { .. } => StatusCode::BAD_REQUEST,
-      Self::SpeakUnconverted { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+      Self::SpeakEmotion { .. } | Self::BriefEmotion { .. } | Self::AsIsAbsent { .. } => {
+        StatusCode::BAD_REQUEST
+      }
+      Self::SpeakUnconverted { .. } | Self::OutputLanguage { .. } => StatusCode::UNPROCESSABLE_ENTITY,
     }
   }
 }

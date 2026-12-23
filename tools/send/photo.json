@@ -59,6 +59,13 @@
       "description": "The owner's message that asked for or allowed another room's file, by its number, as a string of digits.",
       "pattern": "^-?[0-9]+$",
       "type": "string"
+    },
+    "asIs": {
+      "description": "Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted\noriginal, each written exactly as the words hold it.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     }
   },
   "required": [

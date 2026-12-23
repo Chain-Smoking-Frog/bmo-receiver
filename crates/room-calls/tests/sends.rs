@@ -133,6 +133,7 @@ fn a_brief_is_written_under_its_tool_with_its_kind_message_and_script() {
       text: "The backup finished.".to_owned(),
       title: Some("Backup done".to_owned()),
       emotion: Some("happy".to_owned()),
+      as_is: vec![],
     }),
   };
 
@@ -194,6 +195,7 @@ fn a_file_send_is_written_with_its_files_and_caption() {
       caption: Some("the two of them".to_owned()),
       reply_to: None,
       owner_message: None,
+      as_is: vec![],
     }),
   };
   let written = serde_json::to_value(&asked).unwrap();
@@ -231,6 +233,7 @@ fn a_voice_send_is_written_with_its_path_its_caption_and_what_it_says() {
       said: Some("today's news".to_owned()),
       transcript: Some("the whole of the news".to_owned()),
       reply_to: None,
+      as_is: vec![],
     }),
   };
   let written = serde_json::to_value(&asked).unwrap();
@@ -264,6 +267,7 @@ fn a_line_a_spoken_talk_a_voice_note_and_a_caption_hold_words_and_nothing_else_d
       caption: caption.map(str::to_owned),
       reply_to: None,
       owner_message: None,
+      as_is: vec![],
     })
   };
   let say = Act::Say(SayInput {
@@ -272,6 +276,7 @@ fn a_line_a_spoken_talk_a_voice_note_and_a_caption_hold_words_and_nothing_else_d
     text: "Done.".to_owned(),
     reply: false,
     reply_to: None,
+    as_is: vec![],
   });
   let sticker = Act::Sticker(StickerInput {
     chat: None,
@@ -431,6 +436,7 @@ async fn a_line_of_several_lines_asked_of_a_receiver_that_does_not_answer_ends_w
       text,
       reply: false,
       reply_to: None,
+      as_is: vec![],
     }),
   };
 
@@ -453,4 +459,24 @@ async fn a_line_of_several_lines_asked_of_a_receiver_that_does_not_answer_ends_w
 
   assert!(why.contains("did not answer /sends within 1 seconds"), "{why}");
   assert!(String::from_utf8_lossy(&heard.lock().unwrap()).contains("line 9 of the words"));
+}
+
+#[test]
+fn a_phrase_of_as_is_must_stand_in_the_acts_own_words() {
+  let absent = |as_is: &[&str]| {
+    let act = Act::Say(SayInput {
+      chat: None,
+      via: None,
+      text: "the meeting moved".to_owned(),
+      reply: false,
+      reply_to: None,
+      as_is: as_is.iter().map(|phrase| (*phrase).to_owned()).collect(),
+    });
+
+    act.absent_as_is().map(str::to_owned)
+  };
+
+  assert_eq!(absent(&["meeting moved"]), None);
+  assert_eq!(absent(&["meeting moved", "Meeting"]), Some("Meeting".to_owned()));
+  assert_eq!(absent(&[" "]), Some(" ".to_owned()));
 }

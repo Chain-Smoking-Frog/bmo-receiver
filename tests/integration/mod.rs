@@ -41,6 +41,7 @@ mod message_acts;
 mod messenger_accounts;
 mod notes_owed;
 mod notice_switches;
+mod output_language;
 mod owed_replies;
 mod own_programs;
 mod owner_room;

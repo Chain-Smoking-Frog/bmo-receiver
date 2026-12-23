@@ -20,6 +20,7 @@ use bmo_chat_client::ChatSend;
 use serde::Deserialize;
 use serde_json::json;
 
+use receiver_codes::SendRefusal;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use room_calls::line::NO_ROOM;
@@ -30,6 +31,7 @@ use super::{Answered, Served, answered, query, read, refused};
 use crate::chat::conversation::Saying;
 use crate::chat::cut_off;
 use crate::chat::handed;
+use crate::chat::output_language;
 use crate::chat::owner_order;
 use crate::chat::quiet_round;
 use crate::chat::relays::{self, Relay};
@@ -102,6 +104,32 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
   }
 }
 
+// Holds the written words of an act, a line or a caption, to the message language of the agent saying them.
+async fn in_message_language(receiver: &Receiver, agent: &str, act: &Act) -> Result<(), String> {
+  let (text, as_is) = match act {
+    Act::Say(input) => (Some(input.text.as_str()), &input.as_is),
+    Act::Photo(input) => (input.caption.as_deref(), &input.as_is),
+    Act::File(input) => (input.caption.as_deref(), &input.as_is),
+    Act::Voice(input) => (input.caption.as_deref(), &input.as_is),
+    _ => return Ok(()),
+  };
+  let Some(text) = text.filter(|text| !text.trim().is_empty()) else { return Ok(()) };
+  let Some(language) = output_language::of(receiver, agent).await.message else {
+    return Ok(());
+  };
+
+  match room_calls::output_language::foreign(language, text, as_is) {
+    None => Ok(()),
+    Some(sentence) => Err(
+      SendRefusal::OutputLanguage {
+        language: language.code().to_owned(),
+        sentence,
+      }
+      .to_string(),
+    ),
+  }
+}
+
 // One act holding words, asked by the agent's own round for a room its words go straight into: its send built as
 // the tool asked it, and put into the room through the round's own gates, which carry everything that follows the
 // room's answer going out (docs/messages.md, 「What an agent can send back」). The lines the room is answered with.
@@ -116,6 +144,9 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
     .ok_or_else(|| "no agent's round asks this send".to_owned())?;
   let round_chat = handed::round_room(asker).ok_or_else(|| NO_ROOM.to_owned())?;
   let runner = receiver.runner().ok_or_else(|| "no conversations stand to say anything".to_owned())?;
+
+  in_message_language(receiver, agent, act).await?;
+
   let (words, send, reply_to, via, spoken, mut lines) = match act {
     Act::Say(input) => (
       input.text.clone(),
@@ -300,6 +331,14 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
 
   if let Some(refusal) = cut_off::overtaken(&receiver, &asked.asker).await {
     return answered(json!({ "lines": [], "refusal": refusal }));
+  }
+
+  if let Some(phrase) = asked.act.absent_as_is() {
+    let refusal = SendRefusal::AsIsAbsent {
+      phrase: phrase.to_owned(),
+    };
+
+    return answered(json!({ "lines": [], "refusal": refusal.to_string() }));
   }
 
   if let Act::Brief(input) = &asked.act {

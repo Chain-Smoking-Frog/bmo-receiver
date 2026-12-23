@@ -11,6 +11,7 @@ use receiver_policy::handover::HANDOVER;
 use receiver_policy::keepalive::KEEPALIVE;
 use receiver_policy::kept::KEPT;
 use receiver_policy::open_files::OPEN_FILES;
+use receiver_policy::output_language::OUTPUT_LANGUAGE;
 use receiver_policy::owner_facts::OWNER_FACTS;
 use receiver_policy::person_joins::PERSON_JOINS;
 use receiver_policy::presence::PRESENCE;
@@ -36,7 +37,7 @@ fn parts() -> Vec<&'static str> {
   let _ = (&*RESIDENT_RUN, &*REST, &*RESTART, &*ROADS, &*ROLES, &*SCRIPTS);
   let _ = (&*ANSWER_READING, &*KEPT, &*OPEN_FILES, &*PRESENCE);
   let _ = (&*TALK, &*WAKE, &*OWNER_FACTS, &*TOOL_HOST, &*VOICE_BRIEFING);
-  let _ = (&*PERSON_JOINS, &*RESENDS);
+  let _ = (&*PERSON_JOINS, &*RESENDS, &*OUTPUT_LANGUAGE);
 
   vec![
     "answer-reading.toml",
@@ -49,6 +50,7 @@ fn parts() -> Vec<&'static str> {
     "keepalive.toml",
     "kept.toml",
     "open-files.toml",
+    "output-language.toml",
     "owner-facts.toml",
     "person-joins.toml",
     "presence.toml",

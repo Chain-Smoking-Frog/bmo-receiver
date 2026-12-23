@@ -25,6 +25,13 @@
       "description": "The message this send replies to, by its number in the room, as a string of digits.",
       "pattern": "^-?[0-9]+$",
       "type": "string"
+    },
+    "asIs": {
+      "description": "Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted\noriginal, each written exactly as the words hold it.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     }
   },
   "required": [

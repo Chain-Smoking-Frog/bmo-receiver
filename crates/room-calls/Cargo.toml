@@ -29,6 +29,8 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+# The language a sentence written in the Latin script is in.
+whatlang.workspace = true
 
 [dev-dependencies]
 # A receiver stood in for on a loopback port, which the room and message verbs ask.

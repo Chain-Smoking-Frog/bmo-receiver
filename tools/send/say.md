@@ -7,6 +7,8 @@ out on this call. What you do not say is not sent: a round's closing words reach
 ## Arguments
 
 - `text` (required): the words.
+- `asIs`: phrases of the words that stay in the language they are in, a translation that was asked for or a quoted
+  original, each written exactly as the words hold it; default: none. It matters where your messages are held to one language.
 - `chat` (required): the room, by chat id, this round's own included.
 - `reply`: `true` asks a room another supervisor answers for an answer back; it comes to you as a wake in the
   room you asked from. It does nothing for a room you answer, whose answer reaches you as that room's words;
@@ -33,6 +35,8 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 
 | Refusal | What to do |
 |---|---|
+| `what goes out here is written in <language> ...` | Write the sentence it names again in that language. A translation that was asked for or a quoted original goes in `asIs`; code and commands go in backticks. |
+| `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |

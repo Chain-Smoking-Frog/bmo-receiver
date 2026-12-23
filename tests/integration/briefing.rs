@@ -998,6 +998,7 @@ fn brief(kind: BriefKind, message: i64, text: &str, title: Option<&str>, emotion
     text: text.to_owned(),
     title: title.map(str::to_owned),
     emotion: emotion.map(str::to_owned),
+    as_is: vec![],
   })
 }
 
@@ -1021,6 +1022,7 @@ fn say(text: &str) -> Act {
     text: text.to_owned(),
     reply: false,
     reply_to: None,
+    as_is: vec![],
   })
 }
 
@@ -1032,6 +1034,7 @@ fn speak(text: &str, emotion: Option<&str>) -> Act {
     spoken: None,
     emotion: emotion.map(str::to_owned),
     reply_to: None,
+    as_is: vec![],
   })
 }
 
@@ -1043,6 +1046,7 @@ fn speak_as(text: &str, spoken: &str) -> Act {
     spoken: Some(spoken.to_owned()),
     emotion: None,
     reply_to: None,
+    as_is: vec![],
   })
 }
 

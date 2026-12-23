@@ -1,0 +1,15 @@
+# How a sentence is told to be in another language than the one a supervisor's words are held to
+# (docs/answer-checks.md, 「The language an answer goes out in」).
+
+# Foreign words from this many on refuse a sentence; fewer are read as a name. Words of the Latin script count
+# where they stand in a row, words of any other script wherever they stand in the sentence.
+foreign_words = 3
+
+# Han and kana are written without spaces, so this many of their characters count as one word.
+characters_per_word = 2
+
+# For Japanese: a sentence of this many Han characters and no kana at all is Chinese.
+kanaless_han = 8
+
+# For English: the fewest letters of a sentence whose language is told apart from the others written in Latin.
+told_apart_letters = 30

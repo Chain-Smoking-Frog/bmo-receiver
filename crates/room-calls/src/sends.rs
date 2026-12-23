@@ -93,6 +93,10 @@ pub struct SayInput {
   )]
   #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
+  /// Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted
+  /// original, each written exactly as the words hold it.
+  #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
+  pub as_is: Vec<String>,
 }
 
 /// One picture of an album.
@@ -139,6 +143,10 @@ pub struct PhotoInput {
   )]
   #[schemars(schema_with = "number_schema")]
   pub owner_message: Option<i64>,
+  /// Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted
+  /// original, each written exactly as the words hold it.
+  #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
+  pub as_is: Vec<String>,
 }
 
 /// One file of a file send.
@@ -185,6 +193,10 @@ pub struct FileInput {
   )]
   #[schemars(schema_with = "number_schema")]
   pub owner_message: Option<i64>,
+  /// Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted
+  /// original, each written exactly as the words hold it.
+  #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
+  pub as_is: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -217,6 +229,10 @@ pub struct VoiceInput {
   )]
   #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
+  /// Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted
+  /// original, each written exactly as the words hold it.
+  #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
+  pub as_is: Vec<String>,
 }
 
 /// A spoken talk asked of a room by its words, ahead of any synthesis: the voice it is spoken in, the written words
@@ -278,6 +294,10 @@ pub struct SpeakInput {
   )]
   #[schemars(schema_with = "number_schema")]
   pub reply_to: Option<i64>,
+  /// Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted
+  /// original, each written exactly as the words hold it.
+  #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
+  pub as_is: Vec<String>,
 }
 
 /// What a briefing is for: `summary` of a notice turn's line, or `full` reading of a line.
@@ -312,6 +332,10 @@ pub struct BriefInput {
   /// The one emotion the briefing is said with, of those the voice lists; said plainly where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub emotion: Option<String>,
+  /// Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted
+  /// original, each written exactly as the words hold it.
+  #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
+  pub as_is: Vec<String>,
 }
 
 /// A voice claimed by the one who spoke a part of a live talk.
@@ -515,6 +539,29 @@ impl Act {
       Self::Brief(_) => "brief",
       Self::Talk(_) => "talk",
     }
+  }
+
+  /// The first phrase of `asIs` the act's words do not hold, a blank one included; none where all stand in them.
+  pub fn absent_as_is(&self) -> Option<&str> {
+    let (words, as_is): (Vec<Option<&str>>, &[String]) = match self {
+      Self::Say(input) => (vec![Some(&input.text)], &input.as_is),
+      Self::Photo(input) => (vec![input.caption.as_deref()], &input.as_is),
+      Self::File(input) => (vec![input.caption.as_deref()], &input.as_is),
+      Self::Voice(input) => (
+        vec![input.caption.as_deref(), input.said.as_deref(), input.transcript.as_deref()],
+        &input.as_is,
+      ),
+      Self::Speak(input) => (vec![Some(&input.text), input.spoken.as_deref()], &input.as_is),
+      Self::Brief(input) => (vec![Some(&input.text), input.title.as_deref()], &input.as_is),
+      _ => return None,
+    };
+
+    as_is
+      .iter()
+      .find(|phrase| {
+        phrase.trim().is_empty() || !words.iter().flatten().any(|held| held.contains(phrase.as_str()))
+      })
+      .map(String::as_str)
   }
 }
 

@@ -98,6 +98,8 @@ pub struct StandInAgency {
   pub agents_asked: AtomicUsize,
   /// Every supervisor it was asked for by its name, in order.
   pub supervisors_read: Mutex<Vec<String>>,
+  // Whether one supervisor's fresh read fails while the list still answers.
+  pub unread: Mutex<bool>,
   /// Every supervisor whose reset point alone it was asked for, in order.
   pub reset_points_read: Mutex<Vec<String>>,
   /// Every supervisor an add handed it, in order.
@@ -174,6 +176,7 @@ impl StandInAgency {
       agents: Mutex::default(),
       agents_asked: AtomicUsize::new(0),
       supervisors_read: Mutex::default(),
+      unread: Mutex::default(),
       reset_points_read: Mutex::default(),
       added_rows: Mutex::default(),
       grounds: Mutex::default(),
@@ -383,7 +386,7 @@ impl Agency for StandInAgency {
   fn supervisor<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Answer<Option<Agent>>> {
     self.supervisors_read.lock().unwrap().push(name.to_owned());
 
-    if self.is_down() {
+    if self.is_down() || *self.unread.lock().unwrap() {
       return agency_down("supervisors");
     }
 
