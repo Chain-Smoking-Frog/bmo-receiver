@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use receiver_policy::kept::KEPT;
 use serde_json::json;
 
+use super::doing::Doing;
 use super::lane::Lane;
 use crate::kept::Kept;
 use crate::listings::Asked;
@@ -26,7 +27,8 @@ pub struct Loops {
 #[derive(Default)]
 struct Held {
   lanes: HashMap<String, Running>,
-  sends: u64,
+  // Numbers each send as it begins and each movement of one, so the later of two is the greater.
+  count: u64,
 }
 
 // One lane's loop, from its first send to the end of its last.
@@ -37,13 +39,19 @@ struct Running {
   moved_at: i64,
   told_at: Instant,
   sends: BTreeMap<u64, Working>,
+  // What the sends already over wrote.
+  ended_tokens: i64,
   // The rooms told of this loop, each with the `here` last told it.
   told: BTreeMap<i64, bool>,
+  // What the rooms were last told of the loop all together.
+  told_doing: Doing,
 }
 
 struct Working {
   chat_id: i64,
   mixed: bool,
+  doing: Doing,
+  moved: u64,
 }
 
 impl Running {
@@ -52,7 +60,27 @@ impl Running {
     self.sends.values().all(|send| send.chat_id == room && !send.mixed)
   }
 
+  // What the send that moved last does, with the tokens of every send of the loop.
+  fn doing(&self) -> Doing {
+    let last = self.sends.values().max_by_key(|send| send.moved);
+    let tokens = self.ended_tokens + self.sends.values().map(|send| send.doing.tokens).sum::<i64>();
+
+    Doing {
+      tokens,
+      ..last.map(|send| send.doing.clone()).unwrap_or_default()
+    }
+  }
+
+  // Whether the loop does something else than the rooms were last told, its tokens aside.
+  fn changed(&self) -> bool {
+    let now = self.doing();
+    let told = &self.told_doing;
+
+    (now.state, &now.said, &now.tools) != (told.state, &told.said, &told.tools)
+  }
+
   fn event(&self, agent: &str, room: i64, on: bool, here: bool) -> (String, serde_json::Value) {
+    let doing = self.doing();
     let event = json!({
       "type": "loop",
       "chatId": room,
@@ -62,6 +90,8 @@ impl Running {
       "since": self.since,
       "movedAt": self.moved_at,
       "here": here,
+      "state": doing.state,
+      "tokens": doing.tokens,
     });
 
     (format!("loop:{room}:{agent}"), event)
@@ -75,8 +105,23 @@ impl Running {
     news.tell_present(&key, &event);
   }
 
-  // The rooms already told whose `here` has changed, told again.
+  fn tell_all(&mut self, news: &dyn News, agent: &str) {
+    self.told_at = Instant::now();
+    self.told_doing = self.doing();
+
+    for room in self.told.keys().copied().collect::<Vec<_>>() {
+      self.tell(news, agent, room);
+    }
+  }
+
+  // Every room told again where the loop does something else, else those whose `here` has changed.
   fn retell_changed(&mut self, news: &dyn News, agent: &str) {
+    if self.changed() {
+      self.tell_all(news, agent);
+
+      return;
+    }
+
     let changed: Vec<i64> = self
       .told
       .iter()
@@ -105,26 +150,6 @@ impl Loops {
     self.held.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
-  /// The lane's program seen to move: its rooms are told, at most once every `gap`.
-  pub fn moved(&self, news: &dyn News, lane: &str, gap: Duration) {
-    let mut held = self.held();
-    let Some(running) = held.lanes.get_mut(lane) else { return };
-
-    running.moved_at = now_ms();
-
-    if running.told_at.elapsed() < gap {
-      return;
-    }
-
-    running.told_at = Instant::now();
-
-    let agent = Lane::of_key(lane);
-
-    for room in running.told.keys().copied().collect::<Vec<_>>() {
-      running.tell(news, agent.agent(), room);
-    }
-  }
-
   /// Another room's words about to go into the lane's send of this room.
   pub fn mixed(&self, news: &dyn News, lane: &str, chat_id: i64) {
     let mut held = self.held();
@@ -144,6 +169,38 @@ pub struct Looping {
   news: Arc<dyn News>,
   lane: Lane,
   send: u64,
+  gap: Duration,
+}
+
+impl Looping {
+  /// What the send is seen to do: the rooms are told at once where the loop does something else, and at most once
+  /// a gap where its tokens alone moved.
+  pub fn saw(&self, seen: Doing) {
+    let mut held = self.loops.held();
+
+    held.count += 1;
+
+    let moved = held.count;
+    let Some(running) = held.lanes.get_mut(&self.lane.key()) else { return };
+    let Some(send) = running.sends.get_mut(&self.send) else { return };
+    let doing = Doing {
+      tokens: seen.tokens.max(send.doing.tokens),
+      said: seen.said.or_else(|| send.doing.said.clone()),
+      ..seen
+    };
+
+    if doing != send.doing {
+      send.doing = doing;
+      send.moved = moved;
+      running.moved_at = now_ms();
+    }
+
+    let due = running.doing().tokens != running.told_doing.tokens && running.told_at.elapsed() >= self.gap;
+
+    if due || running.changed() {
+      running.tell_all(self.news.as_ref(), self.lane.agent());
+    }
+  }
 }
 
 impl Drop for Looping {
@@ -152,7 +209,9 @@ impl Drop for Looping {
     let mut held = self.loops.held();
     let Some(running) = held.lanes.get_mut(&key) else { return };
 
-    running.sends.remove(&self.send);
+    if let Some(send) = running.sends.remove(&self.send) {
+      running.ended_tokens += send.doing.tokens;
+    }
 
     if !running.sends.is_empty() {
       running.retell_changed(self.news.as_ref(), self.lane.agent());
@@ -179,9 +238,9 @@ pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Loo
   let (send, fresh) = {
     let mut held = loops.held();
 
-    held.sends += 1;
+    held.count += 1;
 
-    let send = held.sends;
+    let send = held.count;
     let now = now_ms();
     let running = held.lanes.entry(lane.key()).or_insert_with(|| Running {
       began: send,
@@ -189,10 +248,20 @@ pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Loo
       moved_at: now,
       told_at: Instant::now(),
       sends: BTreeMap::new(),
+      ended_tokens: 0,
       told: BTreeMap::new(),
+      told_doing: Doing::default(),
     });
 
-    running.sends.insert(send, Working { chat_id, mixed });
+    running.sends.insert(
+      send,
+      Working {
+        chat_id,
+        mixed,
+        doing: Doing::default(),
+        moved: send,
+      },
+    );
     running.retell_changed(news.as_ref(), lane.agent());
 
     if !running.told.contains_key(&chat_id) {
@@ -211,6 +280,7 @@ pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Loo
     news,
     lane: lane.clone(),
     send,
+    gap: receiver.loop_pace().told_gap,
   }
 }
 

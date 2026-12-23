@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::doing::Doing;
 use bmo_receiver::chat::instructions::{Queued, Rooms as _, queue};
 use bmo_receiver::chat::lane::Lane;
 use bmo_receiver::chat::loops;
@@ -111,6 +112,13 @@ impl Rooms {
     Some((event["on"].as_bool()?, event["here"].as_bool()?))
   }
 
+  // The state and tokens last told the room.
+  fn figures(&self, chat_id: i64) -> Option<(String, i64)> {
+    let event = self.told(chat_id).pop()?;
+
+    Some((event["state"].as_str()?.to_owned(), event["tokens"].as_i64()?))
+  }
+
   async fn over(&self) {
     until("the round's end", || self.runner.idle() && !self.session.working()).await;
   }
@@ -126,7 +134,6 @@ async fn every_room_answered_hears_the_loop_until_it_ends_and_nothing_of_the_wor
 
   rooms.hand(OWNER, 1, WORDS).await;
   until("the other room told", || rooms.last(OTHER).is_some()).await;
-  until("the loop's movement told", || rooms.told(OWNER).len() > 1).await;
 
   assert_eq!(rooms.last(OWNER), Some((true, true)));
 
@@ -144,9 +151,18 @@ async fn every_room_answered_hears_the_loop_until_it_ends_and_nothing_of_the_wor
       "speaker": { "id": null, "name": AGENT },
       "on": true,
       "here": false,
+      "state": "thinking",
+      "tokens": 0,
     })
   );
   assert!(rooms.told(OWN).is_empty(), "the main lane's loop is not the own-program room's");
+
+  let call = json!({ "id": 1, "kind": "tool", "name": "Bash", "text": "ls", "ref": "call-1" });
+
+  rooms.session.logged.lock().unwrap().push(call.as_object().unwrap().clone());
+  until("the call told", || rooms.figures(OTHER).is_some_and(|(state, _)| state == "command")).await;
+
+  assert!(rooms.figures(OTHER).is_some_and(|(_, tokens)| tokens > 0));
 
   agent_says(&rooms.standing.receiver, AGENT, OWNER, "road-a", "An answer.").await;
 
@@ -222,7 +238,7 @@ async fn a_round_opening_on_another_room_s_relayed_answer_is_never_told_as_here(
 }
 
 #[tokio::test]
-async fn a_loop_ended_before_its_rooms_were_found_leaves_none_on_and_movement_is_told_no_oftener_than_the_gap()
+async fn a_loop_ended_before_its_rooms_were_found_leaves_none_on_and_tokens_alone_are_told_once_the_gap_is_over()
  {
   let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.")).await;
   let receiver = &rooms.standing.receiver;
@@ -238,17 +254,62 @@ async fn a_loop_ended_before_its_rooms_were_found_leaves_none_on_and_movement_is
 
   assert_eq!(rooms.told(OTHER).len(), 1, "nothing of the loop that had ended");
 
-  receiver.loops().moved(receiver.news(), &lane.key(), Duration::from_secs(3600));
+  looping.saw(seen("thinking", 5));
 
-  assert_eq!(rooms.told(OTHER).len(), 1);
-
-  receiver.loops().moved(receiver.news(), &lane.key(), Duration::ZERO);
-
-  assert_eq!(rooms.told(OTHER).len(), 2);
+  assert_eq!(rooms.figures(OTHER), Some(("thinking".to_owned(), 5)), "no gap holds the tokens back");
 
   drop(looping);
 
   assert!(rooms.all_off());
+}
+
+fn seen(state: &'static str, tokens: i64) -> Doing {
+  Doing {
+    state,
+    tokens,
+    ..Doing::default()
+  }
+}
+
+#[tokio::test]
+async fn a_new_state_is_told_within_the_gap_and_the_tokens_of_sends_over_stay_in_the_sum() {
+  let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.")).await;
+  let receiver = rooms.standing.receiver.clone().pacing_loops(LoopPace {
+    told_gap: Duration::from_secs(3600),
+    typed_poll: Duration::from_millis(5),
+    typed_wait: Duration::from_secs(10),
+  });
+  let lane = Lane::main(AGENT);
+  let figures = |state: &str, tokens| Some((state.to_owned(), tokens));
+  let first = loops::begin(&receiver, &lane, OWNER, false);
+
+  until("the other room told", || rooms.last(OTHER).is_some()).await;
+  first.saw(seen("writing", 10));
+
+  assert_eq!(rooms.figures(OTHER), figures("writing", 10));
+
+  first.saw(seen("writing", 20));
+  first.saw(seen("writing", 15));
+
+  assert_eq!(rooms.figures(OTHER), figures("writing", 10), "tokens alone wait for the gap");
+
+  let second = loops::begin(&receiver, &lane, OWNER, false);
+
+  assert_eq!(
+    rooms.figures(OTHER),
+    figures("thinking", 20),
+    "the send that moved last names the state"
+  );
+
+  drop(first);
+  second.saw(seen("command", 5));
+
+  assert_eq!(rooms.figures(OTHER), figures("command", 25));
+
+  drop(second);
+
+  assert!(rooms.all_off());
+  assert_eq!(rooms.figures(OTHER).map(|(_, tokens)| tokens), Some(25));
 }
 
 #[tokio::test]

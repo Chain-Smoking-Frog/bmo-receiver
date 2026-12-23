@@ -12,6 +12,7 @@ pub mod consolidation;
 pub mod context;
 pub mod conversation;
 pub mod cut_off;
+pub mod doing;
 pub mod double_slots;
 pub mod fold;
 pub mod generation;

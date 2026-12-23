@@ -4,6 +4,7 @@
 
 use serde_json::{Value, json};
 
+use bmo_receiver::chat::doing::Doing;
 use bmo_receiver::chat::progress::{RequestSpend, RunProgress, SAID_CHARS, Told, picture_of};
 
 fn read_all(mut progress: RunProgress, lines: &[Value]) -> RunProgress {
@@ -905,4 +906,57 @@ fn what_the_agency_says_a_send_waits_for_stands_on_its_picture_until_it_clears()
 
   assert_eq!(picture["phase"], "thinking");
   assert_eq!(picture["waitingOn"], Value::Null);
+}
+
+fn result(reference: &str) -> Value {
+  json!({ "type": "user", "message": { "content": [
+    { "type": "tool_result", "tool_use_id": reference, "content": "done" },
+  ] } })
+}
+
+fn call(id: &str, name: &str) -> Value {
+  assistant(id, json!([{ "type": "tool_use", "id": id, "name": name, "input": {} }]))
+}
+
+fn called(doing: &Doing) -> Vec<(Option<&str>, Option<&str>)> {
+  doing.tools.iter().map(|tool| (tool.name.as_deref(), tool.state.as_deref())).collect()
+}
+
+#[test]
+fn a_send_s_state_is_its_open_block_then_its_last_running_call_then_its_phase() {
+  let working = read_all(RunProgress::default(), &[call("call-1", "Bash"), call("call-2", "Read")]);
+  let doing = Doing::of(&working, None);
+
+  assert_eq!(doing.state, "reading");
+  assert_eq!(called(&doing), vec![(Some("Bash"), None), (Some("Read"), None)]);
+  assert_eq!(Doing::of(&working, Some("tool")).state, "reading");
+  assert_eq!(Doing::of(&working, Some("thinking")).state, "thinking");
+  assert_eq!(Doing::of(&working, Some("text")).state, "writing");
+  assert_eq!(Doing::of(&read_all(working, &[result("call-2")]), None).state, "command");
+  assert_eq!(
+    Doing::of(&read_all(RunProgress::default(), &[call("c", "Elsewhere")]), None).state,
+    "tool"
+  );
+}
+
+#[test]
+fn a_call_that_ended_leaves_the_send_thinking_with_the_call_in_sight_until_it_moves_on() {
+  let ended = read_all(RunProgress::default(), &[call("call-1", "Bash"), result("call-1")]);
+  let doing = Doing::of(&ended, None);
+
+  assert_eq!(doing.state, "thinking");
+  assert_eq!(called(&doing), vec![(Some("Bash"), Some("succeeded"))]);
+  assert!(Doing::of(&ended, Some("text")).tools.is_empty());
+}
+
+#[test]
+fn a_program_that_only_names_its_tool_is_in_that_tool_s_state() {
+  let working = read_all(
+    RunProgress::default(),
+    &[json!({ "kind": "progress", "id": "send-1", "phase": "tool", "tool": "bash" })],
+  );
+  let doing = Doing::of(&working, None);
+
+  assert_eq!(doing.state, "command");
+  assert!(doing.tools.is_empty());
 }

@@ -348,11 +348,6 @@ impl Follower {
       CHAT_ROUND.progress.gap_ms as i64,
     );
     let Some(picture) = told else { return };
-    let receiver = &self.conversations.0.receiver;
-
-    receiver
-      .loops()
-      .moved(receiver.news(), self.conversations.lane(), receiver.loop_pace().told_gap);
 
     let message = self
       .conversations

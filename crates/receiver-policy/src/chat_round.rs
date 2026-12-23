@@ -261,6 +261,19 @@ pub struct Loops {
   pub told_gap_ms: u64,
   pub typed_poll_ms: u64,
   pub typed_wait_ms: u64,
+  pub tools: ToolStates,
+}
+
+/// The tools whose calls name the state a loop is told in, each by its lowercased name; a tool in none is told as
+/// a tool.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolStates {
+  pub command: Vec<String>,
+  pub reading: Vec<String>,
+  pub editing: Vec<String>,
+  pub searching: Vec<String>,
+  pub web: Vec<String>,
 }
 
 /// A line typed into the default answerer's program: the tag its line stands under.

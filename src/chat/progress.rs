@@ -412,6 +412,13 @@ impl RunProgress {
     }
   }
 
+  /// The tokens the round wrote so far, its thinking and the block still open among them.
+  pub fn output_tokens(&self) -> i64 {
+    let counted = self.counted_open();
+
+    counted.thinking_tokens.unwrap_or(0) + counted.written_tokens.unwrap_or(0)
+  }
+
   // The picture with the open block's bytes counted by estimate, under thinking for a thinking block and under
   // the written figure for words and calls, each figure at least where the last look drew it.
   fn counted_open(&self) -> Self {

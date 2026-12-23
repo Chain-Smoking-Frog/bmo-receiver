@@ -28,6 +28,7 @@ use super::context::{loaded_in, remember_room};
 use super::conversation::{
   Aside, Asking, BoxFuture, Carrying, CutBy, Failure, Follower, Held, Offer, Reply, unified_session,
 };
+use super::doing::Doing;
 use super::generation::{self, Standing};
 use super::handoff::{self, Note, carried_note};
 use super::lane::{Lane, agent_of};
@@ -808,6 +809,7 @@ impl Carry {
 
         picture = picture.with_open(open.as_ref().map(|block| (block.kind.as_str(), block.bytes)));
         follower.progressed(&picture);
+        looping.saw(Doing::of(&picture, open.as_ref().map(|block| block.kind.as_str())));
 
         // Where the program has been seen at work, the messages this round's own send handed it stand read in its
         // room (docs/messages.md, 「Read counts」).

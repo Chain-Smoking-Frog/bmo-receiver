@@ -174,12 +174,20 @@ ceiling_chars = 2000
 every_ms = 4000
 
 # The loop told to every room its supervisor answers (docs/receiver.md, 「The event stream」), in milliseconds: the
-# least gap between two tellings of a loop that moves, how often a line typed into the default answerer's program is
+# least gap between two tellings of a loop whose tokens alone moved, how often a line typed into the default answerer's program is
 # looked for on the agency, and how long its first sight is waited for.
 [loops]
-told_gap_ms = 15000
+told_gap_ms = 3000
 typed_poll_ms = 2000
 typed_wait_ms = 10000
+
+# The state a loop is told in while a tool runs, by the tool's lowercased name.
+[loops.tools]
+command = ["bash", "shell", "sh", "exec_command", "local_shell"]
+reading = ["read"]
+editing = ["edit", "write", "notebookedit", "apply_patch"]
+searching = ["grep", "glob"]
+web = ["websearch", "webfetch", "mcp__web__web_search", "mcp__web__web_fetch"]
 
 # The instruction pass (docs/bmo-window.md, 「The agent's queue」): its regular tick in seconds, how often it looks
 # for a row another process wrote in milliseconds, the least gap between two cold wakes in milliseconds, how
