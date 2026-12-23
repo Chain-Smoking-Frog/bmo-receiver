@@ -8,14 +8,15 @@ use bmo_receiver::store::migration::{
   INSTRUCTION_WHISPER_DROPPED, LISTINGS, LIVE_PARTS, MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE,
   MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE,
   RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAMS,
-  ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED, UNDELIVERED, UNDELIVERED_FILES, UNLISTED_ROOMS, VOICE_LINKS,
-  migrate,
+  ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED, UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES,
+  UNLISTED_ROOMS, VOICE_LINKS, migrate,
 };
 use bmo_receiver::store::{all, one, pool, settings};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use sea_orm_migration::MigratorTrait;
 
 use crate::integration::common::Scratch;
+use receiver_policy::roads::ROADS;
 
 // The tables of the schema, the migrator's own record among them.
 const SCHEMA_TABLES: &str = "SELECT table_name::text FROM information_schema.tables
@@ -232,6 +233,46 @@ async fn the_lines_their_own_copies_doubled_since_the_fault_began_stand_once() {
   assert_eq!(database.texts(r#"SELECT "last_read_message_id"::text FROM "chat_reads""#).await, ["-1"]);
 }
 
+#[tokio::test]
+async fn a_send_from_before_its_files_were_kept_says_they_cannot_arrive() {
+  let database = Scratch::blank().await;
+  let db = database.db();
+  let before =
+    Migrator::migrations().iter().position(|step| step.name() == UNKEPT_FILES).unwrap() as u32 - 1;
+  let marked = format!("{} words", ROADS.marks.voice);
+  let since = 1_794_191_359_000_i64;
+
+  Migrator::up(db, Some(before)).await.unwrap();
+  // Line 1 is the only one to say so: 2 is from after, 3 holds its file, 4 is a person's own on a chat service,
+  // 5 was heard, and 6 opens with no placeholder.
+  database
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_name", "sent_at", "text", "via", "agent_name", "voice_state")
+         VALUES (-1, 1, 'a', $2 - 1, $1, 'road-a', 'agent-a', NULL), (-1, 2, 'a', $2, $1, 'record', NULL, NULL),
+                (-1, 3, 'a', 1, $1, 'record', NULL, NULL), (-1, 4, 'b', 1, $1, 'road-a', NULL, NULL),
+                (-1, 5, 'a', 1, $1, 'record', NULL, 'heard'), (-1, 6, 'a', 1, 'words', 'record', NULL, NULL)"#,
+      vec![marked.into(), since.into()],
+    )
+    .await;
+  database
+    .run(
+      r#"INSERT INTO "collected_items" ("chat_id", "message_id", "sender_name", "kind", "source", "collected_at")
+         VALUES (-1, 3, 'a', 'audio', 'file', 1)"#,
+      vec![],
+    )
+    .await;
+  migrate(db).await.unwrap();
+
+  assert_eq!(
+    database
+      .texts(
+        r#"SELECT "message_id"::text FROM "messages" WHERE "file_state" = 'failed' ORDER BY "message_id""#
+      )
+      .await,
+    ["1"]
+  );
+}
+
 // The flag whether a quiet instruction was one the room heard nothing of goes; the rows stand, a row written under
 // the flag included, and is read as an ordinary instruction (docs/bmo-window.md, 「Quiet instruction」).
 #[tokio::test]
@@ -269,7 +310,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 36] = [
+const VERSIONS: [&str; 37] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -306,6 +347,7 @@ const VERSIONS: [&str; 36] = [
   RESENDS,
   LIVE_PARTS,
   FOLDED_ECHOES,
+  UNKEPT_FILES,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -354,7 +396,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 35);
+  assert_eq!(migrate(db).await.unwrap(), 36);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);

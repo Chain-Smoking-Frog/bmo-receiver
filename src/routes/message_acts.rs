@@ -409,6 +409,7 @@ pub async fn sticker(
     agent: None,
     voice: None,
     line: None,
+    files_follow: false,
   };
   let message = record::keep(receiver.db(), receiver.news(), &People::of(&receiver), kept)
     .await

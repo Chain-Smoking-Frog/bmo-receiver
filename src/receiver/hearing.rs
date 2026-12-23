@@ -9,6 +9,7 @@ use std::path::Path;
 
 use bmo_chat_client::ChatFileKind;
 use receiver_policy::roads::ROADS;
+use sea_orm::DatabaseConnection;
 
 use super::files::{self, Handed};
 use super::{Receiver, rows};
@@ -39,6 +40,38 @@ pub async fn hear(
   };
 
   heard(receiver, inbound.chat_id, inbound.message_id, Path::new(&path)).await.map(|_| ())
+}
+
+/// A spoken line's words without the voice mark, which only a line with a sound, or one promised a sound, carries
+/// as a mark: on any other line, and on one that is the mark alone, the words stand as they are.
+pub async fn unmarked(
+  db: &DatabaseConnection,
+  room: i64,
+  line: i64,
+  text: String,
+) -> Result<String, Fault> {
+  let Some(said) = text
+    .strip_prefix(&ROADS.marks.voice)
+    .filter(|rest| rest.starts_with(char::is_whitespace))
+    .map(str::trim_start)
+    .filter(|said| !said.is_empty())
+  else {
+    return Ok(text);
+  };
+  let spoken = crate::one(
+    db,
+    r#"SELECT 1 AS "one" FROM "messages" m
+       WHERE m."chat_id" = $1 AND m."message_id" = $2
+         AND (m."file_state" IS NOT NULL OR m."voice_state" IS NOT NULL OR m."voice_seconds" IS NOT NULL
+              OR EXISTS (SELECT 1 FROM "collected_items" c
+                          WHERE c."chat_id" = m."chat_id" AND c."message_id" = m."message_id"
+                            AND c."kind" = 'audio'))"#,
+    vec![room.into(), line.into()],
+  )
+  .await?
+  .is_some();
+
+  Ok(if spoken { said.to_owned() } else { text })
 }
 
 /// What became of one recording's hearing.

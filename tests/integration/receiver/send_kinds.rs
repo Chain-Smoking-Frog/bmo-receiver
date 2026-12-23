@@ -68,6 +68,11 @@ async fn asked(port: &Router, body: Value) -> (StatusCode, Value) {
   (status, serde_json::from_slice(&written).unwrap_or(Value::Null))
 }
 
+// Where each kept line's file stands, `-` where it says nothing.
+async fn file_states(scratch: &Scratch) -> Vec<String> {
+  scratch.texts(r#"SELECT COALESCE("file_state", '-') FROM "messages""#).await
+}
+
 fn send(tool: &str, input: Value) -> Value {
   json!({
     "asker": { "room": ROOM, "agentName": AGENT, "by": format!("chat:{ROOM}") },
@@ -78,7 +83,7 @@ fn send(tool: &str, input: Value) -> Value {
 
 #[tokio::test]
 async fn a_file_goes_as_a_document_and_several_go_as_one_album() {
-  let (_scratch, port, road, _web, _gate, data) =
+  let (scratch, port, road, _web, _gate, data) =
     stood(&[ChatCapability::Document, ChatCapability::Album]).await;
 
   std::fs::write(data.path().join("report.txt"), b"#1337 inspection notes\n").unwrap();
@@ -151,6 +156,34 @@ async fn a_file_goes_as_a_document_and_several_go_as_one_album() {
     ["report.txt", "report.txt", "notes.txt"].map(|name| data.path().join(name)),
     "each file is handed over from the disk it stands on, never read whole first"
   );
+  assert_eq!(file_states(&scratch).await, ["-", "-"], "no line waits on once its files are kept");
+}
+
+#[tokio::test]
+async fn a_sent_file_that_could_not_be_kept_leaves_its_line_saying_so() {
+  let (scratch, port, _road, _web, _gate, data) = stood(&[ChatCapability::Document]).await;
+  let file = data.path().join("report.txt");
+
+  std::fs::write(&file, b"notes\n").unwrap();
+  // The store takes no row for a kept file, so the keeping fails after the line stands.
+  scratch
+    .run(
+      "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$",
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"CREATE TRIGGER refused BEFORE INSERT ON "collected_items" FOR EACH ROW EXECUTE FUNCTION refuse()"#,
+      vec![],
+    )
+    .await;
+
+  let (status, answer) =
+    asked(&port, send("file", json!({ "files": [{ "path": file.to_string_lossy() }] }))).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer:?}");
+  assert_eq!(file_states(&scratch).await, ["failed"]);
 }
 
 #[tokio::test]

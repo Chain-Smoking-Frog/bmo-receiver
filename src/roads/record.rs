@@ -67,6 +67,7 @@ pub async fn agent_number(db: &DatabaseConnection, road: &str, agent: &str) -> R
 /// and what it answers, the road it is kept under, and who said it, by number and name. A send the receiver makes
 /// itself also names the agent whose words these are and the voice it went out in; a word that is nobody's send
 /// leaves both unset. A fixed line the receiver says itself names the line it was said from, its code and fields.
+/// Where `files_follow`, the caller keeps the line's files after it and settles the state it is kept in.
 pub struct Kept<'a> {
   pub chat_id: i64,
   pub number: Option<i64>,
@@ -78,6 +79,7 @@ pub struct Kept<'a> {
   pub agent: Option<&'a str>,
   pub voice: Option<&'a str>,
   pub line: Option<&'a Value>,
+  pub files_follow: bool,
 }
 
 /// Words kept in a room's record under the number their road gave them, else under the record's next number, and
@@ -115,6 +117,11 @@ pub async fn keep(
   };
 
   rows::save_message(db, &message, kept.agent, kept.voice).await?;
+
+  // Written before the screens are told, so none reads the line's marks as its words while the file is kept.
+  if kept.files_follow {
+    rows::set_file_state(db, message.chat_id, message.message_id, Some("gathering")).await?;
+  }
 
   if let Some(line) = kept.line {
     mark_fixed_line(db, message.chat_id, message.message_id, line).await?;

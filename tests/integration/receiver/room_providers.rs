@@ -3,6 +3,7 @@
 //! provider of the room it does not already stand on, and a provider's echo of what was carried to it taken for
 //! the message already kept.
 
+use receiver_policy::roads::ROADS;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -642,6 +643,49 @@ async fn a_message_the_owner_forwards_is_kept_as_his_in_the_room_it_goes_into_ma
       .0,
     StatusCode::NOT_FOUND
   );
+}
+
+#[tokio::test]
+async fn a_forwarded_spoken_line_goes_on_as_its_words_alone_and_a_written_one_whole() {
+  let scratch = Scratch::new().await;
+  let (front, road) = front(&scratch).await;
+  let marked = format!("{} Spoken or written.", ROADS.marks.voice);
+
+  front.standing.owner_speaking_on(&road).await;
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "voice_state")
+         VALUES (-200, 5, 55, 'someone', 1, $1, 'record', 'heard'), (-200, 6, 55, 'someone', 2, $1, 'record', NULL)"#,
+      vec![marked.clone().into()],
+    )
+    .await;
+
+  for (message, words) in [(5, "Spoken or written."), (6, marked.as_str())] {
+    let path = format!("/rooms/-200/messages/{message}/forwards");
+    let (status, answer) = post(&front, &path, json!({ "to": ROOM, "account": OWNERS })).await;
+
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+
+    let (_, kept) = get(&front, &format!("/rooms/{ROOM}/messages/{}", answer["id"])).await;
+
+    assert_eq!(kept["text"], words);
+  }
+
+  let carried: Vec<String> = road
+    .sent()
+    .into_iter()
+    .filter_map(|request| match request.send {
+      ChatSend::Text { text, .. } => Some(text),
+      _ => None,
+    })
+    .collect();
+
+  assert_eq!(carried.len(), 2, "{carried:?}");
+  assert!(
+    carried[0].ends_with("Spoken or written.") && !carried[0].contains(&ROADS.marks.voice),
+    "{carried:?}"
+  );
+  assert!(carried[1].ends_with(&marked), "{carried:?}");
 }
 
 #[tokio::test]

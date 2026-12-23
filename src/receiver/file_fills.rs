@@ -80,18 +80,12 @@ pub struct Placeholder {
   pub sent_at: i64,
 }
 
-/// The room's rows a pass may ask its road for, newest first, at most `limit`: rows the road numbered whose words
-/// are a placeholder head or open with one followed by a space or a line break, with no picture, no kept file and no
-/// ask recorded, and not deleted.
-pub async fn placeholders(
-  db: &DatabaseConnection,
-  room: i64,
-  road: &str,
-  limit: u32,
-) -> Result<Vec<Placeholder>, Fault> {
-  let heads = &ROADS.filling.heads;
-  let mut values: Vec<Value> = vec![room.into(), road.into(), i64::from(limit).into()];
-  let matching: Vec<String> = heads
+/// The condition that the words of a row `m` are a placeholder head or open with one, the heads pushed onto
+/// `values` as its parameters; none where the policy names no head.
+pub fn opens_with_a_head(values: &mut Vec<Value>) -> Option<String> {
+  let matching: Vec<String> = ROADS
+    .filling
+    .heads
     .iter()
     .map(|head| {
       values.push(head.clone().into());
@@ -103,9 +97,22 @@ pub async fn placeholders(
     })
     .collect();
 
-  if matching.is_empty() {
+  (!matching.is_empty()).then(|| format!("({})", matching.join(" OR ")))
+}
+
+/// The room's rows a pass may ask its road for, newest first, at most `limit`: rows the road numbered whose words
+/// are a placeholder head or open with one followed by a space or a line break, with no picture, no kept file and no
+/// ask recorded, and not deleted.
+pub async fn placeholders(
+  db: &DatabaseConnection,
+  room: i64,
+  road: &str,
+  limit: u32,
+) -> Result<Vec<Placeholder>, Fault> {
+  let mut values: Vec<Value> = vec![room.into(), road.into(), i64::from(limit).into()];
+  let Some(opens) = opens_with_a_head(&mut values) else {
     return Ok(vec![]);
-  }
+  };
 
   let sql = format!(
     r#"SELECT m."message_id", m."sent_at" FROM "messages" m
@@ -113,10 +120,9 @@ pub async fn placeholders(
          AND m."deleted_at" IS NULL AND m."image_path" IS NULL AND m."kind" IS DISTINCT FROM 'thinking'
          AND NOT EXISTS (SELECT 1 FROM "collected_items" c WHERE c."chat_id" = m."chat_id" AND c."message_id" = m."message_id")
          AND NOT EXISTS (SELECT 1 FROM "message_file_asks" a WHERE a."chat_id" = m."chat_id" AND a."message_id" = m."message_id")
-         AND ({})
+         AND ({opens})
        ORDER BY m."sent_at" DESC, m."message_id" DESC
        LIMIT $3"#,
-    matching.join(" OR ")
   );
 
   all(db, &sql, values)

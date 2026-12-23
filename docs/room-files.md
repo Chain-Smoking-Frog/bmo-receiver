@@ -28,11 +28,12 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   replied-to picture (`docs/pictures.md`, 「Whether an agent looks」) and for a row filled in later (「Files filled
   in later」).
 - **A message says where its file stands while none is kept,** as `fileState`: `gathering` from the time the
-  message is kept, where the chat service promised the file or handed it over to be filed; `failed` where the
-  gathering failed; null once the files are filed, and on any other message. A kept agent's own line never reads
-  `gathering`.
+  message is kept, where the chat service promised the file or handed it over to be filed, and where a send's
+  files are still to be kept under its line (a spoken answer's voice note among them); `failed` where the
+  gathering or that keeping failed; null once the files are filed, on a spoken answer left written, and on any
+  other message.
 - **The room's screen is told once that state ends.** The message stood on the record before its file, and a
-  screen showing the room drew it so; filing the file, or the gathering failing, writes the message again, a
+  screen showing the room drew it so; filing the file, or the gathering or keeping failing, writes the message again, a
   sticker marked as one, so the stream tells it as a message written again (`docs/api.md`, 「Events and the live
   board」) and the screen reads the row afresh.
 - **A file a chat service carries as a part arrives on the disk:** the base library writes it, as its bytes come,

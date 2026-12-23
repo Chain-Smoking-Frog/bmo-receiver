@@ -191,6 +191,7 @@ impl Sends {
       agent: Some(&agent),
       voice,
       line: None,
+      files_follow: !sent_files(&request.send, &sent.missed).is_empty(),
     };
     let kept = self.receiver.speech().kept_carrying(&line, Carried::Send(request.send.clone())).await;
 
@@ -382,6 +383,7 @@ impl Sends {
       agent: Some(&agent),
       voice: None,
       line: None,
+      files_follow: !sent_files(&request.send, &[]).is_empty(),
     };
     let message_id =
       record::keep(self.receiver.db(), self.receiver.news(), &People::of(&self.receiver), line)
@@ -568,7 +570,8 @@ fn puts_message(send: &ChatSend) -> bool {
 }
 
 /// The files a send handed over as bytes, kept under the record row its message stands as on the road `via`
-/// (docs/room-files.md, 「Message files」), a file the road said did not go left out.
+/// (docs/room-files.md, 「Message files」), a file the road said did not go left out. The line's file state is
+/// settled with them: none once they are kept, `failed` where they could not be.
 pub async fn keep_sent_files(
   receiver: &Receiver,
   via: &str,
@@ -583,11 +586,16 @@ pub async fn keep_sent_files(
   }
 
   let db = receiver.db();
-  let Some(kept) = rows::message(db, request.room_id, message_id, via).await? else {
-    return Ok(());
+  let outcome = match rows::message(db, request.room_id, message_id, via).await {
+    Ok(Some(kept)) => files::keep(db, receiver.data_root(), &kept, &files).await,
+    Ok(None) => return Ok(()),
+    Err(why) => Err(why),
   };
 
-  files::keep(db, receiver.data_root(), &kept, &files).await
+  rows::set_file_state(db, request.room_id, message_id, outcome.is_err().then_some("failed")).await?;
+  receiver.news().publish(&crate::events::message_changed(request.room_id, message_id));
+
+  outcome
 }
 
 /// A send's words as the room's record keeps them, without the name tag its prefix carries where the words the agent

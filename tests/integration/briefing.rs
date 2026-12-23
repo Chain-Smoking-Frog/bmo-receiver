@@ -5,6 +5,7 @@
 //! turn of the owner's chat whose line's opening is handed to the voice engine, a line the service itself put in
 //! the room counting as nobody speaking, while a round somebody spoke in, or one with the switch off, is not.
 
+use receiver_policy::roads::ROADS;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -297,6 +298,35 @@ async fn a_lines_full_reading_is_launched_once_then_answered_as_it_stands_and_re
 
   assert_eq!((relaunched.kind.as_str(), relaunched.message_id), ("full", Some(11)));
   assert_eq!(relaunched.text, "The backup finished. Nothing else changed.");
+}
+
+#[tokio::test]
+async fn a_full_reading_says_a_spoken_line_without_its_mark_and_a_written_one_whole() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+  let marked = format!("{} Spoken or written.", ROADS.marks.voice);
+
+  front.standing.agency.registering(vec![voiced(Some(VOICE))]);
+
+  for message in [11, 12] {
+    line(&scratch, message, Some(AGENT), "Agent A").await;
+    scratch
+      .run(
+        r#"UPDATE "messages" SET "text" = $1 WHERE "message_id" = $2"#,
+        vec![marked.clone().into(), message.into()],
+      )
+      .await;
+  }
+
+  scratch
+    .run(r#"UPDATE "messages" SET "file_state" = 'failed' WHERE "message_id" = 11"#, vec![])
+    .await;
+  launch(&front, 11, 1).await;
+  launch(&front, 12, 2).await;
+
+  let read: Vec<String> = front.standing.voice.briefed().iter().map(|one| one.text.clone()).collect();
+
+  assert_eq!(read, ["Spoken or written.".to_owned(), marked]);
 }
 
 #[test]
@@ -1422,6 +1452,7 @@ async fn words_stand_before_the_sound(via: &str) {
   assert_eq!(before.len(), 1, "{before:#?}");
   assert!(before[0]["text"].as_str().unwrap().ends_with(WORDS), "{before:#?}");
   assert!(sounds(&owner).await.is_empty(), "no sound is made yet");
+  assert_eq!(before[0]["fileState"], "gathering", "the line's mark reads as a sound on its way");
   assert_eq!(owner.standing.voice.lines(), [(1, before[0]["messageId"].as_i64().unwrap())]);
   assert!(
     voice_notes(&owner).is_empty() && texts(&owner).is_empty(),
@@ -1436,6 +1467,7 @@ async fn words_stand_before_the_sound(via: &str) {
   assert_eq!(after.len(), 1, "{after:#?}");
   assert_eq!(sounds(&owner).await, [after[0]["messageId"].to_string()]);
   assert_eq!(after[0]["text"], before[0]["text"]);
+  assert_eq!(after[0]["fileState"], Value::Null);
   assert_eq!(voice_notes(&owner), [(FileBody::Inline(stand_in_sound(1)), WORDS.to_owned())]);
   owner.session.let_go();
 }
@@ -1456,6 +1488,7 @@ async fn in_a_record_room_words_whose_sound_fails_are_left_written_and_carried_s
 
   assert_eq!(after.len(), 1, "{after:#?}");
   assert_eq!(after[0]["text"], WORDS);
+  assert_eq!(after[0]["fileState"], Value::Null);
   assert!(sounds(&owner).await.is_empty());
   assert_eq!(texts(&owner), [WORDS.to_owned()]);
   assert!(voice_notes(&owner).is_empty());

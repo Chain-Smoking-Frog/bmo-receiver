@@ -291,9 +291,9 @@ spoken, and the agent writes what is said with the `brief` tool.
 - **Nothing is made before it is asked for.** The receiver asks the engine for the line's full reading
   (`GET /briefings` by room, line and kind): one waiting or speaking answers `making`, one done answers `ready`.
   Where there is none, or the last one failed or was stopped, it answers `making` with the engine's `briefingId`
-  at once and calls `POST /briefings` of kind `full` with the line's own words as they stand, no title, no
-  emotion, not playing by itself, and the agent whose line it is as `askedBy`. No round is opened and no
-  script is written: the line's own words are spoken when it has no script. An engine failure answers
+  at once and calls `POST /briefings` of kind `full` with the line's own words as they stand (a spoken line's
+  without the voice mark), no title, no emotion, not playing by itself, and the agent whose line it is as
+  `askedBy`. No round is opened and no script is written: the line's own words are spoken when it has no script. An engine failure answers
   `unreachable`. Once launched, the answer names the briefing, whose sound the engine serves.
 - **An agent may give a full reading ahead of the chip.** In its own round, for a line of its own, it calls
   `bmo/brief` with `kind: "full"`, `message`, `text` as its spoken script and an optional `emotion`. Where a

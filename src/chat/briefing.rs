@@ -15,7 +15,7 @@ use room_calls::sends::{Asker, BriefInput, BriefKind};
 use super::handed;
 use super::notices::{Voiced, queue_notice};
 use super::output_language::{self, spoken_code, translated};
-use crate::receiver::{Inbound, NotReceived, Receiver};
+use crate::receiver::{Inbound, NotReceived, Receiver, hearing};
 use crate::store::settings;
 
 /// The setting the whole briefing is switched by, on unless it holds `off`.
@@ -402,6 +402,9 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     });
   }
 
+  let text = hearing::unmarked(receiver.db(), chat_id, message_id, text)
+    .await
+    .map_err(NotReceived::from)?;
   let text = match language {
     Some(language) => translated(receiver, language, &text).await.map_err(|why| {
       eprintln!("chat {chat_id}: message {message_id} is not read: {why}");

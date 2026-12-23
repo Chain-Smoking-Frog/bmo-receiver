@@ -337,6 +337,7 @@ async fn kept_line(front: &Front, room: i64, agent: Option<&str>, number: i64, v
     agent,
     voice,
     line: None,
+    files_follow: false,
   };
 
   record::keep(receiver.db(), receiver.news(), &People::of(receiver), line).await.unwrap();

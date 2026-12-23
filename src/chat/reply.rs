@@ -219,6 +219,14 @@ fn add_sound(receiver: &Receiver, taken: Briefing, delivery: Delivery, text: Str
           eprintln!("chat {chat_id}: message {message_id} was not left written: {}", why.detail);
         }
 
+        // After the text, so the mark never stands on a line that no longer says a sound is coming.
+        if let Err(why) = rows::set_file_state(receiver.db(), chat_id, message_id, None).await {
+          eprintln!(
+            "chat {chat_id}: message {message_id} still reads as waiting for a sound: {}",
+            why.detail
+          );
+        }
+
         delivery.carried = Carried::words(&text);
       }
     }
@@ -292,6 +300,8 @@ async fn carry(
     agent: Some(&agent),
     voice: None,
     line: None,
+    // A spoken answer's voice note is kept once the line stands.
+    files_follow: speech.is_some(),
   };
   // A message whose sound is still to come is kept and carried on only once it has come or failed.
   let mut uncarried = None;

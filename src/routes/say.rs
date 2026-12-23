@@ -21,7 +21,7 @@ use crate::now_ms;
 use crate::receiver::agent_pictures::People;
 use crate::receiver::files::Handed;
 use crate::receiver::incoming::{Arriving, Incoming};
-use crate::receiver::{Context, Inbound, NotReceived, Receiver, reads, rows};
+use crate::receiver::{Context, Inbound, NotReceived, Receiver, hearing, reads, rows};
 use crate::roads::providers::{self, Carried, Delivery, FileLimit, SaidBy};
 use crate::roads::{Road, record};
 use crate::routes::message_files::inside;
@@ -696,10 +696,14 @@ pub async fn forward(
     name,
     said_by,
   } = forwarder(&receiver, account, asked.name.as_deref()).await?;
+  // A copy keeps no sound, so a spoken line goes on as its words alone.
+  let words = hearing::unmarked(receiver.db(), room, message, source.text.clone())
+    .await
+    .map_err(store)?;
   let kept = record::Kept {
     chat_id: asked.to,
     number: None,
-    text: &source.text,
+    text: &words,
     reply_to: None,
     via: Road::Record.key(),
     sender_id: Some(sender_id),
@@ -707,6 +711,7 @@ pub async fn forward(
     agent: None,
     voice: None,
     line: None,
+    files_follow: false,
   };
   let copy = record::keep(receiver.db(), receiver.news(), &People::of(&receiver), kept)
     .await
@@ -722,7 +727,7 @@ pub async fn forward(
       sender_id: Some(sender_id),
       sender_name: name.clone(),
       sent_at: now_ms(),
-      text: source.text.clone(),
+      text: words.clone(),
       image_path: None,
       image_state: None,
       transcript: None,
@@ -773,9 +778,9 @@ pub async fn forward(
           mime: file.mime,
           bytes: file.bytes,
         }],
-        caption: source.text.clone(),
+        caption: words,
       },
-      None => Carried::words(&source.text),
+      None => Carried::words(&words),
     },
   };
 

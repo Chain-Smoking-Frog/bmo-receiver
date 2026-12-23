@@ -66,7 +66,8 @@ impl NotSaid {
 
 /// A line the room's record keeps as an agent's: its room and words, the message it answers, the road it was
 /// already sent on with the number that road gave it, the agent whose words it holds, the voice it went out in, and
-/// the fixed line it was said from, its code and fields, where it is one.
+/// the fixed line it was said from, its code and fields, where it is one. Where `files_follow`, its asker keeps its
+/// files after it (`record::Kept`).
 #[derive(Clone, Copy)]
 pub struct KeptLine<'a> {
   pub chat_id: i64,
@@ -76,6 +77,7 @@ pub struct KeptLine<'a> {
   pub agent: Option<&'a str>,
   pub voice: Option<ChatVoice>,
   pub line: Option<&'a Value>,
+  pub files_follow: bool,
 }
 
 /// What saying a line stands on: the database a record keeps it in, the deployment it speaks for, the units its
@@ -170,6 +172,7 @@ impl Speech {
       agent: Some(&default),
       voice: None,
       line: Some(&kept),
+      files_follow: false,
     };
 
     record::keep(&self.db, self.news.as_ref(), &self.people(), kept)
@@ -283,6 +286,7 @@ impl Speech {
       agent,
       voice,
       line: None,
+      files_follow: false,
     };
 
     self.kept_carrying(&said, Carried::words(text)).await
@@ -305,6 +309,7 @@ impl Speech {
       agent: None,
       voice: None,
       line,
+      files_follow: false,
     };
 
     self.kept_carrying(&said, Carried::words(text)).await
@@ -332,6 +337,7 @@ impl Speech {
       agent,
       voice,
       line,
+      files_follow,
     } = *said;
     let roads = &self.units.roads;
     // The words are the speaking agent's: under its own number in the room, the room's road's or else the
@@ -378,6 +384,7 @@ impl Speech {
       agent: Some(speaker),
       voice: voice.as_deref(),
       line,
+      files_follow,
     };
 
     let message_id = record::keep(&self.db, self.news.as_ref(), &self.people(), kept).await?;
