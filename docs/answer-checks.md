@@ -31,12 +31,9 @@ on the send path asks the session again over what a reading finds.
 
 ## A promise stands on a record
 
-- **A session's memory is gone the next time it is replaced**, so a promise about what the agent will do from now on
-  (to do something some way on, to check first next time, to keep something in mind, and a promise to behave some way
-  only for this session above all) stands only where the same round wrote it down: a working rule or standard as a note,
-  which the digest carries into the room's rulebook and the library; something to do later as a memory; what to do
-  whenever a situation comes back as a memory carrying a condition; a change to code or to a manual as an item or words
-  appended to one. A promise kept only in this session is no promise at all.
+- **A session's memory is gone the next time it is replaced**, so a promise to do something later stands only where
+  the same round wrote it down, as an item or as a memory. A fault is never answered with a promise to act otherwise:
+  it is mended in that round or by an item filed in it, and a memory alone is no prevention of it.
 - **Recording a promise is the agent's own**, with its tools, in the round that made it. A supervisor that wants a room
   held to it chains a stage whose text asks whether the promise was recorded; no item round of the receiver's asks.
   Where a promise was filed as a row that waits on a happening with nothing set to wake it, the brain refuses the row
