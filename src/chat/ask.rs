@@ -908,6 +908,10 @@ impl Carry {
         .await
         .map_err(|why| Failure::Failed(why.detail))?;
 
+      super::room_brief::forget(receiver.db(), &started.id)
+        .await
+        .map_err(|why| Failure::Failed(why.detail))?;
+
       if let Err(why) = receiver.units().agency.forget_loads(&started.id).await {
         eprintln!("chat {room}: the loads of session {} were not forgotten: {why}", started.id);
       }

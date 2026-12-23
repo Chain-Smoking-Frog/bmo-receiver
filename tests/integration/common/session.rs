@@ -350,11 +350,11 @@ impl StandInSession {
   }
 
   pub fn start(&self, agent: &str, scope: Scope) -> BoxFuture<'_, Answer<Session>> {
-    // A live talk has a session of its own, which is resumed once it has been started.
+    // A live talk has a session of its own, which is resumed once a send has gone into it.
     let (id, resumed) = match scope {
       Scope::LiveTalk { room } => {
         let id = format!("{agent}@live-{room}");
-        let resumed = !self.talks.lock().unwrap().insert(id.clone());
+        let resumed = self.talks.lock().unwrap().contains(&id);
 
         (id, resumed)
       }
@@ -473,6 +473,7 @@ impl StandInSession {
         self.runs.lock().unwrap().insert(number as i64, (true, None));
       }
 
+      self.talks.lock().unwrap().insert(send.session.clone());
       self.told("session.changed", json!({ "session": send.session, "run": run, "at": 0 }));
 
       if holds {

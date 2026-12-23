@@ -14,7 +14,8 @@ use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Saying;
 use bmo_receiver::chat::instructions::{self, Addressed, Queued};
 use bmo_receiver::chat::runner::Runner;
-use bmo_receiver::chat::{situation, talk_handdown, talk_lane};
+use bmo_receiver::chat::{room_brief, situation, talk_handdown, talk_lane};
+use bmo_receiver::roads::brief;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Room, Runner as _, rows};
@@ -1054,4 +1055,28 @@ async fn words_that_come_while_a_note_is_renewed_are_taken_once() {
   talk.rests().await;
 
   assert_eq!(talk.handed("are you still there"), [MAIN]);
+}
+
+#[tokio::test]
+async fn a_talk_session_opened_anew_is_told_the_room_s_brief_again() {
+  let talk = talking(answering(), apart(), HELD, HELD).await;
+  let receiver = talk.front.receiver();
+
+  brief::set(talk.scratch.db(), ROOM, Some("keep the answers on the bench"), 1).await.unwrap();
+
+  // What a session of this name was told before it was cleared away.
+  let (_, owed) = room_brief::line(&receiver, AGENT, false, ROOM, LIVE).await.unwrap().unwrap();
+
+  room_brief::told(&receiver, owed, Some(LIVE)).await;
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  talk.part(1, "a word said aloud").await;
+  talk.reaches("keep the answers on the bench").await;
+  talk.rests().await;
+  talk.part(2, "and another").await;
+  talk.reaches("and another").await;
+  talk.rests().await;
+
+  assert_eq!(talk.handed("keep the answers on the bench"), [LIVE]);
 }
