@@ -105,6 +105,15 @@ pub struct NameTag {
   pub default: String,
 }
 
+/// How long a line handed over waits for the number of a send on its way (docs/receiver.md, 「A room's chat
+/// providers」).
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Echo {
+  pub wait_ms: u64,
+  pub pause_ms: u64,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Roads {
@@ -115,6 +124,7 @@ pub struct Roads {
   pub pictures: Pictures,
   pub gathering: Gathering,
   pub filling: Filling,
+  pub echo: Echo,
 }
 
 crate::part!(pub ROADS: Roads = "roads.toml");

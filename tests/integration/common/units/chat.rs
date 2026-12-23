@@ -395,6 +395,20 @@ impl StandInChat {
     self.files.get(&message).cloned()
   }
 
+  /// Holds the next send until the handle returned is notified.
+  pub fn hold_next_send(&self) -> Arc<tokio::sync::Notify> {
+    let release = Arc::new(tokio::sync::Notify::new());
+
+    *self.held_send.lock().unwrap() = Some(release.clone());
+
+    release
+  }
+
+  /// Whether a send stands held now.
+  pub fn holding_a_send(&self) -> bool {
+    *self.holding_send.lock().unwrap()
+  }
+
   pub fn sent(&self) -> Vec<ChatSendRequest> {
     self.sends.lock().unwrap().clone()
   }

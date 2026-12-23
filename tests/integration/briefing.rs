@@ -1083,6 +1083,11 @@ fn speeches(owner: &Owner) -> Vec<NewBriefing> {
 
 // An owner on a voice road whose agent's message round stands working, held until `let_go`.
 async fn speaking_round() -> Owner {
+  round_read_on(None).await
+}
+
+// The same round, read on the road named where one is.
+async fn round_read_on(via: Option<&str>) -> Owner {
   let owner = Owner::on(
     StandInChat::new("road-a").owners(OWNER).voicing(),
     StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_send(1),
@@ -1092,10 +1097,18 @@ async fn speaking_round() -> Owner {
   .await;
 
   *owner.standing.voice.state.lock().unwrap() = "done".to_owned();
+
+  // The round's room lists the road it is to be read on before the round opens.
+  if let Some(via) = via {
+    let roads = ["road-a".to_owned(), via.to_owned()];
+
+    providers::choose(owner.standing.receiver.db(), OWNER, &roads).await.unwrap();
+  }
+
   owner
     .runner
     .of(AGENT)
-    .instruct(OWNER, "Say hello aloud.".to_owned(), None, None, vec![])
+    .instruct(OWNER, "Say hello aloud.".to_owned(), None, via.map(str::to_owned), vec![])
     .await;
   until("the message round working", || {
     owner.session.prompts().len() == 1 && owner.session.working()
@@ -1358,6 +1371,42 @@ async fn in_a_record_room_speak_shows_its_words_at_once_and_adds_the_sound_to_th
 #[tokio::test]
 async fn a_round_read_on_a_chat_service_speaks_into_a_record_room_without_waiting_for_the_sound() {
   words_stand_before_the_sound("road-a").await;
+}
+
+// The road of the round's own room is not the road of the room it speaks into.
+#[tokio::test]
+async fn a_line_said_into_another_room_takes_that_rooms_own_road_not_the_rounds() {
+  let owner = round_read_on(Some("record")).await;
+  let db = owner.standing.receiver.db().clone();
+
+  owner
+    .scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+      vec![ROOM.into(), AGENT.into()],
+    )
+    .await;
+  providers::choose(&db, ROOM, &["road-a".to_owned(), "record".to_owned()]).await.unwrap();
+
+  // As the tool asks it: the room it names, with no road since it is not the round's own.
+  let asker = Asker {
+    room: Some(ROOM),
+    agent_name: Some(AGENT.to_owned()),
+    by: Some(format!("chat:{OWNER}")),
+    ..Asker::default()
+  };
+  let said = sent_with(&owner, asker, say("To the other room.")).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  assert_eq!(texts(&owner), ["To the other room."]);
+  assert_eq!(
+    owner
+      .scratch
+      .texts(&format!(r#"SELECT "via" FROM "messages" WHERE "chat_id" = {ROOM}"#))
+      .await,
+    ["road-a"]
+  );
+  owner.session.let_go();
 }
 
 async fn words_stand_before_the_sound(via: &str) {

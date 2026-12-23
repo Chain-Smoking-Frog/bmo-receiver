@@ -17,7 +17,8 @@ this round answers, call `bmo/speak`.
   original, each written exactly as the words hold it; default: none. It matters where your messages are held to one language.
 - `replyTo`: the message the note replies to, by its number in that room, written as a string of
   digits; default: none.
-- `via`: the road to send on; default: that room's own road. Pass it only when the room is reached on more than one
+- `via`: the road to send on; default: in this round's own room the road the round answers on, in any other room
+  that room's own road. Pass it only when the room is reached on more than one
   road.
 
 ## Example

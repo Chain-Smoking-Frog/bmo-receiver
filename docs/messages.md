@@ -308,8 +308,9 @@ A voice print is made from a live talk alone, out of what a person said in it (t
 - **`speak` says the agent's own words aloud.** In the agent's own round its words go out as a voice note in the
   agent's own voice, the same send every other `say` makes, and in a room whose own road is the record the
   words stand first and the sound joins them (`docs/voiced-notices.md`, 「An answer said aloud」); asked outside its round it is handed like any other words.
-- **A send asks the room's road first:** the road its caller's round is read on (`via`) where that road answers in
-  the room, the room's own otherwise; the agent whose round it is, which sends only into a room it answers and only
+- **A send asks the room's road first:** the road it names (`via`), and where it names none the road the round is
+  read on in the round's own room and the room's own road in any other; a road that does not answer in the room
+  gives way to the room's own. Then the agent whose round it is, which sends only into a room it answers and only
   where its role gives sending; and whether the road performs the verb at all, as its chat service's capabilities
   declare. A refusal is the road's one sentence, and nothing is sent.
 - **Every send goes through bmo-chat-client** to the chat service the room's road names (`POST /send`,

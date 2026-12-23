@@ -3,8 +3,8 @@
 //! same pooled connection (`docs/store.md`).
 
 use bmo_receiver::store::migration::{
-  ADDED_BY, ADDED_ROOMS, ANSWER_WATCHES, AVATAR_ROOMS, BASELINE, BEFORE, FEDERATION, HEARD_SPEAKER,
-  HELD_ROOMS, INSTRUCTION_ATTEMPTS, INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER,
+  ADDED_BY, ADDED_ROOMS, ANSWER_WATCHES, AVATAR_ROOMS, BASELINE, BEFORE, FEDERATION, FOLDED_ECHOES,
+  HEARD_SPEAKER, HELD_ROOMS, INSTRUCTION_ATTEMPTS, INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER,
   INSTRUCTION_WHISPER_DROPPED, LISTINGS, LIVE_PARTS, MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE,
   MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE,
   RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAMS,
@@ -182,6 +182,56 @@ async fn a_room_starts_with_its_avatar_switch_on_only_where_agents_spoke_in_a_pe
   );
 }
 
+// A line the record keeps and its send's copy kept beside it stand as one where the line was said from 2026-12-23
+// 16:39 KST on (docs/receiver.md, 「A room's chat providers」).
+#[tokio::test]
+async fn the_lines_their_own_copies_doubled_since_the_fault_began_stand_once() {
+  let database = Scratch::blank().await;
+  let db = database.db();
+  let before =
+    Migrator::migrations().iter().position(|step| step.name() == FOLDED_ECHOES).unwrap() as u32 - 1;
+
+  Migrator::up(db, Some(before)).await.unwrap();
+  // Room -1: a pair inside the window, a reply to its copy and the read mark on it. Room -2: a pair before the
+  // window. Room -3: the same words really sent twice.
+  database
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_name", "sent_at", "text", "via", "reply_to_message_id")
+         VALUES (-1, -1, 'a', 1798011540000, 't', 'record', NULL), (-1, 11, 'a', 1798011540001, 't', 'road-a', NULL),
+                (-1, 12, 'b', 1798011540002, 'r', 'road-a', 11),
+                (-2, -1, 'a', 1798011539999, 't', 'record', NULL), (-2, 21, 'a', 1798011540001, 't', 'road-a', NULL),
+                (-3, -1, 'a', 1798011540000, 't', 'record', NULL), (-3, -2, 'a', 1798011540001, 't', 'record', NULL)"#,
+      vec![],
+    )
+    .await;
+  database
+    .run(
+      r#"INSERT INTO "room_deliveries" ("chat_id", "message_id", "provider", "provider_message_id", "delivered_at")
+         VALUES (-1, -1, 'road-a', 11, 1), (-2, -1, 'road-a', 21, 1), (-3, -1, 'road-a', 31, 1),
+                (-3, -2, 'road-a', 32, 1)"#,
+      vec![],
+    )
+    .await;
+  database
+    .run(
+      r#"INSERT INTO "chat_reads" ("chat_id", "last_read_message_id") VALUES (-1, 11)"#,
+      vec![],
+    )
+    .await;
+  migrate(db).await.unwrap();
+
+  assert_eq!(
+    database
+      .texts(
+        r#"SELECT "chat_id"::text || ' ' || "message_id"::text || ' ' || COALESCE("reply_to_message_id"::text, '-')
+           FROM "messages" ORDER BY "messages"."chat_id" DESC, "rowid""#
+      )
+      .await,
+    ["-1 -1 -", "-1 12 -1", "-2 -1 -", "-2 21 -", "-3 -1 -", "-3 -2 -"]
+  );
+  assert_eq!(database.texts(r#"SELECT "last_read_message_id"::text FROM "chat_reads""#).await, ["-1"]);
+}
+
 // The flag whether a quiet instruction was one the room heard nothing of goes; the rows stand, a row written under
 // the flag included, and is read as an ordinary instruction (docs/bmo-window.md, 「Quiet instruction」).
 #[tokio::test]
@@ -219,7 +269,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 35] = [
+const VERSIONS: [&str; 36] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -255,6 +305,7 @@ const VERSIONS: [&str; 35] = [
   ANSWER_WATCHES,
   RESENDS,
   LIVE_PARTS,
+  FOLDED_ECHOES,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -303,7 +354,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 34);
+  assert_eq!(migrate(db).await.unwrap(), 35);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);

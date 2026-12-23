@@ -131,6 +131,15 @@ pub async fn stood_keeping_for(
   stood_holding(scratch, chats, move |receiver| receiver.keeping_listings_for(spans.clone())).await
 }
 
+/// The same front, waiting `wait` for the number of a send on its way rather than the policy's span.
+pub async fn stood_waiting_for_echoes(
+  scratch: &Scratch,
+  chats: Vec<Arc<StandInChat>>,
+  wait: std::time::Duration,
+) -> Front {
+  stood_holding(scratch, chats, move |receiver| receiver.waiting_for_echoes(wait)).await
+}
+
 async fn stood_holding(
   scratch: &Scratch,
   chats: Vec<Arc<StandInChat>>,

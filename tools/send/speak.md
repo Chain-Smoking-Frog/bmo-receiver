@@ -17,7 +17,8 @@ at once, in the room `chat` names.
 - `chat` (required): the room, by chat id, this round's own included.
 - `replyTo`: the message the note replies to, by its number in the room, written as a string of
   digits; default: none.
-- `via`: the road to send on; default: the one this round answers on.
+- `via`: the road to send on; default: in this round's own room the road the round answers on, in any other room
+  that room's own road.
 
 ## How the voice reads `text`
 

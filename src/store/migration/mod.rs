@@ -42,6 +42,7 @@ pub mod m20261221_000091_federation;
 pub mod m20261221_000092_answer_watches;
 pub mod m20261222_000093_resends;
 pub mod m20261223_000094_live_parts;
+mod m20261223_000095_folded_echoes;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -112,6 +113,7 @@ pub const FEDERATION: &str = m20261221_000091_federation::NAME;
 /// The migration that keeps the answer watches.
 pub const ANSWER_WATCHES: &str = m20261221_000092_answer_watches::NAME;
 pub const LIVE_PARTS: &str = m20261223_000094_live_parts::NAME;
+pub const FOLDED_ECHOES: &str = m20261223_000095_folded_echoes::NAME;
 /// The migration that keeps what a message that did not go is sent again from.
 pub const RESENDS: &str = m20261222_000093_resends::NAME;
 
@@ -220,6 +222,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261221_000092_answer_watches::Migration),
       Box::new(m20261222_000093_resends::Migration),
       Box::new(m20261223_000094_live_parts::Migration),
+      Box::new(m20261223_000095_folded_echoes::Migration),
     ]
   }
 }

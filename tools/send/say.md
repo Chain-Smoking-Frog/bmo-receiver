@@ -15,7 +15,8 @@ out on this call. What you do not say is not sent: a round's closing words reach
   default: `false`.
 - `replyTo`: the message the words reply to, by its number in the target room, written as a string of
   digits; default: none.
-- `via`: the road to send on; default: that room's own road. Pass it only when the room is reached on more than one
+- `via`: the road to send on; default: in this round's own room the road the round answers on, in any other room
+  that room's own road. Pass it only when the room is reached on more than one
   road.
 
 ## Example

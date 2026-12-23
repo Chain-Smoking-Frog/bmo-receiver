@@ -21,7 +21,8 @@ to look at goes with `bmo/photo`. What you say of the files goes into your answe
   message that asked for it or said it is fine, one this round holds (usually a number in this round's room,
   where `replyTo` is one in the room the send goes into); default: none. Never name a message in which the owner
   did neither, or somebody else's.
-- `via`: the road to send on; default: the road this round answers on. Pass it only when the room is reached on more
+- `via`: the road to send on; default: in this round's own room the road this round answers on, in any other room
+  that room's own road. Pass it only when the room is reached on more
   than one road.
 - `caption`: words with the files. In your own round's room a caption is refused; leave it out and put the words
   in your answer.

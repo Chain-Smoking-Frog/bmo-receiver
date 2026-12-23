@@ -19,12 +19,13 @@ use bmo_chat_client::{
   RoomQuery, RoomsQuery, TypingMark, WireError, receiver_router,
 };
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
-use super::{Context, Inbound, NotReceived, Receiver, Room, metadata};
-use crate::all;
+use super::{Context, Inbound, NotReceived, Receiver, Room, metadata, ownership};
 use crate::presence::taken::linked;
 use crate::receiver::{reads, resends};
 use crate::roads::providers::{self, Carried, Delivery, SaidBy};
+use crate::{all, now_ms};
 
 // Who said a message a chat service handed over, as it goes on to the room's other providers: a person the web unit
 // links to an account, the owner as anyone, or anyone else.
@@ -135,6 +136,68 @@ fn handed(
 
 impl Receiver {
   // The room as the hand-over says it, or as its road says it where the hand-over says nothing.
+  // Whether a line handed over is the service's copy of a message the room keeps. A service may hand the copy over
+  // before the send that made it has told its number, so a line that could be a send still on its way waits for it.
+  async fn copy_of_a_send(
+    &self,
+    room_id: i64,
+    message_id: i64,
+    account_id: Option<i64>,
+    message: &HandedMessage,
+  ) -> Result<bool, WireError> {
+    let stored = |why| failed(NotReceived::Store(why));
+    let tag = message.context.tag.as_deref();
+    let until = Instant::now() + self.echo_wait();
+    let mut agents_own = None;
+
+    loop {
+      // Read before the look for the copy: a number written between the two is then seen by the look.
+      let since = now_ms() - i64::try_from(self.echo_wait().as_millis()).unwrap_or(i64::MAX);
+      let sending =
+        providers::on_their_way(self.db(), room_id, &message.via, since).await.map_err(stored)?;
+
+      if providers::echo(self.db(), room_id, &message.via, message_id, tag)
+        .await
+        .map_err(stored)?
+      {
+        return Ok(true);
+      }
+
+      if sending.is_empty() || Instant::now() >= until {
+        return Ok(false);
+      }
+
+      let words = [Some(message.text.as_str()), message.context.spoken_text.as_deref()];
+      let same_words = sending.iter().any(|sent| {
+        !sent.trim().is_empty() && words.iter().flatten().any(|word| word.trim() == sent.trim())
+      });
+
+      if !same_words {
+        let own = match agents_own {
+          Some(own) => own,
+          None => {
+            let room = self
+              .room_of(room_id, message.room)
+              .await
+              .map_err(|why| failed(NotReceived::from(why)))?;
+            let said = inbound(room_id, message_id, account_id, message);
+
+            ownership::is_agents_own(self, &said, &context(&message.context), room)
+              .await
+              .map_err(failed)?
+          }
+        };
+        agents_own = Some(own);
+
+        if !own {
+          return Ok(false);
+        }
+      }
+
+      tokio::time::sleep(self.echo_pause()).await;
+    }
+  }
+
   async fn room_of(&self, room_id: i64, facts: RoomFacts) -> Result<Room, String> {
     if facts == RoomFacts::default() {
       return self.roads().room_facts(room_id).await;
@@ -223,9 +286,7 @@ impl ChatReceiver for Receiver {
   ) -> Result<HeldMessage, WireError> {
     // A provider's copy of a message the room already keeps, carried to it from the room, is that message.
     let copy = !matches!(message.origin, MessageOrigin::Edit)
-      && providers::echo(self.db(), room_id, &message.via, message_id, message.context.tag.as_deref())
-        .await
-        .map_err(|why| failed(NotReceived::Store(why)))?;
+      && self.copy_of_a_send(room_id, message_id, account_id, &message).await?;
 
     if copy {
       if let Some(tag) = message.context.tag.as_deref().and_then(|tag| tag.trim().parse::<i64>().ok())
@@ -337,6 +398,18 @@ impl ChatReceiver for Receiver {
       metadata::keep(self.db(), room_id, message_id, metadata)
         .await
         .map_err(|why| failed(NotReceived::Store(why)))?;
+    }
+
+    // A send that outlasted the wait may have told its number while this copy of it was being kept.
+    if !matches!(message.origin, MessageOrigin::Edit)
+      && providers::fold_copy(self.db(), room_id, &message.via, message_id)
+        .await
+        .map_err(|why| failed(NotReceived::Store(why)))?
+    {
+      return Ok(HeldMessage {
+        created: false,
+        message,
+      });
     }
 
     // A message said live and kept now goes to the room's other providers; one read back from the past, or one

@@ -687,8 +687,8 @@ pub async fn stood(
 ) -> Result<i64, Fault> {
   let row = one(
     db,
-    r#"INSERT INTO "room_deliveries" ("chat_id", "message_id", "provider", "provider_message_id", "delivered_at")
-       VALUES ($1, $2, $3, $4, $5) RETURNING "id""#,
+    r#"INSERT INTO "room_deliveries" ("chat_id", "message_id", "provider", "provider_message_id", "delivered_at",
+       "outcome") VALUES ($1, $2, $3, $4, $5, 'taken') RETURNING "id""#,
     vec![chat_id.into(), message_id.into(), key.into(), copy.into(), now_ms().into()],
   )
   .await?;
@@ -748,6 +748,128 @@ pub async fn echo(
     .await?
     .is_some(),
   )
+}
+
+/// The words of each kept message whose send to a provider in a room is on its way: begun at `since` or later,
+/// with no number and no outcome yet, and not given up for a later way of the same part.
+pub async fn on_their_way(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  key: &str,
+  since: i64,
+) -> Result<Vec<String>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT COALESCE("m"."text", '') AS "text" FROM "room_deliveries" "d"
+       LEFT JOIN "messages" "m" ON "m"."chat_id" = "d"."chat_id" AND "m"."message_id" = "d"."message_id"
+       WHERE "d"."chat_id" = $1 AND "d"."provider" = $2 AND "d"."delivered_at" >= $3
+         AND "d"."outcome" IS NULL AND "d"."provider_message_id" IS NULL
+         AND NOT EXISTS (SELECT 1 FROM "room_deliveries" "later" WHERE "later"."chat_id" = "d"."chat_id"
+           AND "later"."message_id" = "d"."message_id" AND "later"."provider" = "d"."provider"
+           AND "later"."place" IS NOT DISTINCT FROM "d"."place" AND "later"."id" > "d"."id")"#,
+    vec![chat_id.into(), key.into(), since.into()],
+  )
+  .await?;
+
+  rows.iter().map(|row| row.try_get::<String>("", "text").map_err(Fault::from)).collect()
+}
+
+// What a message's number stands on beside its own row. A copy folded into the message it copies hands each over:
+// these move where the kept message has none under the same key, and are dropped where it has one.
+const KEYED: [(&str, &str); 4] = [
+  ("message_reactions", "by"),
+  ("message_read_counts", "provider"),
+  ("message_undelivered", "provider"),
+  ("people_reads", "agent"),
+];
+// These move as they are.
+const MOVED: [(&str, &str); 5] = [
+  ("messages", "reply_to_message_id"),
+  ("room_deliveries", "message_id"),
+  ("say_relays", "reply_to"),
+  ("random_draws", "message_id"),
+  ("federation_messages", "message_id"),
+];
+// These are the copy's own reading of what the kept message already holds, and go with it.
+const DROPPED: [&str; 4] = ["message_metadata", "message_file_asks", "collected_items", "messages"];
+
+/// The message kept from a provider's hand-over under `number`, where `number` is the one that provider gave its
+/// copy of another kept message, folded into that message: what names the copy names the message, and the copy
+/// goes. Nothing is asked of the provider. Whether there was one.
+pub async fn fold_copy(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  key: &str,
+  number: i64,
+) -> Result<bool, Fault> {
+  let tx = db.begin().await.map_err(Fault::from)?;
+  // The copy's row is locked, so of two that find it one folds it and the other finds nothing.
+  let kept = one(
+    &tx,
+    r#"SELECT "d"."message_id" FROM "room_deliveries" "d"
+       JOIN "messages" "m" ON "m"."chat_id" = "d"."chat_id" AND "m"."message_id" = "d"."message_id"
+       JOIN "messages" "n" ON "n"."chat_id" = "d"."chat_id" AND "n"."message_id" = "d"."provider_message_id"
+         AND "n"."via" = "d"."provider"
+       WHERE "d"."chat_id" = $1 AND "d"."provider" = $2 AND "d"."provider_message_id" = $3
+         AND "d"."message_id" <> "d"."provider_message_id"
+       ORDER BY "d"."id" LIMIT 1 FOR UPDATE OF "n""#,
+    vec![chat_id.into(), key.into(), number.into()],
+  )
+  .await?;
+  let Some(kept) = kept else { return Ok(false) };
+  let kept = kept.try_get::<i64>("", "message_id")?;
+  let both = || vec![chat_id.into(), number.into(), kept.into()];
+
+  // The read position goes to the latest message still standing at or before the copy, so nothing read turns
+  // unread.
+  run(
+    &tx,
+    r#"UPDATE "chat_reads" SET "last_read_message_id" = COALESCE((SELECT "m"."message_id" FROM "messages" "m",
+         "messages" "n" WHERE "n"."chat_id" = $1 AND "n"."message_id" = $2 AND "m"."chat_id" = $1
+         AND "m"."message_id" <> $2 AND ("m"."sent_at", "m"."rowid") <= ("n"."sent_at", "n"."rowid")
+         ORDER BY "m"."sent_at" DESC, "m"."rowid" DESC LIMIT 1), $3)
+       WHERE "chat_id" = $1 AND "last_read_message_id" = $2"#,
+    both(),
+  )
+  .await?;
+
+  for (table, beside) in KEYED {
+    let taken = format!(
+      r#"UPDATE "{table}" AS "c" SET "message_id" = $3 WHERE "c"."chat_id" = $1 AND "c"."message_id" = $2
+         AND NOT EXISTS (SELECT 1 FROM "{table}" "k" WHERE "k"."chat_id" = $1 AND "k"."message_id" = $3
+           AND "k"."{beside}" = "c"."{beside}")"#
+    );
+
+    run(&tx, &taken, both()).await?;
+    run(
+      &tx,
+      &format!(r#"DELETE FROM "{table}" WHERE "chat_id" = $1 AND "message_id" = $2"#),
+      vec![chat_id.into(), number.into()],
+    )
+    .await?;
+  }
+
+  for (table, column) in MOVED {
+    run(
+      &tx,
+      &format!(r#"UPDATE "{table}" SET "{column}" = $3 WHERE "chat_id" = $1 AND "{column}" = $2"#),
+      both(),
+    )
+    .await?;
+  }
+
+  for table in DROPPED {
+    run(
+      &tx,
+      &format!(r#"DELETE FROM "{table}" WHERE "chat_id" = $1 AND "message_id" = $2"#),
+      vec![chat_id.into(), number.into()],
+    )
+    .await?;
+  }
+
+  tx.commit().await.map_err(Fault::from)?;
+
+  Ok(true)
 }
 
 /// How one of a room's providers took a message or an act carried to it (docs/receiver.md, 「A room's chat providers」;
@@ -1482,9 +1604,9 @@ async fn tag_of(
       // Cleared only while the part is not known to have gone, in one write, since an echo marks it at any moment.
       let cleared = one(
         db,
-        r#"UPDATE "room_deliveries" SET "outcome" = NULL WHERE "id" = $1 AND "outcome" IS DISTINCT FROM 'taken'
-           AND "provider_message_id" IS NULL RETURNING 1 AS "one""#,
-        vec![id.into()],
+        r#"UPDATE "room_deliveries" SET "outcome" = NULL, "delivered_at" = $2 WHERE "id" = $1
+           AND "outcome" IS DISTINCT FROM 'taken' AND "provider_message_id" IS NULL RETURNING 1 AS "one""#,
+        vec![id.into(), now_ms().into()],
       )
       .await?;
 
@@ -1629,6 +1751,12 @@ async fn carry(
           if resendable {
             took = took.max_of(Carriage::unrecorded(why.detail));
           }
+        }
+
+        if let Some(number) = sent.message_id
+          && let Err(why) = fold_copy(db, chat_id, key, number).await
+        {
+          eprintln!("chat {chat_id}: the copy {key} handed over ahead was not folded: {}", why.detail);
         }
 
         // A service that took the send but not every file of it says which; each is named once, with what was known

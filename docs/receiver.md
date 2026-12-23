@@ -203,6 +203,11 @@ flowchart TD
     kept: it is answered as held, kept no second time and wakes nobody. A send the provider answered no number for
     stands from its tagged echo on under the number the echo carries, so an edit, a deletion, a pin or a reaction of
     that message reaches it there.
+  - A provider may hand an echo over before the send has answered with its number. A line that could be such an
+    echo, one of the agent's own or one holding the words of a send still on its way, waits for the number
+    (`roads.toml`, `[echo]`); any other line is taken at once. A copy kept because the send outlasted the wait is
+    folded into the message once both stand: what names the copy names the message, the copy goes, and nothing is
+    asked of the provider.
   - A message a provider hands over that answers its copy of a message kept under another number, by the number
     the provider gave the copy, answers the kept message: it is kept naming the number the room keeps that message
     under, and is read, woken on and carried on as a reply to it.

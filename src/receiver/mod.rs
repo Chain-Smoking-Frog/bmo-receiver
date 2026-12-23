@@ -521,6 +521,9 @@ pub struct Receiver {
   re_attach_pace: Duration,
   // How long a round waits between two tries to put its message into its room.
   send_again_pace: Duration,
+  // How long a line handed over waits for the number of a send on its way, and between two looks.
+  echo_wait: Duration,
+  echo_pause: Duration,
   // How long the receiver waits before asking the voice engine again to stop its briefings, once a stop failed.
   voice_stop_pace: Duration,
   // How long a lane waits, after a counted failure leaves a room's words waiting with no row to open their next
@@ -685,6 +688,8 @@ impl Receiver {
       situation_updates: true,
       re_attach_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.pace_ms.max(1)),
       send_again_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.send.gap_ms.max(1)),
+      echo_wait: Duration::from_millis(receiver_policy::roads::ROADS.echo.wait_ms),
+      echo_pause: Duration::from_millis(receiver_policy::roads::ROADS.echo.pause_ms.max(1)),
       voice_stop_pace: Duration::from_millis(
         receiver_policy::voice_briefing::VOICE_BRIEFING.stop_again_ms.max(1),
       ),
@@ -893,6 +898,22 @@ impl Receiver {
   /// How long a round waits between two tries to put its message into its room.
   pub fn send_again_pace(&self) -> Duration {
     self.send_again_pace
+  }
+
+  /// The same receiver, waiting `wait` for the number of a send on its way rather than the policy's.
+  pub fn waiting_for_echoes(mut self, wait: Duration) -> Self {
+    self.echo_wait = wait;
+    self
+  }
+
+  /// How long a line handed over waits for the number of a send on its way.
+  pub fn echo_wait(&self) -> Duration {
+    self.echo_wait
+  }
+
+  /// The wait between two looks for that number.
+  pub fn echo_pause(&self) -> Duration {
+    self.echo_pause
   }
 
   /// The same receiver, waiting `pace` before a lane opens itself the next round of a room whose waiting words

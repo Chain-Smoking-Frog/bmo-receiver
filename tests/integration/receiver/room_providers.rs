@@ -4,6 +4,7 @@
 //! the message already kept.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::{Router, http::StatusCode};
 use bmo_chat_client::{
@@ -17,7 +18,7 @@ use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{hand_message, voices};
-use crate::integration::common::queue::{Front, TOKEN, get, post, put, stood_on};
+use crate::integration::common::queue::{Front, TOKEN, get, post, put, stood_on, stood_waiting_for_echoes};
 use crate::integration::common::units::{
   OWNER, OWNERS_ACCOUNT as OWNERS, StandInChat, owned_by, registration,
 };
@@ -245,6 +246,154 @@ async fn a_message_sent_under_no_number_stands_under_the_one_its_echo_tells() {
       .await,
     ["900"],
   );
+}
+
+// The room's kept lines, each by its number and what it answers, oldest first.
+const LINES: &str = r#"SELECT "message_id"::text || ' ' || COALESCE("reply_to_message_id"::text, '-')
+  FROM "messages" WHERE "chat_id" = -100 ORDER BY "rowid""#;
+
+// The words the owner writes in the console, answered with once they went out.
+async fn written(front: &Front, text: &str) -> Value {
+  let body = json!({ "account": OWNERS, "name": "owner-a", "text": text });
+  let (status, said) = post(front, &format!("/rooms/{ROOM}/words"), body).await;
+
+  assert_eq!(status.as_u16(), 201, "{said}");
+
+  said
+}
+
+async fn held(road: &StandInChat) {
+  tokio::time::timeout(Duration::from_secs(5), async {
+    while !road.holding_a_send() {
+      tokio::task::yield_now().await;
+    }
+  })
+  .await
+  .expect("no send was held");
+}
+
+#[tokio::test]
+async fn an_echo_handed_over_ahead_of_its_number_waits_for_it_and_is_the_message_already_kept() {
+  let scratch = Scratch::new().await;
+  let (front, road) = front(&scratch).await;
+
+  front.standing.owner_speaking_on(&road).await;
+
+  let release = road.hold_next_send();
+  let echo = async {
+    held(&road).await;
+
+    let routes = handovers(&front);
+    let mut handing =
+      tokio::spawn(
+        async move { hand_message(&routes, ROOM, 900, handed("From the console.", None)).await },
+      );
+    let early = tokio::time::timeout(Duration::from_millis(500), &mut handing).await;
+
+    assert!(early.is_err(), "the echo was taken before the send told its number: {early:?}");
+    release.notify_one();
+
+    handing.await.unwrap()
+  };
+  let (said, echoed) = tokio::join!(written(&front, "From the console."), echo);
+
+  assert_eq!(echoed, StatusCode::OK);
+  assert_eq!(scratch.texts(LINES).await, [format!("{} -", said["id"])]);
+  assert!(
+    !format!("{:?}", front.standing.waking.woken()).contains("message_id: 900"),
+    "an echo wakes nobody"
+  );
+}
+
+#[tokio::test]
+async fn the_same_words_sent_twice_stand_as_two_lines_beside_their_two_echoes() {
+  let scratch = Scratch::new().await;
+  let (front, road) = front(&scratch).await;
+
+  front.standing.owner_speaking_on(&road).await;
+
+  let first = written(&front, "Again.").await;
+  let routes = handovers(&front);
+
+  assert_eq!(hand_message(&routes, ROOM, 900, handed("Again.", None)).await, StatusCode::OK);
+
+  let release = road.hold_next_send();
+  let echo = async {
+    held(&road).await;
+
+    let routes = handovers(&front);
+    let handing =
+      tokio::spawn(async move { hand_message(&routes, ROOM, 901, handed("Again.", None)).await });
+
+    release.notify_one();
+
+    handing.await.unwrap()
+  };
+  let (second, echoed) = tokio::join!(written(&front, "Again."), echo);
+
+  assert_eq!(echoed, StatusCode::OK);
+  assert_eq!(
+    scratch.texts(LINES).await,
+    [format!("{} -", first["id"]), format!("{} -", second["id"])]
+  );
+}
+
+#[tokio::test]
+async fn another_persons_line_is_kept_at_once_while_a_send_is_on_its_way() {
+  let scratch = Scratch::new().await;
+  let (front, road) = front(&scratch).await;
+
+  front.standing.owner_speaking_on(&road).await;
+
+  let release = road.hold_next_send();
+  let other = async {
+    held(&road).await;
+
+    let routes = handovers(&front);
+    let line = hand_message(&routes, ROOM, 902, handed("Another line.", None));
+    let kept = tokio::time::timeout(Duration::from_secs(5), line).await;
+
+    release.notify_one();
+
+    kept.expect("another person's line waited for the send")
+  };
+  let (_, kept) = tokio::join!(written(&front, "From the console."), other);
+
+  assert_eq!(kept, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn a_copy_kept_before_a_slow_send_told_its_number_is_folded_into_the_message() {
+  let scratch = Scratch::new().await;
+  let road = Arc::new(StandInChat::new("road-a").holding(&[ROOM]).owners(OWNER));
+  let front = stood_waiting_for_echoes(&scratch, vec![road.clone()], Duration::ZERO).await;
+
+  scratch
+    .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-100, 'Alpha Room')"#, vec![])
+    .await;
+  front.standing.owner_speaking_on(&road).await;
+
+  let release = road.hold_next_send();
+  let early = async {
+    held(&road).await;
+
+    let routes = handovers(&front);
+    let mut reply = handed("An answer to it.", None);
+
+    reply["replyToMessageId"] = json!(900);
+
+    let copy = hand_message(&routes, ROOM, 900, handed("From the console.", None)).await;
+    let answer = hand_message(&routes, ROOM, 903, reply).await;
+
+    release.notify_one();
+
+    (copy, answer)
+  };
+  let (said, kept) = tokio::join!(written(&front, "From the console."), early);
+
+  assert_eq!(kept, (StatusCode::CREATED, StatusCode::CREATED));
+  assert_eq!(scratch.texts(LINES).await, [format!("{} -", said["id"]), format!("903 {}", said["id"])]);
+  assert_eq!(road.sent().len(), 1, "the service is asked to delete nothing");
 }
 
 // The agent and voice carried on a message, as the row keeps them: the agent whose words these are and the

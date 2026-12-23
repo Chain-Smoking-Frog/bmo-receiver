@@ -114,3 +114,11 @@ heads = [
 ]
 default_rows = 20
 most_rows = 100
+
+# A line a chat service hands over while a send to it has no number yet waits for that number, so the service's
+# copy of the send is taken for the message already kept (docs/receiver.md, 「A room's chat providers」).
+[echo]
+# How long the send is waited for, and how old a send may be to count as on its way.
+wait_ms = 60000
+# The wait between two looks.
+pause_ms = 100
