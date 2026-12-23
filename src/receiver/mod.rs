@@ -753,10 +753,10 @@ impl Receiver {
   }
 
   /// The agent's output languages as last read.
-  pub fn kept_output_languages(&self, agent: &str) -> OutputLanguages {
+  pub fn kept_output_languages(&self, agent: &str) -> Option<OutputLanguages> {
     let kept = self.output_languages.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-    kept.get(agent).copied().unwrap_or_default()
+    kept.get(agent).copied()
   }
 
   /// The agent's output languages kept as just read.

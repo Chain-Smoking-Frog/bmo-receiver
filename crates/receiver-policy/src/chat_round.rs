@@ -311,6 +311,20 @@ pub struct ChatRound {
   pub typed: Typed,
   pub situation: Situation,
   pub voice_print: VoicePrint,
+  pub language: LanguageTold,
+}
+
+/// The line that tells a session its output languages.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageTold {
+  pub tag: String,
+  /// The line: `{message}`, `{voice}` and `{briefing}` each `named` or `free`.
+  pub told: String,
+  /// A kind held to the language `{name}`.
+  pub named: String,
+  /// A kind held to none.
+  pub free: String,
 }
 
 /// A voice claimed in a live talk.

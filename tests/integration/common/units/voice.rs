@@ -178,6 +178,7 @@ impl VoiceEngine for StandInVoice {
         kind: briefed[at].kind.clone(),
         state: "waiting".to_owned(),
         synthesis_id: Some(id),
+        text: Some(briefed[at].text.clone()),
       })
     })
   }
@@ -203,6 +204,7 @@ impl VoiceEngine for StandInVoice {
             kind: one.kind,
             state: self.state_of(at as i64 + 1),
             synthesis_id: Some(at as i64 + 1),
+            text: Some(one.text),
           })
           .collect(),
       )
@@ -235,6 +237,7 @@ impl VoiceEngine for StandInVoice {
           kind: one.kind,
           state: self.state_of(at as i64 + 1),
           synthesis_id: Some(at as i64 + 1),
+          text: Some(one.text),
         })
         .filter(|one| one.kind == kind && ["waiting", "speaking"].contains(&one.state.as_str()))
         .map(|one| Briefing {
@@ -270,6 +273,7 @@ impl VoiceEngine for StandInVoice {
           kind: one.kind,
           state: "stopped".to_owned(),
           synthesis_id: Some(at as i64 + 1),
+          text: Some(one.text),
         })
         .collect();
       let mut states = self.states.lock().unwrap();
@@ -295,6 +299,7 @@ impl VoiceEngine for StandInVoice {
         kind,
         state: self.state_of(briefing_id),
         synthesis_id: Some(briefing_id),
+        text: self.briefed().get(briefing_id as usize - 1).map(|one| one.text.clone()),
       })
     })
   }

@@ -25,7 +25,7 @@ use bmo_receiver::routes::routes;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_ports::voice::NewBriefing;
-use room_calls::sends::{Act, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput};
+use room_calls::sends::{Act, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput, VoiceInput};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use tower::ServiceExt;
@@ -1133,6 +1133,7 @@ async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_
   assert_eq!(speech.voice_name, VOICE);
   assert_eq!(speech.asked_by, AGENT, "the agent whose words it says asks it");
   assert_eq!(speech.text, WORDS);
+  assert_eq!(speech.language, None, "with no setting the engine reads the language off the words");
   assert_eq!(speech.emotion.as_ref(), Some(&emotion));
   assert!(
     speech.key.as_deref().is_some_and(|key| key.starts_with("receiver:speech:")),
@@ -1437,5 +1438,207 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
   let asked: Vec<_> = speeches(&owner).iter().map(|one| (one.service, one.service_account)).collect();
 
   assert_eq!(asked, [(None, None), (Some(7), Some(42))]);
+  owner.session.let_go();
+}
+
+fn words(key: &str) -> String {
+  let fixture: Value = serde_json::from_str(include_str!("../fixtures/output-language.json")).unwrap();
+
+  fixture["round"][key].as_str().unwrap().to_owned()
+}
+
+// The agent held to these message, voice and briefing languages from its next send on.
+fn holds(owner: &Owner, languages: [Option<&str>; 3]) {
+  let mut agent = voiced(Some(VOICE));
+
+  for (setting, language) in ["messageLanguage", "voiceLanguage", "briefingLanguage"].iter().zip(languages)
+  {
+    agent.row.insert((*setting).to_owned(), json!(language));
+  }
+
+  owner.standing.agency.registering(vec![agent]);
+}
+
+fn refusal(answer: &Value) -> &str {
+  answer["refusal"].as_str().unwrap_or_default()
+}
+
+#[tokio::test]
+async fn words_said_aloud_in_another_language_than_the_voice_s_are_said_only_as_spoken_words_in_it() {
+  let (foreign, spoken) = (words("foreign"), words("written"));
+  let owner = speaking_round().await;
+
+  holds(&owner, [Some("en"), Some("ko"), None]);
+
+  let unspoken = sent(&owner, OWNER, speak(&foreign, None)).await;
+
+  assert!(refusal(&unspoken).contains("`spoken`"), "{unspoken}");
+
+  let wrong = sent(&owner, OWNER, speak_as(&foreign, &foreign)).await;
+
+  assert!(refusal(&wrong).contains(&foreign), "{wrong}");
+
+  let written = sent(&owner, OWNER, speak(&spoken, None)).await;
+
+  assert!(
+    refusal(&written).contains(&spoken),
+    "the note's words keep the message language: {written}"
+  );
+
+  let kept = Act::Speak(SpeakInput {
+    chat: None,
+    via: None,
+    text: foreign.clone(),
+    spoken: None,
+    emotion: None,
+    reply_to: None,
+    as_is: vec![foreign.clone()],
+  });
+
+  for act in [speak_as(&foreign, &spoken), kept] {
+    let said = sent(&owner, OWNER, act).await;
+
+    assert!(said.get("refusal").is_none(), "{said}");
+  }
+
+  owner.session.let_go();
+  owner.over(1).await;
+
+  let speeches: Vec<_> =
+    speeches(&owner).into_iter().map(|one| (one.text, one.spoken, one.language)).collect();
+
+  assert_eq!(
+    speeches,
+    [(spoken, None, Some("ko".to_owned())), (foreign.clone(), None, None)],
+    "words kept as they are name the engine no language"
+  );
+  assert!(owner.standing.voice.converted().is_empty());
+  assert_eq!(voice_notes(&owner)[0].1, foreign);
+}
+
+#[tokio::test]
+async fn a_sound_file_goes_out_only_with_a_transcript_in_the_voice_language() {
+  let (foreign, written) = (words("foreign"), words("written"));
+  let owner = speaking_round().await;
+
+  holds(&owner, [None, Some("ko"), None]);
+
+  let note = |transcript: Option<&String>| {
+    Act::Voice(VoiceInput {
+      chat: None,
+      via: None,
+      path: "/nonexistent/note.ogg".to_owned(),
+      caption: None,
+      said: None,
+      transcript: transcript.cloned(),
+      reply_to: None,
+      as_is: vec![],
+    })
+  };
+  let untold = sent(&owner, OWNER, note(None)).await;
+
+  assert!(refusal(&untold).contains("transcript"), "{untold}");
+
+  let other = sent(&owner, OWNER, note(Some(&foreign))).await;
+
+  assert!(refusal(&other).contains(&foreign), "{other}");
+
+  let held = sent(&owner, OWNER, note(Some(&written))).await;
+
+  assert!(
+    refusal(&held).contains("no file"),
+    "the transcript passes and the file is looked for: {held}"
+  );
+  owner.session.let_go();
+}
+
+// A notice round of an agent whose briefings are held to Korean, its line said in English; the line's number.
+async fn line_read_in_korean(owner: &Owner) -> i64 {
+  holds(owner, [None, None, Some("ko")]);
+  notice_round(owner).await;
+
+  let said = sent(owner, OWNER, say(&words("foreign"))).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  last_message(owner).await
+}
+
+fn notices() -> StandInSession {
+  StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_send(1)
+}
+
+#[tokio::test]
+async fn a_line_s_opening_is_translated_into_the_briefing_language_before_it_is_read() {
+  let owner = Owner::new(notices(), Some(VOICE)).await;
+
+  *owner.standing.gate.reading.lock().unwrap() = Some(words("written"));
+  line_read_in_korean(&owner).await;
+  owner.session.let_go();
+  owner.over(1).await;
+  until("the summary handed over", || !owner.standing.voice.briefed().is_empty()).await;
+
+  let briefed = &owner.standing.voice.briefed()[0];
+
+  assert_eq!((briefed.text.clone(), briefed.language.as_deref()), (words("written"), Some("ko")));
+  assert_eq!(
+    *owner.standing.gate.translated.lock().unwrap(),
+    [("ko".to_owned(), vec![words("foreign")])]
+  );
+}
+
+#[tokio::test]
+async fn words_that_cannot_be_translated_are_not_read_and_a_reading_follows_the_language_as_it_stands() {
+  let owner = Owner::new(notices(), Some(VOICE)).await;
+  let line = line_read_in_korean(&owner).await;
+  let refused = sent(&owner, OWNER, brief(BriefKind::Summary, line, &words("foreign"), None, None)).await;
+
+  assert!(refusal(&refused).contains(&words("foreign")), "{refused}");
+  owner.session.let_go();
+  owner.over(1).await;
+  until("the translation asked", || !owner.standing.gate.translated.lock().unwrap().is_empty()).await;
+
+  let (status, body) = reading_post(&owner, line).await;
+
+  assert_eq!(
+    (status, body["code"].as_str()),
+    (StatusCode::BAD_GATEWAY, Some("untranslated")),
+    "{body}"
+  );
+  assert!(owner.standing.voice.briefed().is_empty(), "nothing is read in another language");
+
+  *owner.standing.gate.reading.lock().unwrap() = Some(words("written"));
+
+  for _ in 0..2 {
+    assert_eq!(reading_post(&owner, line).await.0, StatusCode::OK);
+  }
+
+  assert_eq!(owner.standing.voice.briefed().len(), 1, "a reading in the language stands");
+
+  holds(&owner, [None, None, Some("en")]);
+  assert_eq!(reading_post(&owner, line).await.0, StatusCode::OK);
+
+  let read: Vec<_> =
+    owner.standing.voice.briefed().into_iter().map(|one| (one.text, one.language)).collect();
+
+  assert_eq!(
+    read,
+    [(words("written"), Some("ko".to_owned())), (words("foreign"), Some("en".to_owned()))]
+  );
+}
+
+#[tokio::test]
+async fn a_full_brief_replaces_a_standing_reading_in_another_language() {
+  let owner = Owner::new(notices(), Some(VOICE)).await;
+  let line = line_read_in_korean(&owner).await;
+
+  for (language, script) in [("ko", words("written")), ("en", words("foreign"))] {
+    holds(&owner, [None, None, Some(language)]);
+
+    let made = sent(&owner, OWNER, brief(BriefKind::Full, line, &script, None, None)).await;
+
+    assert!(made.get("refusal").is_none(), "{made}");
+  }
+
+  assert_eq!(owner.standing.voice.briefed().len(), 2);
   owner.session.let_go();
 }

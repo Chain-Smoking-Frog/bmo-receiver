@@ -16,9 +16,25 @@ pub struct StandInGate {
   /// The index the gate serves, by room, and the session and agent each was asked for; none served where empty.
   pub index: Mutex<BTreeMap<i64, Vec<IndexGroup>>>,
   pub indexed: Mutex<Vec<IndexAsked>>,
+  /// What a translation reads every original as; the gate answers none where none is set.
+  pub reading: Mutex<Option<String>>,
+  /// Every translation asked, as the language and the originals.
+  pub translated: Mutex<Vec<(String, Vec<String>)>>,
 }
 
 impl Gate for StandInGate {
+  fn translate<'a>(
+    &'a self,
+    language: &'a str,
+    originals: &'a [String],
+  ) -> BoxFuture<'a, Answer<Vec<Reading>>> {
+    self.translated.lock().unwrap().push((language.to_owned(), originals.to_vec()));
+
+    let reading = self.reading.lock().unwrap().clone();
+
+    Box::pin(async move { Ok(reading.into_iter().map(|text| Reading { text, whole: true }).collect()) })
+  }
+
   fn index<'a>(
     &'a self,
     room: i64,

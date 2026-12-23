@@ -31,7 +31,7 @@ use super::{Answered, Served, answered, query, read, refused};
 use crate::chat::conversation::Saying;
 use crate::chat::cut_off;
 use crate::chat::handed;
-use crate::chat::output_language;
+use crate::chat::output_language::{self, OutputLanguages};
 use crate::chat::owner_order;
 use crate::chat::quiet_round;
 use crate::chat::relays::{self, Relay};
@@ -105,24 +105,50 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
 }
 
 // Holds the written words of an act, a line or a caption, to the message language of the agent saying them.
-async fn in_message_language(receiver: &Receiver, agent: &str, act: &Act) -> Result<(), String> {
+fn in_message_language(languages: OutputLanguages, act: &Act) -> Result<(), String> {
   let (text, as_is) = match act {
     Act::Say(input) => (Some(input.text.as_str()), &input.as_is),
     Act::Photo(input) => (input.caption.as_deref(), &input.as_is),
     Act::File(input) => (input.caption.as_deref(), &input.as_is),
     Act::Voice(input) => (input.caption.as_deref(), &input.as_is),
+    Act::Speak(input) => (Some(input.text.as_str()), &input.as_is),
     _ => return Ok(()),
   };
   let Some(text) = text.filter(|text| !text.trim().is_empty()) else { return Ok(()) };
-  let Some(language) = output_language::of(receiver, agent).await.message else {
-    return Ok(());
-  };
+  let Some(language) = languages.message else { return Ok(()) };
 
   match room_calls::output_language::foreign(language, text, as_is) {
     None => Ok(()),
     Some(sentence) => Err(
       SendRefusal::OutputLanguage {
         language: language.code().to_owned(),
+        sentence,
+      }
+      .to_string(),
+    ),
+  }
+}
+
+// Holds a sound file to the voice language of the agent sending it, by what it is told the sound says, since the
+// receiver hears none of it.
+fn in_voice_language(languages: OutputLanguages, act: &Act) -> Result<(), String> {
+  let Act::Voice(input) = act else { return Ok(()) };
+  let Some(language) = languages.voice else { return Ok(()) };
+  let code = language.code().to_owned();
+  let filled = |words: &Option<String>| words.clone().filter(|words| !words.trim().is_empty());
+  let Some(transcript) = filled(&input.transcript) else {
+    return Err(SendRefusal::VoiceUntranscribed { language: code }.to_string());
+  };
+  let foreign = [Some(transcript), filled(&input.said)]
+    .into_iter()
+    .flatten()
+    .find_map(|words| room_calls::output_language::foreign(language, &words, &input.as_is));
+
+  match foreign {
+    None => Ok(()),
+    Some(sentence) => Err(
+      SendRefusal::SpokenLanguage {
+        language: code,
         sentence,
       }
       .to_string(),
@@ -145,7 +171,10 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
   let round_chat = handed::round_room(asker).ok_or_else(|| NO_ROOM.to_owned())?;
   let runner = receiver.runner().ok_or_else(|| "no conversations stand to say anything".to_owned())?;
 
-  in_message_language(receiver, agent, act).await?;
+  let languages = output_language::of(receiver, agent).await;
+
+  in_message_language(languages, act)?;
+  in_voice_language(languages, act)?;
 
   let (words, send, reply_to, via, spoken, mut lines) = match act {
     Act::Say(input) => (
@@ -161,7 +190,7 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
       None,
       input.reply_to,
       input.via.clone().or_else(|| asker.via.clone()),
-      Some(spoken::said_aloud(receiver, agent, input).await?),
+      Some(spoken::said_aloud(receiver, agent, input, languages.voice).await?),
       vec![],
     ),
     Act::Voice(input) => {

@@ -11,6 +11,7 @@ use receiver_policy::fill_marks;
 use super::answer_watch::watch_lines;
 use super::cache::{self, Route};
 use super::conversation::unified_session;
+use super::output_language;
 use super::shape::{Reading, sends};
 use crate::Fault;
 use crate::receiver::{Inbound, Receiver, rows};
@@ -41,6 +42,8 @@ pub struct Composed {
   pub context: Vec<(String, String)>,
   /// The room's messages carried into the prompt as past conversation, by their numbers.
   pub archived: Vec<i64>,
+  /// The languages line the prompt carries, recorded once the round's send is taken.
+  pub told: Option<output_language::Told>,
 }
 
 // Whether the round opens on a session that does not hold the room's conversation: a handover, to a session the
@@ -261,7 +264,20 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
   );
   lines.extend(watch_lines(receiver, round.agent, round.batch).await?);
 
+  let mut told = None;
+
+  if let Some(session) = standing.as_deref().filter(|_| !lines.is_empty()) {
+    let unified = unified_session(receiver, round.agent).await;
+    let scope = super::ask::scope_of(round.lane, unified, chat_id);
+
+    if let Some((line, owed)) = output_language::line(receiver, round.agent, scope, session).await? {
+      lines.insert(0, line);
+      told = Some(owed);
+    }
+  }
+
   Ok(Composed {
+    told,
     prompt: lines.join("\n"),
     context,
     archived: archived.iter().map(|message| message.message_id).collect(),

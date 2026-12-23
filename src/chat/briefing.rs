@@ -9,10 +9,12 @@ use receiver_policy::fill_marks;
 use receiver_ports::http::Answer;
 use receiver_ports::voice::{Briefing, NewBriefing, VoiceEngine};
 
+use room_calls::output_language::{Language, foreign};
 use room_calls::sends::{Asker, BriefInput, BriefKind};
 
 use super::handed;
 use super::notices::{Voiced, queue_notice};
+use super::output_language::{self, spoken_code, translated};
 use crate::receiver::{Inbound, NotReceived, Receiver};
 use crate::store::settings;
 
@@ -215,7 +217,8 @@ pub struct Summary {
 }
 
 /// A notice turn's summary handed to the voice engine: the summary the `brief` tool gave, or the line's opening
-/// where the round ended without one. Whether it plays by itself is the second switch as it stands now.
+/// where the round ended without one. Whether it plays by itself is the second switch as it stands now. Words not in
+/// the agent's briefing language are translated first, behind the round's end, and where that fails nothing is read.
 pub async fn speak_summary(
   receiver: &Receiver,
   agent: &str,
@@ -244,13 +247,17 @@ pub async fn speak_summary(
     return;
   }
 
+  let language = output_language::of(receiver, agent).await.briefing;
+  let foreign_in = |words: &str| language.is_some_and(|held| foreign(held, words, &[]).is_some());
+  let untranslated = language.filter(|_| foreign_in(&text));
   let briefing = NewBriefing {
     voice_name: voice,
+    language: language.map(|held| held.code().to_owned()),
+    title: title.filter(|title| !foreign_in(title)),
     text,
     chat_id,
     message_id: Some(message_id),
     kind: SUMMARY.to_owned(),
-    title,
     emotion,
     plays: on(receiver, AUTOPLAY).await,
     key: None,
@@ -260,13 +267,38 @@ pub async fn speak_summary(
     service_account: None,
   };
 
-  match hand_over_summary(receiver, engine.as_ref(), &briefing).await {
+  let Some(language) = untranslated else {
+    return summarised(receiver, engine.as_ref(), &briefing).await;
+  };
+  let receiver = receiver.clone();
+
+  tokio::spawn(async move {
+    match translated(&receiver, language, &briefing.text).await {
+      Ok(text) => summarised(&receiver, engine.as_ref(), &NewBriefing { text, ..briefing }).await,
+      Err(why) => eprintln!("notice round in {chat_id}: no summary is spoken: {why}"),
+    }
+  });
+}
+
+// A notice round's summary handed over, the journal told how it went.
+async fn summarised(receiver: &Receiver, engine: &dyn VoiceEngine, briefing: &NewBriefing) {
+  let chat_id = briefing.chat_id;
+
+  match hand_over_summary(receiver, engine, briefing).await {
     Some(Ok(taken)) => println!("notice round in {chat_id}: summary taken as briefing {}", taken.id),
     Some(Err(why)) => eprintln!("notice round in {chat_id} could not be summarised: {why}"),
     None => {
       println!("notice round in {chat_id}: the voice briefing was switched off, so no summary is spoken")
     }
   }
+}
+
+// Whether a line's full reading in the engine still stands: not failed or stopped, and not in another language than
+// the briefing language. One the engine keeps no words of is left standing.
+fn stands(standing: &Briefing, language: Option<Language>) -> bool {
+  !["failed", "stopped"].contains(&standing.state.as_str())
+    && language
+      .is_none_or(|held| standing.text.as_deref().is_none_or(|text| foreign(held, text, &[]).is_none()))
 }
 
 /// Whether a round of this agent may be summarised at all: the switch on, a voice engine named and the agent's
@@ -360,19 +392,29 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     .await
     .map_err(|why| unreachable(why.to_string()))?;
 
-  // A reading that failed or was stopped stands for nothing: asking for it again launches a new one.
-  if let Some(standing) = standing
-    .first()
-    .filter(|standing| !["failed", "stopped"].contains(&standing.state.as_str()))
-  {
+  let language = output_language::of(receiver, &agent).await.briefing;
+
+  // A reading that stands for nothing is launched anew by asking for it again.
+  if let Some(standing) = standing.first().filter(|standing| stands(standing, language)) {
     return Ok(Reading {
       ready: standing.state == "done",
       briefing: Some(standing.id),
     });
   }
 
+  let text = match language {
+    Some(language) => translated(receiver, language, &text).await.map_err(|why| {
+      eprintln!("chat {chat_id}: message {message_id} is not read: {why}");
+
+      Unread::Refused(VoiceRefusal::Untranslated {
+        language: language.code().to_owned(),
+      })
+    })?,
+    None => text,
+  };
   let briefing = NewBriefing {
     voice_name: voice,
+    language: language.map(|held| held.code().to_owned()),
     text,
     chat_id,
     message_id: Some(message_id),
@@ -461,6 +503,24 @@ pub async fn briefed(
     );
   };
 
+  let language = output_language::of(receiver, &agent).await.briefing;
+  let other = language.and_then(|held| {
+    let sentence = [Some(input.text.as_str()), input.title.as_deref()]
+      .into_iter()
+      .flatten()
+      .find_map(|words| foreign(held, words, &input.as_is))?;
+
+    Some(SendRefusal::OutputLanguage {
+      language: held.code().to_owned(),
+      sentence,
+    })
+  });
+
+  if let Some(refusal) = other {
+    return Err(refusal.to_string());
+  }
+
+  let spoken_in = spoken_code(language, &input.text);
   let kind = match input.kind {
     BriefKind::Summary => SUMMARY,
     BriefKind::Full => FULL,
@@ -488,6 +548,7 @@ pub async fn briefed(
 
       let briefing = NewBriefing {
         voice_name: voice,
+        language: spoken_in,
         text: input.text.clone(),
         chat_id: chat,
         message_id: Some(input.message),
@@ -530,10 +591,7 @@ pub async fn briefed(
         .await
         .map_err(|why| format!("the voice engine did not answer: {why}"))?;
 
-      if let Some(standing) = standing
-        .first()
-        .filter(|standing| !["failed", "stopped"].contains(&standing.state.as_str()))
-      {
+      if let Some(standing) = standing.first().filter(|standing| stands(standing, language)) {
         return Ok(vec![fill_marks(
           &CHAT_ROUND.brief.standing,
           &[("message", &input.message.to_string()), ("id", &standing.id.to_string())],
@@ -542,6 +600,7 @@ pub async fn briefed(
 
       let briefing = NewBriefing {
         voice_name: voice,
+        language: spoken_in,
         text: input.text.clone(),
         chat_id: chat,
         message_id: Some(input.message),

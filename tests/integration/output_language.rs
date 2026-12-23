@@ -1,6 +1,8 @@
 //! The message language a supervisor's setting holds its written words to: read for each send, refusing words
 //! in another language before they reach the room.
 
+use bmo_receiver::chat::output_language;
+use receiver_ports::agency::Scope;
 use room_calls::sends::{Act, PhotoInput, Picture, SayInput};
 use serde_json::{Value, json};
 
@@ -115,5 +117,59 @@ async fn a_setting_that_cannot_be_read_leaves_the_language_last_read_and_none_wh
 
   assert!(refusal(&answer).contains(&foreign), "{answer}");
   assert_eq!(round.chat.sent().len(), 1);
+  round.session.let_go();
+}
+
+#[tokio::test]
+async fn a_session_is_told_its_languages_once_per_scope_again_when_they_change_or_it_is_replaced() {
+  let round = working().await;
+  let receiver = &round.standing.receiver;
+  let line =
+    async |agent: &str, scope: Scope| output_language::line(receiver, agent, scope, SESSION).await.unwrap();
+  let take = async |scope: Scope| {
+    let (line, owed) = line(AGENT, scope).await?;
+
+    output_language::told(receiver, owed, Some(SESSION)).await;
+    Some(line)
+  };
+
+  round.session.now_at(Some(1));
+  assert!(take(Scope::Agent).await.is_none(), "a session never held to a language is told nothing");
+  held_to(&round, Some("ko"));
+
+  for scope in [Scope::Agent, Scope::Room { room: -5 }] {
+    let told = take(scope).await.unwrap();
+
+    assert!(told.starts_with("[language]") && told.contains("Korean"), "{told}");
+    assert!(take(scope).await.is_none(), "told once");
+  }
+
+  held_to(&round, Some("ja"));
+  assert!(take(Scope::Agent).await.unwrap().contains("Japanese"));
+
+  round.session.now_at(Some(2));
+  assert!(take(Scope::Agent).await.is_some(), "a replaced session is told again");
+
+  *round.standing.agency.unread.lock().unwrap() = true;
+  assert!(
+    line("agent-never-read", Scope::Agent).await.is_none(),
+    "an unread setting announces nothing"
+  );
+  *round.standing.agency.unread.lock().unwrap() = false;
+
+  held_to(&round, None);
+  assert!(!take(Scope::Agent).await.unwrap().contains("Japanese"), "lifting it is told");
+  assert!(take(Scope::Agent).await.is_none());
+  round.session.let_go();
+}
+
+#[tokio::test]
+async fn a_round_s_prompt_carries_the_languages_line() {
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  held_to(&round, Some("ko"));
+  round.hear(1, FIRST).await;
+  crate::integration::common::helpers::until("the round's send", || round.session.working()).await;
+  assert!(round.session.prompts()[0].starts_with("[language]"), "{:?}", round.session.prompts());
   round.session.let_go();
 }

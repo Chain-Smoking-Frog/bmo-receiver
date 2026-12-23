@@ -37,6 +37,8 @@ to another room's supervisor.
   out, every notice of the turn covered in its newest state, with a `title` of one line.
 - **A full reading keeps the whole line:** every figure, name and conclusion, then the emotion that fits it.
 
+Where your voice briefings are held to one language, write `text` and `title` in it.
+
 ## Example
 
     bmo use bmo/brief --json '{"chat": <chat id>, "kind": "summary", "message": "412", "title": "Backup done", "emotion": "happy", "text": "The nightly backup finished."}'
@@ -56,6 +58,7 @@ is kept.
 
 | Refusal | What to do |
 |---|---|
+| `what goes out here is written in <language> ...` | Write the sentence it names again in that language. A translation that was asked for or a quoted original goes in `asIs`. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `a briefing is made only in the agent's own round ...` | Call it only from your own round; a job, a shell or another room's turn cannot make one. |

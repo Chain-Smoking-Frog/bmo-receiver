@@ -39,6 +39,7 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
       key: None,
       asked_by: "agent-a".to_owned(),
       spoken: None,
+      language: None,
       service: None,
       service_account: None,
     })
@@ -51,6 +52,7 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
     kind: kind.to_owned(),
     state: state.to_owned(),
     synthesis_id: None,
+    text: None,
   };
 
   assert_eq!(
@@ -92,6 +94,7 @@ async fn a_lines_spoken_words_are_put_to_the_engine_s_check_and_its_refusal_come
   let asked = NewConversion {
     text: "The PR is merged.".to_owned(),
     spoken: "The pee are is merged.".to_owned(),
+    language: None,
   };
 
   unit.answer(

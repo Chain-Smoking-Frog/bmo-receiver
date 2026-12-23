@@ -10,9 +10,11 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::http::PortFailure;
 use receiver_ports::voice::{Briefing, NewBriefing, NewConversion};
+use room_calls::output_language::{Language, foreign};
 use room_calls::sends::SpeakInput;
 
 use super::briefing::voice_of;
+use super::output_language::spoken_code;
 use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::receiver::Receiver;
 
@@ -22,12 +24,16 @@ pub const SPEECH: &str = "speech";
 /// The engine's code for spoken words its check refuses.
 const UNCONVERTED_RUN: &str = "unconverted-run";
 
-/// How a round's answer goes out said aloud: the emotion it is said with, where the round named one, and the spoken
-/// words the caller wrote after the mechanical conversion, which stood to the engine's check when the call was made.
+/// How a round's answer goes out said aloud: the emotion it is said with, where the round named one, the spoken
+/// words the caller wrote after the mechanical conversion, which stood to the engine's check when the call was made,
+/// and where the agent's voice is held to a language, that language and the words said `instead` of written words
+/// that are not in it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Spoken {
   pub emotion: Option<String>,
   pub words: Option<String>,
+  pub language: Option<Language>,
+  pub instead: Option<String>,
 }
 
 /// An answer's speech as the engine made it: the briefing that spoke it and its sound.
@@ -58,13 +64,19 @@ fn emotion_of(input: &SpeakInput) -> Result<Option<String>, String> {
 
 // The spoken words the call carries, put to the engine's check against the written words as the briefing will carry
 // them: none where the call gave none, or the sentence saying why the words cannot be said.
-async fn words_of(receiver: &Receiver, input: &SpeakInput) -> Result<Option<String>, String> {
+async fn words_of(
+  receiver: &Receiver,
+  input: &SpeakInput,
+  language: Option<Language>,
+) -> Result<Option<String>, String> {
   let Some(given) = input.spoken.as_deref().map(str::trim).filter(|given| !given.is_empty()) else {
     return Ok(None);
   };
   let engine = receiver.units().voice.clone().ok_or_else(|| SendRefusal::SpeakNoEngine.to_string())?;
+  let text = outgoing(&strip_prompt_scaffolding(&input.text));
   let asked = NewConversion {
-    text: outgoing(&strip_prompt_scaffolding(&input.text)),
+    language: spoken_code(language, &text),
+    text,
     spoken: given.to_owned(),
   };
 
@@ -85,8 +97,14 @@ async fn words_of(receiver: &Receiver, input: &SpeakInput) -> Result<Option<Stri
 
 /// `speak` asked in the agent's own round: how its words go out said aloud, or the one sentence saying why they
 /// cannot — an emotion outside the set, no voice engine named, no voice of the agent's own, or spoken words the
-/// engine's check refuses. The road's voice verb is asked of it by the send itself.
-pub async fn said_aloud(receiver: &Receiver, agent: &str, input: &SpeakInput) -> Result<Spoken, String> {
+/// engine's check refuses, or words not in `language`, the agent's voice language. The road's voice verb is asked of
+/// it by the send itself.
+pub async fn said_aloud(
+  receiver: &Receiver,
+  agent: &str,
+  input: &SpeakInput,
+  language: Option<Language>,
+) -> Result<Spoken, String> {
   let emotion = emotion_of(input)?;
 
   if receiver.units().voice.is_none() {
@@ -102,9 +120,44 @@ pub async fn said_aloud(receiver: &Receiver, agent: &str, input: &SpeakInput) ->
     );
   }
 
-  let words = words_of(receiver, input).await?;
+  let other = language.and_then(|held| Some((held, foreign(held, &input.text, &input.as_is)?)));
+  let (words, instead) = match other {
+    Some((held, sentence)) => (None, Some(instead_of(input, held, sentence)?)),
+    None => (words_of(receiver, input, language).await?, None),
+  };
 
-  Ok(Spoken { emotion, words })
+  Ok(Spoken {
+    emotion,
+    words,
+    language,
+    instead,
+  })
+}
+
+// The words said instead of written words that are not in the voice language: the spoken words the call carries, in
+// that language, which no check holds against the written ones.
+fn instead_of(input: &SpeakInput, language: Language, sentence: String) -> Result<String, String> {
+  let code = language.code().to_owned();
+  let Some(given) = input.spoken.as_deref().map(str::trim).filter(|given| !given.is_empty()) else {
+    return Err(
+      SendRefusal::SpeakOtherLanguage {
+        language: code,
+        sentence,
+      }
+      .to_string(),
+    );
+  };
+
+  match foreign(language, given, &input.as_is) {
+    None => Ok(outgoing(&strip_prompt_scaffolding(given))),
+    Some(sentence) => Err(
+      SendRefusal::SpokenLanguage {
+        language: code,
+        sentence,
+      }
+      .to_string(),
+    ),
+  }
 }
 
 // The speech service that says an agent's words in a live talk, with the talk's account: none where the room holds
@@ -132,12 +185,14 @@ pub async fn taken(
   let engine = receiver.units().voice.clone().ok_or_else(|| "no voice engine is named".to_owned())?;
   let voice = voice_of(receiver, agent).await.ok_or_else(|| format!("{agent} has no voice"))?;
   let service = live_service(receiver, agent, chat_id).await;
+  let text = spoken.instead.as_deref().unwrap_or(text);
 
   engine
     .brief(&NewBriefing {
       voice_name: voice,
       text: text.to_owned(),
       spoken: spoken.words.clone(),
+      language: spoken_code(spoken.language, text),
       chat_id,
       message_id: None,
       kind: SPEECH.to_owned(),

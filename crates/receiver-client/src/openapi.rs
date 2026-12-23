@@ -1961,6 +1961,7 @@ pub fn openapi() -> Value {
       "bad-request",
       "not-found",
       "voiceless",
+      "untranslated",
       "unreachable",
       "private-room",
       "upstream-failed"

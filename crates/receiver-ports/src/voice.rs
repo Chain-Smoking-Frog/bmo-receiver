@@ -20,6 +20,9 @@ pub struct NewBriefing {
   /// `text` where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub spoken: Option<String>,
+  /// The language the line is said in; the one the engine reads off the words where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub language: Option<String>,
   pub chat_id: i64,
   pub message_id: Option<i64>,
   /// `summary`, `full` or `speech`.
@@ -67,6 +70,9 @@ pub struct Speaker {
 pub struct NewConversion {
   pub text: String,
   pub spoken: String,
+  /// The language the line is said in; the one the engine reads off the words where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub language: Option<String>,
 }
 
 /// What the engine's conversion answers for a line whose spoken words stand to its check.
@@ -87,6 +93,9 @@ pub struct Briefing {
   pub state: String,
   #[serde(default)]
   pub synthesis_id: Option<i64>,
+  /// What it speaks; none on a briefing the engine did not speak.
+  #[serde(default)]
+  pub text: Option<String>,
 }
 
 /// What the engine says of a voice print it keeps.

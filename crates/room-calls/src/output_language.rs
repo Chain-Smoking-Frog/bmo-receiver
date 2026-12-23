@@ -35,6 +35,16 @@ impl Language {
     }
   }
 
+  /// The language's English name.
+  pub fn name(self) -> &'static str {
+    match self {
+      Self::Korean => "Korean",
+      Self::English => "English",
+      Self::Japanese => "Japanese",
+      Self::Chinese => "Chinese",
+    }
+  }
+
   fn writes_in(self, script: Script) -> bool {
     matches!(
       (self, script),

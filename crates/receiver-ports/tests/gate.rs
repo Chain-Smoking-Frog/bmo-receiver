@@ -15,6 +15,11 @@ async fn every_call_on_the_gate_goes_out_in_the_shape_the_gate_publishes() {
   unit.answer_empty("POST /judgements/attached", 204);
   unit.answer_empty("POST /options/copied", 204);
   unit.answer("GET /reference/index", 200, json!({ "groups": [] }));
+  unit.answer(
+    "POST /translations",
+    200,
+    json!({ "readings": [{ "text": "a reading", "whole": true }] }),
+  );
 
   let judgement = Judgement {
     room_id: -7,
@@ -30,6 +35,10 @@ async fn every_call_on_the_gate_goes_out_in_the_shape_the_gate_publishes() {
   gate.attach(-7, 12, 1_700_000_000_000).await.unwrap();
   gate.copy_options("agent-d", "agent-a").await.unwrap();
   gate.index(-7, None, Some("agent-a"), Audience::Internal).await.unwrap();
+
+  let readings = gate.translate("ko", &["words".to_owned()]).await.unwrap();
+
+  assert_eq!((readings[0].text.as_str(), readings[0].whole), ("a reading", true));
 
   assert_eq!(
     unit.took(),
@@ -50,6 +59,7 @@ async fn every_call_on_the_gate_goes_out_in_the_shape_the_gate_publishes() {
         Some(json!({ "agentName": "agent-d", "fromAgentName": "agent-a" }))
       ),
       call("GET /reference/index", "room=-7&agent=agent-a&audience=internal", None),
+      call("POST /translations", "", Some(json!({ "language": "ko", "originals": ["words"] }))),
     ]
   );
   assert!(unit.calls().iter().all(|call| call.authorization.as_deref() == Some("Bearer t")));

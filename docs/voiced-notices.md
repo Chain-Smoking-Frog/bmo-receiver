@@ -315,6 +315,17 @@ spoken, and the agent writes what is said with the `brief` tool.
   `POST /events` as a `briefing` event, stamped with whether it plays by itself as the second switch stands, and
   goes out on the receiver's stream to the same listeners.
 
+### The language a briefing is read in
+
+Where the agent's `briefingLanguage` is set (`docs/answer-checks.md`, 「The language an answer goes out in」):
+
+- **`brief` refuses** a `text` or `title` in another language, and the engine is told the language.
+- **Words no agent writes are translated:** a notice round's opening and a line's full reading go through the gate's
+  `POST /translations`, waited for at most `translate_within_ms` (`policy/voice-briefing.toml`). The opening is
+  translated behind the round's end. A translation that fails, is not whole or is still in another language reads
+  nothing: no summary is spoken, and the reading answers `untranslated`.
+- **A standing full reading in another language stands for nothing,** so asking again makes a new one.
+
 ## An answer said aloud
 
 An agent asked to say something aloud in a room it answers says its words in its own voice: they go out as a voice

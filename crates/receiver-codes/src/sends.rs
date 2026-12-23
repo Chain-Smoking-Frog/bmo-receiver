@@ -91,6 +91,23 @@ pub enum SendRefusal {
      commands go in backticks"
   )]
   OutputLanguage { language: String, sentence: String },
+  /// The written words of a `speak` that are not in the voice language, with no spoken words beside them.
+  #[error(
+    "what is said aloud here is in {language}, and `text` is not: “{sentence}”. Keep `text` as it is written and \
+     give in `spoken` the words to say in {language}"
+  )]
+  SpeakOtherLanguage { language: String, sentence: String },
+  /// Spoken words, or a sound's transcript, that are not in the voice language.
+  #[error(
+    "what is said aloud here is in {language}, and this is not: “{sentence}”. Say it in {language} with speak; a \
+     translation that was asked for or a quoted original goes in asIs exactly as the words hold it"
+  )]
+  SpokenLanguage { language: String, sentence: String },
+  /// A sound file sent with no transcript where what is said is held to a language.
+  #[error(
+    "what is said aloud here is in {language}: give in `transcript` what the sound says, or say the words with speak"
+  )]
+  VoiceUntranscribed { language: String },
   /// A phrase of `asIs` the words do not hold.
   #[error("the words do not hold “{phrase}” as asIs names it: write each phrase exactly as they hold it")]
   AsIsAbsent { phrase: String },
@@ -121,7 +138,11 @@ impl SendRefusal {
       Self::SpeakEmotion { .. } | Self::BriefEmotion { .. } | Self::AsIsAbsent { .. } => {
         StatusCode::BAD_REQUEST
       }
-      Self::SpeakUnconverted { .. } | Self::OutputLanguage { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+      Self::SpeakUnconverted { .. }
+      | Self::OutputLanguage { .. }
+      | Self::SpeakOtherLanguage { .. }
+      | Self::SpokenLanguage { .. }
+      | Self::VoiceUntranscribed { .. } => StatusCode::UNPROCESSABLE_ENTITY,
     }
   }
 }

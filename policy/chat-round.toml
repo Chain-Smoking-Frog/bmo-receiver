@@ -23,6 +23,15 @@ made = "Made the {kind} briefing {id} for message #{message}."
 standing = "Message #{message} already has the full reading {id}."
 off = "The voice briefing is switched off, so no summary was made for message #{message}."
 
+# The line that tells a session the languages its agent's setting holds its outgoing words to, under the tag `tag`,
+# when the session has not been told them (docs/messages.md, 「The line grammar」): `named` for a kind held to the
+# language `{name}`, `free` for one held to none.
+[language]
+tag = "language"
+told = "Your output languages from now on: written messages {message}, voice messages {voice}, voice briefings {briefing}."
+named = "in {name}"
+free = "in the language you judge"
+
 # The lines a round's log is told of what it went back to read.
 [reads]
 range = "chat {chat} · {span} · {count} messages"

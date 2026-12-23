@@ -12,6 +12,8 @@ pub struct VoiceBriefing {
   pub speech_read_every_ms: u64,
   /// How long an answer's speech is waited for before the answer goes out written, in milliseconds.
   pub speech_within_ms: u64,
+  /// How long a line's translation into its briefing language is waited for, in milliseconds.
+  pub translate_within_ms: u64,
 }
 
 crate::part!(pub VOICE_BRIEFING: VoiceBriefing = "voice-briefing.toml");

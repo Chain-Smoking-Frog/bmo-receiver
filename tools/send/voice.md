@@ -11,7 +11,8 @@ this round answers, call `bmo/speak`.
 - `chat` (required): the room, by chat id, this round's own included.
 - `caption`: the words the room reads under the note; default: none.
 - `said`: what the note says, when the caption is not it; default: none.
-- `transcript`: what was actually read out, when it differs from the caption; default: none.
+- `transcript`: what was actually read out, when it differs from the caption; default: none. Where your voice
+  messages are held to one language it is required, and it and `said` are in that language.
 - `asIs`: phrases of the words that stay in the language they are in, a translation that was asked for or a quoted
   original, each written exactly as the words hold it; default: none. It matters where your messages are held to one language.
 - `replyTo`: the message the note replies to, by its number in that room, written as a string of
@@ -36,6 +37,8 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | Refusal | What to do |
 |---|---|
 | `what goes out here is written in <language> ...` | Write the sentence it names again in that language. A translation that was asked for or a quoted original goes in `asIs`; code and commands go in backticks. |
+| `what is said aloud here is in <language>: give in `transcript` ...` | Give what the sound says in `transcript`, or say the words with `bmo/speak`. |
+| `what is said aloud here is in <language>, and this is not ...` | Say it in that language with `bmo/speak`. A translation that was asked for or a quoted original goes in `asIs`. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |

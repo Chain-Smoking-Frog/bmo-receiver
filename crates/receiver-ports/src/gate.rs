@@ -78,6 +78,13 @@ pub trait Gate: Send + Sync {
   ) -> BoxFuture<'a, Answer<Option<Vec<IndexGroup>>>> {
     Box::pin(async { Ok(None) })
   }
+
+  /// Each original put into `language`, in the order given; one call takes at most sixteen.
+  fn translate<'a>(
+    &'a self,
+    language: &'a str,
+    originals: &'a [String],
+  ) -> BoxFuture<'a, Answer<Vec<Reading>>>;
 }
 
 /// One group of the brain's index as the gate answers it: its name, how many of its entries the session has not
@@ -103,6 +110,24 @@ pub struct IndexEntry {
   /// The brain memory the entry is, where the gate names one.
   #[serde(default, rename = "memoryId")]
   pub memory_id: Option<i64>,
+}
+
+/// One original as the gate's translation reads it: `whole` where no part of it was left as it was.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Reading {
+  pub text: String,
+  pub whole: bool,
+}
+
+#[derive(Deserialize)]
+struct Readings {
+  readings: Vec<Reading>,
+}
+
+#[derive(Serialize)]
+struct Translating<'a> {
+  language: &'a str,
+  originals: &'a [String],
 }
 
 #[derive(Deserialize)]
@@ -142,6 +167,22 @@ struct Copied<'a> {
 }
 
 impl Gate for HttpGate {
+  fn translate<'a>(
+    &'a self,
+    language: &'a str,
+    originals: &'a [String],
+  ) -> BoxFuture<'a, Answer<Vec<Reading>>> {
+    Box::pin(async move {
+      let asked = Translating {
+        language,
+        originals,
+      };
+      let answered: Readings = self.caller.post(&["translations"], &asked).await?;
+
+      Ok(answered.readings)
+    })
+  }
+
   fn index<'a>(
     &'a self,
     room: i64,

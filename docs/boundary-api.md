@@ -379,11 +379,12 @@ read the receiver makes of another unit's store (`docs/receiver.md`, 「A room g
 ### The gate
 
 Its `docs/api.md` and `docs/boundary-api.md`, in the common format: camelCase keys and epoch milliseconds. The
-receiver reads its index and writes a room's judgements to it, every body in the gate's own shape:
+receiver reads its index, has words translated and writes a room's judgements to it, every body in the gate's own shape:
 
 | Call | Route | Sends | Answers |
 |---|---|---|---|
 | a room's index | `GET /reference/index?room=&session=&agent=&audience=` | | `groups`, each `group` (`system-documents`, `situation-rules`, `knowledge`, `people`, `room-memories`, `organisation`, `shared`), `unread`, the entries the session's loads do not hold, `hint` or null, and `entries`, each `slug`, `holds`, `path` and `memoryId?`; the receiver reads `group`, `unread` and `hint` into the index the room's block carries when the session opens, and an entry's `slug`, `holds`, `path` and `memoryId` into a round's reads (`docs/instruction.md`, 「The round log」) |
+| a translation | `POST /translations` | `language`, `originals`, one for a line read aloud in its briefing language | `readings`, each `text` and `whole` |
 | a judgement | `POST /judgements` | `roomId`, `messageId?`, `gateName`, `verdict`, `detail?`, `ms?`, `round?` | 201, the judgement as written |
 | a round's judgements attached | `POST /judgements/attached` | `roomId`, `messageId`, `since` in epoch milliseconds | 204 |
 
@@ -490,10 +491,11 @@ configuration names: `POST /voiceprints/{key}/learnings` with `talk`, `utterance
 `emotion?`, `plays`, `key?`, `askedBy` and, for words said in a live talk by an agent whose row names `liveVoice`, `service` with the talk's account as `Owner-Key`, a notice round's summary, a line's full reading or an answer said aloud
 (`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and its `spoken`
 only an answer said aloud's, the words its caller wrote and had checked, so the engine converts the words of any
-other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps; `POST
-/spoken-conversions` with `text` and `spoken`, which the receiver asks when a `speak` call carries `spoken`, and which
+other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps, and `language` where the agent's
+setting holds the words to one; `POST
+/spoken-conversions` with `text`, `spoken` and the same `language`, which the receiver asks when a `speak` call carries `spoken`, and which
 answers 422 `unconverted-run` where the engine's check refuses the words; `GET /briefings` with `chatId`, `messageId` and `kind`, the page a line's full reading is looked up
-in; `GET /briefings/{briefingId}`, a speech read until it ends; `GET /briefings/{briefingId}/sound`, a done speech's
+in, each briefing's `text` told against the briefing language; `GET /briefings/{briefingId}`, a speech read until it ends; `GET /briefings/{briefingId}/sound`, a done speech's
 sound, which goes out as the answer's voice note; `POST /briefings/{briefingId}/line` with `messageId`, the line a
 speech went out as; `POST /briefings/stop` with `kind` `summary` and no room, every room's summaries stopped once
 the whole voice briefing is switched off, while a full reading a person asked for goes on, and with `chatId` and

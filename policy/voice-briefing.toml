@@ -11,3 +11,7 @@ speech_read_every_ms = 500
 # How long an answer's speech is waited for before the room is answered in writing and the speech stopped, in
 # milliseconds.
 speech_within_ms = 600000
+
+# How long the translation of words read aloud into a briefing's language is waited for before nothing is read, in
+# milliseconds (docs/voiced-notices.md, 「The language a briefing is read in」).
+translate_within_ms = 60000

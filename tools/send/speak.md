@@ -42,6 +42,12 @@ runs first, and you look at what it left before the note goes out.
 A note sent with no `spoken` is said as the conversion made it, left words and all, so a line you did not look at is
 never refused for them.
 
+## A voice held to a language
+
+Where your voice messages are held to one language and `text` is in it, nothing changes. Where `text` is in another,
+`spoken` is required: the whole line said in the voice language, which the voice says in place of `text` while the
+room still reads `text`. It is not held against `text` by the engine's check, and needs no `voice/convert`.
+
 ## How
 
 1. Call it: `bmo use bmo/speak --json '{"chat": <chat id>, "text": "<the written words>",
@@ -61,6 +67,9 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `... was reset after this round began ...` | End the round. Make no other call. |
 | `the spoken words hold ...`, `the spoken words do not say the written ...`, `the spoken words leave out the written word ...` | The engine's check refused your `spoken`; the sentence names the first word that failed. Write that word as `converted` gave it or in the language's own letters, and call again. |
+| `what is said aloud here is in <language>, and `text` is not ...` | Keep `text`, and give in `spoken` the words to say in that language. |
+| `what is said aloud here is in <language>, and this is not ...` | Write `spoken` in that language. A translation that was asked for or a quoted original goes in `asIs`. |
+| `what goes out here is written in <language> ...` | Write `text` in that language; `asIs` and backticks as above. |
 | `the voice engine did not check the spoken words: ...` | Call again once; if it still fails, send `text` alone or answer in writing. |
 | `<emotion> is not an emotion an answer is said with; name one of ...` | Call again with one of the emotions it names, or with none. |
 | `<agent> has no voice of its own ...`, `no voice engine is named ...` | Answer in writing, and say plainly that your voice is not available. |

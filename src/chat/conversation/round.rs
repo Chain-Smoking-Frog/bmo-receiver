@@ -382,6 +382,10 @@ impl Conversations {
     held.session = reply.session.clone().or(held.session);
     held.replaced = reply.replaced.clone();
 
+    if let Some(told) = composed.told {
+      crate::chat::output_language::told(&receiver, told, held.session.as_deref()).await;
+    }
+
     if let Some(reason) = held.replaced.last() {
       self.state().woken.insert(chat_id, reason.to_string());
     }

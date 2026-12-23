@@ -26,6 +26,10 @@ pub enum VoiceRefusal {
   OneSwitch,
   #[error("the voice engine did not take the briefing: {reason}")]
   Unreachable { reason: String },
+  #[error(
+    "the line could not be put into {language}, the language its briefings are read in, so it is not read"
+  )]
+  Untranslated { language: String },
 }
 
 impl VoiceRefusal {
@@ -33,7 +37,7 @@ impl VoiceRefusal {
     match self {
       Self::Voiceless { .. } => StatusCode::CONFLICT,
       Self::Unsigned | Self::Wordless | Self::OneSwitch => StatusCode::BAD_REQUEST,
-      Self::NotUp { .. } | Self::Unreachable { .. } => StatusCode::BAD_GATEWAY,
+      Self::NotUp { .. } | Self::Unreachable { .. } | Self::Untranslated { .. } => StatusCode::BAD_GATEWAY,
     }
   }
 }

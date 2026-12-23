@@ -27,8 +27,8 @@ on the send path asks the session again over what these two readings find.
 - **A supervisor's `messageLanguage` holds its written words** (`GET /supervisors/{name}` of the agency, one of
   `ko`, `en`, `ja` and `zh-CN`), over the person's and the account's language. It is read afresh for each send; while
   the agency does not answer, the value last read holds, and none where none was read.
-- **What is judged** is a `say`'s words and the caption of a picture, a file or a voice note, where they go straight
-  into a room. A handed order goes out as the words of the supervisor it is handed to, under that one's setting.
+- **What is judged** is a `say`'s words, a `speak`'s `text` and the caption of a picture, a file or a voice note,
+  where they go straight into a room. A handed order goes out as the words of the supervisor it is handed to, under that one's setting.
 - **What is set aside:** code, quotations, quoted lines, shell lines, links, paths, mentions, and the phrases the
   call names in `asIs`.
 - **How a sentence is told** (`policy/output-language.toml`): by the scripts its words are written in. A few
@@ -38,6 +38,16 @@ on the send path asks the session again over what these two readings find.
   not.
 - **A sentence in another language refuses the send** `output-language` and nothing goes out; the session writes it
   again. Nothing is translated on the way.
+- **`voiceLanguage` holds what is said aloud** (`ko` or `en`). A `speak` whose `text` is in it is said as ever, the
+  engine told the language. One whose `text` is not names `spoken` in that language, which the voice says in its
+  place with no check against `text` (`speak-other-language`, `spoken-language`). A sound file goes out only with a
+  `transcript`, it and `said` in that language (`voice-untranscribed`): the receiver hears none of the sound.
+- **`briefingLanguage` holds voice briefings** (`docs/voiced-notices.md`, 「The language a briefing is read in」).
+- **Words that stand in a language only by their `asIs` phrases name the engine no language,** so it reads theirs
+  off the words.
+- **A session is told of the three** by one `[language]` line at the head of a round's prompt, on the first round
+  of a session or a generation of it where one is set, and on the first after they change, lifting included. What
+  was told is kept in the settings table under the agent and the session's scope once the round's send is taken.
 
 ## A promise stands on a record
 

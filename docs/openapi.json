@@ -11892,7 +11892,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, not-found, voiceless, unreachable, private-room, upstream-failed"
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, voiceless, untranslated, unreachable, private-room, upstream-failed"
           }
         },
         "summary": "A line's full reading, made from the line's own words in the voice engine where none stands, answered as it stands there otherwise.",
@@ -11904,6 +11904,7 @@
           "bad-request",
           "not-found",
           "voiceless",
+          "untranslated",
           "unreachable",
           "private-room",
           "upstream-failed"
