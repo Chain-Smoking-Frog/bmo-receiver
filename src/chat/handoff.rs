@@ -16,6 +16,7 @@ use receiver_ports::agency::{Events, SendAsk, SendRoom};
 use receiver_ports::http::PortFailure;
 use tokio::time::MissedTickBehavior;
 
+use super::attach::answered_within;
 use super::doing::Doing;
 use super::loops::Looping;
 use super::notices::{self, Voiced};
@@ -186,7 +187,10 @@ async fn closing_send(receiver: &Receiver, agent: &str, session: &str, chat_id: 
 
   loop {
     // The run the session stands on before the send is another's.
-    let earlier = agency.output(session).await.ok().map(|output| output.run);
+    let earlier = answered_within(receiver.answer_within(), "the run's output", agency.output(session))
+      .await
+      .ok()
+      .map(|output| output.run);
 
     match watched(receiver, session, earlier, &looping, agency.send(&send)).await {
       Ok(_) => break,
@@ -217,7 +221,7 @@ async fn closing_send(receiver: &Receiver, agent: &str, session: &str, chat_id: 
 }
 
 // A send waited on while the loop is told what its run does, read every look off the session's run and open block;
-// a read that fails leaves the picture until the next.
+// a read that fails, or goes unanswered past the bound, leaves the picture until the next.
 async fn watched<T>(
   receiver: &Receiver,
   session: &str,
@@ -226,6 +230,7 @@ async fn watched<T>(
   sending: impl Future<Output = T>,
 ) -> T {
   let agency = receiver.units().agency.clone();
+  let bound = receiver.answer_within();
   let mut sending = std::pin::pin!(sending);
   let mut look = tokio::time::interval(receiver.loop_pace().look.max(Duration::from_millis(1)));
   let mut picture = RunProgress::default();
@@ -239,14 +244,17 @@ async fn watched<T>(
       _ = look.tick() => {}
     }
 
-    let Ok(output) = agency.output(session).await else { continue };
+    let Ok(output) = answered_within(bound, "the run's output", agency.output(session)).await else {
+      continue;
+    };
 
     if !output.running || earlier.as_ref() == Some(&output.run) {
       continue;
     }
 
     let since = (after != 0).then_some(after);
-    let Ok(lines) = agency.run_log(&output.run, since).await else { continue };
+    let call = agency.run_log(&output.run, since);
+    let Ok(lines) = answered_within(bound, "the run's log", call).await else { continue };
 
     for line in lines {
       let id = line.get("id").and_then(serde_json::Value::as_i64);
@@ -262,7 +270,10 @@ async fn watched<T>(
       after = id.unwrap_or(after);
     }
 
-    let open = agency.open_block(session).await.ok().flatten();
+    let open = answered_within(bound, "the open block", agency.open_block(session))
+      .await
+      .ok()
+      .flatten();
 
     picture = picture.with_open(open.as_ref().map(|block| (block.kind.as_str(), block.bytes)));
     looping.saw(Doing::of(&picture, open.as_ref().map(|block| block.kind.as_str())));

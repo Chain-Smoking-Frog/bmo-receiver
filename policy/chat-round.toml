@@ -164,10 +164,12 @@ look_ms = 1000
 
 # How a send cut from the round that follows it is re-attached to (docs/bmo-window.md, 「Quiet instruction」): how
 # long the round waits between two tries while the agency answers nothing, in milliseconds, and how long it keeps
-# trying before it fails, uncounted, in milliseconds.
+# trying before it fails, uncounted, in milliseconds; and how long one call to the agency made while a send is
+# followed is waited on before it is read as no answer, in milliseconds.
 [attach]
 pace_ms = 2000
 reattach_ms = 600000
+answer_ms = 15000
 
 # How a round's message is put into its room (docs/wake.md, 「The room's queue and the round」): how many times the
 # send is tried on the road the round answers on before the round fails, and how long it waits between two tries,

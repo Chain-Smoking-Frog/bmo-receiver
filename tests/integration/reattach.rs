@@ -17,6 +17,8 @@ use crate::integration::common::units::StandInAgency;
 
 const SESSION: &str = "agent-a@agent";
 const KINDS: &[&str] = &["session.changed"];
+// An answer bound no test here reaches, its held reads let go by the test itself.
+const UNHURRIED: Duration = Duration::from_secs(60);
 
 fn start(id: i64, run: &str) -> Event {
   Event {
@@ -47,7 +49,7 @@ async fn cut_after_its_start(agency: &Arc<StandInAgency>) -> Followed {
   agency.streaming(vec![vec![start(10, "run-1")], vec![]]);
 
   let mut followed =
-    Followed::open(agency.clone(), SESSION, KINDS, Some(9), Duration::from_millis(1)).await;
+    Followed::open(agency.clone(), SESSION, KINDS, Some(9), Duration::from_millis(1), UNHURRIED).await;
 
   assert!(matches!(followed.next().await, Ok(Step::Event(_))));
   assert_eq!(followed.run().as_deref(), Some("run-1"));
@@ -88,7 +90,7 @@ async fn a_send_never_named_asks_to_be_sent_again() {
   agency.streaming(vec![vec![], vec![]]);
 
   let mut followed =
-    Followed::open(agency.clone(), SESSION, KINDS, Some(9), Duration::from_millis(1)).await;
+    Followed::open(agency.clone(), SESSION, KINDS, Some(9), Duration::from_millis(1), UNHURRIED).await;
 
   assert!(matches!(followed.next().await, Ok(Step::Unnamed)));
   assert_eq!(followed.run(), None);
@@ -265,7 +267,7 @@ async fn held_in_its_re_attachment(
   *agency.held_outputs.lock().unwrap() = Some(held.clone());
 
   let mut followed =
-    Followed::open(agency.clone(), SESSION, KINDS, Some(9), Duration::from_millis(1)).await;
+    Followed::open(agency.clone(), SESSION, KINDS, Some(9), Duration::from_millis(1), UNHURRIED).await;
 
   assert!(matches!(soon(&mut followed, "the run's naming").await, Ok(Step::Event(_))));
 
@@ -329,4 +331,36 @@ async fn sends_severed_during_a_re_attachment_bring_one_more_after_it() {
   ));
   settle().await;
   assert_eq!(reads(&agency), 2);
+}
+
+#[tokio::test]
+async fn an_output_read_left_unanswered_is_given_up_and_the_kept_end_read_at_the_next() {
+  let agency = Arc::new(StandInAgency::new());
+
+  agency.reading(
+    SESSION,
+    Output {
+      run: "run-1".to_owned(),
+      running: false,
+      ..Output::default()
+    },
+  );
+  agency.streaming(vec![vec![start(10, "run-1")], vec![]]);
+  agency.keeping_after_output(vec![start(10, "run-1"), ended(11, "run-1", "kept")]);
+  *agency.held_outputs.lock().unwrap() = Some(Arc::new(Notify::new()));
+
+  let bound = Duration::from_millis(100);
+  let mut followed =
+    Followed::open(agency.clone(), SESSION, KINDS, Some(9), Duration::from_millis(1), bound).await;
+
+  assert!(matches!(soon(&mut followed, "the run's naming").await, Ok(Step::Event(_))));
+  settle().await;
+  assert_eq!(reads(&agency), 1, "the re-attachment stands in its output read");
+  *agency.held_outputs.lock().unwrap() = None;
+
+  let Ok(Step::Ended(end)) = soon(&mut followed, "the kept end").await else {
+    panic!("the kept end is the send's")
+  };
+
+  assert_eq!(end["answer"].as_str(), Some("kept"));
 }

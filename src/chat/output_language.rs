@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::attach::answered_within;
 use crate::receiver::Receiver;
 use crate::store::settings;
 use crate::{Fault, now_ms};
@@ -119,7 +120,10 @@ pub async fn untold(receiver: &Receiver, agent: &str, scope: Scope) -> Result<()
 }
 
 pub(super) async fn generation_of(receiver: &Receiver, session: &str) -> Option<i64> {
-  let state = receiver.units().agency.state(session).await.unwrap_or_default();
+  let call = receiver.units().agency.state(session);
+  let state = answered_within(receiver.answer_within(), "the session's state", call)
+    .await
+    .unwrap_or_default();
 
   state.generation.as_i64().filter(|generation| *generation > 0)
 }

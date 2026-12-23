@@ -382,7 +382,17 @@ pub async fn remember(db: &DatabaseConnection, agent: &str, leaving: &Leaving) -
   }
 
   let previous = active_route(db, agent).await?;
-  let transcript =
+  let mut route = leaving.route.clone();
+
+  // A state that named no road says nothing of it, so the road last named stands.
+  if (route.provider.is_empty() || route.model.is_empty())
+    && let Some(held) = &previous
+  {
+    route.provider.clone_from(&held.provider);
+    route.model.clone_from(&held.model);
+  }
+
+  route.transcript =
     transcript_of(agent, leaving.chat_id, previous.and_then(|held| held.transcript), &leaving.text);
   let room_key = room_transcript_key(agent, leaving.chat_id);
   let room_kept = settings::get(db, &room_key).await?;
@@ -392,10 +402,6 @@ pub async fn remember(db: &DatabaseConnection, agent: &str, leaving: &Leaving) -
   if let Some(room) = transcript_of(agent, leaving.chat_id, room_kept, &leaving.text) {
     settings::set(db, &room_key, &room).await?;
   }
-
-  let mut route = leaving.route.clone();
-
-  route.transcript = transcript;
 
   set_active_route(db, agent, &route).await
 }

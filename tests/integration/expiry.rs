@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
-use bmo_receiver::chat::cache::{CacheState, Route, expired, set_active_route, state_key};
+use bmo_receiver::chat::cache::{
+  CacheState, Leaving, Route, active_route, expired, remember, set_active_route, state_key,
+};
 use bmo_receiver::chat::instructions::{Addressed, Cause, Queued, Rooms, deliver_pending, queue};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::touch::{TouchOutcome, touch};
@@ -323,4 +325,31 @@ async fn a_cache_state_that_does_not_read_is_a_fault_not_a_session_that_has_not_
   let fault = expired(scratch.db(), AGENT).await.expect_err("an unreadable state is refused");
 
   assert!(fault.detail.contains(SESSION), "{}", fault.detail);
+}
+
+#[tokio::test]
+async fn a_send_left_on_an_unread_state_keeps_the_road_last_named() {
+  let scratch = Scratch::new().await;
+
+  kept(&scratch, 0).await;
+
+  let leaving = Leaving {
+    chat_id: OWNER,
+    route: Route {
+      session: Some(SESSION.to_owned()),
+      ..Route::default()
+    },
+    moved: None,
+    judged: false,
+    resumed: None,
+    cache_reads: None,
+    input: None,
+    text: String::new(),
+  };
+
+  remember(scratch.db(), AGENT, &leaving).await.unwrap();
+
+  let held = active_route(scratch.db(), AGENT).await.unwrap().unwrap();
+
+  assert_eq!((held.provider.as_str(), held.model.as_str()), ("claude-code", "model-a"));
 }

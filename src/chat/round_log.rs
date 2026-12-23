@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use receiver_ports::gate::IndexEntry;
 use sea_orm::ConnectionTrait;
 
+use super::attach::answered_within;
 use crate::receiver::Receiver;
 use crate::store::{Fault, settings};
 use crate::{now_ms, one, run};
@@ -42,7 +43,9 @@ pub async fn reads(
   before: &Before,
   runs: &[String],
 ) -> Vec<Read> {
-  let after = super::context::loaded_in(receiver, session).await.unwrap_or_default();
+  // A round ends on this read, so loads unanswered past the bound count as none read.
+  let loaded = tokio::time::timeout(receiver.answer_within(), super::context::loaded_in(receiver, session));
+  let after = loaded.await.ok().and_then(Result::ok).unwrap_or_default();
   let earlier = if before.session.as_deref() == session {
     before.loads.clone()
   } else {
@@ -102,7 +105,12 @@ async fn logged_reads(receiver: &Receiver, runs: &[String], index: &[(String, In
   let mut paths = vec![];
 
   for run in runs {
-    for line in agency.run_log(run, None).await.unwrap_or_default() {
+    let call = agency.run_log(run, None);
+
+    for line in answered_within(receiver.answer_within(), "the run's log", call)
+      .await
+      .unwrap_or_default()
+    {
       if line.get("kind").and_then(serde_json::Value::as_str) != Some("tool") {
         continue;
       }

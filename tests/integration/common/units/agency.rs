@@ -605,7 +605,11 @@ impl Agency for StandInAgency {
     Box::pin(async { Ok(()) })
   }
 
-  fn run_log<'a>(&'a self, _run: &'a str, _after: Option<i64>) -> BoxFuture<'a, Answer<Vec<RunLine>>> {
+  fn run_log<'a>(&'a self, run: &'a str, after: Option<i64>) -> BoxFuture<'a, Answer<Vec<RunLine>>> {
+    if let Some(carrier) = self.carrier() {
+      return Box::pin(async move { carrier.run_log(run, after).await });
+    }
+
     let Some(session) = self.standing_session() else {
       return not_asked_agency("a run's log");
     };

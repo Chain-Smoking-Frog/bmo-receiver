@@ -58,6 +58,11 @@ struct Cut {
 
 impl Cut {
   async fn stood() -> Self {
+    Self::stood_answering_within(Duration::from_millis(CHAT_ROUND.attach.answer_ms)).await
+  }
+
+  // Stood with `bound` as how long one call to the agency is waited on.
+  async fn stood_answering_within(bound: Duration) -> Self {
     let scratch = Scratch::new().await;
 
     crate::integration::common::session::no_stages(scratch.db()).await;
@@ -68,7 +73,11 @@ impl Cut {
     let mut standing =
       woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
 
-    standing.receiver = standing.receiver.clone().re_attaching_every(Duration::from_millis(2));
+    standing.receiver = standing
+      .receiver
+      .clone()
+      .re_attaching_every(Duration::from_millis(2))
+      .answering_within(bound);
 
     let served = ServedAgency::start().await;
     let receiver = standing.receiver.clone();
@@ -310,6 +319,38 @@ async fn a_send_the_agency_held_across_its_restart_is_re_attached_to_and_its_row
   assert!(sends[0]["prompt"].as_str().unwrap().contains(CHECK), "the send carried the instruction");
   assert_eq!(sent.len(), 1, "the room is answered once: {sent:?}");
   assert!(sent[0].contains(ANSWER), "the answer is the one the send said: {sent:?}");
+}
+
+#[tokio::test]
+async fn a_round_held_in_an_unanswered_read_across_the_restart_still_settles() {
+  let cut = Cut::stood_answering_within(Duration::from_millis(100)).await;
+
+  cut.served.leaving_the_log_unanswered();
+
+  let id = cut.instruct().await;
+
+  cut.carried(id).await;
+  until("the run's log asked for", || cut.served.log_reads() > 0).await;
+  cut.says().await;
+  cut.served.stop().await;
+  cut.served.end(1, ANSWER);
+  cut.served.restart().await;
+
+  until("the round's end", || cut.runner.idle()).await;
+  cut
+    .row_until(
+      id,
+      &Row {
+        settled: true,
+        session: Some(SESSION.to_owned()),
+        attempts: Some(1),
+        restarts: 0,
+        failures: 0,
+        let_go: None,
+      },
+    )
+    .await;
+  assert_eq!(cut.served.sends().len(), 1, "the send goes once");
 }
 
 #[tokio::test]

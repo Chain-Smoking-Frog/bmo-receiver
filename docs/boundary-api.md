@@ -221,9 +221,10 @@ offered again where the connection was refused, every two seconds until the unit
 unit down or coming up. A read or another call that changes nothing by being made twice (`GET`, `PUT`, `DELETE`)
 is offered again the same way where its connection was cut before an answer came, as a unit stopping cuts it; a
 call that may have started work at a listener (`POST`, `PATCH`) is never offered again by the port, and the part
-that made it decides: a round's send is re-attached to (`docs/bmo-window.md`, 「Quiet instruction」). No request timeout cuts a call
-short: it ends with its answer, a broken connection, or the peer gone, which the connection's TCP keep-alive
-tells.
+that made it decides: a round's send is re-attached to (`docs/bmo-window.md`, 「Quiet instruction」). The port
+sets no request timeout: a call ends with its answer, a broken connection, or the peer gone, which the
+connection's TCP keep-alive tells. A read made while a round's send is followed is also waited on no longer than
+the answer bound (`chat-round.toml`, `[attach]`, `answer_ms`).
 
 Each call takes the road the base's transport gives it (`docs/transport.md` of bmo-app-sdk): the unit's socket
 where one answers beside the port of its configured address on this machine, the address itself everywhere else,

@@ -547,6 +547,8 @@ pub struct Receiver {
   // message sent unchecked.
   // How long a round waits between two tries to re-attach to a cut round while the agency answers nothing.
   re_attach_pace: Duration,
+  // How long one call to the agency made while a send is followed is waited on.
+  answer_within: Duration,
   // How long a round waits between two tries to put its message into its room.
   send_again_pace: Duration,
   // How long a line handed over waits for the number of a send on its way, and between two looks.
@@ -719,6 +721,7 @@ impl Receiver {
       stop: Arc::new(tokio::sync::watch::channel(false).0),
       situation_updates: true,
       re_attach_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.pace_ms.max(1)),
+      answer_within: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.answer_ms),
       send_again_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.send.gap_ms.max(1)),
       echo_wait: Duration::from_millis(receiver_policy::roads::ROADS.echo.wait_ms),
       echo_pause: Duration::from_millis(receiver_policy::roads::ROADS.echo.pause_ms.max(1)),
@@ -929,6 +932,18 @@ impl Receiver {
   /// How long a round waits between two tries to re-attach to a cut round while the agency answers nothing.
   pub fn re_attach_pace(&self) -> Duration {
     self.re_attach_pace
+  }
+
+  /// The same receiver, waiting `bound` for the agency to answer a call made while a send is followed rather than
+  /// the policy's.
+  pub fn answering_within(mut self, bound: Duration) -> Self {
+    self.answer_within = bound;
+    self
+  }
+
+  /// How long a call to the agency made while a send is followed is waited on.
+  pub fn answer_within(&self) -> Duration {
+    self.answer_within
   }
 
   /// The same receiver, waiting `pace` between two tries to put a round's message into its room rather than the

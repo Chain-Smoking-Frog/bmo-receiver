@@ -49,6 +49,10 @@ struct Book {
   silent: bool,
   /// What the output read answers in place of the truth, while a send's request stands open.
   read_as: Option<ReadAs>,
+  /// Whether the run's log is never answered.
+  log_unanswered: bool,
+  /// How often the run's log was asked for.
+  log_reads: usize,
 }
 
 /// An output read that is untrue of a run still working.
@@ -295,6 +299,22 @@ async fn output(State(shared): State<Arc<Shared>>, Path(session): Path<String>) 
   }
 }
 
+// A run's log, holding no line; unanswered where a test says so, its connection standing until a stop cuts it.
+async fn log_lines(State(shared): State<Arc<Shared>>) -> Response {
+  let unanswered = {
+    let mut book = shared.book.lock().unwrap();
+
+    book.log_reads += 1;
+    book.log_unanswered
+  };
+
+  if unanswered {
+    std::future::pending::<()>().await;
+  }
+
+  Json(json!({ "items": [] })).into_response()
+}
+
 impl ServedAgency {
   /// The stand-in serving on a fresh loopback port.
   pub async fn start() -> Self {
@@ -320,6 +340,7 @@ impl ServedAgency {
       .route("/sessions/{session}/messages", post(send))
       .route("/sessions/{session}/output", get(output))
       .route("/events", get(events))
+      .route("/log-lines", get(log_lines))
       .with_state(self.shared.clone());
     let held = Arc::new(Mutex::new(Vec::new()));
     let listener = Severable {
@@ -374,6 +395,16 @@ impl ServedAgency {
     let listener = TcpListener::bind(self.addr).await.unwrap();
 
     self.serve(listener);
+  }
+
+  /// Every read of a run's log goes unanswered from now on.
+  pub fn leaving_the_log_unanswered(&self) {
+    self.shared.book.lock().unwrap().log_unanswered = true;
+  }
+
+  /// How often a run's log was asked for.
+  pub fn log_reads(&self) -> usize {
+    self.shared.book.lock().unwrap().log_reads
   }
 
   /// Whether a send names its run from now on.

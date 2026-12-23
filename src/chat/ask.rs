@@ -19,7 +19,7 @@ use receiver_ports::agency::{
 };
 use receiver_ports::http::PortFailure;
 
-use super::attach::{Followed, Probed, Step};
+use super::attach::{Followed, Probed, Step, answered_within};
 use super::cache::{
   Leaving, Route, active_route, owe_replacement, owed_replacement, remember, reset_reason,
   settle_replacement, spend_force, waits_for_quiet,
@@ -561,8 +561,9 @@ impl Carry {
       .map_err(|why| Failure::Failed(why.detail))?;
     let send = send_of(asking, &session, &prompt, files);
     let mark = heard_mark(receiver).await;
-    let mut followed =
-      Followed::open(agency.clone(), &session.id, RUN_KINDS, mark, receiver.re_attach_pace()).await;
+    let bound = receiver.answer_within();
+    let pace = receiver.re_attach_pace();
+    let mut followed = Followed::open(agency.clone(), &session.id, RUN_KINDS, mark, pace, bound).await;
 
     // The send is sent apart, so the room's picture of it can be drawn from the run's log while it works; a send
     // whose connection is cut is no end of it, which the round follows on and re-attaches to.
@@ -669,8 +670,7 @@ impl Carry {
 
               let past = followed.mark().or(mark);
 
-              followed =
-                Followed::open(agency.clone(), &session.id, RUN_KINDS, past, receiver.re_attach_pace()).await;
+              followed = Followed::open(agency.clone(), &session.id, RUN_KINDS, past, pace, bound).await;
 
               let sent = send.clone();
               let port = agency.clone();
@@ -765,7 +765,7 @@ impl Carry {
         let since = if after == 0 { None } else { Some(after) };
 
         // A read that failed leaves the picture as it stands until the next look.
-        let lines = match agency.run_log(&run, since).await {
+        let lines = match answered_within(bound, "the run's log", agency.run_log(&run, since)).await {
           Ok(lines) => lines,
           Err(why) => {
             if looked {
@@ -800,7 +800,10 @@ impl Carry {
         }
 
         // The block still being written, which no line says yet, read after the lines that may have said it.
-        let open = agency.open_block(&session.id).await.ok().flatten();
+        let open = answered_within(bound, "the open block", agency.open_block(&session.id))
+          .await
+          .ok()
+          .flatten();
 
         picture = picture.with_open(open.as_ref().map(|block| (block.kind.as_str(), block.bytes)));
         follower.progressed(&picture);
@@ -815,9 +818,12 @@ impl Carry {
     }
 
     // The agency may already have taken what a push under way carries, so its answer settles before the round
-    // does: words given back unanswered would be handed a second time.
-    if let Some(push) = pushing.take() {
-      push.await;
+    // does: words given back unanswered would be handed a second time. One unanswered past the bound is dropped, and
+    // the round's finish gives its words back.
+    if let Some(push) = pushing.take()
+      && tokio::time::timeout(bound, push).await.is_err()
+    {
+      eprintln!("session {}: the push under way at the send's end was not answered", session.id);
     }
 
     drop(pushing);
@@ -832,12 +838,16 @@ impl Carry {
     // The send answers once the run has ended; one whose connection was cut leaves its delivery to what its end
     // says, the words taken where it names nothing else.
     if !sent_done {
-      match sending.await {
-        Ok(Ok(delivery)) => delivered = Some(delivery),
-        Ok(Err(why)) if !super::attach::unreachable(&why) && delivered.is_none() => {
+      match tokio::time::timeout(bound, &mut sending).await {
+        Ok(Ok(Ok(delivery))) => delivered = Some(delivery),
+        Ok(Ok(Err(why))) if !super::attach::unreachable(&why) && delivered.is_none() => {
           return Err(fault_of(why));
         }
-        _ => {}
+        Ok(_) => {}
+        Err(_) => {
+          eprintln!("session {}: its send was not answered after the run ended", session.id);
+          sending.abort();
+        }
       }
     }
 
@@ -852,7 +862,7 @@ impl Carry {
 
     // A session's first send opens it as the agency carries the send; a state it has not answered for
     // yet is read as the fresh session's, with nothing of a request behind it.
-    let ended_read = agency.state(&session.id).await;
+    let ended_read = answered_within(bound, "the session's state", agency.state(&session.id)).await;
     let standing = match &ended_read {
       Ok(standing) => standing.clone(),
       Err(why) => {

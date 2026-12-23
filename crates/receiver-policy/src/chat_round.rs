@@ -239,12 +239,13 @@ pub struct Pushing {
 }
 
 /// How a send cut from the round that follows it is re-attached to: the wait between two tries while the agency
-/// answers nothing, and how long the round keeps trying before it fails.
+/// answers nothing, how long the round keeps trying before it fails, and how long one of its calls is waited on.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Attach {
   pub pace_ms: u64,
   pub reattach_ms: u64,
+  pub answer_ms: u64,
 }
 
 /// How a round's message is put into its room: how many times its send is tried before the round fails, and the

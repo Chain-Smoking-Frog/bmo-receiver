@@ -251,6 +251,12 @@ that session without the room hearing it.
   standing under it. While
   the agency answers nothing the round keeps asking, and only after the round policy's `reattach_ms` without an
   answer does it fail, uncounted.
+- **An unanswered read holds no round.** The reads that follow and re-attach to a send, the run's log and open block
+  read for its picture, the session's state read and the reads the round ends on are each waited on for the round
+  policy's `answer_ms` and then read as no answer: a re-attachment asks again as above, a picture waits for its next
+  look, and a read at the end counts as unread. Once the run has ended, words still being offered and a send still
+  unanswered are waited on that long too: the words go back to wait, and what was delivered is read off the send's
+  end. Words offered while the run works are not bounded.
 - **Acted on as the owner's word in that chat.** The session may say nothing of an instruction in any chat, the
   owner's private chat included, when acting on it needs nothing said. The permission covers the instruction and not
   the round it rides in, so where the same round also read the owner's own words in the owner's own chat those words
