@@ -5,8 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::instructions::{Queued, Rooms as _, queue};
 use bmo_receiver::chat::lane::Lane;
 use bmo_receiver::chat::loops;
+use bmo_receiver::chat::relays::RELAY_SORT;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Inbound, LoopPace, Room};
@@ -30,7 +32,7 @@ const OWN: i64 = -5;
 const WORDS: &str = "words of the private chat";
 
 struct Rooms {
-  _scratch: Scratch,
+  scratch: Scratch,
   _data: tempfile::TempDir,
   standing: Standing,
   session: Arc<StandInSession>,
@@ -74,7 +76,7 @@ impl Rooms {
     }
 
     Rooms {
-      _scratch: scratch,
+      scratch,
       _data: data,
       standing,
       session,
@@ -198,17 +200,39 @@ async fn words_of_another_room_put_into_a_loop_take_here_from_the_working_room()
 }
 
 #[tokio::test]
+async fn a_round_opening_on_another_room_s_relayed_answer_is_never_told_as_here() {
+  let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.").holding_the_first()).await;
+  let relayed = Queued {
+    sort: Some(RELAY_SORT),
+    ..Queued::default()
+  };
+  let text = "what another room answered";
+  let id = queue(rooms.scratch.db(), AGENT, OWNER, text, &relayed).await.unwrap();
+
+  rooms.runner.instruct(AGENT, OWNER, text.to_owned(), id, None, vec![]).await;
+  until("the send", || rooms.session.working()).await;
+
+  assert!(!rooms.told(OWNER).is_empty());
+  assert!(rooms.told(OWNER).iter().all(|event| event["here"] == false));
+
+  rooms.session.let_go();
+  rooms.over().await;
+
+  assert!(rooms.all_off());
+}
+
+#[tokio::test]
 async fn a_loop_ended_before_its_rooms_were_found_leaves_none_on_and_movement_is_told_no_oftener_than_the_gap()
  {
   let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.")).await;
   let receiver = &rooms.standing.receiver;
   let lane = Lane::main(AGENT);
 
-  drop(loops::begin(receiver, &lane, OWNER));
+  drop(loops::begin(receiver, &lane, OWNER, false));
   // The lookup was spawned and has not run: it finds its loop over.
   tokio::time::sleep(Duration::from_millis(1)).await;
 
-  let looping = loops::begin(receiver, &lane, OWNER);
+  let looping = loops::begin(receiver, &lane, OWNER, false);
 
   until("the other room told", || rooms.last(OTHER).is_some()).await;
 

@@ -176,6 +176,22 @@ impl Follower {
     }
   }
 
+  /// Whether the round's own send holds an answer relayed out of another room in its prompt.
+  pub async fn opens_on_relay(&self) -> bool {
+    let own = {
+      let state = self.conversations.state();
+
+      state
+        .active
+        .get(&self.chat_id)
+        .and_then(|conv| conv.carried.as_ref())
+        .map(|carried| carried.own.clone())
+        .unwrap_or_default()
+    };
+
+    crate::chat::instructions::relayed(self.conversations.0.receiver.db(), &own).await
+  }
+
   /// The session carrying the round now, as the agency named its run: the rows its prompt holds written as
   /// carried by it where no send carried them before, and every row pushed into it from now on.
   pub async fn carried_by(&self, session: &str) {

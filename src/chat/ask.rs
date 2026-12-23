@@ -566,8 +566,9 @@ impl Carry {
     let port = agency.clone();
     // From its send to its end the round waits on the agency: a handoff the agency asks meanwhile, ahead of the
     // fresh session this send goes on, is not held behind the round (docs/unified-bmo.md, 「Replacing the session」).
+    let mixed = follower.opens_on_relay().await;
     let at_agency = receiver.waits_on_agency(agent);
-    let looping = loops::begin(receiver, &Lane::of_key(agent), chat_id);
+    let looping = loops::begin(receiver, &Lane::of_key(agent), chat_id, mixed);
     let mut sending = tokio::spawn(async move { port.send(&sent).await });
     let mut sent_done = false;
     let mut delivered: Option<Delivery> = None;

@@ -170,9 +170,10 @@ impl Drop for Looping {
   }
 }
 
-/// A send of the lane working in a room, from now until what this answers is dropped. The working room is told at
+/// A send of the lane working in a room, from now until what this answers is dropped, `mixed` where another room's
+/// words are already in it. The working room is told at
 /// once; the other rooms of a loop just begun are looked up beside the send, which never waits for them.
-pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64) -> Looping {
+pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Looping {
   let loops = receiver.loops().clone();
   let news = receiver.news_shared();
   let (send, fresh) = {
@@ -191,13 +192,7 @@ pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64) -> Looping {
       told: BTreeMap::new(),
     });
 
-    running.sends.insert(
-      send,
-      Working {
-        chat_id,
-        mixed: false,
-      },
-    );
+    running.sends.insert(send, Working { chat_id, mixed });
     running.retell_changed(news.as_ref(), lane.agent());
 
     if !running.told.contains_key(&chat_id) {
@@ -309,7 +304,7 @@ async fn typed_until_over(receiver: &Receiver) {
     match receiver.units().agency.typed_line(&agent).await {
       Ok(Some(_)) => {
         if looping.is_none() {
-          looping = Some(begin(receiver, &Lane::main(&agent), room));
+          looping = Some(begin(receiver, &Lane::main(&agent), room, false));
         }
       }
       _ if looping.is_some() || Instant::now() >= deadline => return,
