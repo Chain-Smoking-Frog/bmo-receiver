@@ -30,8 +30,9 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
 - **A message says where its file stands while none is kept,** as `fileState`: `gathering` from the time the
   message is kept, where the chat service promised the file or handed it over to be filed, and where a send's
   files are still to be kept under its line (a spoken answer's voice note among them); `failed` where the
-  gathering or that keeping failed; null once the files are filed, on a spoken answer left written, and on any
-  other message.
+  gathering failed or that keeping could not be recorded; null once the files are filed, on a spoken answer left
+  written, and on any other message. A sent file that could not be written is told by its own kept row, which
+  names no stored file.
 - **The room's screen is told once that state ends.** The message stood on the record before its file, and a
   screen showing the room drew it so; filing the file, or the gathering or keeping failing, writes the message again, a
   sticker marked as one, so the stream tells it as a message written again (`docs/api.md`, 「Events and the live
