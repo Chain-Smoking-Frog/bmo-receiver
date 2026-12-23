@@ -60,7 +60,11 @@ async fn talking(session: StandInSession, settings: Value, grace: Duration, idle
   );
   let mut standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
 
-  standing.receiver = standing.receiver.keeping_talks_for(grace, idle);
+  standing.receiver = standing
+    .receiver
+    .keeping_talks_for(grace, idle)
+    .with_situation_updates(true)
+    .renewing_notes_after(Duration::from_millis(10));
 
   let receiver = standing.receiver.clone();
   let session = Arc::new(session);
@@ -917,4 +921,137 @@ async fn a_voice_note_of_the_working_session_goes_out_at_once_and_the_talk_is_on
 
   assert_eq!(talk.handed("sent a voice note into chat 42"), [LIVE]);
   talk.session.let_go();
+}
+
+// Talks on, answered apart and told of the working session's work.
+fn told() -> Value {
+  json!({ "liveAnswer": "separate", "liveOn": true })
+}
+
+const NOTE: &str = "Bench stands at two of five runs; ask which model comes next.";
+const NOTE_ASK: &str = "situation note, room ";
+
+impl Talking {
+  // Something the working session is to do in `room`, which its round says no line of.
+  async fn works(&self, room: i64, words: &str) {
+    let queued = Queued {
+      publisher: Some("job"),
+      ..Queued::default()
+    };
+
+    instructions::queue(self.scratch.db(), AGENT, room, words, &queued).await.unwrap();
+    self.pass().await;
+  }
+
+  // Passes over the pending rows until `words` reached a session.
+  async fn passes_to(&self, words: &str) {
+    let waited = tokio::time::timeout(Duration::from_secs(20), async {
+      while self.handed(words).is_empty() {
+        self.pass().await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
+      }
+    });
+
+    waited.await.expect("the words never reached a session")
+  }
+
+  async fn note(&self) -> Option<String> {
+    situation::read(self.scratch.db(), ROOM).await.unwrap()
+  }
+}
+
+#[tokio::test]
+async fn a_working_round_renews_the_note_a_later_talk_opens_on() {
+  let session = answering().showing_situations().answering(&["Done.", NOTE]);
+  let talk = talking(session, told(), HELD, HELD).await;
+
+  talk.works(ROOM, "the bench job ended").await;
+
+  let waited = tokio::time::timeout(Duration::from_secs(20), async {
+    while talk.note().await.is_none() {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  });
+
+  waited.await.expect("the note was never renewed");
+  talk.open().await;
+  talk.reaches(NOTE).await;
+
+  assert_eq!(talk.note().await.as_deref(), Some(NOTE));
+  assert_eq!(talk.handed(NOTE), [LIVE]);
+}
+
+#[tokio::test]
+async fn a_note_renewed_during_a_talk_reaches_the_talk_s_session_once() {
+  let session = answering().showing_situations().answering(&["ready", "Done.", NOTE]);
+  let talk = talking(session, told(), HELD, HELD).await;
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  talk.works(ROOM, "the bench job ended").await;
+  talk.passes_to(NOTE).await;
+  talk.rests().await;
+  talk.pass().await;
+
+  assert_eq!(talk.handed(NOTE), [LIVE]);
+}
+
+#[tokio::test]
+async fn work_of_the_one_session_in_another_room_renews_the_talk_room_s_note() {
+  let mut settings = told();
+
+  settings["sessionScope"] = json!("agent");
+
+  let session = answering().showing_situations().answering(&["ready", "Done.", "", NOTE]);
+  let talk = talking(session, settings, HELD, HELD).await;
+
+  let named = Statement::from_sql_and_values(
+    DbBackend::Postgres,
+    r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+    [WORK.into(), AGENT.into()],
+  );
+
+  talk.scratch.db().execute(named).await.unwrap();
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  talk.works(WORK, "the bench job ended").await;
+  talk.passes_to(NOTE).await;
+
+  assert_eq!(talk.note().await.as_deref(), Some(NOTE));
+  assert_eq!(talk.handed(NOTE), [LIVE]);
+}
+
+#[tokio::test]
+async fn with_no_exchange_a_working_round_writes_no_note_for_the_talk() {
+  let mut settings = told();
+
+  settings["liveExchange"] = json!(false);
+
+  let talk = talking(answering().showing_situations(), settings, HELD, HELD).await;
+
+  talk.works(ROOM, "the bench job ended").await;
+  talk.reaches("the bench job ended").await;
+  talk.rests().await;
+  talk.works(ROOM, "another job ended").await;
+  talk.reaches("another job ended").await;
+  talk.rests().await;
+
+  assert!(talk.handed(NOTE_ASK).is_empty());
+}
+
+#[tokio::test]
+async fn words_that_come_while_a_note_is_renewed_are_taken_once() {
+  let session = answering().showing_situations().holding_sends(&[2]);
+  let talk = talking(session, told(), HELD, HELD).await;
+
+  talk.works(ROOM, "the bench job ended").await;
+  until("the note's send", || !talk.handed(NOTE_ASK).is_empty()).await;
+  talk.written(ROOM, 1, "are you still there").await;
+  talk.reaches("are you still there").await;
+  talk.session.let_go();
+  talk.rests().await;
+
+  assert_eq!(talk.handed("are you still there"), [MAIN]);
 }

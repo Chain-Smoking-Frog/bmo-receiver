@@ -1,8 +1,8 @@
 //! The room's situation note (docs/instruction.md, 「The situation note」): one light round reads the room's note as it
 //! stands and the messages that came in since it last read the room's record, writes it afresh and keeps it for the
 //! room with the row it read to. The note is the receiver's own row, one a room. It is written when the agent's
-//! session leaves a room it answered in, before a handoff and on a keepalive touch, and a session reads a room's
-//! note once, in the round that first takes it into the room.
+//! session leaves a room it answered in, before a handoff and on a keepalive touch, and, for a supervisor whose live
+//! talks are told of its work, after a working round that changed something.
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
@@ -125,16 +125,14 @@ pub fn catch_up(gap: usize, standing: i64) -> bool {
   gap > 0 && standing > i64::try_from(gap).unwrap_or(i64::MAX)
 }
 
-/// The one round that updates the note: the system's own line naming the room. The session reads the note and the
-/// room's record for itself; what the round is asked is the page's rule.
+/// The one round that updates the note: the system's own line naming the room and what the note holds. The session
+/// reads the note and the room's record for itself.
 pub fn update_prompt(chat_id: i64) -> String {
   let said = &CHAT_ROUND.situation;
 
-  super::instructions::plain(
-    &said.tag,
-    &fill_marks(&said.line, &[("room", &chat_id.to_string())]),
-    now_ms(),
-  )
+  let marks = [("room", &*chat_id.to_string()), ("ceiling", &*said.ceiling_chars.to_string())];
+
+  super::instructions::plain(&said.tag, &fill_marks(&said.line, &marks), now_ms())
 }
 
 /// A first-person claim that the agent replied, sent, attached or fixed something: the note may not hold one,
@@ -263,11 +261,23 @@ pub struct Update {
   through: Option<i64>,
 }
 
+impl Update {
+  /// Whether the room's record holds something the note has not read.
+  pub fn unread(&self) -> bool {
+    self.through.is_some()
+  }
+}
+
 /// The update of a room's note as its round is asked (docs/instruction.md, 「The situation note」): the note as it
 /// stands and what it has not read — the room's record after the row it read to, or, where the room has no note
 /// yet, the latest messages the policy names, so the first note has a room to stand on. A gap longer than the
 /// policy's bound is read as its newest messages alone. None where the record holds nothing the note has not read.
 pub async fn update_of(receiver: &Receiver, chat_id: i64) -> Result<Option<Update>, Fault> {
+  Ok(Some(renewal_of(receiver, chat_id).await?).filter(Update::unread))
+}
+
+/// The update of a room's note asked whatever its record holds, as the work may have moved with no line said.
+pub async fn renewal_of(receiver: &Receiver, chat_id: i64) -> Result<Update, Fault> {
   let db = receiver.db();
   let gap = CHAT_ROUND.situation.gap_messages;
   let unread = match read_through(db, chat_id).await? {
@@ -283,10 +293,6 @@ pub async fn update_of(receiver: &Receiver, chat_id: i64) -> Result<Option<Updat
     None => rows::recent_rows(db, chat_id, CHAT_ROUND.recent_messages, "").await?,
   };
 
-  if unread.is_empty() {
-    return Ok(None);
-  }
-
   let through = unread.iter().map(|(row, _)| *row).max();
   let mut messages: Vec<Inbound> = unread.into_iter().map(|(_, message)| message).collect();
 
@@ -295,23 +301,23 @@ pub async fn update_of(receiver: &Receiver, chat_id: i64) -> Result<Option<Updat
   let lines = Reading { receiver }.lines(&messages).await?;
   let old = read(db, chat_id).await?;
 
-  Ok(Some(Update {
+  Ok(Update {
     chat_id,
     prompt: update_prompt(chat_id),
     lines,
     old,
     through,
-  }))
+  })
 }
 
 /// What an update round answered, kept: the note it wrote, or the note as it stood where it wrote none, with the
-/// row the round read to; and the session that answered recorded as holding the note it wrote.
-pub async fn written(db: &DatabaseConnection, update: &Update, answer: &str) -> Result<(), Fault> {
+/// row the round read to. The note it wrote where that differs from the one that stood.
+pub async fn written(db: &DatabaseConnection, update: &Update, answer: &str) -> Result<Option<String>, Fault> {
   let Some(note) = note_from_answer(answer, &update.lines).or(update.old.clone()) else {
-    return Ok(());
+    return Ok(None);
   };
 
   write(db, update.chat_id, &note, update.through).await?;
 
-  Ok(())
+  Ok((update.old.as_ref() != Some(&note)).then_some(note))
 }

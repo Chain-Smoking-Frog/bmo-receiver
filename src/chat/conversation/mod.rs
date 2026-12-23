@@ -7,6 +7,7 @@
 
 mod answering;
 mod follower;
+mod notes;
 mod queue;
 mod quiet;
 mod round;
@@ -522,6 +523,8 @@ struct Inner {
   orders: Arc<dyn Orders>,
   // Rung as words or a quiet instruction come in.
   arrived: tokio::sync::Notify,
+  // The rooms whose note waits to be renewed for a live talk, none while no renewal is due.
+  renewals: Mutex<std::collections::BTreeSet<i64>>,
 }
 
 /// One lane of a conversational agent's conversations, every room's of the lane in one: cloned freely, every clone
@@ -554,6 +557,7 @@ impl Conversations {
       timings,
       state: Mutex::new(State::default()),
       arrived: tokio::sync::Notify::new(),
+      renewals: Mutex::default(),
       round: RoundLock::default(),
       queue_hold: Arc::default(),
     }))
@@ -1287,31 +1291,6 @@ impl Conversations {
     }
   }
 
-  /// The situation notes the agent owes written, each by one round of its one session in the room the note
-  /// is of: every room it answered in since that room's note was last updated. A round whose run failed leaves its
-  /// room owed and the rest go on; a stop ends them. How many rounds went in.
-  pub async fn owed_notes(&self, session: Option<&str>) -> Result<usize, Failure> {
-    let receiver = self.receiver();
-    let agent = self.lane();
-    let left: Vec<i64> = super::situation::owed(receiver.db(), agent).await;
-
-    if left.is_empty() || !receiver.situation_updates() || !unified_session(&receiver, agent).await {
-      return Ok(0);
-    }
-
-    let mut written = 0;
-
-    for room in left {
-      match update_note(&receiver, self, agent, room, session).await {
-        Err(Failure::Stopped) => return Err(Failure::Stopped),
-        Err(why) => eprintln!("chat {room}: the situation note was not updated: {why:?}"),
-        Ok(went) => written += usize::from(went),
-      }
-    }
-
-    Ok(written)
-  }
-
   // The room's note as it stands, kept on the messages a round judges, so the console's judgement record says
   // what the room's situation was as the round found it.
   async fn note_judged(&self, chat_id: i64, batch: &[Inbound]) {
@@ -1893,60 +1872,6 @@ async fn return_instructions(db: &DatabaseConnection, ids: Vec<i64>) {
 }
 
 /// Whether the agent's rounds go on one session across its rooms, as its registration says.
-/// One room's situation note updated by one round of the agent's one session, in that room (docs/instruction.md,
-/// 「The situation note」): the note as it stands and what the room's record holds past it go in, the answer is the
-/// note, and the room is owed none from then on. A room whose record holds nothing the note has not read is
-/// settled with no round. A round whose run failed leaves the room owed. The round goes on the session as it stands:
-/// the session that answered in the room writes its note, whatever is about to become of it. Whether a round went in.
-async fn update_note(
-  receiver: &Receiver,
-  conversations: &Conversations,
-  agent: &str,
-  chat_id: i64,
-  session: Option<&str>,
-) -> Result<bool, Failure> {
-  let db = receiver.db();
-  let update = super::situation::update_of(receiver, chat_id)
-    .await
-    .map_err(|why| Failure::Failed(why.detail))?;
-  let Some(update) = update else {
-    super::situation::settle(db, agent, chat_id).await;
-
-    return Ok(false);
-  };
-  let asking = Asking {
-    chat_id,
-    session: session.unwrap_or_default().to_owned(),
-    prompt: update.prompt.clone(),
-    via: None,
-    answers: vec![],
-    began: now_ms(),
-    context: vec![],
-    standing: true,
-    once: false,
-    // A session is named for the notes written ahead of its handover alone.
-    handoff: session.is_some(),
-  };
-  let held = Held {
-    lane: agent.to_owned(),
-    chat_id,
-    session: session.map(str::to_owned),
-    account: None,
-    context_tokens: None,
-    replaced: vec![],
-    last_consumed_id: None,
-  };
-  let reply = conversations.carry_quietly(&asking, &held).await?;
-
-  if let Err(why) = super::situation::written(db, &update, &reply.text).await {
-    eprintln!("chat {chat_id}: the situation note was not kept: {}", why.detail);
-  }
-
-  super::situation::settle(db, agent, chat_id).await;
-
-  Ok(true)
-}
-
 pub async fn unified_session(receiver: &Receiver, agent: &str) -> bool {
   // A lane keeps its supervisor's scope, so a lane's key is read as the supervisor it names.
   let agent = super::lane::agent_of(agent);

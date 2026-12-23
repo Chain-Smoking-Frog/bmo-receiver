@@ -1354,9 +1354,9 @@ is said in the journal and made again then. With no brain configured nothing is 
 
 - **A room's situation note is the receiver's own row** (`room_situations`, `docs/store.md`), one a room, replaced
   when it changes. It is the room's live state, not the agent's long-term memory: the brain's `situation` rows are
-  rules for a situation, and what the agent remembers beyond the room is the brain's. The note is written when
-  the session leaves the room, before a handoff and on a keepalive touch; the update send carries it whole where the
-  session has not read that version (`docs/instruction.md`, 「The situation note」).
+  rules for a situation, and what the agent remembers beyond the room is the brain's. The note is written before a
+  handoff, on a keepalive touch and, where live talks are told of the work, after a working round
+  (`docs/instruction.md`, 「The situation note」).
 
 ## What is kept for a moment
 

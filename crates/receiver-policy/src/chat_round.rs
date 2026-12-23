@@ -43,6 +43,8 @@ pub struct LiveLane {
   pub lines_head: String,
   pub since_head: String,
   pub note_head: String,
+  /// What a talk's session is told as the room's note is renewed during the talk, `{note}` the note.
+  pub note_renewed: String,
   pub summary_ask: String,
   /// `{summary}` the talk session's words.
   pub summary_row: String,
@@ -410,7 +412,10 @@ pub struct Situation {
   /// The most messages between the note's mark and the newest before the update reads the newest this many alone;
   /// 0 reads every message since the mark.
   pub gap_messages: usize,
-  /// The tag the note send's line stands under, and its words, `{room}` the room the note is of.
+  /// How long after a working round a room's note is renewed for live talks.
+  pub renew_wait_ms: u64,
+  /// The tag the note send's line stands under, and its words, `{room}` the room the note is of and `{ceiling}`
+  /// the ceiling.
   pub tag: String,
   pub line: String,
   pub cut: String,

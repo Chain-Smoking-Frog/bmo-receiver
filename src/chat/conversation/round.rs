@@ -264,8 +264,8 @@ impl Conversations {
     let mut via = self.road_of(chat_id, &batch, &roads).await?;
 
     // The note of this room as it stands is kept on the messages the round judges, for the console's record. No
-    // round writes a note or waits on one: the rooms answered in stay owed theirs until a handoff or a keepalive
-    // touch writes them (docs/instruction.md, 「The situation note」).
+    // round writes a note or waits on one: notes are written by sends of their own (docs/instruction.md, 「The
+    // situation note」).
     if !batch.is_empty() && !talking && receiver.situation_updates() {
       self.note_judged(chat_id, &batch).await;
     }

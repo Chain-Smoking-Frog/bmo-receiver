@@ -238,6 +238,8 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
 - **Where the working session stands** rides the talk session's sends as `[work]` lines where it changed: what it does,
   the jobs the supervisor holds and what was handed over and no round has finished. The receiver writes them from
   what it holds, telling a room only what the loop's news would.
+- **The room's situation note** as it stands rides the opening note, with no wait on the working session, and one
+  renewed while the talk stands is handed to the talk's session (`docs/instruction.md`, 「The situation note」).
 - **The talk's end** hands the working session one row: the talk session's summary, or the talk's lines where there is
   none.
 

@@ -635,6 +635,8 @@ impl Conversations {
 
       if !stopped && self.live_room() == Some(chat_id) {
         self.report_talk(chat_id).await;
+      } else if !stopped && self.live_room().is_none() {
+        self.renew_notes(chat_id, !record.settling.is_empty());
       }
     }
 

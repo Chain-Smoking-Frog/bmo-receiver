@@ -569,6 +569,7 @@ pub struct Receiver {
   // The talks answered apart, and how long one is held for a reconnect and may hear nothing.
   talk_lanes: crate::chat::talk_lane::Lanes,
   talk_pace: (Duration, Duration),
+  note_wait: Duration,
   live_voices: crate::chat::voices::Voices,
 }
 
@@ -736,6 +737,7 @@ impl Receiver {
       moves: Arc::default(),
       live_talks: Default::default(),
       talk_lanes: Default::default(),
+      note_wait: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.situation.renew_wait_ms),
       talk_pace: (
         Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.grace_ms),
         Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.idle_ms),
@@ -969,6 +971,17 @@ impl Receiver {
   pub fn keeping_talks_for(mut self, grace: Duration, idle: Duration) -> Self {
     self.talk_pace = (grace, idle);
     self
+  }
+
+  /// The same receiver, renewing a room's note for live talks `wait` after a round rather than the policy's.
+  pub fn renewing_notes_after(mut self, wait: Duration) -> Self {
+    self.note_wait = wait;
+    self
+  }
+
+  /// How long after a round a room's note for live talks is renewed, so rounds close together share one note.
+  pub fn note_wait(&self) -> Duration {
+    self.note_wait
   }
 
   /// How long a live talk answered apart is held for a reconnect, and how long it may hear nothing.

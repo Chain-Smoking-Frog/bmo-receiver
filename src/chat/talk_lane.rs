@@ -9,7 +9,7 @@ use std::time::Duration;
 use receiver_policy::chat_round::{CHAT_ROUND, LiveLane};
 use receiver_policy::fill_marks;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::instructions::{self, Queued, TalkTakes, queue};
 use super::lane::Lane;
@@ -43,12 +43,29 @@ impl Setup {
         return None;
       }
     };
-    let row = &found.row;
+    Self::read(&found.row)
+  }
 
+  fn read(row: &Map<String, Value>) -> Option<Self> {
     (row.get("liveAnswer").and_then(Value::as_str) == Some("separate")).then(|| Setup {
       exchange: row.get("liveExchange").and_then(Value::as_bool) != Some(false),
       pieces: row.get("promptShape").and_then(Value::as_str) == Some("pieces"),
     })
+  }
+}
+
+/// Whether the supervisor's talks are on, answered apart and told of its working session's work.
+pub async fn told_of_work(receiver: &Receiver, agent: &str) -> bool {
+  match receiver.units().agency.supervisor(agent).await {
+    Ok(Some(found)) => {
+      found.row.get("liveOn").and_then(Value::as_bool) == Some(true)
+        && Setup::read(&found.row).is_some_and(|setup| setup.exchange)
+    }
+    Ok(None) => false,
+    Err(why) => {
+      eprintln!("the live talk settings of {agent} could not be read: {why}");
+      false
+    }
   }
 }
 
@@ -167,6 +184,14 @@ impl Lanes {
     apart.work = lines.to_owned();
 
     changed
+  }
+
+  /// The rooms where a talk of `agent`'s is answered apart.
+  pub fn rooms_of(&self, agent: &str) -> Vec<i64> {
+    let held = self.held();
+    let theirs = held.rooms.iter().filter(|(_, apart)| apart.agent == agent && !apart.fallen);
+
+    theirs.map(|(room, _)| *room).collect()
   }
 
   /// The supervisor and settings of the room's talk, where one is on its own lane or ending from it.

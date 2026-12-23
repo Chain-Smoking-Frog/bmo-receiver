@@ -84,12 +84,19 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   replaced when it changes, with the row of the room's record it has read to. It is the room's live state, not the
   agent's long-term memory: the brain's `situation` rows are rules for a situation, while this note is written and
   read by the receiver alone. It stands in no round's send.
-- **The note is written when no room waits on the session, never by a round.** Two moments write it, each one send a
-  room on the agent's one session across rooms: a handoff and a keepalive touch. A round in another room never waits
-  on one. A room is owed a note from the agent's answer in it until its note is updated, kept in
-  `<agent>_notes_owed` (`docs/store.md`), the last of them the room last answered in.
-- **The update send is one line.** It is the system's own line naming the room (`chat-round.toml`,
-  `[situation]`, `tag`, `line`) and carries neither the note nor the room's messages; the session reads the room for
+- **The note is written by a send of its own, never by a round.** A handoff and a keepalive touch write it, each one
+  send a room on the agent's one session across rooms. A room is owed a note from the agent's answer in it until its
+  note is updated, kept in `<agent>_notes_owed` (`docs/store.md`), the last of them the room last answered in.
+- **Where live talks are told of the work, a working round renews it.** For a supervisor whose talks are on, answered
+  apart and exchanging (`docs/messages.md`, 「The live talk」), a working round that said a line or took quiet
+  instructions, or any one while a talk of its stands, renews the room's note `renew_wait_ms` after it ends, rounds
+  close together sharing one send; a supervisor on one session also renews the note of each room a talk stands in.
+  It is asked though the room's record holds nothing new, on the session that room's rounds go on, whatever the
+  supervisor's session scope. Neither the round nor the talk waits on it. A talk standing in the room is told a note
+  that changed.
+- **The update send is one line.** It is the system's own line naming the room and what the note holds: what is under
+  way and how far, what is settled, open or waiting on whom, what was promised, and what to tell or ask the person
+  (`chat-round.toml`, `[situation]`, `tag`, `line`). It carries neither the note nor the room's messages; the session reads the room for
   itself. Its answer is the note, and the row of the last message the note has read to is kept with it, where the room
   has no note yet at the newest of the latest messages the policy names (`recent_messages`). A send that answers
   nothing leaves the note's words as they stood but takes its position forward. The send is carried as a quiet round
