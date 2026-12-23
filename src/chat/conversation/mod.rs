@@ -655,6 +655,11 @@ impl Conversations {
     state.given_back.clear();
     state.reopening.clear();
 
+    for delivery in state.drop_deliveries(|_| true) {
+      rooms.push(delivery.chat_id);
+      instructions.extend(delivery.rows);
+    }
+
     for (chat_id, conv) in &mut state.active {
       rooms.push(*chat_id);
       conv.buffer.clear();
@@ -694,7 +699,7 @@ impl Conversations {
       state.folding.remove(&chat_id);
       state.speakers.remove(&chat_id);
       state.stalled.remove(&chat_id);
-      state.delivering.retain(|_, delivery| delivery.chat_id != chat_id);
+      state.drop_deliveries(|room| room == chat_id);
       state.active.remove(&chat_id)
     };
 

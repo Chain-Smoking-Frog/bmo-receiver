@@ -365,6 +365,17 @@ impl Conversations {
     // the round's row with why the run failed.
     if let Err(failure) = &asked {
       self.give_back_words(chat_id, std::mem::take(&mut pushed));
+
+      // Until the failure is settled the round's words wait again, so a stall on the way there loses none.
+      if !matches!(failure, Failure::Stopped)
+        && let Some(conv) = self.state().active.get_mut(&chat_id)
+      {
+        conv.took = Took {
+          words: record.took.clone(),
+          rows: record.settling.clone(),
+        };
+      }
+
       let why = failure.said();
 
       log

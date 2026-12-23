@@ -69,6 +69,26 @@ struct TakenUp {
 }
 
 impl State {
+  /// The deliveries of the rooms `of` holds let go, their tasks stopped; answered with them.
+  pub(super) fn drop_deliveries(&mut self, of: impl Fn(i64) -> bool) -> Vec<Delivery> {
+    let numbers: Vec<u64> = self
+      .delivering
+      .iter()
+      .filter(|(_, delivery)| of(delivery.chat_id))
+      .map(|(number, _)| *number)
+      .collect();
+
+    numbers
+      .into_iter()
+      .filter_map(|number| self.delivering.remove(&number))
+      .inspect(|delivery| {
+        if let Some(task) = &delivery.task {
+          task.abort();
+        }
+      })
+      .collect()
+  }
+
   /// A delivery written down, under the number its task is set off with.
   pub(super) fn expect(&mut self, delivery: Delivery) -> u64 {
     self.deliveries += 1;
@@ -98,6 +118,13 @@ impl State {
 
     for delivery in self.delivering.values() {
       note(delivery.chat_id, delivery.words.iter().map(|word| word.message_id).min());
+    }
+
+    // Words a failed round gave back while its pump still runs: that pump has yet to plan the room's reopening.
+    for (chat_id, back) in &self.given_back {
+      if self.pictured.contains_key(chat_id) {
+        note(*chat_id, back.words.iter().map(|word| word.message_id).min());
+      }
     }
 
     rooms

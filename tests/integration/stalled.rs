@@ -106,6 +106,27 @@ async fn words_waiting_behind_a_round_that_never_ends_are_sent() {
 }
 
 #[tokio::test]
+async fn words_of_a_round_that_stalls_on_its_own_failure_are_asked_again() {
+  let room =
+    OwnRoom::new(StandInSession::new("agent-a@room", "Answered.").failing("the first words")).await;
+  let held_back = room.scratch.db().begin().await.unwrap();
+
+  held_back
+    .execute_unprepared(r#"LOCK TABLE "instruction_rounds" IN EXCLUSIVE MODE"#)
+    .await
+    .unwrap();
+  room.hear(1, "the first words").await;
+  waiting_on_lock(&room.scratch, "instruction_rounds").await;
+
+  room.watched_past_the_span().await;
+
+  until("the words asked again", || room.session.prompts().len() == 2).await;
+  assert_eq!(room.session.answered(), vec![vec![1], vec![1]]);
+  held_back.rollback().await.unwrap();
+  until("the rounds' end", || room.runner.idle()).await;
+}
+
+#[tokio::test]
 async fn words_a_stalled_round_took_and_never_sent_are_sent_once() {
   let room = OwnRoom::new(StandInSession::new("agent-a@room", "Answered.")).await;
   let held_back = room.scratch.db().begin().await.unwrap();
