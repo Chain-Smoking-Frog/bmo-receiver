@@ -561,7 +561,7 @@ async fn two_rounds_in_one_room_s_agent_are_told_apart_by_the_session_each_call_
 
 #[tokio::test]
 async fn what_was_answered_gathers_in_one_report_that_wakes_nothing() {
-  let talk = talking(answering().holding_sends(&[2, 3]), apart(), HELD, HELD).await;
+  let talk = talking(answering().holding_sends(&[2, 3, 4]), apart(), HELD, HELD).await;
 
   talk.open().await;
   talk.reaches(OPENS).await;
