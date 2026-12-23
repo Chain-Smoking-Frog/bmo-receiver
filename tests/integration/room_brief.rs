@@ -1,7 +1,8 @@
 //! A room's brief told to the session that rounds the room: the `[room-brief]` line, once to a session.
 
-use bmo_receiver::chat::{fold, generation, room_brief};
+use bmo_receiver::chat::{cache, fold, generation, room_brief};
 use bmo_receiver::roads::brief;
+use receiver_codes::SessionReason;
 use serde_json::json;
 
 use crate::integration::common::helpers::{timings, until};
@@ -18,7 +19,7 @@ async fn briefed(round: &Round, text: Option<&str>) {
 // The line a round of the room on the session would open with, recorded as its send being taken.
 async fn take(round: &Round, session: &str) -> Option<String> {
   let receiver = &round.standing.receiver;
-  let (line, owed) = room_brief::line(receiver, OWNER, session).await.unwrap()?;
+  let (line, owed) = room_brief::line(receiver, AGENT, true, OWNER, session).await.unwrap()?;
 
   room_brief::told(receiver, owed, Some(session)).await;
   Some(line)
@@ -46,7 +47,12 @@ async fn a_session_is_told_a_room_s_brief_once_and_again_when_it_changes_or_the_
 
   let line = take(&round, SESSION).await.unwrap();
 
-  assert!(line.starts_with("[room-brief]") && line.contains("\n  Goals: the first goal"), "{line}");
+  assert!(
+    line.starts_with("[room-brief]")
+      && line.contains(&OWNER.to_string())
+      && line.contains("\n  Goals: the first goal"),
+    "{line}"
+  );
   assert!(take(&round, SESSION).await.is_none(), "told once");
   assert!(take(&round, "another-session").await.is_some());
 
@@ -55,6 +61,22 @@ async fn a_session_is_told_a_room_s_brief_once_and_again_when_it_changes_or_the_
 
   round.session.now_at(Some(2));
   assert!(take(&round, SESSION).await.is_some(), "a replaced session is told again");
+}
+
+// The round is composed before the ask releases a generation or replaces the session.
+#[tokio::test]
+async fn a_session_about_to_be_opened_anew_is_told_the_brief_on_that_round() {
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+  let db = round.standing.receiver.db();
+
+  briefed(&round, Some(BRIEF)).await;
+  assert!(take(&round, SESSION).await.is_some());
+  generation::expect(db, AGENT, SESSION).await.unwrap();
+  assert!(take(&round, SESSION).await.is_some(), "a generation the agency opened");
+  generation::settle(db, AGENT, SESSION).await.unwrap();
+  assert!(take(&round, SESSION).await.is_none());
+  cache::force_reset(db, AGENT, SessionReason::Full).await.unwrap();
+  assert!(take(&round, SESSION).await.is_some(), "a replacement the round's ask makes");
 }
 
 #[tokio::test]

@@ -4,6 +4,9 @@
 use sea_orm::ConnectionTrait;
 use serde::{Deserialize, Serialize};
 
+use super::cache::{Route, reset_reason, waits_for_quiet};
+use super::generation;
+use super::instructions::{self, Notice};
 use super::output_language::generation_of;
 use crate::receiver::Receiver;
 use crate::roads::brief::brief;
@@ -35,29 +38,57 @@ pub struct Told {
   record: Record,
 }
 
-/// The line a round of the room going on `session` opens with, where the room has a brief that session and
-/// generation have not been told as it stands.
+/// The line a round of the room going on `session` of the lane `lane` opens with, where the room has a brief the
+/// session does not hold as it stands.
 pub async fn line(
   receiver: &Receiver,
+  lane: &str,
+  unified: bool,
   chat_id: i64,
   session: &str,
 ) -> Result<Option<(String, Told)>, Fault> {
-  let Some(brief) = brief(receiver.db(), chat_id).await? else {
+  let db = receiver.db();
+  let Some(brief) = brief(db, chat_id).await? else {
     return Ok(None);
   };
+  let state = receiver.units().agency.state(session).await.unwrap_or_default();
+  // A round is composed before its ask releases a generation the agency opened, or replaces the session, so
+  // what either will do is read here: the round's own send is then the fresh session's first.
+  let renewing = generation::pending(db, lane, session).await?
+    || unified && {
+      let asked = Route {
+        provider: state.provider.clone().unwrap_or_default(),
+        model: state.model.clone().unwrap_or_default(),
+        session: Some(session.to_owned()),
+        transcript: None,
+      };
+
+      reset_reason(db, lane, &asked, &state)
+        .await?
+        .is_some_and(|reason| !waits_for_quiet(reason))
+    };
   let record = Record {
-    generation: generation_of(receiver, session).await,
+    // A session about to be opened anew names its generation only once the send is taken.
+    generation: state.generation.as_i64().filter(|generation| *generation > 0 && !renewing),
     brief,
   };
-  let kept: Option<Record> = settings::get(receiver.db(), &TOLD.key(chat_id, &[session]))
+  let kept: Option<Record> = settings::get(db, &TOLD.key(chat_id, &[session]))
     .await?
     .and_then(|kept| serde_json::from_str(&kept).ok());
 
-  if kept.as_ref() == Some(&record) {
+  if !renewing && kept.as_ref() == Some(&record) {
     return Ok(None);
   }
 
-  let line = super::instructions::plain(&CHAT_ROUND.room_brief.tag, &record.brief, now_ms());
+  let line = instructions::line(&Notice {
+    id: 0,
+    text: record.brief.clone(),
+    publisher: CHAT_ROUND.room_brief.tag.clone(),
+    room: chat_id,
+    names_room: true,
+    again: false,
+    at: now_ms(),
+  });
   let told = Told {
     chat_id,
     session: session.to_owned(),

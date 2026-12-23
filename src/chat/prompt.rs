@@ -275,7 +275,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
     let scope = super::ask::scope_of(round.lane, unified, chat_id);
 
     // Each goes to the head, so the languages line stands over the brief's.
-    if let Some((line, owed)) = room_brief::line(receiver, chat_id, session).await? {
+    if let Some((line, owed)) = room_brief::line(receiver, round.lane, unified, chat_id, session).await? {
       lines.insert(0, line);
       briefed = Some(owed);
     }
