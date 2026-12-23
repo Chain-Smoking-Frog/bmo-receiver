@@ -15,6 +15,7 @@ use super::instructions::{self, Queued, TalkTakes, queue};
 use super::lane::Lane;
 use super::shape::Reading;
 use super::talk_report::{self, Sending};
+use super::talk_work;
 use crate::receiver::{Inbound, Receiver, rows};
 use crate::store::settings;
 use crate::{Fault, now_ms};
@@ -77,6 +78,8 @@ struct Apart {
   resting: bool,
   // Whether the working lane took the talk after its own lane failed it.
   fallen: bool,
+  // The `[work]` lines the talk's session was last told.
+  work: String,
 }
 
 /// What a room's talk opening came to.
@@ -146,6 +149,24 @@ impl Lanes {
       Some(apart) if !apart.resting => TalkTakes::Now,
       _ => TalkTakes::Never,
     }
+  }
+
+  /// The settings of the talk `agent` answers apart in the room, while its lane takes what is handed to it.
+  pub fn beside(&self, room: i64, agent: &str) -> Option<Setup> {
+    let (_, setup) = self.standing_in(room).filter(|(held, _)| held == agent)?;
+
+    (self.takes_rows(room, agent) != TalkTakes::Never).then_some(setup)
+  }
+
+  // Whether the `[work]` lines differ from the last the talk's session was told, which they become.
+  fn worked(&self, room: i64, lines: &str) -> bool {
+    let mut held = self.held();
+    let Some(apart) = held.rooms.get_mut(&room) else { return false };
+    let changed = apart.work != lines;
+
+    apart.work = lines.to_owned();
+
+    changed
   }
 
   /// The supervisor and settings of the room's talk, where one is on its own lane or ending from it.
@@ -224,6 +245,7 @@ impl Lanes {
         closing: false,
         resting: false,
         fallen: false,
+        work: String::new(),
       },
     );
 
@@ -701,6 +723,26 @@ async fn lines_after(receiver: &Receiver, room: i64, after: Option<i64>) -> Resu
 
 /// The note the talk's session of the room is owed with the send its start answered `resumed` for.
 pub async fn note(receiver: &Receiver, room: i64, resumed: bool) -> Result<Option<String>, Fault> {
+  let talk = told_of_the_talk(receiver, room, resumed).await?;
+  let Some((agent, setup)) = receiver.talk_lanes().standing_in(room) else {
+    return Ok(talk);
+  };
+
+  if !setup.exchange {
+    return Ok(talk);
+  }
+
+  // Told with the note whatever it says, and otherwise only where it changed.
+  let work = talk_work::lines(receiver, room, &agent).await?;
+  let changed = receiver.talk_lanes().worked(room, &work);
+
+  Ok(match talk {
+    Some(talk) => Some(format!("{talk}\n{work}")),
+    None => changed.then_some(work),
+  })
+}
+
+async fn told_of_the_talk(receiver: &Receiver, room: i64, resumed: bool) -> Result<Option<String>, Fault> {
   let Some((owed, setup)) = receiver.talk_lanes().owed(room, resumed) else {
     return Ok(None);
   };

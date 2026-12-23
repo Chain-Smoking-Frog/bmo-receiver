@@ -210,6 +210,40 @@ impl Talking {
     self.scratch.db().execute(marked).await.unwrap();
   }
 
+  // A `say` or `speak` of the named session into the room, as its send tool asks it.
+  async fn sends(&self, session: &str, tool: &str, text: &str) -> Value {
+    let asker =
+      json!({ "room": ROOM, "agentName": AGENT, "session": session, "by": format!("chat:{ROOM}") });
+    let body = json!({ "asker": asker, "tool": tool, "input": { "text": text } });
+    let (status, answer) = post(&self.front, "/sends", body).await;
+
+    assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
+
+    answer
+  }
+
+  // How often the room holds a line with these words.
+  async fn lines_saying(&self, words: &str) -> i64 {
+    let asked = Statement::from_sql_and_values(
+      DbBackend::Postgres,
+      r#"SELECT COUNT(*) AS "lines" FROM "messages" WHERE "chat_id" = $1 AND "text" = $2"#,
+      [ROOM.into(), words.into()],
+    );
+
+    self.scratch.db().query_one(asked).await.unwrap().unwrap().try_get("", "lines").unwrap()
+  }
+
+  // The rows ever queued for either lane in the talk's room.
+  async fn ever_queued(&self) -> i64 {
+    let asked = Statement::from_sql_and_values(
+      DbBackend::Postgres,
+      r#"SELECT COUNT(*) AS "rows" FROM "instructions" WHERE "chat_id" = $1"#,
+      [ROOM.into()],
+    );
+
+    self.scratch.db().query_one(asked).await.unwrap().unwrap().try_get("", "rows").unwrap()
+  }
+
   // The rows the working session is owed that no round of its has taken, each with whether it rides.
   async fn riding(&self) -> Vec<(String, i64)> {
     let asked = Statement::from_sql_and_values(
@@ -732,4 +766,77 @@ async fn what_is_handed_over_goes_at_once_until_it_has_failed_too_often() {
   talk.reaches("work to do now").await;
 
   assert!(talk.handed("work to hold back").is_empty());
+}
+
+#[tokio::test]
+async fn what_the_working_session_says_into_the_talk_s_room_is_told_there_once_by_the_talk() {
+  let talk = talking(answering(), apart(), HELD, HELD).await;
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+
+  let answer = talk.sends(MAIN, "say", "the bench is done").await;
+
+  assert!(answer["lines"][0].as_str().unwrap().contains("not in the room yet"), "{answer}");
+  assert_eq!(talk.lines_saying("the bench is done").await, 0);
+
+  talk.pass().await;
+  talk.reaches("the bench is done").await;
+
+  assert_eq!(talk.handed("the bench is done"), [LIVE]);
+}
+
+#[tokio::test]
+async fn a_send_of_the_talk_s_session_carries_the_working_state_where_it_changed() {
+  let talk = talking(answering(), apart(), HELD, HELD).await;
+  let agency = &talk.front.standing.agency;
+
+  talk.open().await;
+  talk.reaches("[work] now: idle").await;
+  talk.rests().await;
+
+  let job = json!({ "id": 7, "roleName": "coder", "itemId": 12 });
+
+  agency.running.lock().unwrap().push(serde_json::from_value(job).unwrap());
+  talk.part(1, "how is it going").await;
+  talk.reaches("job 7 as coder on item 12").await;
+  talk.rests().await;
+  talk.part(2, "and now").await;
+  talk.reaches("and now").await;
+  talk.rests().await;
+
+  assert_eq!(talk.handed("job 7 as coder"), [LIVE], "unchanged, it is not told again");
+  assert!(
+    talk.handed("[work]").iter().all(|session| session == LIVE),
+    "nothing asks the working session"
+  );
+}
+
+#[tokio::test]
+async fn with_no_exchange_nothing_is_queued_and_the_working_session_s_speech_goes_out_written() {
+  let settings = json!({ "liveAnswer": "separate", "liveExchange": false });
+  let talk = talking(answering(), settings, SOON, HELD).await;
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  talk.part(1, "start the bench").await;
+  talk.reaches("start the bench").await;
+  talk.rests().await;
+
+  talk.written(ROOM, 2, "typed work").await;
+  until("the working session's send", || !talk.handed("typed work").is_empty()).await;
+  talk.sends(MAIN, "speak", "the result is in").await;
+  talk.rests().await;
+
+  assert_eq!(talk.lines_saying("the result is in").await, 1);
+  talk.close().await;
+
+  let receiver = talk.front.receiver();
+
+  until("the talk gone", || !receiver.talk_lanes().stands(ROOM)).await;
+
+  assert_eq!(talk.ever_queued().await, 0);
+  assert!(talk.handed("[work]").is_empty());
 }

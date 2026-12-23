@@ -36,6 +36,7 @@ use crate::chat::owner_order;
 use crate::chat::quiet_round;
 use crate::chat::relays::{self, Relay};
 use crate::chat::spoken;
+use crate::chat::talk_handdown;
 use crate::form::outgoing;
 use crate::receiver::Receiver;
 use crate::verbs::room_files::Asking;
@@ -159,7 +160,7 @@ fn in_voice_language(languages: OutputLanguages, act: &Act) -> Result<(), String
 // One act holding words, asked by the agent's own round for a room its words go straight into: its send built as
 // the tool asked it, and put into the room through the round's own gates, which carry everything that follows the
 // room's answer going out (docs/messages.md, 「What an agent can send back」). The lines the room is answered with.
-async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String> {
+async fn said(receiver: &Receiver, asked: &Asked, silent: bool) -> Result<Vec<String>, String> {
   let Asked { asker, act } = asked;
   let chat = asker.room.ok_or_else(|| NO_ROOM.to_owned())?;
   let agent = asker
@@ -190,7 +191,10 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
       None,
       input.reply_to,
       input.via.clone().or_else(|| asker.via.clone()),
-      Some(spoken::said_aloud(receiver, agent, input, languages.voice).await?),
+      match silent {
+        true => None,
+        false => Some(spoken::said_aloud(receiver, agent, input, languages.voice).await?),
+      },
       vec![],
     ),
     Act::Voice(input) => {
@@ -306,6 +310,33 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
   Ok(lines)
 }
 
+// The words of an act the talk's session tells in the working session's place.
+fn words_to_tell(act: &Act) -> Option<(&'static str, &str)> {
+  match act {
+    Act::Say(input) => Some(("say", &input.text)),
+    Act::Speak(input) => Some(("speak", &input.text)),
+    _ => None,
+  }
+}
+
+// The talk's session told of a picture or a file that went into its room; the send stands whether or not it is.
+async fn tell_sent(receiver: &Receiver, asked: &Asked) {
+  let (what, words) = match &asked.act {
+    Act::Photo(input) => ("a picture", input.caption.as_deref()),
+    Act::File(input) => ("a file", input.caption.as_deref()),
+    Act::Voice(input) => ("a voice note", input.said.as_deref().or(input.caption.as_deref())),
+    _ => return,
+  };
+  let Some((room, agent)) = asked.asker.room.zip(asked.asker.agent_name.as_deref()) else {
+    return;
+  };
+
+  if let Err(why) = talk_handdown::sent(receiver, room, agent.trim(), what, words.unwrap_or_default()).await
+  {
+    eprintln!("chat {room}: the talk's session was not told of {what} sent there: {}", why.detail);
+  }
+}
+
 // Whether the words of the asker's own round go straight into the room the act names: the room its round works
 // in, or any room the asker's own agent answers. Only another supervisor's room is handed.
 async fn goes_direct(receiver: &Receiver, asked: &Asked) -> bool {
@@ -392,6 +423,20 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
     return answered(json!({ "lines": [], "refusal": refusal }));
   }
 
+  // A room a live talk stands in is spoken in by the talk's session: with the exchange on the working session's
+  // words are that session's to tell, and with it off they go out written.
+  let beside = talk_handdown::beside(&receiver, &asked.asker);
+
+  if beside.is_some_and(|setup| setup.exchange)
+    && let Some((how, words)) = words_to_tell(&asked.act)
+    && let Some((room, agent)) = asked.asker.room.zip(asked.asker.agent_name.as_deref())
+  {
+    return answered(match talk_handdown::handed_down(&receiver, room, agent.trim(), how, words).await {
+      Ok(line) => json!({ "lines": [line] }),
+      Err(why) => json!({ "lines": [], "refusal": why.detail }),
+    });
+  }
+
   let own_round = handed::own_round(&receiver, &asked.asker);
 
   // A supervisor's own line to its room is its answer; anything else it sends there is sent with its tools.
@@ -409,8 +454,16 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   }
 
   if own_round && asked.act.holds_words() && goes_direct(&receiver, &asked).await {
-    return answered(match said(&receiver, &asked).await {
-      Ok(lines) => json!({ "lines": lines }),
+    let silent = beside.is_some_and(|setup| !setup.exchange);
+
+    return answered(match said(&receiver, &asked, silent).await {
+      Ok(lines) => {
+        if beside.is_some_and(|setup| setup.exchange) {
+          tell_sent(&receiver, &asked).await;
+        }
+
+        json!({ "lines": lines })
+      }
       Err(why) => json!({ "lines": [], "refusal": why }),
     });
   }

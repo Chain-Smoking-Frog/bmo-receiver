@@ -45,6 +45,9 @@ makes it a number.
 - **`voice_claim`**: the voice of a live talk's speaker who says it is theirs, saved by the `message` they said it in,
   with an optional `name` and `chat` (the round's own where absent). It is asked of the claim's own route, not of
   `POST /sends` (`docs/messages.md`, 「Claiming a voice」).
+- **`talk_report`**: asked work, a correction or a cancel a live talk's own session hands the working session, with
+  its `kind` (`ask`, `correction` or `cancel`), `content` and an optional `chat`. It is asked of its own route
+  (`docs/messages.md`, 「The live talk」).
 - **`react`**: an emoji reaction on a message, or none to clear it.
 - **`pin`**: a message pinned, or unpinned.
 - **`sticker`**: one of the deployment's stickers, picked by its emoji, with an optional `replyTo` naming the
@@ -60,7 +63,7 @@ and an entry that road cannot carry is refused at the call and sends nothing.
 - **The tool runs its own executable,** as every placed tool does. It reads the line from the call's session
   record (the run its place names, or the run's own variables). The record's place is its `place` where it names one, else its `labels.place`, which is
   where the tool host's record carries it; the line's variables are then read off that place's `run.json`.
-- **Every entry but `voice_claim` asks the receiver for the send:** `POST /sends` with the entry's name as `tool`, its arguments as
+- **Every entry but `voice_claim` and `talk_report` asks the receiver for the send:** `POST /sends` with the entry's name as `tool`, its arguments as
   `input`, and the asker (the room, the road the round names for it, the round's agent, the moment the round took its
   words as `began`, the chat that set it off as `by`, and whether a job asks). Where that agent's round is working
   in the room that set it off and the act holds no words, the receiver carries the act as that agent, on its own
@@ -79,7 +82,7 @@ and an entry that road cannot carry is refused at the call and sends nothing.
   call's `BMO_DATA_DIR`, the variable every session the agency issues carries; the receiver's token is never a
   session variable. Each call goes under the agency's key, `env/identity/agency.token` of that data root, and once
   more under the token where no key stands or the receiver refuses it. The tool reaches no other unit.
-- **A send's room is the one the call names;** a call naming none is refused, a `voice_claim` alone taking the
+- **A send's room is the one the call names;** a call naming none is refused, a `voice_claim` or a `talk_report` alone taking the
   round's own. Its road is the round's own
   for the round's own room alone (a call addressed to another room goes out on that room's own road), and its
   sender is the round's agent, who sends only where it answers the room and its role gives sending.
@@ -100,7 +103,7 @@ and an entry that road cannot carry is refused at the call and sends nothing.
 - **What the tool fills.** The run name, the room the round answers, the road it answers on and who set a send off
   are never typed by the agent: each call reads them for itself.
   - No send has a default room: every send's entry names its room with `chat`, the round's own included, and
-    `voice_claim` alone takes the round's own where it names none. The room the
+    `voice_claim` and `talk_report` alone take the round's own where it names none. The room the
     round answers is told to the agent and never filled in for it.
 - **When it is read.** Every call reads the context afresh, never once when the tool starts.
 - **Outside a round.** A call made while no run is going (a person typing in the pane, a keepalive touch) reads no

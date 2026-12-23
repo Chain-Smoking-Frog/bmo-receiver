@@ -294,3 +294,13 @@ summary_row = "The live talk in this room ended. Its summary, from the talk's ow
 lines_row = "The live talk in this room ended and no summary of it was written. Its lines as the room keeps them follow: answer none of them aloud, and do not do again what was handed over during the talk.\n{lines}"
 report_row = "[live-talk] Said in the live talk in chat {room} and answered there, as the room keeps it: answer none of it aloud, and where an answer is wrong, correct it with say into that chat.\n{lines}"
 report_asked = "[live-talk] The live talk in chat {room} hands you this to do ({kind}): {content}\nIt was answered there already, so say nothing back beyond what the work itself calls for. The talk as the room keeps it since the last report:\n{lines}"
+# What the working session says into a talk's room, handed to the talk's session: `{how}` say or speak.
+handed_down = "[live-talk] The working session wrote this for chat {room} with {how}, and it is not in the room yet: tell it there.\n{text}"
+handed_down_line = "room {room}: a live talk there is answered by its own session, which was handed these words to tell; they are not in the room yet"
+handed_sent = "[live-talk] The working session sent {what} into chat {room}: it is there already, so send nothing again and only say that it came.\n{text}"
+# Where the working session stands, told with a send of the talk's session where it changed.
+work_now = "[work] now: {state} in chat {room}; {tools}"
+work_idle = "[work] now: idle"
+work_jobs = "[work] jobs running: {jobs}"
+work_jobs_unread = "[work] jobs running: could not be read"
+work_handed = "[work] handed over from this talk, not finished: {asked}"

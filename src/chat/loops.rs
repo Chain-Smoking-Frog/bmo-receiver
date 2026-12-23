@@ -169,6 +169,15 @@ impl Default for Loops {
 }
 
 impl Loops {
+  /// The room the lane's send that moved last works in and what it does there, none where the lane is at rest.
+  pub fn doing_of(&self, lane: &str) -> Option<(i64, Doing)> {
+    let held = self.held();
+    let running = held.lanes.get(lane)?;
+    let last = running.sends.values().max_by_key(|send| send.moved)?;
+
+    Some((last.chat_id, running.doing()))
+  }
+
   fn held(&self) -> MutexGuard<'_, Held> {
     self.held.lock().unwrap_or_else(PoisonError::into_inner)
   }

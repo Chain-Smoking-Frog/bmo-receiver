@@ -169,9 +169,15 @@ pub async fn report(
       fill_marks(&policy.report_row, &[("room", &chat), ("lines", &rendered)])
     }
   };
+  let asked = match sending {
+    Sending::Now(handed) => Some(format!("{}: {}", handed.kind, handed.content)),
+    Sending::Gather | Sending::End(_) => None,
+  };
   let queued = Queued {
     publisher: Some(&policy.tag),
     rides_session: matches!(sending, Sending::Gather),
+    // What is asked, kept short for the talk's `[work]` line until a round has done with the row.
+    summary: asked.as_deref(),
     ..Queued::default()
   };
   let row = queue(db, agent, room, &text, &queued).await?;

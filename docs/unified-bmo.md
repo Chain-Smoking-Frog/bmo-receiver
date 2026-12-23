@@ -441,6 +441,18 @@ at those moments and tells the brain of a fold it asks of the session itself.
   session」).
 - **A person speaking in the room is another matter:** the agent answers there as it answers anywhere.
 
+## A live talk answered apart
+
+- **A talk the supervisor answers `separate` has a third kind of lane:** a session started with the `live-talk` scope
+  and the room's id, whose id and lane key are `<supervisor>@live-<room>`, beside the lane the room's rounds go on
+  otherwise, the working lane. The agency keeps the session past the talk and resumes it or opens it anew.
+- **The talk's words go to the talk's lane,** typed words among them where the exchange is on; job notices, other
+  rooms' words and, with the exchange off, typed words stay on the working lane.
+- **Two lanes stand in one room, so a call names its session,** and a round's permissions are read by it.
+- **The talk's lane takes no replacement, handoff, forced reset or cache warming.** A talk left by its web is held
+  for the grace time, a silent one gives the room back after the idle time (`policy/chat-round.toml`, `live_lane`),
+  and a talk's session that fails twice leaves the talk to the working lane.
+
 ## A room with a program of its own
 
 - **A room may keep a program of its own** (`docs/api.md`, 「Rooms」, `PUT /rooms/{roomId}/own-program`). Every

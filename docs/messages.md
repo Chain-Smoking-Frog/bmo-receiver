@@ -218,6 +218,31 @@ talk」).
   rather than at its next step (agency's `docs/agent-control.md`, 「Words that arrive while a send is working」).
 - **A part no send read is answered after a restart** as any unread words are. Its sound leads up to no later words.
 
+### Who answers
+
+The supervisor's `liveAnswer` picks it: `separate`, also where it says nothing, a session of the talk's own on a lane
+of its own (`docs/unified-bmo.md`, 「A live talk answered apart」); `working`, the session that answers the room
+otherwise. A row carrying no setting is answered by the working session.
+
+### What passes between the talk and the working session
+
+With `liveExchange` on, also where it says nothing, what passes is kept as instruction rows addressed to one of the two
+lanes, so it waits out a long call or a restart and is never let go for failing. Neither session asks the other.
+
+- **What was said and answered** gathers from the room's record into one row the working session's next round reads,
+  waking nothing until the talk ends.
+- **Asked work, a correction or a cancel** the talk's session hands over with `bmo/talk_report` after it answered. It
+  goes at once, into a round the working session is in wherever that round works.
+- **The working session's `say` and `speak` into the talk's room** are handed to the talk's session to tell. A picture,
+  a file or a voice note goes out, and the talk's session is told it did.
+- **Where the working session stands** rides the talk session's sends as `[work]` lines where it changed: what it does,
+  the jobs running and what was handed over and not done. The receiver writes them from what it holds.
+- **The talk's end** hands the working session one row: the talk session's summary, or the talk's lines where there is
+  none.
+
+With `liveExchange` off nothing passes either way: `talk_report` is refused, no row is written, and what the working
+session says into the room goes out written, `speak` among it.
+
 ## Who spoke
 
 - **A talk is named by its room and the moment it began,** so the voice engine tells who spoke and holds an

@@ -50,6 +50,20 @@ pub struct LiveLane {
   pub lines_row: String,
   pub report_row: String,
   pub report_asked: String,
+  /// `{room}` the chat, `{how}` the send and `{text}` its words.
+  pub handed_down: String,
+  /// `{room}` the chat.
+  pub handed_down_line: String,
+  /// `{room}` the chat, `{what}` what was sent and `{text}` its caption.
+  pub handed_sent: String,
+  /// `{state}`, `{room}` and `{tools}` of the working session's send.
+  pub work_now: String,
+  pub work_idle: String,
+  /// `{jobs}` the running jobs.
+  pub work_jobs: String,
+  pub work_jobs_unread: String,
+  /// `{asked}` what the talk handed over.
+  pub work_handed: String,
 }
 
 /// What the `brief` tool answers with: the briefing the engine took for a message, a full reading the line
