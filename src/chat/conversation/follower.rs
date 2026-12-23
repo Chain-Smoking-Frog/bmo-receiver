@@ -116,7 +116,7 @@ impl Follower {
     // round holding another person's words answers as nobody's own. A push that never goes in leaves the record
     // closed for that round (docs/api.md, 「Supervisors」).
     let lines = conversations.lines_of_any(&messages).await;
-    let relayed = crate::chat::instructions::relayed(conversations.0.receiver.db(), &ids).await;
+    let relayed = crate::chat::instructions::relayed(conversations.0.receiver.db(), chat_id, &ids).await;
 
     conversations.join_answering(chat_id, &lines, relayed);
 
@@ -194,7 +194,7 @@ impl Follower {
         .unwrap_or_default()
     };
 
-    crate::chat::instructions::relayed(self.conversations.0.receiver.db(), &own).await
+    crate::chat::instructions::relayed(self.conversations.0.receiver.db(), self.chat_id, &own).await
   }
 
   /// The session carrying the round now, as the agency named its run: the rows its prompt holds written as

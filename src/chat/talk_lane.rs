@@ -11,7 +11,7 @@ use receiver_policy::fill_marks;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::instructions::{self, Queued, queue};
+use super::instructions::{self, Queued, TalkTakes, queue};
 use super::lane::Lane;
 use super::shape::Reading;
 use super::talk_report::{self, Sending};
@@ -137,6 +137,15 @@ impl Lanes {
   /// Held while a room's report is written.
   pub async fn reporting(&self) -> tokio::sync::MutexGuard<'_, ()> {
     self.reporting.lock().await
+  }
+
+  /// How the room's talk takes a row addressed to its lane.
+  pub fn takes_rows(&self, room: i64, agent: &str) -> TalkTakes {
+    match self.held().rooms.get(&room).filter(|apart| apart.agent == agent && !apart.fallen) {
+      Some(apart) if apart.closing && !apart.resting => TalkTakes::Later,
+      Some(apart) if !apart.resting => TalkTakes::Now,
+      _ => TalkTakes::Never,
+    }
   }
 
   /// The supervisor and settings of the room's talk, where one is on its own lane or ending from it.
@@ -557,6 +566,9 @@ async fn wind_down(receiver: &Receiver, room: i64, agent: &str, ending: Ending) 
 
   let lanes = receiver.talk_lanes();
 
+  // The words the talk did not read, which nothing reports as answered there.
+  let handed_on;
+
   {
     let _routing = lanes.routing().await;
 
@@ -567,6 +579,7 @@ async fn wind_down(receiver: &Receiver, room: i64, agent: &str, ending: Ending) 
 
     let unread = talking.drain(room).await;
 
+    handed_on = unread.iter().map(|(word, _)| word.message_id).collect::<Vec<_>>();
     runner.hand_to(agent, room, unread).await;
 
     // What was waiting for the talk's lane is the working lane's from here.
@@ -583,22 +596,21 @@ async fn wind_down(receiver: &Receiver, room: i64, agent: &str, ending: Ending) 
     }
   }
 
+  // The working session answered what a fallen talk had left, and what the talk answered before has gathered.
+  let tells = ending.setup.exchange && !ending.fallen;
+
   // A talk too short to sum up leaves only what was said of it to report.
-  if ending.setup.exchange
+  if tells
     && ending.parts < policy().summary_parts
-    && let Err(why) = talk_report::report(receiver, room, agent, Sending::End).await
+    && let Err(why) = talk_report::report(receiver, room, agent, Sending::End(&handed_on)).await
   {
     eprintln!("chat {room}: the talk was not reported to {agent}'s working session: {}", why.detail);
   }
 
-  if ending.setup.exchange && ending.parts >= policy().summary_parts {
-    // The session of a talk that fell to the working lane has nothing to say of it.
-    let summary = match ending.fallen {
-      true => None,
-      false => talking.talk_summary(room, &policy().summary_ask).await,
-    };
+  if tells && ending.parts >= policy().summary_parts {
+    let summary = talking.talk_summary(room, &policy().summary_ask).await;
 
-    if let Err(why) = handed_over(receiver, room, agent, ending.first, summary).await {
+    if let Err(why) = handed_over(receiver, room, agent, ending.first, summary, &handed_on).await {
       eprintln!("chat {room}: the talk was not handed to {agent}'s working session: {}", why.detail);
     }
   }
@@ -641,6 +653,7 @@ async fn handed_over(
   agent: &str,
   first: Option<i64>,
   summary: Option<String>,
+  left_out: &[i64],
 ) -> Result<(), Fault> {
   // The one row of a talk's end carries what had gathered to be reported.
   talk_report::dropped(receiver, room).await?;
@@ -648,7 +661,11 @@ async fn handed_over(
   let text = match summary {
     Some(summary) => fill_marks(&policy().summary_row, &[("summary", &summary)]),
     None => {
-      let lines = lines_after(receiver, room, first).await?;
+      let mut said = since(receiver, room, first).await?;
+
+      said.retain(|line| !left_out.contains(&line.message_id));
+
+      let lines = Reading { receiver }.lines(&said).await?;
 
       fill_marks(&policy().lines_row, &[("lines", &lines.join("\n"))])
     }
@@ -735,9 +752,9 @@ pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
     instructions::to_the_room(receiver.db(), &left.agent, room).await?;
 
     if left.exchange && said >= policy().summary_parts as usize {
-      handed_over(receiver, room, &left.agent, left.first, None).await?;
+      handed_over(receiver, room, &left.agent, left.first, None, &[]).await?;
     } else if left.exchange {
-      talk_report::report(receiver, room, &left.agent, Sending::End).await?;
+      talk_report::report(receiver, room, &left.agent, Sending::End(&[])).await?;
     }
 
     stamped(receiver, room).await?;

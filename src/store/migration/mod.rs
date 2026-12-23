@@ -118,6 +118,7 @@ pub const LIVE_PARTS: &str = m20261223_000094_live_parts::NAME;
 pub const FOLDED_ECHOES: &str = m20261223_000095_folded_echoes::NAME;
 /// The migration that says of the lines sent before their files were kept that the file cannot arrive.
 pub const UNKEPT_FILES: &str = m20261223_000096_unkept_files::NAME;
+pub const INSTRUCTION_LANE: &str = m20261224_000097_instruction_lane::NAME;
 /// The migration that keeps what a message that did not go is sent again from.
 pub const RESENDS: &str = m20261222_000093_resends::NAME;
 

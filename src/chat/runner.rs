@@ -110,6 +110,11 @@ impl Runner {
     Some(self.of(&Lane::live(agent, room).key()))
   }
 
+  /// How the room's talk takes a row addressed to its lane.
+  pub(super) fn talk_takes_rows(&self, agent: &str, chat_id: i64) -> super::instructions::TalkTakes {
+    self.0.receiver.talk_lanes().takes_rows(chat_id, agent)
+  }
+
   /// A lane's conversations by its key, where they stand already.
   pub fn standing(&self, lane: &str) -> Option<Conversations> {
     self.0.standing.lock().unwrap_or_else(PoisonError::into_inner).get(lane).cloned()

@@ -46,6 +46,16 @@ pub trait Rooms: Send + Sync {
   /// Whether the agent's conversation already stands in the room on that lane, so a row for it wakes nothing cold.
   fn is_active(&self, agent: &str, lane: Addressed, chat_id: i64) -> bool;
 
+  /// Whether any conversation of the agent's main lane stands, one of which may hold a row of another room's.
+  fn holds_any(&self, _agent: &str) -> bool {
+    false
+  }
+
+  /// How the room's talk takes a row addressed to its lane.
+  fn talk_takes(&self, _agent: &str, _chat_id: i64) -> TalkTakes {
+    TalkTakes::Now
+  }
+
   /// The room a round of the agent's one session works in now, where that is not `chat_id`.
   fn working_elsewhere(&self, _agent: &str, _chat_id: i64) -> Option<i64> {
     None
@@ -82,6 +92,14 @@ impl Rooms for Runner {
     self.lanes(agent).iter().any(|conversations| {
       conversations.live_room().is_some() == (lane == Addressed::Live) && conversations.is_active(chat_id)
     })
+  }
+
+  fn holds_any(&self, agent: &str) -> bool {
+    self.standing(agent).is_some_and(|main| main.holds_a_conversation())
+  }
+
+  fn talk_takes(&self, agent: &str, chat_id: i64) -> TalkTakes {
+    self.talk_takes_rows(agent, chat_id)
   }
 
   fn working_elsewhere(&self, agent: &str, chat_id: i64) -> Option<i64> {
@@ -127,6 +145,17 @@ fn read_event(text: &str) -> Option<SituationEvent> {
     }
     _ => None,
   }
+}
+
+/// How the talk of a room takes a row addressed to its lane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TalkTakes {
+  /// Its lane answers the talk.
+  Now,
+  /// Its web let it go and may be back: the row waits.
+  Later,
+  /// No talk of the agent's is answered on a lane of its own there: the row is the room's lane's.
+  Never,
 }
 
 /// The lane a row is addressed to.
@@ -209,6 +238,7 @@ struct Row {
   lane: Addressed,
   // Whether it is one the talk and the working session pass each other.
   exchanged: bool,
+  failures: i64,
 }
 
 impl Row {
@@ -225,7 +255,7 @@ async fn pending(db: &DatabaseConnection) -> Result<Vec<Row>, Fault> {
   let rows = all(
     db,
     r#"SELECT "id", "agent", "chat_id", "text", "restarts", "sort", "via", "events", "rides", "ride_until", "cause",
-         "lane", "publisher"
+         "lane", "publisher", "failures"
        FROM "instructions" WHERE "delivered_at" IS NULL AND "handed_at" IS NULL ORDER BY "id""#,
     vec![],
   )
@@ -256,6 +286,7 @@ async fn pending(db: &DatabaseConnection) -> Result<Vec<Row>, Fault> {
       lane: Addressed::of_word(row.try_get::<Option<String>>("", "lane")?.as_deref()),
       exchanged: row.try_get::<Option<String>>("", "publisher")?.as_deref()
         == Some(CHAT_ROUND.live_lane.tag.as_str()),
+      failures: row.try_get("", "failures")?,
     });
   }
 
@@ -443,20 +474,25 @@ fn numbered(from: usize, ids: &[i64]) -> String {
 /// Whether any of the rows `ids` is an answer relayed out of another room (`RELAY_SORT`): words that came across
 /// from another room, which a round never answers as one person's own (docs/api.md, 「Supervisors」). A row that
 /// cannot be read counts as one, since what the answer stands for is whether to open a person's own data.
-pub async fn relayed(db: &DatabaseConnection, ids: &[i64]) -> bool {
+pub async fn relayed(db: &DatabaseConnection, chat_id: i64, ids: &[i64]) -> bool {
   if ids.is_empty() {
     return false;
   }
 
-  let mut values = vec![super::relays::RELAY_SORT.into()];
+  let mut values = vec![
+    super::relays::RELAY_SORT.into(),
+    CHAT_ROUND.live_lane.tag.as_str().into(),
+    chat_id.into(),
+  ];
 
   values.extend(ids.iter().map(|id| Value::from(*id)));
 
   match one(
     db,
     &format!(
-      r#"SELECT "id" FROM "instructions" WHERE "sort" = $1 AND "id" IN ({}) LIMIT 1"#,
-      numbered(1, ids)
+      r#"SELECT "id" FROM "instructions"
+         WHERE ("sort" = $1 OR ("publisher" = $2 AND "chat_id" <> $3)) AND "id" IN ({}) LIMIT 1"#,
+      numbered(3, ids)
     ),
     values,
   )
@@ -758,14 +794,40 @@ pub async fn deliver_pending(
       continue;
     }
 
+    let mut row = row;
+
+    if row.lane == Addressed::Live {
+      match rooms.talk_takes(&row.agent, row.chat_id) {
+        TalkTakes::Now => {}
+        TalkTakes::Later => continue,
+        TalkTakes::Never => {
+          to_the_room(db, &row.agent, row.chat_id).await?;
+          row.lane = Addressed::Room;
+        }
+      }
+    }
+
     // What the two sessions pass each other goes into a round the one session already works in, in any room.
-    let chat_id =
-      match row.exchanged && row.lane == Addressed::Room && unified_session(receiver, &row.agent).await {
-        true => rooms.working_elsewhere(&row.agent, row.chat_id).unwrap_or(row.chat_id),
-        false => row.chat_id,
-      };
+    let chat_id = match row.exchanged
+      && row.lane == Addressed::Room
+      && unified_session(receiver, &row.agent).await
+      && lane_of(receiver, &row.agent, row.chat_id).await.own_room().is_none()
+    {
+      true => rooms.working_elsewhere(&row.agent, row.chat_id).unwrap_or(row.chat_id),
+      false => row.chat_id,
+    };
     let cold = !rooms.is_active(&row.agent, row.lane, chat_id);
-    let interrupted = row.restarts > 0;
+    // A row never let go for failing is paced once it has failed as often as another is let go at, rather than
+    // handed again the moment each failed round gives it back.
+    let spent = row.failures >= CHAT_ROUND.instructions.failure_limit;
+    let interrupted = row.restarts > 0 && !spent;
+    // What the two sessions pass each other to be acted on goes at once.
+    let urgent = row.exchanged && row.rides.is_none() && !spent;
+
+    if spent && now_ms - *last_cold_wake < gap_ms {
+      held = true;
+      continue;
+    }
 
     // Housekeeping never wakes a session past its cache lifetime: it waits for a round something else opens. A
     // room reply opens its round there all the same, the round replacing the session; one a round already held or
@@ -778,12 +840,12 @@ pub async fn deliver_pending(
       continue;
     }
 
-    if cold && !interrupted && now_ms - *last_cold_wake < gap_ms {
+    if cold && !interrupted && !urgent && now_ms - *last_cold_wake < gap_ms {
       held = true;
       continue;
     }
 
-    if cold && !interrupted {
+    if spent || (cold && !interrupted) {
       *last_cold_wake = now_ms;
     }
 
@@ -919,7 +981,7 @@ pub async fn give_back(
 pub async fn reconcile(db: &DatabaseConnection, rooms: &dyn Rooms) -> Result<Vec<i64>, Fault> {
   let rows = all(
     db,
-    r#"SELECT "id", "agent", "chat_id", "lane" FROM "instructions"
+    r#"SELECT "id", "agent", "chat_id", "lane", "publisher" FROM "instructions"
        WHERE "handed_at" IS NOT NULL AND "delivered_at" IS NULL AND "rides" <> 2 ORDER BY "id""#,
     vec![],
   )
@@ -933,7 +995,13 @@ pub async fn reconcile(db: &DatabaseConnection, rooms: &dyn Rooms) -> Result<Vec
 
     let lane = Addressed::of_word(row.try_get::<Option<String>>("", "lane")?.as_deref());
 
-    if rooms.is_active(&agent, lane, chat_id) {
+    // What the two sessions pass each other may be held by a round of another room.
+    let elsewhere = lane == Addressed::Room
+      && row.try_get::<Option<String>>("", "publisher")?.as_deref()
+        == Some(CHAT_ROUND.live_lane.tag.as_str())
+      && rooms.holds_any(&agent);
+
+    if elsewhere || rooms.is_active(&agent, lane, chat_id) {
       continue;
     }
 
@@ -1186,6 +1254,14 @@ impl Rooms for Holding<'_> {
 
   fn is_active(&self, agent: &str, lane: Addressed, chat_id: i64) -> bool {
     self.rooms.is_active(agent, lane, chat_id)
+  }
+
+  fn holds_any(&self, agent: &str) -> bool {
+    self.rooms.holds_any(agent)
+  }
+
+  fn talk_takes(&self, agent: &str, chat_id: i64) -> TalkTakes {
+    self.rooms.talk_takes(agent, chat_id)
   }
 
   fn working_elsewhere(&self, agent: &str, chat_id: i64) -> Option<i64> {

@@ -311,6 +311,20 @@ async fn a_talk_s_session_that_fails_twice_leaves_the_words_to_the_working_sessi
   talk.rests().await;
 
   assert_eq!(talk.handed("said after it fell"), [MAIN]);
+
+  // A row addressed to the lane of a talk that fell is the working session's.
+  let row = Queued {
+    lane: Addressed::Live,
+    ..Queued::default()
+  };
+
+  instructions::queue(talk.scratch.db(), AGENT, ROOM, "a result nobody there takes", &row)
+    .await
+    .unwrap();
+  talk.pass().await;
+  talk.reaches("a result nobody there takes").await;
+
+  assert_eq!(talk.handed("a result nobody there takes"), [MAIN]);
 }
 
 #[tokio::test]
@@ -566,6 +580,15 @@ async fn a_cancel_handed_over_joins_the_round_working_in_another_room_without_cu
 
   assert_eq!(talk.handed("drop the bench"), [MAIN]);
   assert_eq!(*talk.front.standing.agency.pushed_now.lock().unwrap(), [false]);
+
+  // Another room's words stand in that round, so it is nobody's own.
+  assert!(talk.runner.answering(AGENT).iter().any(|round| round.brought_in));
+
+  // Held by that round, it is not taken for one no conversation holds.
+  instructions::reconcile(talk.scratch.db(), &talk.runner).await.unwrap();
+  talk.pass().await;
+
+  assert_eq!(talk.handed("drop the bench"), [MAIN]);
 
   talk.session.let_go();
   talk.session.let_go();

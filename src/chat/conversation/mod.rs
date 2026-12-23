@@ -984,6 +984,10 @@ impl Conversations {
     self.state().active.values().any(|conv| conv.has_round())
   }
 
+  pub fn holds_a_conversation(&self) -> bool {
+    !self.state().active.is_empty()
+  }
+
   /// A room a round of the lane works in now, any one of them.
   pub fn working_room(&self) -> Option<i64> {
     self

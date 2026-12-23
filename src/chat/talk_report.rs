@@ -12,7 +12,7 @@ use super::instructions::{Queued, queue, why};
 use super::shape::Reading;
 use crate::receiver::{Inbound, Receiver, rows};
 use crate::store::settings;
-use crate::{Fault, now_ms, one};
+use crate::{Fault, now_ms, one, run};
 
 // What a room's report is kept under.
 const KEPT: &str = "talk_report:";
@@ -31,8 +31,8 @@ pub enum Sending<'a> {
   Gather,
   /// Everything said so far, at once, with what is handed over.
   Now(Handed<'a>),
-  /// What is left as the talk ends, opening one round.
-  End,
+  /// What is left as the talk ends, opening one round; the words named were handed on unanswered.
+  End(&'a [i64]),
 }
 
 // Where the room's report stands: the row gathering it, the line its lines start after and the last line in it,
@@ -72,7 +72,19 @@ pub async fn begin(receiver: &Receiver, room: i64, after: Option<i64>) -> Result
   keep(receiver.db(), room, &fresh).await
 }
 
-// The gathering row taken back to be written again, where no round has taken it.
+// Whether no round has taken the row yet.
+async fn waits(db: &DatabaseConnection, row: i64) -> Result<bool, Fault> {
+  let found = one(
+    db,
+    r#"SELECT "id" FROM "instructions" WHERE "id" = $1 AND "handed_at" IS NULL AND "delivered_at" IS NULL"#,
+    vec![row.into()],
+  )
+  .await?;
+
+  Ok(found.is_some())
+}
+
+// The gathering row let go, where no round has taken it.
 async fn taken_back(db: &DatabaseConnection, row: i64) -> Result<bool, Fault> {
   let taken = one(
     db,
@@ -106,12 +118,13 @@ pub async fn report(
   let _writing = receiver.talk_lanes().reporting().await;
   let db = receiver.db();
   let kept = gathered(db, room).await?;
-  // A gathering row no round has taken is written again with what came since.
+  // A gathering row no round has taken is written again with what came since, and let go only once the new one
+  // stands, so a write that fails loses no line.
   let pending = match kept.row {
-    Some(row) => taken_back(db, row).await?,
-    None => false,
+    Some(row) => waits(db, row).await?.then_some(row),
+    None => None,
   };
-  let from = if pending { kept.from } else { kept.to };
+  let from = if pending.is_some() { kept.from } else { kept.to };
   let mut lines = since(receiver, room, from).await?;
   let own = rows::agent_message_ids(db, room, &lines).await?;
 
@@ -122,10 +135,14 @@ pub async fn report(
     lines.truncate(answered.map_or(0, |last| last + 1));
   }
 
+  if let Sending::End(handed_on) = sending {
+    lines.retain(|line| !handed_on.contains(&line.message_id));
+  }
+
   let said = lines.iter().any(|line| !own.contains(&line.message_id));
 
   // A row taken back stands for lines already read, so it is written again whatever came since.
-  if !said && !pending && !matches!(sending, Sending::Now(_)) {
+  if !said && pending.is_none() && !matches!(sending, Sending::Now(_)) {
     return Ok(());
   }
 
@@ -143,7 +160,7 @@ pub async fn report(
         ("lines", &rendered),
       ],
     ),
-    Sending::Gather | Sending::End => {
+    Sending::Gather | Sending::End(_) => {
       fill_marks(&policy.report_row, &[("room", &chat), ("lines", &rendered)])
     }
   };
@@ -153,6 +170,17 @@ pub async fn report(
     ..Queued::default()
   };
   let row = queue(db, agent, room, &text, &queued).await?;
+
+  match pending {
+    Some(before) if before != row => {
+      taken_back(db, before).await?;
+    }
+    // The same words as the gathering row holds, so it is that row which now goes at once.
+    Some(_) if !matches!(sending, Sending::Gather) => {
+      run(db, r#"UPDATE "instructions" SET "rides" = 0 WHERE "id" = $1"#, vec![row.into()]).await?;
+    }
+    _ => {}
+  }
 
   keep(
     db,

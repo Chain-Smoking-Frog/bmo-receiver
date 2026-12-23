@@ -2,7 +2,6 @@
 //! rounds go on, `live` for the lane of the live talk standing in the room.
 
 use sea_orm_migration::prelude::*;
-use sea_orm_migration::sea_orm::ConnectionTrait;
 
 pub const NAME: &str = "m20261224_000097_instruction_lane";
 
@@ -19,7 +18,7 @@ impl MigrationTrait for Migration {
   async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
     manager
       .get_connection()
-      .execute_unprepared(r#"ALTER TABLE "instructions" ADD COLUMN "lane" TEXT"#)
+      .execute_unprepared(include_str!("instruction_lane.sql"))
       .await?;
 
     Ok(())
@@ -28,7 +27,7 @@ impl MigrationTrait for Migration {
   async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
     manager
       .get_connection()
-      .execute_unprepared(r#"ALTER TABLE "instructions" DROP COLUMN "lane""#)
+      .execute_unprepared(include_str!("instruction_lane.down.sql"))
       .await?;
 
     Ok(())

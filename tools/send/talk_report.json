@@ -1,0 +1,49 @@
+{
+  "description": "Work, a correction or a cancel handed from a live talk to the working session.",
+  "additionalProperties": false,
+  "properties": {
+    "chat": {
+      "description": "The talk's room, by chat id; the round's own where absent.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "content": {
+      "description": "What the working session is to do, set right or call off, in words that stand on their own.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "What is handed over: `ask`, `correction` or `cancel`.",
+      "$ref": "#/$defs/TalkReportKind"
+    }
+  },
+  "required": [
+    "kind",
+    "content"
+  ],
+  "type": "object",
+  "$defs": {
+    "TalkReportKind": {
+      "description": "What a live talk's session hands the working session beside the talk's lines.",
+      "oneOf": [
+        {
+          "const": "ask",
+          "description": "Work asked of the agent.",
+          "type": "string"
+        },
+        {
+          "const": "correction",
+          "description": "Something said before set right.",
+          "type": "string"
+        },
+        {
+          "const": "cancel",
+          "description": "Work asked before called off.",
+          "type": "string"
+        }
+      ]
+    }
+  }
+}
