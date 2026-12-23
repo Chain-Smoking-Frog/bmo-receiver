@@ -46,7 +46,10 @@ pub fn own_round(receiver: &Receiver, asker: &Asker) -> bool {
     return false;
   };
 
-  !asker.job && receiver.runner().is_some_and(|runner| runner.in_round(agent.trim(), room))
+  !asker.job
+    && receiver
+      .runner()
+      .is_some_and(|runner| runner.asking_round(agent.trim(), asker.session.as_deref(), room))
 }
 
 /// Whether the words of the asker's own round go straight into `chat`: the room its round works in, or any room

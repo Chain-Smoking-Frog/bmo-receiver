@@ -70,6 +70,14 @@ pub fn agent() -> Option<String> {
     .filter(|named| !named.is_empty())
 }
 
+/// The session the round this process works in goes on, or none for a process no agent's round started.
+pub fn session() -> Option<String> {
+  process_environment()
+    .get(room_calls::line::SESSION_VARIABLE)
+    .map(|named| named.trim().to_owned())
+    .filter(|named| !named.is_empty())
+}
+
 /// The moment the round this process works in took its words, in epoch milliseconds, or none for a process
 /// no agent's round started.
 pub fn began() -> Option<i64> {

@@ -47,6 +47,7 @@ pub mod shape;
 pub mod situation;
 pub mod spoken;
 pub mod talk;
+pub mod talk_lane;
 pub mod touch;
 pub mod turnover;
 pub mod typed;

@@ -349,6 +349,16 @@ pub trait Runner: Send + Sync {
 
   fn forget(&self, chat_id: i64) -> BoxFuture<'_, ()>;
 
+  /// A lane's conversations by its key, none where no conversations stand.
+  fn lane(&self, _key: &str) -> Option<crate::chat::conversation::Conversations> {
+    None
+  }
+
+  /// Words another lane of the agent's let go, queued on the lane its rounds in the room go on.
+  fn hand_to<'a>(&'a self, _agent: &'a str, _chat_id: i64, _words: Vec<(Inbound, Room)>) -> BoxFuture<'a, ()> {
+    Box::pin(async {})
+  }
+
   /// Whether nothing of the room's is being answered or waits to be, by any agent: no round and no words on their
   /// way to one. A room nothing converses in is at rest.
   fn at_rest(&self, _chat_id: i64) -> bool {
@@ -369,25 +379,37 @@ pub trait Runner: Send + Sync {
     false
   }
 
+  /// Whether a round a call of the agent's was made in works in the room now: the round of the session the call
+  /// names, and any round of the agent's where it names none.
+  fn asking_round(&self, agent: &str, _session: Option<&str>, chat_id: i64) -> bool {
+    self.in_round(agent, chat_id)
+  }
+
   /// The conversations whose round of the agent's works in the room now, found for the `brief` tool's own reading
   /// of its last line; none where no such conversations stand.
   fn round_conversations(
     &self,
     _agent: &str,
+    _session: Option<&str>,
     _chat_id: i64,
   ) -> Option<crate::chat::conversation::Conversations> {
     None
   }
 
-  /// The round of the agent that is being carried now, and whose words it answers: none where no conversations stand
-  /// or it carries no round. The route naming the account an agent's verbs act as reads it to say whether the round
-  /// is one person's own (docs/api.md, 「Supervisors」).
-  fn answering(&self, _agent: &str) -> Option<crate::chat::conversation::Answering> {
-    None
+  /// The rounds of the agent's that are being carried now, one to a lane, and whose words each answers. The route
+  /// naming the account an agent's verbs act as reads them to say whether the round is one person's own
+  /// (docs/api.md, 「Supervisors」).
+  fn answering(&self, _agent: &str) -> Vec<crate::chat::conversation::Answering> {
+    Vec::new()
   }
 
   /// The people's messages held by the agent's round that answers in `room`; none where no such round is carried.
-  fn heard(&self, _agent: &str, _room: i64) -> Vec<crate::chat::conversation::HeardMessage> {
+  fn heard(
+    &self,
+    _agent: &str,
+    _session: Option<&str>,
+    _room: i64,
+  ) -> Vec<crate::chat::conversation::HeardMessage> {
     Vec::new()
   }
 
@@ -400,7 +422,7 @@ pub trait Runner: Send + Sync {
   /// Whether a quiet round of the agent's is working in the room now: no room's words opened it and it holds only
   /// agent-only rows, so no send of the agent's into the room is carried (docs/bmo-window.md, 「Quiet
   /// instruction」); none is where no conversations stand.
-  fn in_quiet_round(&self, _agent: &str, _chat_id: i64) -> bool {
+  fn in_quiet_round(&self, _agent: &str, _session: Option<&str>, _chat_id: i64) -> bool {
     false
   }
 
@@ -412,6 +434,7 @@ pub trait Runner: Send + Sync {
   fn say<'a>(
     &'a self,
     _agent: &'a str,
+    _session: Option<&'a str>,
     _round_chat: i64,
     _chat_id: i64,
     _said: crate::chat::conversation::Saying,
@@ -538,6 +561,9 @@ pub struct Receiver {
   loop_pace: LoopPace,
   moves: Arc<crate::room_moves::Moves>,
   live_talks: crate::chat::live::Talks,
+  // The talks answered apart, and how long one is held for a reconnect and may hear nothing.
+  talk_lanes: crate::chat::talk_lane::Lanes,
+  talk_pace: (Duration, Duration),
   live_voices: crate::chat::voices::Voices,
 }
 
@@ -704,6 +730,11 @@ impl Receiver {
       loop_pace: LoopPace::default(),
       moves: Arc::default(),
       live_talks: Default::default(),
+      talk_lanes: Default::default(),
+      talk_pace: (
+        Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.grace_ms),
+        Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.idle_ms),
+      ),
       live_voices: Default::default(),
     }
   }
@@ -926,6 +957,23 @@ impl Receiver {
   pub fn reopening_after(mut self, pace: Duration) -> Self {
     self.reopen_wait = pace;
     self
+  }
+
+  /// The same receiver, holding a talk its web let go for `grace` and one that hears nothing for `idle` rather than
+  /// the policy's.
+  pub fn keeping_talks_for(mut self, grace: Duration, idle: Duration) -> Self {
+    self.talk_pace = (grace, idle);
+    self
+  }
+
+  /// How long a live talk answered apart is held for a reconnect, and how long it may hear nothing.
+  pub fn talk_pace(&self) -> (Duration, Duration) {
+    self.talk_pace
+  }
+
+  /// The live talks answered apart.
+  pub fn talk_lanes(&self) -> &crate::chat::talk_lane::Lanes {
+    &self.talk_lanes
   }
 
   /// How long a lane waits, after a counted failure leaves a room's words waiting with no row to open their next

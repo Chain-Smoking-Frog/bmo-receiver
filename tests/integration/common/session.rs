@@ -336,6 +336,7 @@ impl StandInSession {
       id: self.id.clone(),
       agent: agent.to_owned(),
       scope,
+      resumed: false,
     };
 
     Box::pin(async move { Ok(session) })

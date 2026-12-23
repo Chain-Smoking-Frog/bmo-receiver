@@ -335,6 +335,7 @@ fn the_asker_of_a_line_sets_the_send_off_from_the_lines_own_chat() {
       by: Some(format!("chat:{ROOM}")),
       job: true,
       from: None,
+      session: None,
     },
   );
   assert_eq!(Line::default().room(ROOM).via, None);
@@ -374,6 +375,7 @@ fn a_spoken_talk_is_asked_by_its_words_under_the_talk_act() {
     asker: Asker {
       room: Some(ROOM),
       from: Some("bmo talk".to_owned()),
+      session: None,
       ..Asker::default()
     },
     act: Act::Talk(TalkInput {
@@ -428,6 +430,7 @@ async fn a_line_of_several_lines_asked_of_a_receiver_that_does_not_answer_ends_w
       room: Some(ROOM),
       via: Some("road-a".to_owned()),
       from: Some("bmo room say".to_owned()),
+      session: None,
       ..Asker::default()
     },
     act: Act::Say(SayInput {

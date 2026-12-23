@@ -716,7 +716,7 @@ pub struct Acting {
 /// (docs/api.md, 「Supervisors」).
 async fn personal_round(receiver: &Receiver, supervisor: &str, account: i64) -> bool {
   let runner = receiver.runner();
-  let answering = runner.as_ref().and_then(|runner| runner.answering(supervisor));
+  let answering = runner.as_ref().map(|runner| runner.answering(supervisor)).unwrap_or_default();
 
   // A line typed straight into the supervisor's program, which the agency reads as the line it is on now, is the
   // typist's own; the agency names the account that alone reaches the pane, and none where no one does. A room's
@@ -730,16 +730,26 @@ async fn personal_round(receiver: &Receiver, supervisor: &str, account: i64) -> 
       return false;
     }
 
-    return match answering {
-      Some(answering) => round_personal(receiver, &answering, account).await,
-      None => true,
-    };
+    return rounds_personal(receiver, &answering, account).await;
   }
 
-  match answering {
-    Some(answering) => round_personal(receiver, &answering, account).await,
-    None => false,
+  !answering.is_empty() && rounds_personal(receiver, &answering, account).await
+}
+
+// Whether every one of the rounds answers the account and nobody else's: a call that names no round of its own
+// could be any one of them.
+async fn rounds_personal(
+  receiver: &Receiver,
+  answering: &[crate::chat::conversation::Answering],
+  account: i64,
+) -> bool {
+  for round in answering {
+    if !round_personal(receiver, round, account).await {
+      return false;
+    }
   }
+
+  true
 }
 
 /// Whether a round the runner carries answers the account and nobody else's.

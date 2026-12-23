@@ -536,7 +536,10 @@ impl Carry {
       replaced,
       answered,
       judged,
-    } = self.opening(asking, agent, unified, started, &standing, opened).await?;
+    } = match Lane::of_key(agent).live_room() {
+      Some(room) => self.talk_opening(agent, room, started, opened).await?,
+      None => self.opening(asking, agent, unified, started, &standing, opened).await?,
+    };
     let replacing = !replaced.is_empty();
 
     let loaded = loaded_in(receiver, Some(session.id.as_str()))
@@ -880,6 +883,41 @@ impl Carry {
     };
 
     self.concluded(agent, chat_id, follower, ran).await
+  }
+
+  // A talk's session is the agency's to keep or open, so it is never replaced or handed off here: what rides at the
+  // head of its send is the talk's note, where the session has not been told of it. A session opened anew holds
+  // nothing, so what is kept as told to it is forgotten.
+  async fn talk_opening(
+    &self,
+    agent: &str,
+    room: i64,
+    started: Session,
+    opened: Standing,
+  ) -> Result<Opening, Failure> {
+    let receiver = &self.receiver;
+
+    if !started.resumed {
+      super::output_language::untold(receiver, &agent_of(agent), Scope::LiveTalk { room })
+        .await
+        .map_err(|why| Failure::Failed(why.detail))?;
+
+      if let Err(why) = receiver.units().agency.forget_loads(&started.id).await {
+        eprintln!("chat {room}: the loads of session {} were not forgotten: {why}", started.id);
+      }
+    }
+
+    let note = super::talk_lane::note(receiver, room, started.resumed)
+      .await
+      .map_err(|why| Failure::Failed(why.detail))?;
+
+    Ok(Opening {
+      session: started,
+      note,
+      replaced: vec![],
+      answered: opened.at(),
+      judged: false,
+    })
   }
 
   // The session this send goes on and the note riding at its head: the session as it stands, or the fresh one a

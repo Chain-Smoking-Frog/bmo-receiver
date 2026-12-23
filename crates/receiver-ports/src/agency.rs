@@ -116,6 +116,8 @@ pub enum Scope {
   Room { room: i64 },
   /// The session of one room that keeps a program of its own, beside the agent's other sessions.
   OwnRoom { room: i64 },
+  /// The session that answers a room's live talk apart from the agent's own.
+  LiveTalk { room: i64 },
   /// The session of one run of a role.
   Role,
   /// A conversation the caller keeps for itself.
@@ -129,15 +131,16 @@ impl Scope {
       Self::Agent => "agent",
       Self::Room { .. } => "room",
       Self::OwnRoom { .. } => "own-room",
+      Self::LiveTalk { .. } => "live-talk",
       Self::Role => "role",
       Self::Conversation => "conversation",
     }
   }
 
-  /// The room a room's scope or an own room's names, and none for any other.
+  /// The room a scope of one room names, and none for any other.
   pub fn room(&self) -> Option<i64> {
     match self {
-      Self::Room { room } | Self::OwnRoom { room } => Some(*room),
+      Self::Room { room } | Self::OwnRoom { room } | Self::LiveTalk { room } => Some(*room),
       _ => None,
     }
   }
@@ -152,6 +155,9 @@ fn scope_of(word: &str, room: Option<i64>) -> Scope {
     "own-room" => Scope::OwnRoom {
       room: room.unwrap_or_default(),
     },
+    "live-talk" => Scope::LiveTalk {
+      room: room.unwrap_or_default(),
+    },
     "role" => Scope::Role,
     "conversation" => Scope::Conversation,
     _ => Scope::Agent,
@@ -164,6 +170,9 @@ pub struct Session {
   pub id: String,
   pub agent: String,
   pub scope: Scope,
+  /// Whether a live talk's start went on in the session it kept; false for a new one and for every other scope.
+  #[serde(default)]
+  pub resumed: bool,
 }
 
 /// A session's member as the agency answers it, by its id: the agent and scope it names, and what its route
@@ -176,6 +185,8 @@ struct SessionMember {
   scope: String,
   #[serde(default)]
   room_id: Option<i64>,
+  #[serde(default)]
+  resumed: bool,
   #[serde(default)]
   provider: Option<String>,
   #[serde(default)]
@@ -210,6 +221,7 @@ impl SessionMember {
       id: self.id,
       agent: self.agent_name,
       scope: scope_of(&self.scope, self.room_id),
+      resumed: self.resumed,
     }
   }
 

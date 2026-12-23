@@ -20,7 +20,7 @@ use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, read, refused, store};
 use crate::Fault;
 use crate::accounts::{self, Privacy};
-use crate::chat::{handed, live, voices};
+use crate::chat::{handed, live, talk_lane, voices};
 use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::files::Handed;
@@ -59,18 +59,25 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
 
   let supervisor = talked_to(&receiver, room, account).await?;
   let speaking = speaker(&receiver, account, name).await?;
-  let talk = receiver.live_talks().open(
+  let (talk, emptied) = receiver.live_talks().open(
     asked.since,
     live::Talk {
       room,
       account,
-      supervisor,
+      supervisor: supervisor.clone(),
       sender_id: speaking.sender_id,
       name: speaking.name,
       said_by: speaking.said_by,
       order: Default::default(),
     },
   );
+
+  if let Some(emptied) = emptied {
+    talk_lane::dropped(&receiver, emptied);
+  }
+
+  // Before the talk's name is answered, so its first part already finds the lane that takes it.
+  talk_lane::opened(&receiver, room, &supervisor).await;
 
   answered(json!({ "talk": talk }))
 }
@@ -87,7 +94,9 @@ pub async fn close(State(served): State<Served>, writable: WritableRoom) -> Answ
     return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "account and since are required"));
   };
 
-  served.receiver.live_talks().close(writable.room, asked.since, account);
+  if served.receiver.live_talks().close(writable.room, asked.since, account) {
+    talk_lane::closed(&served.receiver, writable.room);
+  }
 
   answered(json!({}))
 }

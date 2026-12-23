@@ -213,7 +213,7 @@ impl Rounds {
 
   /// The people's messages recorded for the supervisor's round answering in `room`.
   fn heard(&self, room: i64) -> Vec<HeardMessage> {
-    bmo_receiver::receiver::Runner::heard(&self.runner, ADDED, room)
+    bmo_receiver::receiver::Runner::heard(&self.runner, ADDED, None, room)
   }
 
   async fn owners_word(&self, asker: &Asker, message: Option<i64>) -> bool {

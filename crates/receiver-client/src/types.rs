@@ -1508,6 +1508,9 @@ pub struct Asker {
   /// The command or unit the words come through, which words handed to the room's supervisor name.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub from: Option<String>,
+  /// The session the asking round goes on, which tells apart two rounds of one agent working in one room.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub session: Option<String>,
 }
 
 /// What a send came to: carried, refused, or handed to the room's supervisor as the order `handed` numbers.

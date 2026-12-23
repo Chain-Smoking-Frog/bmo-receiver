@@ -262,5 +262,12 @@ pub fn keep(standing: &Standing, left: Vec<crate::chat::double_slots::Held>) {
   standing.conversations.clone().keep_clocks();
   standing.runner.keep_watch();
   keep_restart(standing.receiver.clone(), standing.runner.clone());
+  let talking = standing.receiver.clone();
+
+  tokio::spawn(async move {
+    if let Err(why) = crate::chat::talk_lane::recover(&talking).await {
+      eprintln!("the talks left open were not handed over: {}", why.detail);
+    }
+  });
   hearing(standing).keep(standing.receiver.units().agency.clone());
 }

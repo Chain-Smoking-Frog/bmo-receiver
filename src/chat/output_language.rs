@@ -106,11 +106,16 @@ pub struct Told {
 // The key the line told under a session scope is recorded by.
 fn key(agent: &str, scope: Scope) -> String {
   match scope {
-    Scope::Room { room } | Scope::OwnRoom { room } => {
+    Scope::Room { room } | Scope::OwnRoom { room } | Scope::LiveTalk { room } => {
       format!("language_told:{agent}:{}:{room}", scope.word())
     }
     _ => format!("language_told:{agent}:{}", scope.word()),
   }
+}
+
+/// The line told the agent's session under `scope` forgotten, as that session opens with nothing held.
+pub async fn untold(receiver: &Receiver, agent: &str, scope: Scope) -> Result<(), Fault> {
+  crate::store::settings::forget(receiver.db(), &key(agent, scope)).await
 }
 
 pub(super) async fn generation_of(receiver: &Receiver, session: &str) -> Option<i64> {

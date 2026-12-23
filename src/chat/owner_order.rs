@@ -21,7 +21,7 @@ pub async fn owners(receiver: &Receiver, asker: &Asker, message: Option<i64>) ->
     return false;
   };
   let senders: Vec<i64> = runner
-    .heard(agent.trim(), round)
+    .heard(agent.trim(), asker.session.as_deref(), round)
     .into_iter()
     .filter(|said| said.message_id == message && (said.room == round || Some(said.room) == asker.room))
     .map(|said| said.sender)

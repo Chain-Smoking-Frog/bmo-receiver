@@ -265,3 +265,30 @@ claim = "(제가|내가|저는|나는).{0,40}(보냈|답했|첨부했|고쳤|처
 spoken_claim_consent = "spoken-claim-1"
 kept_utterances = 50
 link_fact = "{name} said in a live talk that the voice heard was theirs; it is kept as voice print {key}."
+
+# A live talk answered apart (docs/messages.md, 「The live talk's lane」): its two clocks, and what its session and
+# the working session are told. `grace_ms` is how long a talk its web let go is held for a reconnect, `idle_ms` how
+# long it may hear nothing before the room goes back to the working lane.
+[live_lane]
+grace_ms = 60000
+idle_ms = 600000
+# The room's latest lines a new talk session is told.
+recent_lines = 20
+# The parts he has to have said for a talk to be worth a summary.
+summary_parts = 2
+# What a talk's end waits on the round working in its lane before it goes on anyway.
+round_wait_ms = 600000
+tag = "live-talk"
+opening = "[live-talk] A live talk has opened in this room. Say nothing now: answer with the one word ready and wait for what he says."
+own_session = "[live-talk] You are the talk's own session for the live talk in chat {room}: he speaks there by voice and you answer him, while the working session goes on beside you."
+again = "[live-talk] The talk in chat {room} is on again, and you are still its own session."
+exchange_on = "[live-talk] The exchange with the working session is on."
+exchange_off = "[live-talk] The exchange is off: you pass nothing to the working session and it hands you nothing. Asked for work, say you cannot pass it."
+# The rules of a talk for a supervisor whose prompt carries no page saying them.
+rules = "[live-talk] Answer first with speak, one or two short sentences as said aloud, before any other tool. Only speak is heard; say is written and silent, for a link, a list, code or an exact number. He speaks in parts: in the middle of one say nothing, done answer them all once. Asked for work, a correction or a cancel: answer, then pass it with bmo/talk_report and never do it yourself; say it is handed over, never that it stopped."
+lines_head = "[live-talk] The room's latest lines:"
+since_head = "[live-talk] Said in the room since your last talk:"
+note_head = "[live-talk] The working session's note on the room:"
+summary_ask = "[live-talk] The talk is over. As your answer, with no tool, write its summary for the working session: what was talked about, what was settled, what was asked and which of it you passed already, what you promised, what is left open, and how he seemed where it matters."
+summary_row = "The live talk in this room ended. Its summary, from the talk's own session, follows: answer none of it aloud, and do what it asks only where that was not passed already.\n{summary}"
+lines_row = "The live talk in this room ended and no summary of it was written. Its lines as the room keeps them follow: answer none of them aloud.\n{lines}"

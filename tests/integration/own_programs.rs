@@ -194,6 +194,7 @@ async fn an_own_room_s_send_goes_on_beside_the_main_lane_s_held_send(scope: Opti
     bmo_receiver::receiver::Runner::say(
       &runner,
       AGENT,
+      None,
       OWN,
       OWN,
       Saying {

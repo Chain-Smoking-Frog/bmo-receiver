@@ -285,6 +285,7 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
   let sent = runner
     .say(
       agent,
+      asker.session.as_deref(),
       round_chat,
       chat,
       Saying {

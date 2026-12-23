@@ -531,6 +531,7 @@ async fn a_typed_line_s_loop_is_told_from_its_first_sight_until_the_program_is_o
     id: "agent-a@main".to_owned(),
     agent: AGENT.to_owned(),
     scope: Scope::Agent,
+    resumed: false,
   };
   let state = rooms.session.state().await.unwrap();
 

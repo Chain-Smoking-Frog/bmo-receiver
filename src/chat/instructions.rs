@@ -68,9 +68,11 @@ impl Rooms for Runner {
   }
 
   fn is_active(&self, agent: &str, chat_id: i64) -> bool {
+    // A talk's lane takes no row, so its conversation makes none warm.
     self
-      .holding(agent, chat_id)
-      .is_some_and(|conversations| conversations.is_active(chat_id))
+      .lanes(agent)
+      .iter()
+      .any(|conversations| conversations.live_room().is_none() && conversations.is_active(chat_id))
   }
 
   fn road_rests(&self, agent: &str) -> BoxFuture<'_, bool> {

@@ -398,6 +398,34 @@ impl Conversations {
     }
   }
 
+  // A round of a talk's lane that failed: the lane tries once more on a session opened afresh, and the working lane
+  // takes the talk and its words after that.
+  async fn talk_failed(&self, chat_id: i64, record: &Record) {
+    let room = self.state().active.get(&chat_id).map_or_else(Room::default, |conv| conv.room);
+    let mut words: Vec<(Inbound, Room)> = record.took.iter().cloned().map(|word| (word, room)).collect();
+
+    words.extend(self.drain(chat_id).await);
+    self.shown_typing(chat_id, false).await;
+
+    let receiver = self.receiver();
+
+    if receiver.talk_lanes().failed(chat_id) == Some(true) {
+      if let Err(why) = receiver.units().agency.end(self.lane()).await {
+        eprintln!("chat {chat_id}: the failed talk's session was not ended: {why}");
+      }
+
+      if words.is_empty() {
+        self.instruct(chat_id, CHAT_ROUND.live_lane.opening.clone(), None, None, Vec::new()).await;
+      }
+
+      for (word, room) in words {
+        self.enqueue(word, room, false).await;
+      }
+    } else if let Some(runner) = receiver.runner() {
+      runner.hand_to(self.agent(), chat_id, words).await;
+    }
+  }
+
   pub(super) fn spawn_pump(&self, chat_id: i64) {
     let this = self.clone();
     let mut state = self.state();
@@ -560,7 +588,9 @@ impl Conversations {
     // round log keeps it on the round whose run failed. A round that ended has nothing to say.
     let why = ended.as_ref().err().map(Failure::said).unwrap_or_default();
 
-    if let Err(failure) = ended {
+    if failed && self.live_room() == Some(chat_id) {
+      self.talk_failed(chat_id, &record).await;
+    } else if let Err(failure) = ended {
       if failed {
         self.leave_unread(chat_id, &record, counted);
       }

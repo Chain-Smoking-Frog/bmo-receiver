@@ -253,6 +253,7 @@ impl Runner for Taken {
   fn say<'a>(
     &'a self,
     agent: &'a str,
+    _session: Option<&'a str>,
     round_chat: i64,
     chat_id: i64,
     said: bmo_receiver::chat::conversation::Saying,
@@ -281,11 +282,11 @@ impl Runner for Taken {
     })
   }
 
-  fn answering(&self, _agent: &str) -> Option<Answering> {
-    self.answering.lock().unwrap().clone()
+  fn answering(&self, _agent: &str) -> Vec<Answering> {
+    self.answering.lock().unwrap().clone().into_iter().collect()
   }
 
-  fn heard(&self, _agent: &str, room: i64) -> Vec<HeardMessage> {
+  fn heard(&self, _agent: &str, _session: Option<&str>, room: i64) -> Vec<HeardMessage> {
     let heard = self.heard.lock().unwrap();
 
     if heard.0 == room { heard.1.clone() } else { Vec::new() }

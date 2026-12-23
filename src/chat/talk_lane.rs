@@ -1,0 +1,583 @@
+//! A live talk answered apart (docs/messages.md, 「The live talk's lane」): which lane takes a room's words while its
+//! talk stands, what the talk's session is told as it opens, and how the talk ends. A talk is answered apart where
+//! its supervisor's settings say so; where they say nothing that can be read, the working lane answers it as before.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use receiver_policy::chat_round::{CHAT_ROUND, LiveLane};
+use receiver_policy::fill_marks;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::instructions::{Queued, queue};
+use super::lane::Lane;
+use super::shape::Reading;
+use crate::receiver::{Inbound, Receiver, rows};
+use crate::store::settings;
+use crate::{Fault, now_ms};
+
+// What a room's talk is kept under across a restart.
+const KEPT: &str = "live_talk:";
+
+/// What a supervisor's settings say of a talk answered apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Setup {
+  /// Whether the talk's session and the working session tell each other anything.
+  pub exchange: bool,
+  /// Whether the supervisor's prompt carries no page saying a talk's rules.
+  pub pieces: bool,
+}
+
+impl Setup {
+  /// The supervisor's as the agency answers them, none where its talks go to the working session or the settings
+  /// could not be read.
+  pub async fn of(receiver: &Receiver, agent: &str) -> Option<Self> {
+    let found = match receiver.units().agency.supervisor(agent).await {
+      Ok(found) => found?,
+      Err(why) => {
+        eprintln!("the live talk settings of {agent} could not be read: {why}");
+        return None;
+      }
+    };
+    let row = &found.row;
+
+    (row.get("liveAnswer").and_then(Value::as_str) == Some("separate")).then(|| Setup {
+      exchange: row.get("liveExchange").and_then(Value::as_bool) != Some(false),
+      pieces: row.get("promptShape").and_then(Value::as_str) == Some("pieces"),
+    })
+  }
+}
+
+// One room's talk answered apart.
+#[derive(Clone, Debug)]
+struct Apart {
+  agent: String,
+  setup: Setup,
+  // Which talk of the room this is, and how many words it has taken: what a timer set on either is judged by.
+  talk: u64,
+  taken: u64,
+  // The parts he has said in it.
+  parts: u32,
+  // Whether the session in use has been told of this talk.
+  told: bool,
+  // How often a round of its lane failed.
+  failures: u32,
+  // Whether its web let it go, which a reconnect within the grace takes back.
+  closing: bool,
+  // Whether the room is back on the working lane until he speaks again.
+  resting: bool,
+  // Whether the working lane took the talk after its own lane failed it.
+  fallen: bool,
+}
+
+/// What a room's talk opening came to.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Stood {
+  /// A talk of the room already answered apart by this supervisor goes on.
+  Again,
+  /// A talk new to the room, by its number.
+  New(u64),
+}
+
+/// The note a talk's session is owed with its next send.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owed {
+  /// A session new to the talk is told everything.
+  Full,
+  /// A session kept from the talk before is told what passed since.
+  Since,
+}
+
+#[derive(Default)]
+struct Held {
+  rooms: HashMap<i64, Apart>,
+  talks: u64,
+}
+
+/// Every room's talk answered apart, cloned freely.
+#[derive(Clone, Default)]
+pub struct Lanes {
+  held: Arc<Mutex<Held>>,
+  // Held across choosing a lane and queueing on it, and across a room's hand back and drain, so no word lands in a
+  // lane already emptied.
+  routing: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Lanes {
+  fn held(&self) -> MutexGuard<'_, Held> {
+    self.held.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  /// Held while a word is given its lane and queued there.
+  pub async fn routing(&self) -> tokio::sync::MutexGuard<'_, ()> {
+    self.routing.lock().await
+  }
+
+  /// Whether a talk answered apart stands in the room.
+  pub fn stands(&self, room: i64) -> bool {
+    self.held().rooms.contains_key(&room)
+  }
+
+  // The room's talk set to be answered apart by `agent`, and the other supervisor's it took the place of.
+  fn stand(&self, room: i64, agent: &str, setup: Setup) -> (Stood, Option<(String, Ending)>) {
+    let mut held = self.held();
+
+    if let Some(apart) = held.rooms.get_mut(&room)
+      && apart.agent == agent
+      && !apart.fallen
+    {
+      apart.closing = false;
+      apart.resting = false;
+      apart.setup = setup;
+
+      return (Stood::Again, None);
+    }
+
+    held.talks += 1;
+
+    let talk = held.talks;
+    let before = held.rooms.insert(
+      room,
+      Apart {
+        agent: agent.to_owned(),
+        setup,
+        talk,
+        taken: 0,
+        parts: 0,
+        told: false,
+        failures: 0,
+        closing: false,
+        resting: false,
+        fallen: false,
+      },
+    );
+
+    (Stood::New(talk), before.map(|apart| (apart.agent.clone(), Ending::of(&apart))))
+  }
+
+  /// Whether the talk's lane takes a word of the room's for `agent`, a part he said or a line written there; the
+  /// word counted where it does, with the talk and the count an idle clock is judged by.
+  pub fn takes(&self, room: i64, agent: &str, part: bool) -> Option<(u64, u64)> {
+    let mut held = self.held();
+    let apart = held.rooms.get_mut(&room)?;
+    let written = apart.setup.exchange && !apart.resting;
+
+    if apart.agent != agent || apart.fallen || apart.closing || !(part || written) {
+      return None;
+    }
+
+    apart.taken += 1;
+
+    if part {
+      apart.parts += 1;
+      apart.resting = false;
+    }
+
+    Some((apart.talk, apart.taken))
+  }
+
+  /// The note the room's talk owes the session its start answered `resumed` for, none where it has been told.
+  pub fn owed(&self, room: i64, resumed: bool) -> Option<(Owed, Setup)> {
+    let held = self.held();
+    let apart = held.rooms.get(&room)?;
+    let owed = match (resumed, apart.told) {
+      (false, _) => Owed::Full,
+      (true, false) => Owed::Since,
+      (true, true) => return None,
+    };
+
+    Some((owed, apart.setup))
+  }
+
+  /// The room's talk session told of the talk.
+  pub fn told(&self, room: i64) {
+    if let Some(apart) = self.held().rooms.get_mut(&room) {
+      apart.told = true;
+    }
+  }
+
+  /// A round of the talk's lane failed: whether the lane has the one more try, the working lane taking the talk
+  /// otherwise. None where no talk stands apart in the room.
+  pub fn failed(&self, room: i64) -> Option<bool> {
+    let mut held = self.held();
+    let apart = held.rooms.get_mut(&room)?;
+
+    apart.failures += 1;
+    apart.told = false;
+    apart.fallen = apart.failures > 1;
+
+    Some(!apart.fallen)
+  }
+
+  // The talk let go by its web, waiting out the grace.
+  fn closing(&self, room: i64) -> Option<u64> {
+    let mut held = self.held();
+    let apart = held.rooms.get_mut(&room)?;
+
+    apart.closing = true;
+
+    Some(apart.talk)
+  }
+
+  // The room handed back to the working lane where `still` holds of the talk, with what its end needs.
+  fn hand_back(&self, room: i64, still: impl Fn(&Apart) -> bool) -> Option<(String, Ending)> {
+    let mut held = self.held();
+    let apart = held.rooms.get_mut(&room).filter(|apart| still(apart))?;
+
+    apart.resting = true;
+    apart.told = false;
+
+    Some((apart.agent.clone(), Ending::of(apart)))
+  }
+
+  fn still_at(&self, room: i64, ending: &Ending) -> bool {
+    self
+      .held()
+      .rooms
+      .get(&room)
+      .is_none_or(|apart| apart.talk != ending.talk || (apart.taken == ending.taken && (apart.closing || apart.resting)))
+  }
+
+  // The parts of the talk taken up by its end, so a second end of it hands nothing over again.
+  fn summed(&self, room: i64, talk: u64) {
+    if let Some(apart) = self.held().rooms.get_mut(&room).filter(|apart| apart.talk == talk) {
+      apart.parts = 0;
+    }
+  }
+
+  fn gone(&self, room: i64, talk: u64) {
+    let mut held = self.held();
+
+    if held.rooms.get(&room).is_some_and(|apart| apart.talk == talk && apart.closing) {
+      held.rooms.remove(&room);
+    }
+  }
+
+  /// Everything kept of a room's talk forgotten.
+  pub fn forget(&self, room: i64) {
+    self.held().rooms.remove(&room);
+  }
+}
+
+// What a talk's end reads of it, as it stood when the room was handed back.
+#[derive(Clone, Debug)]
+struct Ending {
+  setup: Setup,
+  talk: u64,
+  taken: u64,
+  parts: u32,
+}
+
+impl Ending {
+  fn of(apart: &Apart) -> Self {
+    Ending {
+      setup: apart.setup,
+      talk: apart.talk,
+      taken: apart.taken,
+      parts: apart.parts,
+    }
+  }
+}
+
+// A room's talk as it is kept across a restart, and where the talk's session last was in the room.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Kept {
+  agent: String,
+  exchange: bool,
+  open: bool,
+  /// The room's last line as the talk opened.
+  first: i64,
+  /// The room's last line as the talk before this one ended, and when.
+  seen: Option<i64>,
+  ended_at: Option<i64>,
+}
+
+fn key(room: i64) -> String {
+  format!("{KEPT}{room}")
+}
+
+async fn kept(receiver: &Receiver, room: i64) -> Result<Option<Kept>, Fault> {
+  let value = settings::get(receiver.db(), &key(room)).await?;
+
+  Ok(value.and_then(|value| serde_json::from_str(&value).ok()))
+}
+
+async fn keep(receiver: &Receiver, room: i64, kept: &Kept) -> Result<(), Fault> {
+  let value = serde_json::to_string(kept).map_err(|why| Fault::new(why.to_string()))?;
+
+  settings::set(receiver.db(), &key(room), &value).await
+}
+
+async fn last_line(receiver: &Receiver, room: i64) -> Result<i64, Fault> {
+  let last = rows::recent_messages(receiver.db(), room, 1, "").await?;
+
+  Ok(last.last().map_or(0, |message| message.message_id))
+}
+
+fn policy() -> &'static LiveLane {
+  &CHAT_ROUND.live_lane
+}
+
+/// A talk opened in the room with `agent`: answered apart where its settings say so, its session made ready at once
+/// by a round that says nothing.
+pub async fn opened(receiver: &Receiver, room: i64, agent: &str) {
+  let lanes = receiver.talk_lanes();
+  let Some(setup) = Setup::of(receiver, agent).await else {
+    closed_now(receiver, room).await;
+    return;
+  };
+  let (stood, replaced) = lanes.stand(room, agent, setup);
+
+  if let Some((before, ending)) = replaced {
+    spawn_wind_down(receiver.clone(), room, before, ending);
+  }
+
+  let Stood::New(talk) = stood else { return };
+
+  if let Err(why) = opening_kept(receiver, room, agent, setup).await {
+    eprintln!("chat {room}: the talk was not written down: {}", why.detail);
+  }
+
+  let Some(runner) = receiver.runner() else { return };
+  let conversations = runner.lane(&Lane::live(agent, room).key());
+
+  if let Some(conversations) = conversations {
+    conversations.instruct(room, policy().opening.clone(), None, None, Vec::new()).await;
+  }
+
+  idle_clock(receiver.clone(), room, talk, 0);
+}
+
+async fn opening_kept(receiver: &Receiver, room: i64, agent: &str, setup: Setup) -> Result<(), Fault> {
+  let before = kept(receiver, room).await?.unwrap_or_default();
+  let same = before.agent == agent;
+
+  keep(
+    receiver,
+    room,
+    &Kept {
+      agent: agent.to_owned(),
+      exchange: setup.exchange,
+      open: true,
+      first: last_line(receiver, room).await?,
+      seen: before.seen.filter(|_| same),
+      ended_at: before.ended_at.filter(|_| same),
+    },
+  )
+  .await
+}
+
+/// The room's talk let go by its web: it ends once the grace passes with no reconnect.
+pub fn closed(receiver: &Receiver, room: i64) {
+  let Some(talk) = receiver.talk_lanes().closing(room) else { return };
+  let receiver = receiver.clone();
+  let (grace, _) = receiver.talk_pace();
+
+  tokio::spawn(async move {
+    tokio::time::sleep(grace).await;
+
+    let lanes = receiver.talk_lanes().clone();
+    let Some((agent, ending)) = lanes.hand_back(room, |apart| apart.talk == talk && apart.closing) else {
+      return;
+    };
+
+    wind_down(&receiver, room, &agent, ending).await;
+    lanes.gone(room, talk);
+  });
+}
+
+// The room's talk ended with no grace: the supervisor no longer answers talks apart, or the talk was let go to make
+// room.
+async fn closed_now(receiver: &Receiver, room: i64) {
+  let lanes = receiver.talk_lanes().clone();
+  let Some(talk) = lanes.closing(room) else { return };
+  let Some((agent, ending)) = lanes.hand_back(room, |apart| apart.talk == talk) else { return };
+
+  wind_down(receiver, room, &agent, ending).await;
+  lanes.gone(room, talk);
+}
+
+/// The room's talk ended at once, on its own task.
+pub fn dropped(receiver: &Receiver, room: i64) {
+  let receiver = receiver.clone();
+
+  tokio::spawn(async move { closed_now(&receiver, room).await });
+}
+
+/// The idle clock set on a talk that has taken `taken` words: the room goes back to the working lane where none
+/// came meanwhile.
+pub fn idle_clock(receiver: Receiver, room: i64, talk: u64, taken: u64) {
+  let (_, idle) = receiver.talk_pace();
+
+  tokio::spawn(async move {
+    tokio::time::sleep(idle).await;
+
+    let still = |apart: &Apart| apart.talk == talk && apart.taken == taken && !apart.resting && !apart.closing;
+
+    if let Some((agent, ending)) = receiver.talk_lanes().hand_back(room, still) {
+      wind_down(&receiver, room, &agent, ending).await;
+    }
+  });
+}
+
+fn spawn_wind_down(receiver: Receiver, room: i64, agent: String, ending: Ending) {
+  tokio::spawn(async move { wind_down(&receiver, room, &agent, ending).await });
+}
+
+// The end of a talk in its one order: the round working is waited on, the words it did not read go to the working
+// lane, and the working session is told what was said. The talk's session is left to rest, which asks nothing of
+// the agency.
+async fn wind_down(receiver: &Receiver, room: i64, agent: &str, ending: Ending) {
+  let Some(runner) = receiver.runner() else { return };
+  let Some(talking) = runner.lane(&Lane::live(agent, room).key()) else { return };
+  let waits_until = now_ms() + policy().round_wait_ms as i64;
+
+  while talking.in_round(room) && now_ms() < waits_until {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+
+  let lanes = receiver.talk_lanes();
+
+  {
+    let _routing = lanes.routing().await;
+
+    // A word that came while the round was waited on goes on with the talk.
+    if !lanes.still_at(room, &ending) {
+      return;
+    }
+
+    let unread = talking.drain(room).await;
+
+    runner.hand_to(agent, room, unread).await;
+    lanes.summed(room, ending.talk);
+  }
+
+  if ending.setup.exchange && ending.parts >= policy().summary_parts {
+    let summary = talking.talk_summary(room, &policy().summary_ask).await;
+
+    if let Err(why) = handed_over(receiver, room, agent, summary).await {
+      eprintln!("chat {room}: the talk was not handed to {agent}'s working session: {}", why.detail);
+    }
+  }
+
+  if let Err(why) = ended(receiver, room).await {
+    eprintln!("chat {room}: the talk's end was not written down: {}", why.detail);
+  }
+}
+
+async fn ended(receiver: &Receiver, room: i64) -> Result<(), Fault> {
+  let Some(mut kept) = kept(receiver, room).await? else { return Ok(()) };
+
+  kept.open = false;
+  kept.seen = Some(last_line(receiver, room).await?);
+  kept.ended_at = Some(now_ms());
+
+  keep(receiver, room, &kept).await
+}
+
+// The working session's one row of a talk: its summary, or the talk's lines where none was written.
+async fn handed_over(
+  receiver: &Receiver,
+  room: i64,
+  agent: &str,
+  summary: Option<String>,
+) -> Result<(), Fault> {
+  let text = match summary {
+    Some(summary) => fill_marks(&policy().summary_row, &[("summary", &summary)]),
+    None => {
+      let first = kept(receiver, room).await?.map_or(0, |kept| kept.first);
+      let lines = lines_after(receiver, room, first).await?;
+
+      fill_marks(&policy().lines_row, &[("lines", &lines.join("\n"))])
+    }
+  };
+  let queued = Queued {
+    publisher: Some(&policy().tag),
+    ..Queued::default()
+  };
+
+  queue(receiver.db(), agent, room, &text, &queued).await?;
+
+  if let Some(pass) = receiver.pass() {
+    pass.kick();
+  }
+
+  Ok(())
+}
+
+async fn lines_after(receiver: &Receiver, room: i64, after: i64) -> Result<Vec<String>, Fault> {
+  let messages: Vec<Inbound> = rows::messages_after(receiver.db(), room, after, "").await?;
+
+  Reading { receiver }.lines(&messages).await
+}
+
+/// The note the talk's session of the room is owed with the send its start answered `resumed` for.
+pub async fn note(receiver: &Receiver, room: i64, resumed: bool) -> Result<Option<String>, Fault> {
+  let Some((owed, setup)) = receiver.talk_lanes().owed(room, resumed) else {
+    return Ok(None);
+  };
+  let said = policy();
+  let before = kept(receiver, room).await?.unwrap_or_default();
+  // A session kept with no record of where it last was is told everything.
+  let since = before.seen.filter(|_| owed == Owed::Since);
+  let chat = room.to_string();
+  let opens = if since.is_some() { &said.again } else { &said.own_session };
+  let mut lines = vec![fill_marks(opens, &[("room", &chat)])];
+
+  lines.push(if setup.exchange { said.exchange_on.clone() } else { said.exchange_off.clone() });
+
+  if since.is_none() && setup.pieces {
+    lines.push(said.rules.clone());
+  }
+
+  let room_lines = match since {
+    Some(seen) => lines_after(receiver, room, seen).await?,
+    None => {
+      let recent = rows::recent_messages(receiver.db(), room, said.recent_lines, "").await?;
+
+      Reading { receiver }.lines(&recent).await?
+    }
+  };
+
+  if !room_lines.is_empty() {
+    lines.push(if since.is_some() { said.since_head.clone() } else { said.lines_head.clone() });
+    lines.extend(room_lines);
+  }
+
+  // The note as it stands: nothing waits on the working session to write a fresher one.
+  if setup.exchange
+    && let Some((note, written_at)) = super::situation::read_at(receiver.db(), room).await?
+    && since.is_none_or(|_| before.ended_at.is_none_or(|ended| written_at > ended))
+  {
+    lines.push(said.note_head.clone());
+    lines.push(note);
+  }
+
+  Ok(Some(lines.join("\n")))
+}
+
+/// The talks a stopped process left open, each told to its working session by its lines and closed.
+pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
+  for (name, value) in settings::named(receiver.db(), KEPT).await? {
+    let Some(room) = name.strip_prefix(KEPT).and_then(|room| room.parse::<i64>().ok()) else { continue };
+    let Ok(left) = serde_json::from_str::<Kept>(&value) else { continue };
+
+    if !left.open {
+      continue;
+    }
+
+    let after: Vec<Inbound> = rows::messages_after(receiver.db(), room, left.first, "").await?;
+    let own = rows::agent_message_ids(receiver.db(), room, &after).await?;
+    let said = after.iter().filter(|message| !own.contains(&message.message_id)).count();
+
+    if left.exchange && said >= policy().summary_parts as usize {
+      handed_over(receiver, room, &left.agent, None).await?;
+    }
+
+    ended(receiver, room).await?;
+  }
+
+  Ok(())
+}

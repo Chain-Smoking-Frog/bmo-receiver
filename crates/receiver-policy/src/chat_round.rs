@@ -17,6 +17,39 @@ impl Voice {
   }
 }
 
+/// A live talk answered apart: its clocks and what its session and the working session are told.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LiveLane {
+  /// How long a talk its web let go is held for a reconnect.
+  pub grace_ms: u64,
+  /// How long a talk may hear nothing before the room goes back to the working lane.
+  pub idle_ms: u64,
+  /// How long a talk's end waits on the round working in its lane.
+  pub round_wait_ms: u64,
+  /// The room's latest lines a new talk session is told.
+  pub recent_lines: u64,
+  /// The parts he has to have said for a talk to be worth a summary.
+  pub summary_parts: u32,
+  /// The publisher the working session's rows of a talk are kept under.
+  pub tag: String,
+  pub opening: String,
+  /// `{room}` the chat.
+  pub own_session: String,
+  pub again: String,
+  pub exchange_on: String,
+  pub exchange_off: String,
+  pub rules: String,
+  pub lines_head: String,
+  pub since_head: String,
+  pub note_head: String,
+  pub summary_ask: String,
+  /// `{summary}` the talk session's words.
+  pub summary_row: String,
+  /// `{lines}` the talk's lines.
+  pub lines_row: String,
+}
+
 /// What the `brief` tool answers with: the briefing the engine took for a message, a full reading the line
 /// already has, and a summary not made while the voice briefing is switched off.
 #[derive(Debug, Deserialize)]
@@ -288,6 +321,7 @@ pub struct Typed {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChatRound {
+  pub live_lane: LiveLane,
   pub recent_messages: u64,
   pub archived_messages: u64,
   pub voice: Voice,

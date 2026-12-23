@@ -205,7 +205,12 @@ impl Conversations {
     let began = now_ms();
 
     // The rows waiting to ride this room's next round go in now, before the round takes what it carries.
-    self.0.hooks.riders(self.agent(), chat_id).await;
+    let talking = self.live_room().is_some();
+
+    // A row riding the room's next round is the working lane's, never a talk's.
+    if !talking {
+      self.0.hooks.riders(self.agent(), chat_id).await;
+    }
 
     let taken = {
       let mut state = self.state();
@@ -257,7 +262,7 @@ impl Conversations {
     // The note of this room as it stands is kept on the messages the round judges, for the console's record. No
     // round writes a note or waits on one: the rooms answered in stay owed theirs until a handoff or a keepalive
     // touch writes them (docs/instruction.md, 「The situation note」).
-    if !batch.is_empty() && receiver.situation_updates() {
+    if !batch.is_empty() && !talking && receiver.situation_updates() {
       self.note_judged(chat_id, &batch).await;
     }
 
@@ -392,6 +397,10 @@ impl Conversations {
 
     let reply = asked?;
 
+    if talking {
+      receiver.talk_lanes().told(chat_id);
+    }
+
     // The session answered what the round took, whether or not it was ever seen to take it.
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
       conv.took = Took::default();
@@ -486,7 +495,11 @@ impl Conversations {
 
     log.end(self.agent(), now_ms() - began, &reads, held.session.as_deref()).await;
 
-    self.maybe_fold(chat_id, held.session.as_deref(), ratio, fold_at, folds_itself).await;
+    // A talk's session is never folded: its next start opens another once it is full.
+    if !talking {
+      self.maybe_fold(chat_id, held.session.as_deref(), ratio, fold_at, folds_itself).await;
+    }
+
     self.pump_pending(chat_id);
 
     Ok(())

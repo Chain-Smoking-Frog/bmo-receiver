@@ -300,7 +300,7 @@ pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Loo
     tokio::spawn(judge(receiver.clone(), lane.clone(), began, vec![chat_id]));
   }
 
-  if fresh && lane.own_room().is_none() {
+  if fresh && lane.room().is_none() {
     tokio::spawn(tell_answered(receiver.clone(), lane.clone(), send));
   }
 

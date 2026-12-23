@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 
+use super::lane::Lane;
 use super::answer_watch::watch_lines;
 use super::cache::{self, Route};
 use super::conversation::unified_session;
@@ -248,8 +249,12 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
   // session fresh to the room reads the room's recent messages there before it answers.
   let reopening = round.first_call && !round.batch.is_empty();
   let fresh_session = reopening && opening_round(receiver, round, standing.as_deref()).await?;
-  let unread: Vec<Inbound> = archived(receiver, round, standing.as_deref(), reopening, fresh_session)
-    .await?
+  // A talk's session is told the room by its opening note.
+  let read_back = match Lane::of_key(round.lane).live_room() {
+    Some(_) => Vec::new(),
+    None => archived(receiver, round, standing.as_deref(), reopening, fresh_session).await?,
+  };
+  let unread: Vec<Inbound> = read_back
     .into_iter()
     .filter(|message| !round.pending.contains(&message.message_id))
     .collect();

@@ -25,6 +25,9 @@ pub const MESSAGES_VARIABLE: &str = "BMO_RUN_MESSAGES";
 /// The variable naming the run the call keeps its records under.
 pub const RUN_NAME_VARIABLE: &str = "BMO_RUN_NAME";
 
+/// The session the call's line goes on, by the id the agency gives it.
+pub const SESSION_VARIABLE: &str = "BMO_RUN_SESSION";
+
 /// The job runner's own marker, set once it holds its checkout's lock: a run carrying it is a job's.
 pub const JOB_VARIABLE: &str = "BMO_TASK_LOCKED";
 
@@ -65,6 +68,7 @@ pub struct Line {
   pub via: Option<String>,
   pub messages: Vec<i64>,
   pub run_name: Option<String>,
+  pub session: Option<String>,
   pub job: bool,
 }
 
@@ -96,6 +100,7 @@ impl Line {
         .filter_map(|one| one.trim().parse().ok())
         .collect(),
       run_name: named(RUN_NAME_VARIABLE),
+      session: named(SESSION_VARIABLE),
       job: named(JOB_VARIABLE).is_some(),
     }
   }

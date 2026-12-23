@@ -66,6 +66,7 @@ fn session(
       id: id.to_owned(),
       agent: agent.to_owned(),
       scope,
+      resumed: false,
     },
     SessionState {
       session: id.to_owned(),

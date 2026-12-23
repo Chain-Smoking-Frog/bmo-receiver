@@ -531,7 +531,7 @@ pub async fn briefed(
 
   match input.kind {
     BriefKind::Summary => {
-      let conversations = receiver.runner().and_then(|runner| runner.round_conversations(&agent, chat));
+      let conversations = receiver.runner().and_then(|runner| runner.round_conversations(&agent, asker.session.as_deref(), chat));
       let line_is_notice = handed::round_room(asker) == Some(chat)
         && conversations
           .as_ref()

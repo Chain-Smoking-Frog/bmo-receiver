@@ -589,6 +589,9 @@ pub struct Asker {
   pub job: bool,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub from: Option<String>,
+  /// The session the asking round goes on, which tells apart two rounds of one agent working in one room.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub session: Option<String>,
 }
 
 impl Asker {
@@ -603,6 +606,7 @@ impl Asker {
       by: line.chat.or(room.map(|room| room.chat)).map(|chat| format!("chat:{chat}")),
       job: line.job,
       from: None,
+      session: line.session.clone(),
     }
   }
 }

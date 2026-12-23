@@ -36,6 +36,7 @@ pub fn shell_line(noun: &str) -> Asker {
     by: line::chat().map(|chat| format!("chat:{chat}")),
     job: line::inside_job(),
     from: Some(format!("bmo {noun}")),
+    session: line::session(),
   }
 }
 

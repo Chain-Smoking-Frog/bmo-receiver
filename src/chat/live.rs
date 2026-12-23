@@ -140,18 +140,20 @@ impl Talks {
     format!("{room}-{since}")
   }
 
-  pub fn open(&self, since: i64, talk: Talk) -> String {
+  /// The talk held under its name, and the room left with no talk where the oldest was let go to make room.
+  pub fn open(&self, since: i64, talk: Talk) -> (String, Option<i64>) {
     let name = Self::name(talk.room, since);
     let mut talks = self.held();
 
     talks.retain(|(held, _)| *held != name);
     talks.push_back((name.clone(), Arc::new(talk)));
 
-    if talks.len() > TALKS {
-      talks.pop_front();
-    }
+    let dropped = (talks.len() > TALKS).then(|| talks.pop_front()).flatten();
+    let emptied = dropped
+      .map(|(_, talk)| talk.room)
+      .filter(|room| !talks.iter().any(|(_, held)| held.room == *room));
 
-    name
+    (name, emptied)
   }
 
   pub fn named(&self, name: &str) -> Option<Arc<Talk>> {
@@ -169,11 +171,15 @@ impl Talks {
       .map(|(_, talk)| talk.account)
   }
 
-  /// The talk let go, where it is the account's own.
-  pub fn close(&self, room: i64, since: i64, account: i64) {
+  /// The talk let go, where it is the account's own; whether that left the room with no talk.
+  pub fn close(&self, room: i64, since: i64, account: i64) -> bool {
     let name = Self::name(room, since);
+    let mut talks = self.held();
+    let before = talks.len();
 
-    self.held().retain(|(held, talk)| *held != name || talk.account != account);
+    talks.retain(|(held, talk)| *held != name || talk.account != account);
+
+    talks.len() < before && !talks.iter().any(|(_, talk)| talk.room == room)
   }
 }
 
