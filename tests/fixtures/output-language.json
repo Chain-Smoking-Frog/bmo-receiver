@@ -13,10 +13,18 @@
     { "language": "ko", "text": "All done. Check it.", "refused": "All done." },
     { "language": "ko", "text": "今日は晴れですね。", "refused": "今日は晴れですね。" },
 
+    { "language": "ko", "text": "Visual Studio Code 설정을 바꿨습니다." },
+    { "language": "ko", "text": "GitHub Pull Request 확인했습니다." },
+    { "language": "en", "text": "Ask 김민수, 이영희 and 박철수 about it." },
+    { "language": "en", "text": "서버를 재시작했습니다.", "refused": "서버를 재시작했습니다." },
+    { "language": "en", "text": "I checked. 서버를 재시작했습니다.", "refused": "서버를 재시작했습니다." },
+    { "language": "en", "text": "네.", "refused": "네." },
+    { "language": "ja", "text": "好的。我看看。马上回来。", "refused": "好的。" },
+
     { "language": "en", "text": "I restarted the server and it answers again." },
     { "language": "en", "text": "Don't worry, we can't lose it." },
     { "language": "en", "text": "Ask 김민수 about it when he is back." },
-    { "language": "en", "text": "네. 알겠습니다. 지금 볼게요.", "refused": "네." },
+    { "language": "en", "text": "네. 알겠습니다. 지금 볼게요.", "refused": "지금 볼게요." },
     { "language": "en", "text": "서버 API 확인 해 PR 올림", "refused": "서버 API 확인 해 PR 올림" },
     { "language": "en", "text": "Je vais redémarrer le serveur maintenant et je vous préviendrai quand ce sera terminé.", "refused": "Je vais redémarrer le serveur maintenant et je vous préviendrai quand ce sera terminé." },
 

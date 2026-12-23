@@ -97,72 +97,84 @@ static SET_ASIDE: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
 struct Held {
   // Words of the chosen language.
   native: usize,
-  // Every foreign word.
-  foreign: usize,
+  // Foreign words written in Latin, and in any other script.
+  latin: usize,
+  other: usize,
+  // Han and kana characters.
+  han: usize,
+  kana: usize,
   // Whether the foreign words are enough to refuse the sentence.
   refused: bool,
 }
 
 fn held(language: Language, sentence: &str) -> Held {
   let policy = &*OUTPUT_LANGUAGE;
+  let words = |characters: usize| usize::div_ceil(characters, policy.characters_per_word);
   let mut held = Held::default();
-  let (mut run, mut other_scripts) = (0, 0);
-  let (mut han, mut kana, mut latin) = (0, 0, 0);
+  // Foreign words in a row, and whether a Latin row holds a word that is no name.
+  let (mut latin_run, mut other_run, mut plain) = (0, 0, false);
+  let mut latin_letters = 0;
 
   for word in sentence.split_whitespace() {
-    let (mut native, mut latin_word, mut cjk, mut alphabetic) = (false, false, 0, false);
+    let (mut native, mut native_cjk, mut cjk, mut alphabetic, mut latin) = (false, 0, 0, false, false);
 
     for found in word.chars().filter_map(script) {
-      han += usize::from(found == Script::Han);
-      kana += usize::from(found == Script::Kana);
-      latin += usize::from(found == Script::Latin);
+      held.han += usize::from(found == Script::Han);
+      held.kana += usize::from(found == Script::Kana);
+      latin_letters += usize::from(found == Script::Latin);
 
-      if language.writes_in(found) {
-        native = true;
-      } else {
-        match found {
-          Script::Latin => latin_word = true,
-          Script::Han | Script::Kana => cjk += 1,
-          Script::Hangul | Script::Other => alphabetic = true,
-        }
+      match found {
+        Script::Han | Script::Kana if language.writes_in(found) => native_cjk += 1,
+        _ if language.writes_in(found) => native = true,
+        Script::Latin => latin = true,
+        Script::Han | Script::Kana => cjk += 1,
+        Script::Hangul | Script::Other => alphabetic = true,
       }
     }
 
-    let weight = usize::from(alphabetic).max(usize::div_ceil(cjk, policy.characters_per_word));
+    let kept = usize::from(native).max(words(native_cjk));
+    let foreign = usize::from(alphabetic).max(words(cjk));
 
-    if weight > 0 {
-      other_scripts += weight;
-      held.foreign += weight;
-      run = 0;
-    } else if native {
-      held.native += 1;
-      run = 0;
-    } else if latin_word {
-      held.foreign += 1;
-      run += 1;
+    held.native += kept;
+
+    if foreign > 0 {
+      held.other += foreign;
+      other_run += foreign;
+      (latin_run, plain) = (0, false);
+    } else if kept > 0 {
+      (latin_run, other_run, plain) = (0, 0, false);
+    } else if latin {
+      held.latin += 1;
+      latin_run += 1;
+      plain |= !word.chars().any(|character| character.is_uppercase() || character.is_numeric());
     }
 
-    held.refused |= run >= policy.foreign_words;
+    held.refused |= other_run >= policy.foreign_words || (plain && latin_run >= policy.foreign_words);
 
     // A list of names is no sentence.
     if word.ends_with([',', ';', ':', '、', '，']) {
-      run = 0;
+      (latin_run, other_run, plain) = (0, 0, false);
     }
   }
 
-  held.refused |= other_scripts >= policy.foreign_words
-    || (language == Language::Japanese && kana == 0 && han >= policy.kanaless_han)
+  held.refused |= (held.other >= 2 && held.other > held.native)
+    || (language == Language::Japanese && chinese(held.han, held.kana))
     || (language == Language::English
-      && latin >= policy.told_apart_letters
+      && latin_letters >= policy.told_apart_letters
       && whatlang::detect(sentence)
         .is_some_and(|found| found.is_reliable() && found.lang() != whatlang::Lang::Eng));
 
   held
 }
 
+// Whether Han characters stand with no kana in a number Japanese does not write.
+fn chinese(han: usize, kana: usize) -> bool {
+  kana == 0 && han >= OUTPUT_LANGUAGE.kanaless_han
+}
+
 /// The first of the text's own words that are not in `language`, none where the text is in it. The phrases of
-/// `as_is` are left as they are. A few foreign words are read as a name only in a text that holds words of the
-/// language too.
+/// `as_is` are left as they are. A text with no word of the language at all passes only as a few Latin words,
+/// read as a name.
 pub fn foreign(language: Language, text: &str, as_is: &[String]) -> Option<String> {
   let mut phrases: Vec<&String> = as_is.iter().filter(|phrase| !phrase.trim().is_empty()).collect();
   phrases.sort_by_key(|phrase| std::cmp::Reverse(phrase.len()));
@@ -173,7 +185,8 @@ pub fn foreign(language: Language, text: &str, as_is: &[String]) -> Option<Strin
   let bare = SET_ASIDE
     .iter()
     .fold(kept, |rest, (pattern, with)| pattern.replace_all(&rest, *with).into_owned());
-  let (mut native, mut words, mut first) = (0, 0, None);
+  let mut whole = Held::default();
+  let mut first = None;
 
   for sentence in own_sentences(&bare) {
     let held = held(language, &sentence);
@@ -183,13 +196,18 @@ pub fn foreign(language: Language, text: &str, as_is: &[String]) -> Option<Strin
       return Some(sentence.to_owned());
     }
 
-    native += held.native;
-    words += held.foreign;
+    whole.native += held.native;
+    whole.latin += held.latin;
+    whole.other += held.other;
+    whole.han += held.han;
+    whole.kana += held.kana;
 
-    if held.foreign > 0 {
+    if held.latin + held.other > 0 || (language == Language::Japanese && held.han > 0) {
       first.get_or_insert_with(|| sentence.to_owned());
     }
   }
 
-  first.filter(|_| native == 0 && words >= OUTPUT_LANGUAGE.foreign_words)
+  let none_of_it = whole.native == 0 && (whole.other > 0 || whole.latin >= OUTPUT_LANGUAGE.foreign_words);
+
+  first.filter(|_| none_of_it || (language == Language::Japanese && chinese(whole.han, whole.kana)))
 }

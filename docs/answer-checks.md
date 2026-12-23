@@ -31,9 +31,11 @@ on the send path asks the session again over what these two readings find.
   into a room. A handed order goes out as the words of the supervisor it is handed to, under that one's setting.
 - **What is set aside:** code, quotations, quoted lines, shell lines, links, paths, mentions, and the phrases the
   call names in `asIs`.
-- **How a sentence is told** (`policy/output-language.toml`): by the scripts its words are written in, where a few
-  foreign words are read as a name. A text with no word of the chosen language gets no such allowance. For English,
-  a long sentence in Latin letters is told apart from other languages by `whatlang`; a short one is not.
+- **How a sentence is told** (`policy/output-language.toml`): by the scripts its words are written in. A few
+  foreign words in a row are read as a name, as is a row of capitalised Latin words; words of another script also
+  refuse a sentence they outnumber. A text with no word of the chosen language passes only as a few Latin words.
+  For English, a long sentence in Latin letters is told apart from other languages by `whatlang`; a short one is
+  not.
 - **A sentence in another language refuses the send** `output-language` and nothing goes out; the session writes it
   again. Nothing is translated on the way.
 
