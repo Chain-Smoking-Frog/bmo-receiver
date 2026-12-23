@@ -781,6 +781,11 @@ impl Receiver {
     }
   }
 
+  /// How many holders of the agent's round wait on the agency now.
+  pub fn at_agency_count(&self, agent: &str) -> usize {
+    self.at_agency.borrow().get(agent).copied().unwrap_or_default()
+  }
+
   /// The agent's handoff send marked as waiting on the agency, until the mark is dropped.
   pub fn handoff_waits_on_agency(&self, agent: &str) -> AtAgency {
     self

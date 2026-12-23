@@ -260,6 +260,7 @@ pub fn keep(standing: &Standing, left: Vec<crate::chat::double_slots::Held>) {
   crate::receiver::resends::keep_trying(standing.receiver.clone());
   standing.pass.clone().keep();
   standing.conversations.clone().keep_clocks();
+  standing.runner.keep_watch();
   keep_restart(standing.receiver.clone(), standing.runner.clone());
   hearing(standing).keep(standing.receiver.units().agency.clone());
 }

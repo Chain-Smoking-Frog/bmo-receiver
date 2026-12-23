@@ -10,7 +10,9 @@ mod follower;
 mod queue;
 mod quiet;
 mod round;
+mod round_lock;
 mod seams;
+mod stalled;
 
 use super::ask::Carry;
 use super::health::{FailureOrders, RoomHealth};
@@ -42,16 +44,18 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-use tokio::task::JoinHandle;
+use tokio::task::{AbortHandle, JoinHandle};
 
 pub use answering::{Answering, AnsweringRound, HeardMessage, Lines};
 use follower::left_waiting;
 pub use follower::{Follower, told_as, unanswered};
 use quiet::{QuietMark, Stood};
+use round_lock::{RoundGuard, RoundLock};
 pub use seams::{
   Aside, AsideOutcome, Asking, Carrying, CutBy, Failure, Health, Held, Hooks, Noting, Offer, Orders, Reply,
   Sending, Sent, Talking, Touching, Typing, Unsent,
 };
+use stalled::{Delivery, Took, Waiting};
 
 /// A hook's answer, which it may take its time over.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -94,6 +98,7 @@ struct Conv {
   in_flight: bool,
   // The name of the quiet round working in the room, apart from the pump's own round.
   quiet: Option<String>,
+  took: Took,
   window_until: i64,
   timer: Option<JoinHandle<()>>,
   carried: Option<Carried>,
@@ -295,6 +300,7 @@ impl Conv {
       answered: false,
       in_flight: false,
       quiet: None,
+      took: Took::default(),
       window_until: 0,
       timer: None,
       carried: None,
@@ -329,8 +335,14 @@ struct State {
   heard: Vec<HeardMessage>,
   // Each room's words the queue is gathering.
   queue: HashMap<i64, Vec<Inbound>>,
-  // How many gathered batches have left the queue and not yet reached their conversation.
-  delivering: usize,
+  // The words that left the queue, or a stalled line, and have not yet reached their conversation.
+  delivering: HashMap<u64, Delivery>,
+  // How many deliveries were written down, which numbers the next.
+  deliveries: u64,
+  // The tasks pumping each room's rounds.
+  pumps: HashMap<i64, Vec<AbortHandle>>,
+  // The rooms the watch found waiting while nothing worked.
+  stalled: HashMap<i64, Waiting>,
   // The end of the window each call opened before its conversation stood, which that conversation takes over.
   called_windows: HashMap<i64, i64>,
   // Why each room's session was last replaced, which its next round is told.
@@ -498,7 +510,7 @@ struct Inner {
   hooks: Arc<dyn Hooks>,
   timings: Timings,
   state: Mutex<State>,
-  round: tokio::sync::Mutex<()>,
+  round: RoundLock,
   // Read by every room's queue as its delay is up, before it hands over what it gathered: whoever holds it
   // written keeps every queue gathering until it lets go.
   queue_hold: Arc<tokio::sync::RwLock<()>>,
@@ -541,7 +553,7 @@ impl Conversations {
       timings,
       state: Mutex::new(State::default()),
       arrived: tokio::sync::Notify::new(),
-      round: tokio::sync::Mutex::new(()),
+      round: RoundLock::default(),
       queue_hold: Arc::default(),
     }))
   }
@@ -646,6 +658,7 @@ impl Conversations {
     for (chat_id, conv) in &mut state.active {
       rooms.push(*chat_id);
       conv.buffer.clear();
+      conv.took = Took::default();
       conv.instructions.clear();
       conv.instruction_roads.clear();
       conv.instruction_events.clear();
@@ -680,6 +693,8 @@ impl Conversations {
       state.woken.remove(&chat_id);
       state.folding.remove(&chat_id);
       state.speakers.remove(&chat_id);
+      state.stalled.remove(&chat_id);
+      state.delivering.retain(|_, delivery| delivery.chat_id != chat_id);
       state.active.remove(&chat_id)
     };
 
@@ -703,7 +718,7 @@ impl Conversations {
 
     state.rounds == 0
       && state.queue.is_empty()
-      && state.delivering == 0
+      && state.delivering.is_empty()
       && state.folding.is_empty()
       && state
         .active
@@ -717,14 +732,14 @@ impl Conversations {
     let state = self.state();
 
     state.queue.is_empty()
-      && state.delivering == 0
+      && state.delivering.is_empty()
       && state.active.values().all(|conv| conv.buffer.is_empty() && conv.instructions.is_empty())
   }
 
   /// The replacement the agent's one session owes made now where the agent is quiet, behind its round: true where
   /// one was made. A round holding the lock makes it once it ends.
   pub async fn settle_owed(&self) -> bool {
-    let Ok(held) = self.0.round.try_lock() else {
+    let Some(held) = self.0.round.try_take("an owed replacement") else {
       return false;
     };
     let settled = self.settle_owed_behind_round(None).await;
@@ -763,7 +778,7 @@ impl Conversations {
   ) -> Result<Option<super::handoff::Handoff>, Failure> {
     let held = tokio::select! {
       biased;
-      guard = self.0.round.lock() => Some(guard),
+      guard = self.0.round.take("a handoff") => Some(guard),
       () = self.0.receiver.round_at_agency(self.lane()) => None,
     };
     let behind = self.round_room();
@@ -1634,11 +1649,10 @@ impl Conversations {
     eprintln!("chat {chat_id}: folding session {held} at {carried:.2} of its window");
 
     let this = self.clone();
-
-    self.state().folding.insert(chat_id);
-    self.0.receiver.news().begin_fold(chat_id);
+    let folding = self.begin_fold(chat_id);
 
     tokio::spawn(async move {
+      let _folding = folding;
       let receiver = this.receiver();
       let held = this.state().active.get(&chat_id).map(|conv| conv.held.clone());
 
@@ -1646,9 +1660,6 @@ impl Conversations {
         Some(held) => this.0.noting.fold(&receiver, this.lane(), chat_id, &held, &this).await,
         None => eprintln!("chat {chat_id}: no fold: the room's conversation ended before its fold began"),
       }
-
-      this.state().folding.remove(&chat_id);
-      this.0.receiver.news().end_fold(chat_id);
     });
   }
 
@@ -1695,7 +1706,7 @@ impl Conversations {
   /// The keepalive's touch of the quiet rooms' sessions, on the idle stretch the pass names where it shortens
   /// it.
   pub async fn touch(&self, idle_override_ms: Option<i64>) -> TouchAnswer {
-    let lock = self.0.round.lock().await;
+    let lock = self.0.round.take("a touch").await;
 
     // A replacement owed is made ahead of the touch: the agent is quiet, and the fresh session is what the touch
     // keeps warm (docs/unified-bmo.md, 「Replacing the session」).
@@ -1725,7 +1736,7 @@ impl Conversations {
   /// waiting its place behind whatever round is running or fold under way — whose answer is handed back rather
   /// than sent: no output gate reads it, no room sees it, and no room's window, read mark or typing moves for it.
   pub async fn talk(&self, request: &TalkRequest) -> Result<Option<String>, TalkFailure> {
-    let _lock = self.round_clear_of(|state| !state.folding.is_empty()).await;
+    let _lock = self.round_clear_of("a talk", |state| !state.folding.is_empty()).await;
 
     // The talk is one person's words, his own, in his own room, so it is carried as his round: the speaker is the
     // one the room's words are his under, and his tools stand open to it for as long as it runs.

@@ -13,6 +13,9 @@ impl Conversations {
     let Some(conv) = state.active.get_mut(&chat_id) else { return };
     let times = conv.given_back + i64::from(counted);
 
+    // What the round took is kept or let go here, and waits nowhere else.
+    conv.took = Took::default();
+
     if times >= CHAT_ROUND.instructions.failure_limit {
       let held: Vec<i64> = record.took.iter().map(|message| message.message_id).collect();
 
@@ -94,6 +97,7 @@ impl Conversations {
       match conv {
         Some(conv) => {
           conv.in_flight = false;
+          conv.took = Took::default();
           conv.held.last_consumed_id
         }
         None => None,
@@ -222,6 +226,10 @@ impl Conversations {
       conv.instruction_events.clear();
       record.settling.extend(ids.iter().copied());
       record.took = batch.clone();
+      conv.took = Took {
+        words: batch.clone(),
+        rows: ids.clone(),
+      };
       record.read_before = conv.held.last_consumed_id;
 
       (batch, roads, instructions, ids, conv.first_call, conv.held.clone())
@@ -372,6 +380,12 @@ impl Conversations {
     }
 
     let reply = asked?;
+
+    // The session answered what the round took, whether or not it was ever seen to take it.
+    if let Some(conv) = self.state().active.get_mut(&chat_id) {
+      conv.took = Took::default();
+    }
+
     let stripped = crate::form::strip_prompt_scaffolding(&reply.text);
     let ratio = reply.context_ratio();
     let fold_at = reply.fold_ratio;
@@ -652,10 +666,11 @@ impl Conversations {
   // this lock, so nobody waits for a fold while holding it.
   pub(super) async fn round_clear_of(
     &self,
+    what: &'static str,
     blocked: impl Fn(&State) -> bool,
-  ) -> tokio::sync::MutexGuard<'_, ()> {
+  ) -> RoundGuard {
     loop {
-      let lock = self.0.round.lock().await;
+      let lock = self.0.round.take(what).await;
 
       if !blocked(&self.state()) {
         return lock;
@@ -669,7 +684,7 @@ impl Conversations {
   /// The session about to be folded asked to consolidate its brain, as a quiet round of the room it is folded in,
   /// behind whatever round is running.
   pub async fn consolidate(&self, session: &str, chat_id: i64) {
-    let _lock = self.0.round.lock().await;
+    let _lock = self.0.round.take("a consolidation").await;
     let asking = Asking {
       chat_id,
       session: session.to_owned(),

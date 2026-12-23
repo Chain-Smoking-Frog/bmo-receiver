@@ -23,11 +23,11 @@ use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
 use receiver_codes::SessionReason;
 use receiver_ports::agency::SendAsk;
-use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
+use sea_orm::{ConnectionTrait, TransactionTrait};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::{owners_room, timings, until_sends, worded};
+use crate::integration::common::helpers::{owners_room, timings, until_sends, waiting_on_lock, worded};
 use crate::integration::common::queue::{TOKEN, post, posted_to, stood};
 use crate::integration::common::session::{StandInSession, handoff_path, writing_handoff};
 use crate::integration::common::units::{
@@ -503,7 +503,7 @@ async fn a_quiet_round_opened_as_a_round_ends_leaves_no_round_standing_behind_it
     .message(&worded(1, "what is new"), &Context::default(), owners_room())
     .await
     .unwrap();
-  waiting_on_the_round_log(&scratch).await;
+  waiting_on_lock(&scratch, "instruction_rounds").await;
 
   let quiet = carried_quietly(&runner);
 
@@ -522,23 +522,6 @@ async fn a_quiet_round_opened_as_a_round_ends_leaves_no_round_standing_behind_it
     .await
     .unwrap();
   until_sends(&runner, &session, 3).await;
-}
-
-// Waits, bounded, until a round stands at writing its log, behind the lock a test holds on it.
-async fn waiting_on_the_round_log(scratch: &Scratch) {
-  let waited = tokio::time::timeout(Duration::from_secs(20), async {
-    let asked = Statement::from_string(
-      DbBackend::Postgres,
-      r#"SELECT 1 FROM pg_locks WHERE NOT "granted" AND "relation" = 'instruction_rounds'::regclass"#,
-    );
-
-    while scratch.db().query_one(asked.clone()).await.unwrap().is_none() {
-      tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-  })
-  .await;
-
-  assert!(waited.is_ok(), "the round never reached its log");
 }
 
 #[tokio::test]

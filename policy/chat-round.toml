@@ -92,6 +92,10 @@ quoted_passage = "quote: {quote}"
 [conversation]
 queue_ms = 0
 window_seconds = 180
+# How long words may wait in a lane while nothing of it is at the agency or folding before the lane takes them up
+# again, and how often each lane is looked at for it.
+stalled_seconds = 300
+stalled_look_seconds = 60
 
 # The answer a room sent back to the room that wrote to it, handed to that room as a quiet instruction under the
 # tag `tag`: the room that answered ({chat}) and its {answer}.

@@ -9,12 +9,16 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use receiver_policy::chat_round::CHAT_ROUND;
 
 use super::conversation::{BoxFuture, Conversations, Failure, Hooks, Talking, Timings, Touching, Typing};
 use super::lane::Lane;
 use super::talk::{TalkFailure, TalkRequest};
 use super::touch::TouchAnswer;
 use crate::Fault;
+use crate::now_ms;
 use crate::receiver::{Inbound, Receiver, Room};
 use crate::room_record::RoomForget;
 use crate::room_record::forget::Forgetting;
@@ -121,6 +125,26 @@ impl Runner {
       .values()
       .cloned()
       .collect()
+  }
+
+  /// Every lane looked at for words that stand still, at `now` in epoch milliseconds.
+  pub async fn take_up_stalled(&self, now: i64) {
+    for conversations in self.every() {
+      conversations.take_up_stalled(now).await;
+    }
+  }
+
+  /// The watch over every lane, on the round policy's clock, for as long as the process stands.
+  pub fn keep_watch(&self) {
+    let this = self.clone();
+    let every = Duration::from_secs(CHAT_ROUND.conversation.stalled_look_seconds);
+
+    tokio::spawn(async move {
+      loop {
+        tokio::time::sleep(every).await;
+        this.take_up_stalled(now_ms()).await;
+      }
+    });
   }
 
   /// Whether no agent's conversations have anything waiting or running.

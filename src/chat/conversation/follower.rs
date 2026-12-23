@@ -202,12 +202,19 @@ impl Follower {
   pub async fn carried_by(&self, session: &str) {
     let own = {
       let mut state = self.conversations.state();
-      let Some(carried) = state.active.get_mut(&self.chat_id).and_then(|conv| conv.carried.as_mut()) else {
-        return;
-      };
+      let Some(conv) = state.active.get_mut(&self.chat_id) else { return };
+      let Some(carried) = conv.carried.as_mut() else { return };
 
       carried.session = Some(session.to_owned());
-      carried.own.clone()
+
+      let own = carried.own.clone();
+
+      // The pump's own send is with the session now: what its round took waits no longer.
+      if conv.quiet.is_none() {
+        conv.took = Took::default();
+      }
+
+      own
     };
 
     if let Err(why) =

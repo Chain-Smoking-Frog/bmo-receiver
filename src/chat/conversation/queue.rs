@@ -95,15 +95,14 @@ impl Conversations {
 
           // The batch counts as delivering from the moment it leaves the queue, under the same lock, so no moment
           // finds it in neither while its conversation is still being woken.
-          let gathered = {
-            let mut state = this.state();
+          let mut state = this.state();
+          let gathered = state.queue.remove(&chat_id).unwrap_or_default();
+          let number = state.expect(Delivery::new(chat_id, room, gathered.clone(), vec![]));
+          let delivering = this.clone();
 
-            state.delivering += 1;
-            state.queue.remove(&chat_id).unwrap_or_default()
-          };
-
-          Box::pin(this.deliver(chat_id, gathered, room)).await;
-          this.state().delivering -= 1;
+          this.set_off(&mut state, number, async move {
+            Box::pin(delivering.deliver(chat_id, gathered, room)).await;
+          });
         });
       }
     }
@@ -332,7 +331,7 @@ impl Conversations {
   /// The lane's own opening of a room's next round (docs/messages.md, 「Read marker」): words a counted failure
   /// gave back with no row of the agent waiting in the room would else stand unread until a new word or a
   /// restart. The wait stands once for a room; the words' own failure count still caps the tries.
-  fn schedule_reopen(&self, chat_id: i64) {
+  pub(super) fn schedule_reopen(&self, chat_id: i64) {
     if !self.state().reopening.insert(chat_id) {
       return;
     }
@@ -401,8 +400,12 @@ impl Conversations {
 
   pub(super) fn spawn_pump(&self, chat_id: i64) {
     let this = self.clone();
+    let mut state = self.state();
+    let pumping = tokio::spawn(async move { Box::pin(this.pump(chat_id)).await });
+    let pumps = state.pumps.entry(chat_id).or_default();
 
-    tokio::spawn(async move { Box::pin(this.pump(chat_id)).await });
+    pumps.retain(|pump| !pump.is_finished());
+    pumps.push(pumping.abort_handle());
   }
 
   // Whatever arrived while a reply was in flight runs as soon as that reply is done.
@@ -477,7 +480,7 @@ impl Conversations {
 
     // A quiet round asked without the lock may stand in the room by now, which this round is not to run over.
     let round_lock = self
-      .round_clear_of(|state| {
+      .round_clear_of("a room's round", |state| {
         state.folding.contains(&chat_id)
           || state.active.get(&chat_id).is_some_and(|conv| conv.quiet.is_some())
       })

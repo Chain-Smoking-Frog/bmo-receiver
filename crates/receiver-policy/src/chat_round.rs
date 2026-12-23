@@ -104,6 +104,8 @@ pub struct Shape {
 pub struct Conversation {
   pub queue_ms: u64,
   pub window_seconds: i64,
+  pub stalled_seconds: i64,
+  pub stalled_look_seconds: u64,
 }
 
 /// The answer one room sent back to another, as a quiet instruction: its tag and its words, `{chat}` the room that

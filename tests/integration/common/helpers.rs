@@ -14,6 +14,7 @@ use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Inbound, Room};
 use image::{ImageFormat, Rgb, RgbImage};
+use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -42,6 +43,23 @@ pub async fn until(what: &str, holds: impl Fn() -> bool) {
   .await;
 
   assert!(waited.is_ok(), "{what} never came");
+}
+
+// Waits, bounded, until something stands waiting for a lock on `table` that a test holds.
+pub async fn waiting_on_lock(scratch: &Scratch, table: &str) {
+  let asked = Statement::from_sql_and_values(
+    DbBackend::Postgres,
+    r#"SELECT 1 FROM pg_locks WHERE NOT "granted" AND "relation" = $1::text::regclass"#,
+    [table.into()],
+  );
+  let waited = tokio::time::timeout(Duration::from_secs(20), async {
+    while scratch.db().query_one(asked.clone()).await.unwrap().is_none() {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await;
+
+  assert!(waited.is_ok(), "nothing came to wait for {table}");
 }
 
 // The owner's private chat.
