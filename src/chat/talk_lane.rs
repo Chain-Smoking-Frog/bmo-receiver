@@ -1,4 +1,4 @@
-//! A live talk answered apart (docs/messages.md, 「The live talk's lane」): which lane takes a room's words while its
+//! A live talk answered apart (docs/messages.md, 「The live talk」): which lane takes a room's words while its
 //! talk stands, what the talk's session is told as it opens, and how the talk ends. A talk is answered apart where
 //! its supervisor's settings say so; where they say nothing that can be read, the working lane answers it as before.
 
@@ -287,8 +287,8 @@ struct Kept {
   agent: String,
   exchange: bool,
   open: bool,
-  /// The room's last line as the talk opened.
-  first: i64,
+  /// The room's last line as the talk opened, none where it held none.
+  first: Option<i64>,
   /// The room's last line as the talk before this one ended, and when.
   seen: Option<i64>,
   ended_at: Option<i64>,
@@ -310,10 +310,18 @@ async fn keep(receiver: &Receiver, room: i64, kept: &Kept) -> Result<(), Fault> 
   settings::set(receiver.db(), &key(room), &value).await
 }
 
-async fn last_line(receiver: &Receiver, room: i64) -> Result<i64, Fault> {
+async fn last_line(receiver: &Receiver, room: i64) -> Result<Option<i64>, Fault> {
   let last = rows::recent_messages(receiver.db(), room, 1, "").await?;
 
-  Ok(last.last().map_or(0, |message| message.message_id))
+  Ok(last.last().map(|message| message.message_id))
+}
+
+// The room's lines after the one named, every line where none is: the room held none then.
+async fn since(receiver: &Receiver, room: i64, after: Option<i64>) -> Result<Vec<Inbound>, Fault> {
+  match after {
+    Some(after) => rows::messages_after(receiver.db(), room, after, "").await,
+    None => rows::recent_messages(receiver.db(), room, u64::MAX, "").await,
+  }
 }
 
 fn policy() -> &'static LiveLane {
@@ -452,6 +460,11 @@ async fn wind_down(receiver: &Receiver, room: i64, agent: &str, ending: Ending) 
 
     runner.hand_to(agent, room, unread).await;
     lanes.summed(room, ending.talk);
+
+    // Where the talk stood, written before its summary is asked, so a talk reopened meanwhile is told from here.
+    if let Err(why) = stamped(receiver, room).await {
+      eprintln!("chat {room}: where the talk ended was not written down: {}", why.detail);
+    }
   }
 
   if ending.setup.exchange && ending.parts >= policy().summary_parts {
@@ -462,17 +475,27 @@ async fn wind_down(receiver: &Receiver, room: i64, agent: &str, ending: Ending) 
     }
   }
 
-  if let Err(why) = ended(receiver, room).await {
+  if lanes.still_at(room, &ending)
+    && let Err(why) = shut(receiver, room).await
+  {
     eprintln!("chat {room}: the talk's end was not written down: {}", why.detail);
   }
 }
 
-async fn ended(receiver: &Receiver, room: i64) -> Result<(), Fault> {
+async fn stamped(receiver: &Receiver, room: i64) -> Result<(), Fault> {
+  let Some(mut kept) = kept(receiver, room).await? else { return Ok(()) };
+
+  kept.seen = last_line(receiver, room).await?;
+  kept.ended_at = Some(now_ms());
+
+  keep(receiver, room, &kept).await
+}
+
+// The talk written down as ended: a restart hands nothing of it over.
+async fn shut(receiver: &Receiver, room: i64) -> Result<(), Fault> {
   let Some(mut kept) = kept(receiver, room).await? else { return Ok(()) };
 
   kept.open = false;
-  kept.seen = Some(last_line(receiver, room).await?);
-  kept.ended_at = Some(now_ms());
 
   keep(receiver, room, &kept).await
 }
@@ -487,7 +510,7 @@ async fn handed_over(
   let text = match summary {
     Some(summary) => fill_marks(&policy().summary_row, &[("summary", &summary)]),
     None => {
-      let first = kept(receiver, room).await?.map_or(0, |kept| kept.first);
+      let first = kept(receiver, room).await?.and_then(|kept| kept.first);
       let lines = lines_after(receiver, room, first).await?;
 
       fill_marks(&policy().lines_row, &[("lines", &lines.join("\n"))])
@@ -507,8 +530,8 @@ async fn handed_over(
   Ok(())
 }
 
-async fn lines_after(receiver: &Receiver, room: i64, after: i64) -> Result<Vec<String>, Fault> {
-  let messages: Vec<Inbound> = rows::messages_after(receiver.db(), room, after, "").await?;
+async fn lines_after(receiver: &Receiver, room: i64, after: Option<i64>) -> Result<Vec<String>, Fault> {
+  let messages = since(receiver, room, after).await?;
 
   Reading { receiver }.lines(&messages).await
 }
@@ -533,7 +556,7 @@ pub async fn note(receiver: &Receiver, room: i64, resumed: bool) -> Result<Optio
   }
 
   let room_lines = match since {
-    Some(seen) => lines_after(receiver, room, seen).await?,
+    Some(seen) => lines_after(receiver, room, Some(seen)).await?,
     None => {
       let recent = rows::recent_messages(receiver.db(), room, said.recent_lines, "").await?;
 
@@ -561,14 +584,14 @@ pub async fn note(receiver: &Receiver, room: i64, resumed: bool) -> Result<Optio
 /// The talks a stopped process left open, each told to its working session by its lines and closed.
 pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
   for (name, value) in settings::named(receiver.db(), KEPT).await? {
-    let Some(room) = name.strip_prefix(KEPT).and_then(|room| room.parse::<i64>().ok()) else { continue };
+    let Ok(room) = name.parse::<i64>() else { continue };
     let Ok(left) = serde_json::from_str::<Kept>(&value) else { continue };
 
     if !left.open {
       continue;
     }
 
-    let after: Vec<Inbound> = rows::messages_after(receiver.db(), room, left.first, "").await?;
+    let after = since(receiver, room, left.first).await?;
     let own = rows::agent_message_ids(receiver.db(), room, &after).await?;
     let said = after.iter().filter(|message| !own.contains(&message.message_id)).count();
 
@@ -576,7 +599,8 @@ pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
       handed_over(receiver, room, &left.agent, None).await?;
     }
 
-    ended(receiver, room).await?;
+    stamped(receiver, room).await?;
+    shut(receiver, room).await?;
   }
 
   Ok(())

@@ -36,6 +36,7 @@ mod kept_lines;
 mod keys;
 mod listed_rooms;
 mod live_talks;
+mod talk_lanes;
 mod loops;
 mod message_acts;
 mod messenger_accounts;

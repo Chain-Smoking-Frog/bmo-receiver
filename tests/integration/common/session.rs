@@ -79,6 +79,8 @@ pub struct StandInSession {
   // Each send it carried, by its number: whether it stands working yet and its end once it came, as the agency's
   // store is what its output read answers from.
   runs: Mutex<std::collections::BTreeMap<i64, (bool, Option<serde_json::Value>)>>,
+  talks: Mutex<std::collections::HashSet<String>>,
+  failing_at: Mutex<Option<String>>,
 }
 
 impl StandInSession {
@@ -116,6 +118,8 @@ impl StandInSession {
       says: Mutex::default(),
       says_sends: Mutex::default(),
       runs: Mutex::default(),
+      talks: Mutex::default(),
+      failing_at: Mutex::default(),
     }
   }
 
@@ -328,15 +332,37 @@ impl StandInSession {
     });
   }
 
+  /// Every send into a session whose id holds `part` ends failed from now on.
+  pub fn failing_at(self, part: &str) -> Self {
+    *self.failing_at.lock().unwrap() = Some(part.to_owned());
+    self
+  }
+
+  /// The session and the prompt of every send, in order.
+  pub fn carried(&self) -> Vec<(String, String)> {
+    self.sends.lock().unwrap().iter().map(|send| (send.session.clone(), send.prompt.clone())).collect()
+  }
+
   pub fn start(&self, agent: &str, scope: Scope) -> BoxFuture<'_, Answer<Session>> {
+    // A live talk has a session of its own, which is resumed once it has been started.
+    let (id, resumed) = match scope {
+      Scope::LiveTalk { room } => {
+        let id = format!("{agent}@live-{room}");
+        let resumed = !self.talks.lock().unwrap().insert(id.clone());
+
+        (id, resumed)
+      }
+      _ => (self.id.clone(), false),
+    };
+
     self.starts.lock().unwrap().push(scope);
     self.started_for.lock().unwrap().push(agent.to_owned());
 
     let session = Session {
-      id: self.id.clone(),
+      id,
       agent: agent.to_owned(),
       scope,
-      resumed: false,
+      resumed,
     };
 
     Box::pin(async move { Ok(session) })
@@ -441,7 +467,7 @@ impl StandInSession {
         self.runs.lock().unwrap().insert(number as i64, (true, None));
       }
 
-      self.told("session.changed", json!({ "session": self.id, "run": run, "at": 0 }));
+      self.told("session.changed", json!({ "session": send.session, "run": run, "at": 0 }));
 
       if holds {
         self.let_go.notified().await;
@@ -470,6 +496,8 @@ impl StandInSession {
         .unwrap()
         .as_ref()
         .is_some_and(|words| send.prompt.contains(words.as_str()));
+      let fails = fails
+        || self.failing_at.lock().unwrap().as_ref().is_some_and(|part| send.session.contains(part.as_str()));
       let mut ended = if fails {
         json!({ "outcome": "failed", "reason": "the program died" })
       } else {
@@ -483,7 +511,7 @@ impl StandInSession {
 
       ended["run"] = json!(run);
       ended["delivery"] = ended.get("delivery").cloned().unwrap_or_else(|| json!("taken"));
-      let told = json!({ "session": self.id, "run": run, "at": 0, "end": ended });
+      let told = json!({ "session": send.session, "run": run, "at": 0, "end": ended });
 
       // Kept before the run reads ended, as the agency publishes an end before it says the run is over.
       self.ends.lock().unwrap().push(Event {

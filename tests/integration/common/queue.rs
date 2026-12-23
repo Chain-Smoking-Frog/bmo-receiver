@@ -150,7 +150,14 @@ async fn stood_holding(
   let receiver = holding(standing.receiver.clone());
 
   // The receiver a test reaches through the front is the one the routes answer behind, spans and all.
-  standing.receiver = receiver.clone();
+  standing.receiver = receiver;
+
+  front_of(data, standing)
+}
+
+/// The front over a standing of the test's own.
+pub fn front_of(data: tempfile::TempDir, standing: Standing) -> Front {
+  let receiver = standing.receiver.clone();
 
   let kicked = Arc::new(Kicked(Mutex::default()));
 
