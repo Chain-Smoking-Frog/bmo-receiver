@@ -305,6 +305,40 @@ async fn an_echo_handed_over_ahead_of_its_number_waits_for_it_and_is_the_message
   );
 }
 
+// A service hands an agent's line back with its name tag and formatting, so its words are not the ones sent.
+#[tokio::test]
+async fn an_agents_own_line_handed_back_with_other_words_waits_for_its_sends_number_too() {
+  let scratch = Scratch::new().await;
+  let road = Arc::new(StandInChat::new("road-a").holding(&[ROOM]).owners(OWNER).agent_in(ROOM, 55));
+  let front = stood_on(&scratch, OWNER, vec![road.clone()]).await;
+
+  scratch
+    .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-100, 'Alpha Room')"#, vec![])
+    .await;
+
+  let receiver = front.receiver();
+  let release = road.hold_next_send();
+  let echo = async {
+    held(&road).await;
+
+    let routes = handovers(&front);
+    let line = handed("tag: From the agent.", None);
+    let mut handing = tokio::spawn(async move { hand_message(&routes, ROOM, 900, line).await });
+    let early = tokio::time::timeout(Duration::from_millis(500), &mut handing).await;
+
+    assert!(early.is_err(), "the echo was taken before the send told its number: {early:?}");
+    release.notify_one();
+
+    handing.await.unwrap()
+  };
+  let speech = receiver.speech();
+  let (said, echoed) = tokio::join!(speech.kept(ROOM, "From the agent.", None, None, None), echo);
+
+  said.unwrap();
+  assert_eq!(echoed, StatusCode::OK);
+  assert_eq!(scratch.texts(LINES).await.len(), 1);
+}
+
 #[tokio::test]
 async fn the_same_words_sent_twice_stand_as_two_lines_beside_their_two_echoes() {
   let scratch = Scratch::new().await;

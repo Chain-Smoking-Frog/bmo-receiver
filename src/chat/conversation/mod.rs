@@ -1028,8 +1028,8 @@ impl Conversations {
   }
 
   /// The agent's own round puts words into a room it answers: the room's gates first — its silence, the chain's
-  /// hold on the agent, the verb the road performs and the agent's standing to send there — then the send on the
-  /// road the round answers on, tried the policy's number of times, then everything that follows the room's answer
+  /// hold on the agent, the verb the road performs and the agent's standing to send there — then the send, on the
+  /// road the round answers on in its own room and on the other room's own road in any other, tried the policy's number of times, then everything that follows the room's answer
   /// going out: the window, the situation note, the sent event, the hand to the receiver, the relays waiting on
   /// the round's orders (docs/messages.md, 「What an agent can send back」).
   /// `round_chat` is the room the asking round works in, whose conversations these are; `target` holds the room the

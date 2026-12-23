@@ -76,7 +76,7 @@ pub struct SayInput {
   #[serde(skip_serializing_if = "Option::is_none")]
   #[schemars(required)]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this round answers on.
+  /// The road to send on; by default the round's own in its own room, and that room's own in any other.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The words.
@@ -117,7 +117,7 @@ pub struct PhotoInput {
   #[serde(skip_serializing_if = "Option::is_none")]
   #[schemars(required)]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this round answers on.
+  /// The road to send on; by default the round's own in its own room, and that room's own in any other.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The pictures, in order.
@@ -167,7 +167,7 @@ pub struct FileInput {
   #[serde(skip_serializing_if = "Option::is_none")]
   #[schemars(required)]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this round answers on.
+  /// The road to send on; by default the round's own in its own room, and that room's own in any other.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The files, in order: one goes as a document, several as one album.
@@ -206,7 +206,7 @@ pub struct VoiceInput {
   #[serde(skip_serializing_if = "Option::is_none")]
   #[schemars(required)]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this round answers on.
+  /// The road to send on; by default the round's own in its own room, and that room's own in any other.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The path of an OGG/Opus file on this machine.
@@ -274,7 +274,7 @@ pub struct SpeakInput {
   #[serde(skip_serializing_if = "Option::is_none")]
   #[schemars(required)]
   pub chat: Option<i64>,
-  /// The road to send on, where it is not the one this round answers on.
+  /// The road to send on; by default the round's own in its own room, and that room's own in any other.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via: Option<String>,
   /// The written words: what the room reads of the note.

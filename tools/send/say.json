@@ -15,7 +15,7 @@
       "type": "string"
     },
     "via": {
-      "description": "The road to send on, where it is not the one this round answers on.",
+      "description": "The road to send on; by default the round's own in its own room, and that room's own in any other.",
       "type": [
         "string",
         "null"
