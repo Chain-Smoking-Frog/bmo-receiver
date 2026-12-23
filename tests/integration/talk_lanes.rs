@@ -178,7 +178,7 @@ impl Talking {
   }
 
   // A line the talk's session says in the room, as its `say` does.
-  async fn answers(&self, words: &str) {
+  async fn answers(&self, session: &str, words: &str) {
     let saying = Saying {
       words: words.to_owned(),
       send: None,
@@ -187,7 +187,7 @@ impl Talking {
       spoken: None,
     };
 
-    self.runner.say(AGENT, Some(LIVE), ROOM, ROOM, saying).await.unwrap();
+    self.runner.say(AGENT, Some(session), ROOM, ROOM, saying).await.unwrap();
   }
 
   // The talk's session handing something over, as its `talk_report` does.
@@ -197,6 +197,17 @@ impl Talking {
     let body = json!({ "asker": asker, "kind": kind, "content": content });
 
     post(&self.front, &format!("/rooms/{ROOM}/talk-reports"), body).await
+  }
+
+  // Every row not delivered, handed at the moment given.
+  async fn handed_at(&self, at: Option<i64>) {
+    let marked = Statement::from_sql_and_values(
+      DbBackend::Postgres,
+      r#"UPDATE "instructions" SET "handed_at" = $1 WHERE "delivered_at" IS NULL"#,
+      [at.into()],
+    );
+
+    self.scratch.db().execute(marked).await.unwrap();
   }
 
   // The rows the working session is owed that no round of its has taken, each with whether it rides.
@@ -256,8 +267,10 @@ async fn the_talk_s_session_is_told_the_talk_before_its_first_word_which_goes_to
   talk.open().await;
   talk.part(1, "a word said aloud").await;
   talk.reaches("a word said aloud").await;
+  // The opening note may list the line as well as the push that hands it, both to the talk's session.
+  let got = talk.handed("a word said aloud");
 
-  assert_eq!(talk.handed("a word said aloud"), [LIVE], "the working session never gets it");
+  assert!(got.iter().all(|session| session == LIVE), "the working session never gets it: {got:?}");
 
   let carried = talk.session.carried();
   let opening = carried.iter().position(|(session, _)| session == LIVE).expect("an opening");
@@ -520,7 +533,7 @@ async fn what_was_answered_gathers_in_one_report_that_wakes_nothing() {
   {
     talk.part(part as u64 + 1, words).await;
     until("the part's send", || !talk.handed(words).is_empty() && talk.session.working()).await;
-    talk.answers(answer).await;
+    talk.answers(LIVE, answer).await;
     talk.session.let_go();
     talk.rests().await;
   }
@@ -555,6 +568,7 @@ async fn what_was_answered_gathers_in_one_report_that_wakes_nothing() {
     !talk.runner.in_quiet_round(AGENT, Some(MAIN), ROOM),
     "its say is not refused as a quiet round's"
   );
+  talk.answers(MAIN, "no, sunny").await;
   talk.session.let_go();
 }
 
@@ -572,6 +586,9 @@ async fn a_cancel_handed_over_joins_the_round_working_in_another_room_without_cu
 
   assert_eq!((refused, answer["code"].as_str()), (StatusCode::FORBIDDEN, Some("not-talk-session")));
 
+  talk.part(1, "stop the bench").await;
+  until("the talk's words", || !talk.handed("stop the bench").is_empty()).await;
+
   let (status, answer) = talk.hands_over(LIVE, "cancel", "drop the bench").await;
 
   assert_eq!(status, StatusCode::OK, "{answer}");
@@ -579,10 +596,14 @@ async fn a_cancel_handed_over_joins_the_round_working_in_another_room_without_cu
   talk.reaches("drop the bench").await;
 
   assert_eq!(talk.handed("drop the bench"), [MAIN]);
-  assert_eq!(*talk.front.standing.agency.pushed_now.lock().unwrap(), [false]);
+  // The last push is the handed work: it cuts nothing, where the talk's own words do.
+  assert_eq!(talk.front.standing.agency.pushed_now.lock().unwrap().last(), Some(&false));
 
-  // Another room's words stand in that round, so it is nobody's own.
-  assert!(talk.runner.answering(AGENT).iter().any(|round| round.brought_in));
+  // Who spoke in the talk is among those the round answers, and nothing else is brought into it.
+  let rounds = talk.runner.answering(AGENT);
+  let working = rounds.iter().find(|round| round.room == WORK).expect("the round in the other room");
+
+  assert!(working.peoples.contains(&OWNER) && !working.brought_in, "{working:?}");
 
   // Held by that round, it is not taken for one no conversation holds.
   instructions::reconcile(talk.scratch.db(), &talk.runner).await.unwrap();
@@ -630,12 +651,18 @@ async fn rows_addressed_to_the_two_lanes_reach_each_its_own_and_are_never_let_go
     .await
     .unwrap();
 
-  // Failed past the limit any other row is let go at, and cut off by a restart: still owed.
+  // Handed, failed past the limit any other row is let go at, and cut off by a restart: still owed.
+  talk.handed_at(Some(1)).await;
+
   for _ in 0..6 {
-    instructions::give_back(db, "a-round", &[id], true, "the program died").await.unwrap();
+    let given = instructions::give_back(db, "a-round", &[id], true, "the program died").await.unwrap();
+
+    assert_eq!(given, [id], "it waits again however often it failed");
+    talk.handed_at(Some(1)).await;
   }
 
   instructions::requeue_interrupted(db).await.unwrap();
+  assert_eq!(talk.riding().await.len(), 2, "both wait again");
   talk.pass().await;
   talk.reaches("a result for the talk").await;
   talk.reaches("a report for the work").await;
@@ -674,4 +701,35 @@ async fn a_talk_too_short_to_sum_up_is_reported_as_it_ends() {
 
   assert!(row.contains("the only thing"), "{row}");
   assert!(talk.handed(SUMMARY_ASK).is_empty());
+}
+
+#[tokio::test]
+async fn what_is_handed_over_goes_at_once_until_it_has_failed_too_often() {
+  let talk = talking(answering(), apart(), SOON, HELD).await;
+  let db = talk.scratch.db();
+  let receiver = talk.front.receiver();
+  let row = Queued {
+    publisher: Some("live-talk"),
+    ..Queued::default()
+  };
+  // A pass just after another row woke a cold session.
+  let pass = async || {
+    let mut woken = now_ms();
+
+    instructions::deliver_pending(&receiver, &talk.runner, &mut woken, now_ms(), 3_600_000)
+      .await
+      .unwrap();
+  };
+  let id = instructions::queue(db, AGENT, ROOM, "work to hold back", &row).await.unwrap();
+
+  for _ in 0..6 {
+    instructions::give_back(db, "a-round", &[id], true, "the program died").await.unwrap();
+  }
+
+  pass().await;
+  instructions::queue(db, AGENT, ROOM, "work to do now", &row).await.unwrap();
+  pass().await;
+  talk.reaches("work to do now").await;
+
+  assert!(talk.handed("work to hold back").is_empty());
 }

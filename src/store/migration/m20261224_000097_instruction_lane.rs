@@ -1,5 +1,6 @@
 //! The lane an instruction row is addressed to (`docs/messages.md`, 「The live talk」): none for the lane the room's
-//! rounds go on, `live` for the lane of the live talk standing in the room.
+//! rounds go on, `live` for the lane of the live talk standing in the room. And who spoke what a row of a live talk
+//! carries.
 
 use sea_orm_migration::prelude::*;
 

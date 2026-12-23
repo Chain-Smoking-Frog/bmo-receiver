@@ -9,7 +9,7 @@
 //! handed with the conversations standing and brings the pass forward, and so does the agency ending a
 //! session.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -18,7 +18,7 @@ use receiver_policy::fill_marks;
 use sea_orm::{DatabaseConnection, TransactionTrait, Value};
 use tokio::sync::Notify;
 
-use super::conversation::{BoxFuture, Conversations, unified_session};
+use super::conversation::{BoxFuture, Conversations, Lines, unified_session};
 use super::lane::Lane;
 use super::runner::Runner;
 use crate::js;
@@ -477,37 +477,73 @@ fn numbered(from: usize, ids: &[i64]) -> String {
   (1..=ids.len()).map(|at| format!("${}", at + from)).collect::<Vec<_>>().join(", ")
 }
 
-/// Whether any of the rows `ids` is an answer relayed out of another room (`RELAY_SORT`): words that came across
-/// from another room, which a round never answers as one person's own (docs/api.md, 「Supervisors」). A row that
-/// cannot be read counts as one, since what the answer stands for is whether to open a person's own data.
-pub async fn relayed(db: &DatabaseConnection, chat_id: i64, ids: &[i64]) -> bool {
+/// Whose the words of the rows `ids`, taken into a round of `chat_id`, are: an answer relayed out of another room
+/// is brought in, and a live talk's row counts its speakers among the people asking. A talk's row that names none
+/// is brought in where it comes from another room, and so is anything the record cannot be read for.
+pub async fn brought(db: &DatabaseConnection, chat_id: i64, ids: &[i64]) -> Lines {
+  let unread = Lines {
+    brought_in: true,
+    ..Lines::default()
+  };
+
   if ids.is_empty() {
-    return false;
+    return Lines::default();
   }
 
-  let mut values = vec![
-    super::relays::RELAY_SORT.into(),
-    CHAT_ROUND.live_lane.tag.as_str().into(),
-    chat_id.into(),
-  ];
+  let values: Vec<Value> = ids.iter().map(|id| Value::from(*id)).collect();
+  let sql = format!(
+    r#"SELECT "chat_id", "sort", "publisher", "speakers" FROM "instructions" WHERE "id" IN ({})"#,
+    numbered(0, ids)
+  );
+  let Ok(rows) = all(db, &sql, values).await else { return unread };
+  let mut said = Lines::default();
 
-  values.extend(ids.iter().map(|id| Value::from(*id)));
+  for row in rows {
+    let read = (|| {
+      Ok::<_, sea_orm::DbErr>((
+        row.try_get::<i64>("", "chat_id")?,
+        row.try_get::<Option<String>>("", "sort")?,
+        row.try_get::<Option<String>>("", "publisher")?,
+        row.try_get::<Option<String>>("", "speakers")?,
+      ))
+    })();
+    let Ok((from, sort, publisher, speakers)) = read else { return unread };
 
-  match one(
+    said.brought_in |= sort.as_deref() == Some(super::relays::RELAY_SORT);
+
+    if publisher.as_deref() != Some(CHAT_ROUND.live_lane.tag.as_str()) {
+      continue;
+    }
+
+    let speakers: Vec<Option<i64>> =
+      speakers.and_then(|kept| serde_json::from_str(&kept).ok()).unwrap_or_default();
+
+    said.brought_in |= speakers.is_empty() && from != chat_id;
+    said.unattributed |= speakers.contains(&None);
+    said.peoples.extend(speakers.into_iter().flatten());
+  }
+
+  said
+}
+
+/// Who spoke what the row of a live talk carries, one entry a speaker and none for a word with no sender.
+pub async fn spoken_by(
+  db: &DatabaseConnection,
+  row: i64,
+  speakers: &BTreeSet<Option<i64>>,
+) -> Result<(), Fault> {
+  let kept = serde_json::to_string(speakers).map_err(|why| Fault {
+    detail: why.to_string(),
+  })?;
+
+  run(
     db,
-    &format!(
-      r#"SELECT "id" FROM "instructions"
-         WHERE ("sort" = $1 OR ("publisher" = $2 AND "chat_id" <> $3)) AND "id" IN ({}) LIMIT 1"#,
-      numbered(3, ids)
-    ),
-    values,
+    r#"UPDATE "instructions" SET "speakers" = $2 WHERE "id" = $1"#,
+    vec![row.into(), kept.into()],
   )
-  .await
-  {
-    Ok(Some(_)) => true,
-    Ok(None) => false,
-    Err(_) => true,
-  }
+  .await?;
+
+  Ok(())
 }
 
 /// Rows let go: kept on the table and settled with the reason they went and the round that let them go, where one

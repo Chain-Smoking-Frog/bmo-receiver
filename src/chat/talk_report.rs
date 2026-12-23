@@ -8,11 +8,12 @@ use receiver_policy::fill_marks;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 
-use super::instructions::{Queued, queue, why};
+use super::instructions::{Queued, queue, spoken_by, why};
 use super::shape::Reading;
 use crate::receiver::{Inbound, Receiver, rows};
 use crate::store::settings;
 use crate::{Fault, now_ms, one, run};
+use std::collections::{BTreeSet, HashSet};
 
 // What a room's report is kept under.
 const KEPT: &str = "talk_report:";
@@ -42,6 +43,9 @@ struct Gathered {
   row: Option<i64>,
   from: Option<i64>,
   to: Option<i64>,
+  /// Who has spoken what this talk has reported.
+  #[serde(default)]
+  speakers: BTreeSet<Option<i64>>,
 }
 
 fn key(room: i64) -> String {
@@ -67,6 +71,7 @@ pub async fn begin(receiver: &Receiver, room: i64, after: Option<i64>) -> Result
     row: None,
     from: after,
     to: after,
+    speakers: BTreeSet::new(),
   };
 
   keep(receiver.db(), room, &fresh).await
@@ -170,6 +175,10 @@ pub async fn report(
     ..Queued::default()
   };
   let row = queue(db, agent, room, &text, &queued).await?;
+  let mut speakers = kept.speakers;
+
+  speakers.extend(speakers_of(&lines, &own));
+  spoken_by(db, row, &speakers).await?;
 
   match pending {
     Some(before) if before != row => {
@@ -189,6 +198,7 @@ pub async fn report(
       row: matches!(sending, Sending::Gather).then_some(row),
       from,
       to,
+      speakers,
     },
   )
   .await?;
@@ -207,4 +217,12 @@ async fn since(receiver: &Receiver, room: i64, after: Option<i64>) -> Result<Vec
     Some(after) => rows::messages_after(receiver.db(), room, after, "").await,
     None => rows::recent_messages(receiver.db(), room, u64::MAX, "").await,
   }
+}
+
+/// Who spoke the lines that are not the agent's own.
+pub fn speakers_of<'a>(
+  lines: &'a [Inbound],
+  own: &'a HashSet<i64>,
+) -> impl Iterator<Item = Option<i64>> + 'a {
+  lines.iter().filter(|line| !own.contains(&line.message_id)).map(|line| line.sender_id)
 }

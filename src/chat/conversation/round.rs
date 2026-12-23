@@ -248,11 +248,15 @@ impl Conversations {
     // the round or into its working send.
     let mut answering = Answering::of(chat_id).holding(lines.peoples.iter().copied());
 
-    if lines.brought_in || crate::chat::instructions::relayed(receiver.db(), chat_id, &ids).await {
+    let brought = crate::chat::instructions::brought(receiver.db(), chat_id, &ids).await;
+
+    answering = answering.holding(brought.peoples);
+
+    if lines.brought_in || brought.brought_in {
       answering = answering.brought_in();
     }
 
-    if lines.unattributed {
+    if lines.unattributed || brought.unattributed {
       answering = answering.unattributed();
     }
 

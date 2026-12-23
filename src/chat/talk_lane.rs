@@ -468,6 +468,11 @@ pub async fn reopened(receiver: &Receiver, room: i64) {
   if let Err(why) = written.await {
     eprintln!("chat {room}: the talk was not written down: {}", why.detail);
   }
+
+  // Rows that waited out the drop for the talk's lane go now.
+  if let Some(pass) = receiver.pass() {
+    pass.kick();
+  }
 }
 
 async fn opening_kept(receiver: &Receiver, room: i64, agent: &str, setup: Setup) -> Result<(), Fault> {
@@ -658,13 +663,15 @@ async fn handed_over(
   // The one row of a talk's end carries what had gathered to be reported.
   talk_report::dropped(receiver, room).await?;
 
+  let mut said = since(receiver, room, first).await?;
+
+  said.retain(|line| !left_out.contains(&line.message_id));
+
+  let own = rows::agent_message_ids(receiver.db(), room, &said).await?;
+  let speakers = talk_report::speakers_of(&said, &own).collect();
   let text = match summary {
     Some(summary) => fill_marks(&policy().summary_row, &[("summary", &summary)]),
     None => {
-      let mut said = since(receiver, room, first).await?;
-
-      said.retain(|line| !left_out.contains(&line.message_id));
-
       let lines = Reading { receiver }.lines(&said).await?;
 
       fill_marks(&policy().lines_row, &[("lines", &lines.join("\n"))])
@@ -675,7 +682,9 @@ async fn handed_over(
     ..Queued::default()
   };
 
-  queue(receiver.db(), agent, room, &text, &queued).await?;
+  let row = queue(receiver.db(), agent, room, &text, &queued).await?;
+
+  instructions::spoken_by(receiver.db(), row, &speakers).await?;
 
   if let Some(pass) = receiver.pass() {
     pass.kick();

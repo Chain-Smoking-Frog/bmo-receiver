@@ -115,10 +115,12 @@ impl Follower {
     // under no sender at all are written into its record here, before a paragraph built from them can reach it: a
     // round holding another person's words answers as nobody's own. A push that never goes in leaves the record
     // closed for that round (docs/api.md, 「Supervisors」).
-    let lines = conversations.lines_of_any(&messages).await;
-    let relayed = crate::chat::instructions::relayed(conversations.0.receiver.db(), chat_id, &ids).await;
+    let mut lines = conversations.lines_of_any(&messages).await;
+    let brought = crate::chat::instructions::brought(conversations.0.receiver.db(), chat_id, &ids).await;
 
-    conversations.join_answering(chat_id, &lines, relayed);
+    lines.peoples.extend(brought.peoples);
+    lines.unattributed |= brought.unattributed;
+    conversations.join_answering(chat_id, &lines, brought.brought_in);
 
     let mut rooms = vec![chat_id];
 
@@ -151,7 +153,7 @@ impl Follower {
         let answers = messages.iter().map(|message| message.message_id).collect();
 
         // Told before the words go out, so no screen reads this room's picture once they are in it.
-        if relayed || rooms.len() > 1 {
+        if brought.brought_in || rooms.len() > 1 {
           let receiver = &conversations.0.receiver;
 
           receiver.loops().mixed(receiver.news(), conversations.lane(), chat_id);
@@ -194,7 +196,9 @@ impl Follower {
         .unwrap_or_default()
     };
 
-    crate::chat::instructions::relayed(self.conversations.0.receiver.db(), self.chat_id, &own).await
+    crate::chat::instructions::brought(self.conversations.0.receiver.db(), self.chat_id, &own)
+      .await
+      .brought_in
   }
 
   /// The session carrying the round now, as the agency named its run: the rows its prompt holds written as
