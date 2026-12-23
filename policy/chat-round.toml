@@ -97,8 +97,9 @@ quoted_passage = "quote: {quote}"
 [conversation]
 queue_ms = 0
 window_seconds = 180
-# How long words may wait in a lane while nothing of it is at the agency or folding before the lane takes them up
-# again, and how often each lane is looked at for it.
+# How long words may wait, or a round stand, in a lane while nothing of it is at the agency or folding before the
+# lane takes them up again, and how often each lane is looked at for it. The same two times bound a send being
+# carried: its run is read that often, and a round whose run has read as over that long is cut.
 stalled_seconds = 300
 stalled_look_seconds = 60
 

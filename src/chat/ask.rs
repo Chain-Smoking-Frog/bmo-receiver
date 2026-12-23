@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use serde_json::Value;
-use tokio::time::MissedTickBehavior;
+use tokio::time::{Instant, MissedTickBehavior};
 
 use receiver_codes::SessionReason;
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -19,7 +19,7 @@ use receiver_ports::agency::{
 };
 use receiver_ports::http::PortFailure;
 
-use super::attach::{Followed, Probed, Step, answered_within};
+use super::attach::{Followed, Probed, Reading, Step, answered_within, reading};
 use super::cache::{
   Leaving, Route, active_route, owe_replacement, owed_replacement, remember, reset_reason,
   settle_replacement, spend_force, waits_for_quiet,
@@ -671,6 +671,9 @@ impl Carry {
               let past = followed.mark().or(mark);
 
               followed = Followed::open(agency.clone(), &session.id, RUN_KINDS, past, pace, bound).await;
+              // A run named before the refusal was the other one.
+              follower.unnamed();
+              carrying = None;
 
               let sent = send.clone();
               let port = agency.clone();
@@ -752,9 +755,8 @@ impl Carry {
       if let Some(run) = followed.run()
         && carrying.as_deref() != Some(run.as_str())
       {
+        follower.carried_by(&session.id, &run).await;
         carrying = Some(run);
-
-        follower.carried_by(&session.id).await;
       }
 
       if ended.is_some() {
@@ -1248,6 +1250,46 @@ pub async fn pushed(agency: &dyn Agency, session: &str, aside: &dyn Aside) -> Of
   }
 }
 
+impl Carry {
+  // The backstop beside a send being carried: answers only once the named run has read as over for the whole of
+  // the stall span with the round still going on, so whatever holds the round is let go. A read the agency did not
+  // answer, or one that finds another run going, says nothing either way.
+  async fn outlived(&self, follower: &Follower) -> Failure {
+    let receiver = &self.receiver;
+    let agency = receiver.units().agency.clone();
+    let (look, span) = receiver.stall_watch();
+    let mut over: Option<(String, Instant)> = None;
+
+    loop {
+      tokio::time::sleep(look).await;
+
+      let Some((session, run)) = follower.run() else {
+        over = None;
+        continue;
+      };
+
+      if over.as_ref().is_some_and(|(seen, _)| *seen != run) {
+        over = None;
+      }
+
+      match reading(agency.as_ref(), &session, &run, receiver.answer_within()).await {
+        Reading::Going => over = None,
+        Reading::Elsewhere | Reading::Unanswered => {}
+        Reading::Over => {
+          let since = over.get_or_insert_with(|| (run.clone(), Instant::now())).1;
+
+          if since.elapsed() >= span {
+            return Failure::Transport(format!(
+              "session {session}'s run {run} has read as over for {} s with its round still going on",
+              since.elapsed().as_secs()
+            ));
+          }
+        }
+      }
+    }
+  }
+}
+
 impl Carrying for Carry {
   fn carry<'a>(
     &'a self,
@@ -1255,6 +1297,12 @@ impl Carrying for Carry {
     held: &'a Held,
     follower: &'a Follower,
   ) -> BoxFuture<'a, Result<Reply, Failure>> {
-    Box::pin(self.carries(asking, held, follower))
+    Box::pin(async move {
+      tokio::select! {
+        biased;
+        ended = Box::pin(self.carries(asking, held, follower)) => ended,
+        why = self.outlived(follower) => Err(why),
+      }
+    })
   }
 }

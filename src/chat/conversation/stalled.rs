@@ -1,5 +1,5 @@
-//! A line that stands still with words waiting, noticed and taken up again: what it holds is kept findable, and
-//! its clock is the service's (docs/wake.md, 「The room's queue and the round」).
+//! A line that stands still with words waiting or a round standing, noticed and taken up again: what it holds is
+//! kept findable, and its clock is the service's (docs/wake.md, 「The room's queue and the round」).
 
 use std::collections::BTreeSet;
 
@@ -33,10 +33,26 @@ impl Delivery {
   }
 }
 
-/// Since when a room has waited on the same words, as the watch first saw it.
+/// Since when a room has stood on the same words or the same round, as the watch first saw it.
 pub(super) struct Waiting {
   since: i64,
-  oldest: i64,
+  held: Stands,
+}
+
+// What a room stands on: the earliest of the words and rows waiting in it by number, and the number of its round's
+// picture.
+#[derive(Clone, Copy, Default)]
+struct Stands {
+  oldest: Option<i64>,
+  round: Option<u64>,
+}
+
+impl Stands {
+  // Whether either the words or the round are those seen before.
+  fn still(self, seen: Stands) -> bool {
+    (self.oldest.is_some() && self.oldest == seen.oldest)
+      || (self.round.is_some() && self.round == seen.round)
+  }
 }
 
 // A delivery counted until its task ends.
@@ -96,13 +112,15 @@ impl State {
     self.deliveries
   }
 
-  // The rooms words or rows wait in, each with the earliest of them by number.
-  fn waiting_rooms(&self) -> HashMap<i64, i64> {
-    let mut rooms: HashMap<i64, i64> = HashMap::new();
+  // The rooms words or rows wait in or a round stands in, each with what it stands on.
+  fn waiting_rooms(&self) -> HashMap<i64, Stands> {
+    let mut rooms: HashMap<i64, Stands> = HashMap::new();
     let mut note = |chat_id: i64, oldest: Option<i64>| {
-      let held = rooms.entry(chat_id).or_insert(i64::MAX);
+      let held = rooms.entry(chat_id).or_default();
 
-      *held = (*held).min(oldest.unwrap_or(i64::MAX));
+      let oldest = oldest.unwrap_or(i64::MAX);
+
+      held.oldest = Some(held.oldest.map_or(oldest, |held| held.min(oldest)));
     };
 
     for (chat_id, conv) in &self.active {
@@ -125,6 +143,10 @@ impl State {
       if self.pictured.contains_key(chat_id) {
         note(*chat_id, back.words.iter().map(|word| word.message_id).min());
       }
+    }
+
+    for (chat_id, picture) in &self.pictured {
+      rooms.entry(*chat_id).or_default().round = Some(*picture);
     }
 
     rooms
@@ -198,7 +220,8 @@ impl State {
       rows.sort_unstable();
       rows.dedup();
 
-      let Some(room) = room else { continue };
+      // A round left standing with its conversation gone names no room, and hands on no words.
+      let room = room.unwrap_or_default();
       let delivery = self.expect(Delivery::new(chat_id, room, words.clone(), rows.clone()));
 
       taken.push(TakenUp {
@@ -242,13 +265,13 @@ impl Conversations {
     Folding(self.clone(), chat_id)
   }
 
-  /// The line looked at, at `now` in epoch milliseconds: where words or rows have waited the policy's
-  /// `stalled_seconds` while nothing of the line was at the agency or folding, its rounds are stopped, its lock
-  /// renewed and everything waiting handed on afresh. Work at the agency is never cut.
+  /// The line looked at, at `now` in epoch milliseconds: where words or rows have waited, or a round has stood, the
+  /// policy's `stalled_seconds` while nothing of the line was at the agency or folding, its rounds are stopped, its
+  /// lock renewed and everything waiting handed on afresh. Work at the agency is never cut.
   pub async fn take_up_stalled(&self, now: i64) {
     let working = self.0.receiver.at_agency_count(self.lane()) > 0;
     let holder = self.0.round.holder();
-    let (taken, tasks, pictures) = {
+    let (taken, tasks, pictures, taken_at) = {
       let mut state = self.state();
 
       if working || !state.folding.is_empty() {
@@ -262,13 +285,14 @@ impl Conversations {
 
       let mut longest = 0;
 
-      for (&chat_id, &oldest) in &waiting {
-        let seen = state.stalled.entry(chat_id).or_insert(Waiting { since: now, oldest });
+      for (&chat_id, &held) in &waiting {
+        let seen = state.stalled.entry(chat_id).or_insert(Waiting { since: now, held });
 
-        if seen.oldest != oldest {
-          *seen = Waiting { since: now, oldest };
+        if !held.still(seen.held) {
+          seen.since = now;
         }
 
+        seen.held = held;
         longest = longest.max(now - seen.since);
       }
 
@@ -290,6 +314,7 @@ impl Conversations {
         })
         .collect();
       let (taken, tasks, pictures) = state.take_up(&concerned, now);
+      let taken_at = now_ms();
       let words: Vec<String> = taken
         .iter()
         .map(|room| {
@@ -300,7 +325,7 @@ impl Conversations {
         .collect();
 
       println!(
-        "{}: the line stood {} s with words waiting and nothing working, so it is taken up again: {}; rounds: \
+        "{}: the line stood {} s with words waiting or a round standing and nothing working, so it is taken up again: {}; rounds: \
          {}; round lock: {}",
         self.lane(),
         longest / 1000,
@@ -311,7 +336,7 @@ impl Conversations {
         })
       );
 
-      (taken, tasks, pictures)
+      (taken, tasks, pictures, taken_at)
     };
 
     for task in &tasks {
@@ -332,7 +357,7 @@ impl Conversations {
     }
 
     self.0.round.renew();
-    self.hand_on(taken);
+    self.hand_on(taken, taken_at);
 
     let given_back: Vec<i64> = self.state().given_back.keys().copied().collect();
 
@@ -343,7 +368,7 @@ impl Conversations {
 
   // Each room's words handed on in a task of its own, so a database that answers nothing stops no watch: the next
   // look takes the task up like any other.
-  fn hand_on(&self, taken: Vec<TakenUp>) {
+  fn hand_on(&self, taken: Vec<TakenUp>, taken_at: i64) {
     let mut state = self.state();
 
     for room in taken {
@@ -356,11 +381,21 @@ impl Conversations {
           this.persist(&held).await;
         }
 
-        if !room.rows.is_empty() {
-          return_instructions(this.0.receiver.db(), room.rows).await;
+        let db = this.0.receiver.db();
 
-          if let Some(pass) = this.0.receiver.pass() {
-            pass.kick();
+        match crate::chat::instructions::take_back(db, this.agent(), room.chat_id, &room.rows, taken_at)
+          .await
+        {
+          Ok(given) if !given.is_empty() => {
+            println!("chat {}: rows {given:?} of the stalled line are pending again", room.chat_id);
+
+            if let Some(pass) = this.0.receiver.pass() {
+              pass.kick();
+            }
+          }
+          Ok(_) => {}
+          Err(why) => {
+            eprintln!("chat {}: instructions could not be returned: {}", room.chat_id, why.detail)
           }
         }
 

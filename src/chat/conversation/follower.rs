@@ -64,6 +64,8 @@ pub struct Follower {
   pub(super) slot: u64,
   told: Mutex<Told>,
   offered: Mutex<Option<Offered>>,
+  // The session and run carrying the round, once the agency named the run.
+  run: Mutex<Option<(String, String)>>,
 }
 
 impl Follower {
@@ -74,6 +76,7 @@ impl Follower {
       slot: FOLLOWERS.fetch_add(1, Ordering::Relaxed),
       told: Mutex::new(Told::default()),
       offered: Mutex::new(None),
+      run: Mutex::new(None),
     }
   }
 
@@ -201,9 +204,21 @@ impl Follower {
       .brought_in
   }
 
+  /// The session and run carrying the round, where one is named.
+  pub fn run(&self) -> Option<(String, String)> {
+    self.run.lock().unwrap_or_else(PoisonError::into_inner).clone()
+  }
+
+  /// The named run let go: the round's send goes again, and its run is yet to be named.
+  pub fn unnamed(&self) {
+    *self.run.lock().unwrap_or_else(PoisonError::into_inner) = None;
+  }
+
   /// The session carrying the round now, as the agency named its run: the rows its prompt holds written as
   /// carried by it where no send carried them before, and every row pushed into it from now on.
-  pub async fn carried_by(&self, session: &str) {
+  pub async fn carried_by(&self, session: &str, run: &str) {
+    *self.run.lock().unwrap_or_else(PoisonError::into_inner) = Some((session.to_owned(), run.to_owned()));
+
     let own = {
       let mut state = self.conversations.state();
       let Some(conv) = state.active.get_mut(&self.chat_id) else { return };

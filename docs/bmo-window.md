@@ -251,6 +251,10 @@ that session without the room hearing it.
   standing under it. While
   the agency answers nothing the round keeps asking, and only after the round policy's `reattach_ms` without an
   answer does it fail, uncounted.
+- **A round does not outlive its run.** Beside a send being carried, the output of its named run is read every
+  `stalled_look_seconds`. A round whose run has read as over for `stalled_seconds` and still goes on is cut as a
+  lost send is, uncounted, with the session, the run and the time said in the journal and the round log. A read
+  the agency did not answer, and one that finds another run going, say nothing either way.
 - **An unanswered read holds no round.** The reads that follow and re-attach to a send, the run's log and open block
   read for its picture, the session's state read and the reads the round ends on are each waited on for the round
   policy's `answer_ms` and then read as no answer: a re-attachment asks again as above, a picture waits for its next

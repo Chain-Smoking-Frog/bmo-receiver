@@ -51,6 +51,32 @@ pub async fn answered_within<T>(
   })
 }
 
+/// What one read of a session's output says of a run: still going, over, over with another run going in the
+/// session, or nothing, the agency having answered none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reading {
+  Going,
+  Over,
+  Elsewhere,
+  Unanswered,
+}
+
+/// The session's output read for `run`, waited on for `bound`; a read the agency answered with no record of it
+/// says the run is over.
+pub async fn reading(agency: &dyn Agency, session: &str, run: &str, bound: Duration) -> Reading {
+  match answered_within(bound, "the run's output", agency.output(session)).await {
+    Ok(read) if !read.running => Reading::Over,
+    Ok(read) if read.run.is_empty() || read.run == run => Reading::Going,
+    Ok(_) => Reading::Elsewhere,
+    Err(why) if unreachable(&why) => Reading::Unanswered,
+    Err(why) => {
+      eprintln!("session {session}: the output read answered nothing of it: {why}");
+
+      Reading::Over
+    }
+  }
+}
+
 /// The failure a call to the agency ended a send with: uncounted where the agency did not answer, counted where it
 /// did.
 pub fn failure_of(why: PortFailure) -> Failure {
@@ -155,15 +181,9 @@ impl Followed {
   pub async fn probe(&self) -> Probed {
     let Some(run) = self.run() else { return Probed::Going };
 
-    match answered_within(self.answer, "the run's output", self.agency.output(&self.session)).await {
-      Ok(read) if read.running && (read.run.is_empty() || read.run == run) => Probed::Going,
-      Ok(_) => Probed::Gone,
-      Err(why) if unreachable(&why) => Probed::Going,
-      Err(why) => {
-        eprintln!("session {}: the output read answered nothing of it: {why}", self.session);
-
-        Probed::Gone
-      }
+    match reading(self.agency.as_ref(), &self.session, &run, self.answer).await {
+      Reading::Going | Reading::Unanswered => Probed::Going,
+      Reading::Over | Reading::Elsewhere => Probed::Gone,
     }
   }
 

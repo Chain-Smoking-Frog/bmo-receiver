@@ -1096,6 +1096,40 @@ pub async fn reconcile(db: &DatabaseConnection, rooms: &dyn Rooms) -> Result<Vec
   Ok(given)
 }
 
+/// The rows a stalled conversation of `agent` in the room left handed by `before`, and the rows `held` it was
+/// taken up with, made pending again as `reconcile` does; the rows given back.
+pub async fn take_back(
+  db: &DatabaseConnection,
+  agent: &str,
+  chat_id: i64,
+  held: &[i64],
+  before: i64,
+) -> Result<Vec<i64>, Fault> {
+  let mut values: Vec<Value> = vec![agent.into(), chat_id.into(), before.into()];
+
+  values.extend(held.iter().map(|id| (*id).into()));
+
+  let named = if held.is_empty() {
+    String::new()
+  } else {
+    format!(r#" OR "id" IN ({})"#, numbered(3, held))
+  };
+  let rows = all(
+    db,
+    &format!(
+      r#"UPDATE "instructions" SET "handed_at" = NULL, "session" = NULL, "attempts" = NULL,
+           "restarts" = "restarts" + CASE WHEN "attempts" IS NULL THEN 0 ELSE 1 END
+         WHERE "delivered_at" IS NULL AND "handed_at" IS NOT NULL
+           AND (("agent" = $1 AND "chat_id" = $2 AND "rides" <> 2 AND "handed_at" <= $3){named})
+         RETURNING "id""#
+    ),
+    values,
+  )
+  .await?;
+
+  rows.iter().map(|row| Ok(row.try_get("", "id")?)).collect()
+}
+
 /// What a stopped process left handed and unsettled goes back to pending before anything is delivered, its
 /// carrying cleared and each whose text a session received marked as handed before; no row is dropped, however
 /// often a restart cut it off.

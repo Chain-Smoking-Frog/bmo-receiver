@@ -2,9 +2,11 @@
 //! left alone.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Conversations;
+use bmo_receiver::chat::instructions::{Queued, queue};
 use bmo_receiver::chat::lane::Lane;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
@@ -144,6 +146,47 @@ async fn words_a_stalled_round_took_and_never_sent_are_sent_once() {
   until("the words' send", || !room.session.prompts().is_empty()).await;
   until("the rounds' end", || room.runner.idle()).await;
   assert_eq!(room.session.answered(), vec![vec![1]]);
+}
+
+// A round stands for good after its send, with nothing waiting behind it and its instruction carried.
+#[tokio::test]
+async fn a_round_standing_with_nothing_waiting_is_taken_up_and_its_carried_row_is_pending_again() {
+  let room = OwnRoom::new(StandInSession::new("agent-a@room", "Answered.").holding_the_first()).await;
+  let db = room.scratch.db();
+  let id = queue(db, AGENT, OWN, "a check", &Queued::default()).await.unwrap();
+
+  // Marked as handed, as the instruction pass marks the row it hands.
+  db.execute_unprepared(&format!(r#"UPDATE "instructions" SET "handed_at" = 1 WHERE "id" = {id}"#))
+    .await
+    .unwrap();
+  room.lane().instruct(OWN, "a check".to_owned(), Some(id), None, vec![]).await;
+  until("the send", || room.session.working()).await;
+
+  let held_back = db.begin().await.unwrap();
+
+  held_back
+    .execute_unprepared(r#"LOCK TABLE "instruction_rounds" IN EXCLUSIVE MODE"#)
+    .await
+    .unwrap();
+  room.session.let_go();
+  waiting_on_lock(&room.scratch, "instruction_rounds").await;
+
+  room.watched_past_the_span().await;
+
+  let pending = format!(
+    r#"SELECT "restarts"::text FROM "instructions"
+       WHERE "id" = {id} AND "handed_at" IS NULL AND "session" IS NULL AND "attempts" IS NULL"#
+  );
+  let waited = tokio::time::timeout(Duration::from_secs(20), async {
+    while room.scratch.texts(&pending).await != ["1"] {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await;
+
+  assert!(waited.is_ok(), "the carried row is not pending again");
+  until("the round's end", || room.runner.idle()).await;
+  held_back.rollback().await.unwrap();
 }
 
 #[tokio::test]

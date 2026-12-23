@@ -549,6 +549,8 @@ pub struct Receiver {
   re_attach_pace: Duration,
   // How long one call to the agency made while a send is followed is waited on.
   answer_within: Duration,
+  // How often a carried send's run is read by the stall watch, and how long it may read as over.
+  stall_watch: (Duration, Duration),
   // How long a round waits between two tries to put its message into its room.
   send_again_pace: Duration,
   // How long a line handed over waits for the number of a send on its way, and between two looks.
@@ -722,6 +724,14 @@ impl Receiver {
       situation_updates: true,
       re_attach_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.pace_ms.max(1)),
       answer_within: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.answer_ms),
+      stall_watch: (
+        Duration::from_secs(
+          receiver_policy::chat_round::CHAT_ROUND.conversation.stalled_look_seconds.max(1),
+        ),
+        Duration::from_secs(
+          receiver_policy::chat_round::CHAT_ROUND.conversation.stalled_seconds.max(0) as u64
+        ),
+      ),
       send_again_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.send.gap_ms.max(1)),
       echo_wait: Duration::from_millis(receiver_policy::roads::ROADS.echo.wait_ms),
       echo_pause: Duration::from_millis(receiver_policy::roads::ROADS.echo.pause_ms.max(1)),
@@ -944,6 +954,18 @@ impl Receiver {
   /// How long a call to the agency made while a send is followed is waited on.
   pub fn answer_within(&self) -> Duration {
     self.answer_within
+  }
+
+  /// The same receiver, reading a carried send's run every `look` and cutting a round whose run has read as over
+  /// for `span`, rather than at the policy's.
+  pub fn watching_stalls(mut self, look: Duration, span: Duration) -> Self {
+    self.stall_watch = (look.max(Duration::from_millis(1)), span);
+    self
+  }
+
+  /// How often a carried send's run is read by the stall watch, and how long it may read as over.
+  pub fn stall_watch(&self) -> (Duration, Duration) {
+    self.stall_watch
   }
 
   /// The same receiver, waiting `pace` between two tries to put a round's message into its room rather than the

@@ -16,6 +16,7 @@ use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::{Rest, RestKind};
+use sea_orm::{ConnectionTrait, TransactionTrait};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{timings, until};
@@ -63,6 +64,17 @@ impl Cut {
 
   // Stood with `bound` as how long one call to the agency is waited on.
   async fn stood_answering_within(bound: Duration) -> Self {
+    let policy = &CHAT_ROUND.conversation;
+    let watch = (
+      Duration::from_secs(policy.stalled_look_seconds),
+      Duration::from_secs(policy.stalled_seconds as u64),
+    );
+
+    Self::stood_with(bound, watch).await
+  }
+
+  // Stood with the stall watch's look and span besides.
+  async fn stood_with(bound: Duration, (look, span): (Duration, Duration)) -> Self {
     let scratch = Scratch::new().await;
 
     crate::integration::common::session::no_stages(scratch.db()).await;
@@ -77,7 +89,8 @@ impl Cut {
       .receiver
       .clone()
       .re_attaching_every(Duration::from_millis(2))
-      .answering_within(bound);
+      .answering_within(bound)
+      .watching_stalls(look, span);
 
     let served = ServedAgency::start().await;
     let receiver = standing.receiver.clone();
@@ -351,6 +364,51 @@ async fn a_round_held_in_an_unanswered_read_across_the_restart_still_settles() {
     )
     .await;
   assert_eq!(cut.served.sends().len(), 1, "the send goes once");
+}
+
+#[tokio::test]
+async fn a_round_that_outlives_its_ended_run_is_cut_and_says_why() {
+  let cut = Cut::stood_with(
+    Duration::from_millis(CHAT_ROUND.attach.answer_ms),
+    (Duration::from_millis(5), Duration::from_millis(100)),
+  )
+  .await;
+  let id = cut.instruct().await;
+
+  cut.carried(id).await;
+
+  // The round hears its send's end and then stands for good on a write of its own.
+  let held_back = cut.scratch.db().begin().await.unwrap();
+
+  held_back
+    .execute_unprepared(r#"LOCK TABLE "bmo_session_rooms" IN EXCLUSIVE MODE"#)
+    .await
+    .unwrap();
+  cut.served.end(1, ANSWER);
+  cut
+    .row_until(
+      id,
+      &Row {
+        settled: false,
+        session: None,
+        attempts: None,
+        restarts: 1,
+        failures: 0,
+        let_go: None,
+      },
+    )
+    .await;
+  until("the round's end", || cut.runner.idle()).await;
+
+  let why = cut
+    .scratch
+    .texts(r#"SELECT "detail" FROM "instruction_rounds" WHERE "detail" IS NOT NULL"#)
+    .await;
+
+  assert!(why.iter().any(|why| why.contains("run-1 has read as over")), "{why:?}");
+  assert_eq!(cut.standing.heard.events("run-cut").len(), 1);
+  assert_eq!(cut.served.sends().len(), 1, "the send goes once");
+  held_back.rollback().await.unwrap();
 }
 
 #[tokio::test]
