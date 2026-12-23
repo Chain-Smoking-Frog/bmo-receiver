@@ -13,7 +13,11 @@ pub fn refused(receiver: &Receiver, asker: &Asker) -> Option<String> {
   let agent = asker.agent_name.as_deref().map(str::trim).filter(|agent| !agent.is_empty())?;
   let room = asker.room?;
 
-  (!asker.job && receiver.runner().is_some_and(|runner| runner.in_quiet_round(agent, asker.session.as_deref(), room))).then(|| {
+  (!asker.job
+    && receiver
+      .runner()
+      .is_some_and(|runner| runner.in_quiet_round(agent, asker.session.as_deref(), room)))
+  .then(|| {
     SendRefusal::Quiet {
       agent: agent.to_owned(),
       room,

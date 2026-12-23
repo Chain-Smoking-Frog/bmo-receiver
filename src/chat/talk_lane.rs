@@ -138,7 +138,11 @@ impl Lanes {
 
   /// Whether the room's talk is on its own lane now: not let go, not resting and not left to the working lane.
   pub fn answers(&self, room: i64) -> bool {
-    self.held().rooms.get(&room).is_some_and(|apart| !(apart.closing || apart.resting || apart.fallen))
+    self
+      .held()
+      .rooms
+      .get(&room)
+      .is_some_and(|apart| !(apart.closing || apart.resting || apart.fallen))
   }
 
   // Whether the room's talk is still the one numbered `talk`, or gone.
@@ -286,11 +290,9 @@ impl Lanes {
   }
 
   fn still_at(&self, room: i64, ending: &Ending) -> bool {
-    self
-      .held()
-      .rooms
-      .get(&room)
-      .is_none_or(|apart| apart.talk != ending.talk || (apart.taken == ending.taken && (apart.closing || apart.resting)))
+    self.held().rooms.get(&room).is_none_or(|apart| {
+      apart.talk != ending.talk || (apart.taken == ending.taken && (apart.closing || apart.resting))
+    })
   }
 
   // The parts of the talk taken up by its end, so a second end of it hands nothing over again.
@@ -486,7 +488,9 @@ pub fn closed(receiver: &Receiver, room: i64) {
 async fn closed_now(receiver: &Receiver, room: i64) {
   let lanes = receiver.talk_lanes().clone();
   let Some((talk, _)) = lanes.closing(room) else { return };
-  let Some((agent, ending)) = lanes.hand_back(room, |apart| apart.talk == talk) else { return };
+  let Some((agent, ending)) = lanes.hand_back(room, |apart| apart.talk == talk) else {
+    return;
+  };
 
   wind_down(receiver, room, &agent, ending).await;
   lanes.gone(room, talk);

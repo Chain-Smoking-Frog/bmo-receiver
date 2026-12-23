@@ -422,7 +422,9 @@ impl Conversations {
       }
 
       if words.is_empty() {
-        self.instruct(chat_id, CHAT_ROUND.live_lane.opening.clone(), None, None, Vec::new()).await;
+        self
+          .instruct(chat_id, CHAT_ROUND.live_lane.opening.clone(), None, None, Vec::new())
+          .await;
       }
 
       for (word, room) in words {

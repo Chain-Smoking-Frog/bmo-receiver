@@ -340,7 +340,13 @@ impl StandInSession {
 
   /// The session and the prompt of every send, in order.
   pub fn carried(&self) -> Vec<(String, String)> {
-    self.sends.lock().unwrap().iter().map(|send| (send.session.clone(), send.prompt.clone())).collect()
+    self
+      .sends
+      .lock()
+      .unwrap()
+      .iter()
+      .map(|send| (send.session.clone(), send.prompt.clone()))
+      .collect()
   }
 
   pub fn start(&self, agent: &str, scope: Scope) -> BoxFuture<'_, Answer<Session>> {
@@ -497,7 +503,12 @@ impl StandInSession {
         .as_ref()
         .is_some_and(|words| send.prompt.contains(words.as_str()));
       let fails = fails
-        || self.failing_at.lock().unwrap().as_ref().is_some_and(|part| send.session.contains(part.as_str()));
+        || self
+          .failing_at
+          .lock()
+          .unwrap()
+          .as_ref()
+          .is_some_and(|part| send.session.contains(part.as_str()));
       let mut ended = if fails {
         json!({ "outcome": "failed", "reason": "the program died" })
       } else {

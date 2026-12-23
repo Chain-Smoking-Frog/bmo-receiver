@@ -84,9 +84,9 @@ impl Lane {
       return (lane.agent == agent).then_some(lane);
     }
 
-    let room_of = session
-      .strip_prefix(agent)
-      .is_some_and(|rest| rest.is_empty() || rest.strip_prefix('@').is_some_and(|room| room.parse::<i64>().is_ok()));
+    let room_of = session.strip_prefix(agent).is_some_and(|rest| {
+      rest.is_empty() || rest.strip_prefix('@').is_some_and(|room| room.parse::<i64>().is_ok())
+    });
 
     room_of.then(|| Lane::main(agent))
   }

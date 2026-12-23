@@ -92,11 +92,13 @@ impl Runner {
   async fn talking(&self, agent: &str, message: &Inbound) -> Option<Conversations> {
     let receiver = &self.0.receiver;
     let room = message.chat_id;
-    let part = super::live::part_of(receiver.db(), room, message.message_id).await.unwrap_or_else(|why| {
-      eprintln!("chat {room}: whether a line was said in a talk was not read: {}", why.detail);
+    let part = super::live::part_of(receiver.db(), room, message.message_id)
+      .await
+      .unwrap_or_else(|why| {
+        eprintln!("chat {room}: whether a line was said in a talk was not read: {}", why.detail);
 
-      None
-    });
+        None
+      });
     let taken = receiver.talk_lanes().takes(room, agent, part.is_some())?;
 
     if taken.woke {
@@ -277,7 +279,11 @@ impl crate::receiver::Runner for Runner {
   }
 
   fn answering(&self, agent: &str) -> Vec<super::conversation::Answering> {
-    self.lanes(agent).into_iter().filter_map(|conversations| conversations.answering()).collect()
+    self
+      .lanes(agent)
+      .into_iter()
+      .filter_map(|conversations| conversations.answering())
+      .collect()
   }
 
   fn heard(&self, agent: &str, session: Option<&str>, room: i64) -> Vec<super::conversation::HeardMessage> {
@@ -288,13 +294,10 @@ impl crate::receiver::Runner for Runner {
   }
 
   fn room_lane_answering(&self, agent: &str) -> bool {
-    self
-      .lanes(agent)
-      .iter()
-      .any(|conversations| {
-        (conversations.own_room().is_some() || conversations.live_room().is_some())
-          && conversations.answering().is_some()
-      })
+    self.lanes(agent).iter().any(|conversations| {
+      (conversations.own_room().is_some() || conversations.live_room().is_some())
+        && conversations.answering().is_some()
+    })
   }
 
   fn in_quiet_round(&self, agent: &str, session: Option<&str>, chat_id: i64) -> bool {

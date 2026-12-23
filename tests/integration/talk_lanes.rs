@@ -212,7 +212,10 @@ async fn the_talk_s_session_is_told_the_talk_before_its_first_word_which_goes_to
   let (_, note) = &carried[opening];
 
   assert!(note.contains(OPENS), "{note}");
-  assert!(note.contains("the working session is measuring a bench"), "the standing note rides it: {note}");
+  assert!(
+    note.contains("the working session is measuring a bench"),
+    "the standing note rides it: {note}"
+  );
 
   talk.session.let_go();
   talk.rests().await;
@@ -238,10 +241,14 @@ async fn a_talk_s_session_that_fails_twice_leaves_the_words_to_the_working_sessi
 
   talk.open().await;
   talk.part(1, "a word said aloud").await;
-  until("the working session's answer", || talk.handed("a word said aloud").contains(&MAIN.to_owned())).await;
+  until("the working session's answer", || {
+    talk.handed("a word said aloud").contains(&MAIN.to_owned())
+  })
+  .await;
   talk.rests().await;
 
-  let working: Vec<_> = talk.handed("a word said aloud").into_iter().filter(|session| session == MAIN).collect();
+  let working: Vec<_> =
+    talk.handed("a word said aloud").into_iter().filter(|session| session == MAIN).collect();
 
   assert_eq!(working.len(), 1);
 

@@ -355,7 +355,12 @@ pub trait Runner: Send + Sync {
   }
 
   /// Words another lane of the agent's let go, queued on the lane its rounds in the room go on.
-  fn hand_to<'a>(&'a self, _agent: &'a str, _chat_id: i64, _words: Vec<(Inbound, Room)>) -> BoxFuture<'a, ()> {
+  fn hand_to<'a>(
+    &'a self,
+    _agent: &'a str,
+    _chat_id: i64,
+    _words: Vec<(Inbound, Room)>,
+  ) -> BoxFuture<'a, ()> {
     Box::pin(async {})
   }
 

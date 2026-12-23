@@ -213,10 +213,10 @@ async fn one_other_person_s_round_beside_his_own_leaves_a_call_that_names_neithe
   front.standing.web.linking(THEIRS, "99".to_owned());
 
   for (other, personal) in [(HIS, true), (THEIRS, false)] {
-    front.standing.taken.carrying_each(vec![
-      Answering::of(PRIVATE).holding([HIS]),
-      Answering::of(GROUP).holding([other]),
-    ]);
+    front
+      .standing
+      .taken
+      .carrying_each(vec![Answering::of(PRIVATE).holding([HIS]), Answering::of(GROUP).holding([other])]);
 
     let (_, answer) = get(&front, &format!("/acting-account?supervisor={OWNED}")).await;
 
