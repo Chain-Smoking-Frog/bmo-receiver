@@ -28,6 +28,8 @@ pub struct StandInSession {
   pub started_for: Mutex<Vec<String>>,
   pub sends: Mutex<Vec<SendAsk>>,
   events: broadcast::Sender<Event>,
+  // The ends its runs came to, which the agency keeps for a follower that missed one.
+  ends: Mutex<Vec<Event>>,
   // How many sends, from the first, stand working until let go; and the letting go.
   holding: Mutex<usize>,
   let_go: Notify,
@@ -88,6 +90,7 @@ impl StandInSession {
       started_for: Mutex::default(),
       sends: Mutex::default(),
       events: broadcast::channel(64).0,
+      ends: Mutex::default(),
       holding: Mutex::new(0),
       let_go: Notify::new(),
       working: Mutex::new(false),
@@ -311,6 +314,11 @@ impl StandInSession {
       .collect()
   }
 
+  /// The ends kept, which carry no event number and so stand only past no mark.
+  pub fn kept_ends(&self) -> Vec<Event> {
+    self.ends.lock().unwrap().clone()
+  }
+
   /// An event published on its stream.
   pub fn told(&self, kind: &str, data: serde_json::Value) {
     let _ = self.events.send(Event {
@@ -474,6 +482,14 @@ impl StandInSession {
 
       ended["run"] = json!(run);
       ended["delivery"] = ended.get("delivery").cloned().unwrap_or_else(|| json!("taken"));
+      let told = json!({ "session": self.id, "run": run, "at": 0, "end": ended });
+
+      // Kept before the run reads ended, as the agency publishes an end before it says the run is over.
+      self.ends.lock().unwrap().push(Event {
+        kind: "session.changed".to_owned(),
+        data: told.clone(),
+        ..Event::default()
+      });
       *self.working.lock().unwrap() = false;
 
       // The hidden sends answer under the next carried send's number, so they stand in the read store under
@@ -482,7 +498,7 @@ impl StandInSession {
         *standing = (false, Some(ended.clone()));
       }
 
-      self.told("session.changed", json!({ "session": self.id, "run": run, "at": 0, "end": ended }));
+      self.told("session.changed", told);
 
       Ok(Delivery::Delivered)
     })

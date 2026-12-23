@@ -695,11 +695,13 @@ impl Agency for StandInAgency {
       return Box::pin(async move { carrier.kept_events(after).await });
     }
 
+    let ends = self.standing_session().map(|session| session.kept_ends()).unwrap_or_default();
     let items = self
       .kept
       .lock()
       .unwrap()
       .iter()
+      .chain(&ends)
       .filter(|event| after.is_none_or(|after| event.id.is_some_and(|id| id > after)))
       .cloned()
       .collect();
