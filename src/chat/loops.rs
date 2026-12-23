@@ -1,5 +1,6 @@
 //! Which lanes run a send now, told to every room the lane's supervisor answers (docs/receiver.md, 「The event
-//! stream」). What is told carries nothing of the work itself: no words, and no number of another room.
+//! stream」). The work itself, its progress line and calls, goes to a room only while all of it is that room's own,
+//! or where the room holds the supervisor and the person it serves alone; no other room's number goes to any.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,9 +8,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use receiver_policy::kept::KEPT;
+use receiver_ports::agency::Scope;
 use serde_json::json;
 
-use super::doing::Doing;
+use super::doing::{Doing, TypedBlocks};
 use super::lane::Lane;
 use crate::kept::Kept;
 use crate::listings::Asked;
@@ -29,6 +31,8 @@ struct Held {
   lanes: HashMap<String, Running>,
   // Numbers each send as it begins and each movement of one, so the later of two is the greater.
   count: u64,
+  // When each room's people last changed, by that count, so no judgment begun before is taken.
+  changed: HashMap<i64, u64>,
 }
 
 // One lane's loop, from its first send to the end of its last.
@@ -41,10 +45,18 @@ struct Running {
   sends: BTreeMap<u64, Working>,
   // What the sends already over wrote.
   ended_tokens: i64,
-  // The rooms told of this loop, each with the `here` last told it.
-  told: BTreeMap<i64, bool>,
+  // The rooms told of this loop.
+  told: BTreeMap<i64, Told>,
   // What the rooms were last told of the loop all together.
   told_doing: Doing,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Told {
+  // The `here` last told the room.
+  here: bool,
+  // Whether the room is judged to hold the supervisor and the person it serves alone.
+  alone: bool,
 }
 
 struct Working {
@@ -79,9 +91,9 @@ impl Running {
     (now.state, &now.said, &now.tools) != (told.state, &told.said, &told.tools)
   }
 
-  fn event(&self, agent: &str, room: i64, on: bool, here: bool) -> (String, serde_json::Value) {
+  fn event(&self, agent: &str, room: i64, on: bool, told: Told) -> (String, serde_json::Value) {
     let doing = self.doing();
-    let event = json!({
+    let mut event = json!({
       "type": "loop",
       "chatId": room,
       "messageId": null,
@@ -89,19 +101,28 @@ impl Running {
       "on": on,
       "since": self.since,
       "movedAt": self.moved_at,
-      "here": here,
+      "here": told.here,
+      "alone": told.alone,
       "state": doing.state,
       "tokens": doing.tokens,
     });
+
+    if on && (told.here || told.alone) && (doing.said.is_some() || !doing.tools.is_empty()) {
+      event["work"] = json!({ "said": doing.said, "tools": doing.tools });
+    }
 
     (format!("loop:{room}:{agent}"), event)
   }
 
   fn tell(&mut self, news: &dyn News, agent: &str, room: i64) {
     let here = self.here(room);
-    let (key, event) = self.event(agent, room, true, here);
+    let told = self.told.entry(room).or_default();
 
-    self.told.insert(room, here);
+    told.here = here;
+
+    let told = *told;
+    let (key, event) = self.event(agent, room, true, told);
+
     news.tell_present(&key, &event);
   }
 
@@ -125,7 +146,7 @@ impl Running {
     let changed: Vec<i64> = self
       .told
       .iter()
-      .filter(|(room, here)| self.here(**room) != **here)
+      .filter(|(room, told)| self.here(**room) != told.here)
       .map(|(room, _)| *room)
       .collect();
 
@@ -219,8 +240,8 @@ impl Drop for Looping {
       return;
     }
 
-    for (room, here) in &running.told {
-      let (key, event) = running.event(self.lane.agent(), *room, false, *here);
+    for (room, told) in &running.told {
+      let (key, event) = running.event(self.lane.agent(), *room, false, *told);
 
       self.news.end_present(&key, &event);
     }
@@ -235,7 +256,7 @@ impl Drop for Looping {
 pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Looping {
   let loops = receiver.loops().clone();
   let news = receiver.news_shared();
-  let (send, fresh) = {
+  let (send, began, fresh, unjudged) = {
     let mut held = loops.held();
 
     held.count += 1;
@@ -264,12 +285,18 @@ pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Loo
     );
     running.retell_changed(news.as_ref(), lane.agent());
 
-    if !running.told.contains_key(&chat_id) {
+    let unjudged = !running.told.contains_key(&chat_id);
+
+    if unjudged {
       running.tell(news.as_ref(), lane.agent(), chat_id);
     }
 
-    (send, running.began == send)
+    (send, running.began, running.began == send, unjudged)
   };
+
+  if unjudged {
+    tokio::spawn(judge(receiver.clone(), lane.clone(), began, vec![chat_id]));
+  }
 
   if fresh && lane.own_room().is_none() {
     tokio::spawn(tell_answered(receiver.clone(), lane.clone(), send));
@@ -287,14 +314,90 @@ pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Loo
 async fn tell_answered(receiver: Receiver, lane: Lane, began: u64) {
   let rooms = answered_rooms(&receiver, &lane).await;
   let news = receiver.news_shared();
-  let mut held = receiver.loops().held();
-  let Some(running) = held.lanes.get_mut(&lane.key()).filter(|running| running.began == began) else {
-    return;
+  let added: Vec<i64> = {
+    let mut held = receiver.loops().held();
+    let Some(running) = held.lanes.get_mut(&lane.key()).filter(|running| running.began == began) else {
+      return;
+    };
+    let added: Vec<i64> = rooms.into_iter().filter(|room| !running.told.contains_key(room)).collect();
+
+    for room in &added {
+      running.tell(news.as_ref(), lane.agent(), *room);
+    }
+
+    added
   };
 
+  judge(receiver, lane, began, added).await;
+}
+
+// Each room of the loop begun as `began` judged, and told again where it holds the supervisor and its person alone,
+// unless its people changed while it was read.
+async fn judge(receiver: Receiver, lane: Lane, began: u64, rooms: Vec<i64>) {
   for room in rooms {
-    if !running.told.contains_key(&room) {
+    let asked = receiver.loops().held().count;
+
+    if !crate::accounts::holds_the_served_alone(&receiver, lane.agent(), room).await {
+      continue;
+    }
+
+    let news = receiver.news_shared();
+    let mut held = receiver.loops().held();
+
+    if held.changed.get(&room).is_some_and(|at| *at > asked) {
+      continue;
+    }
+
+    let Some(running) = held.lanes.get_mut(&lane.key()).filter(|running| running.began == began) else {
+      return;
+    };
+
+    if let Some(told) = running.told.get_mut(&room) {
+      told.alone = true;
       running.tell(news.as_ref(), lane.agent(), room);
+    }
+  }
+}
+
+/// The loops telling a room whose people are changing, the room told the work no longer as it holds them alone.
+pub struct Withdrawn {
+  room: i64,
+  loops: Vec<(Lane, u64)>,
+}
+
+/// A room's people about to be read anew: told at once, in every loop, as holding more than the two, until
+/// [`Withdrawn::judge_again`] finds otherwise.
+pub fn withdraw(receiver: &Receiver, room: i64) -> Withdrawn {
+  let news = receiver.news_shared();
+  let mut held = receiver.loops().held();
+
+  held.count += 1;
+
+  let at = held.count;
+  let mut loops = Vec::new();
+
+  held.changed.insert(room, at);
+
+  for (key, running) in &mut held.lanes {
+    let lane = Lane::of_key(key);
+    let Some(told) = running.told.get_mut(&room) else { continue };
+
+    loops.push((lane.clone(), running.began));
+
+    if told.alone {
+      told.alone = false;
+      running.tell(news.as_ref(), lane.agent(), room);
+    }
+  }
+
+  Withdrawn { room, loops }
+}
+
+impl Withdrawn {
+  /// The room judged again for each loop that tells it, beside the caller.
+  pub fn judge_again(self, receiver: &Receiver) {
+    for (lane, began) in self.loops {
+      tokio::spawn(judge(receiver.clone(), lane, began, vec![self.room]));
     }
   }
 }
@@ -369,12 +472,22 @@ async fn typed_until_over(receiver: &Receiver) {
   let pace = receiver.loop_pace();
   let deadline = Instant::now() + pace.typed_wait;
   let mut looping = None;
+  let mut session = None;
+  let mut blocks = TypedBlocks::default();
 
   loop {
     match receiver.units().agency.typed_line(&agent).await {
       Ok(Some(_)) => {
-        if looping.is_none() {
-          looping = Some(begin(receiver, &Lane::main(&agent), room, false));
+        let looping = looping.get_or_insert_with(|| begin(receiver, &Lane::main(&agent), room, false));
+
+        if session.is_none() {
+          session = agents_session(receiver, &agent).await;
+        }
+
+        if let Some(session) = &session
+          && let Ok(block) = receiver.units().agency.open_block(session).await
+        {
+          looping.saw(blocks.seen(block));
         }
       }
       _ if looping.is_some() || Instant::now() >= deadline => return,
@@ -386,4 +499,14 @@ async fn typed_until_over(receiver: &Receiver) {
       () = receiver.stopped() => return,
     }
   }
+}
+
+// The session across rooms the agent's typed lines go into, where the agency lists one.
+async fn agents_session(receiver: &Receiver, agent: &str) -> Option<String> {
+  let sessions = receiver.units().agency.sessions().await.ok()?;
+
+  sessions
+    .into_iter()
+    .find(|session| session.agent == agent && session.scope == Scope::Agent)
+    .map(|session| session.id)
 }

@@ -145,6 +145,8 @@ pub struct StandInAgency {
   pub none_standing: Mutex<bool>,
   /// The typed line every supervisor's program is on, where a test sets one.
   pub typed: Mutex<Option<TypedLine>>,
+  /// The block every session's answer is writing, where a test sets one.
+  pub block: Mutex<Option<OpenBlock>>,
 }
 
 impl StandInAgency {
@@ -202,12 +204,22 @@ impl StandInAgency {
       outputs: Mutex::default(),
       carrier: Mutex::default(),
       typed: Mutex::default(),
+      block: Mutex::default(),
     }
   }
 
   /// The typed line every supervisor's program is on from now on: none where `typed` is none.
   pub fn typing(&self, typed: Option<TypedLine>) {
     *self.typed.lock().unwrap() = typed;
+  }
+
+  /// The block every session's answer is writing from now on.
+  pub fn writing_block(&self, kind: &str, index: u64, bytes: u64) {
+    *self.block.lock().unwrap() = Some(OpenBlock {
+      index,
+      kind: kind.to_owned(),
+      bytes,
+    });
   }
 
   /// Its sends, their events and their reads carried from now on by `carrier`.
@@ -596,6 +608,12 @@ impl Agency for StandInAgency {
     };
 
     Box::pin(async move { session.run_log().await })
+  }
+
+  fn open_block<'a>(&'a self, _session: &'a str) -> BoxFuture<'a, Answer<Option<OpenBlock>>> {
+    let block = self.block.lock().unwrap().clone();
+
+    Box::pin(async move { Ok(block) })
   }
 
   fn round_runs<'a>(&'a self, round: &'a str) -> BoxFuture<'a, Answer<Vec<i64>>> {

@@ -733,6 +733,73 @@ pub async fn person_and_supervisor(
   )
 }
 
+/// Whether a room holds the person the agent serves and the agent alone, so that person may see work of any room
+/// there (docs/receiver.md, 「The event stream」): anything that cannot be read says it does not.
+pub async fn holds_the_served_alone(receiver: &Receiver, agent: &str, chat_id: i64) -> bool {
+  served_alone(receiver, agent, chat_id).await.unwrap_or_else(|why| {
+    println!("chat {chat_id}: whether only {agent} and its person are in it was not read, so not: {why}");
+    false
+  })
+}
+
+async fn served_alone(receiver: &Receiver, agent: &str, chat_id: i64) -> Result<bool, String> {
+  let Concerned::Account(account) = concerned_with(receiver, agent).await else {
+    return Ok(false);
+  };
+
+  if private_account(receiver, chat_id).await.map_err(|why| why.to_string())? == Some(account) {
+    return Ok(true);
+  }
+
+  // A room shared with other servers holds people no account here names.
+  if privacy(receiver, chat_id).await.map_err(|why| why.to_string())? != Privacy::Shared
+    || receiver.roads().federated(chat_id).await?
+  {
+    return Ok(false);
+  }
+
+  let members = members(receiver.db(), chat_id).await.map_err(|why| why.detail)?;
+
+  if !matches!(members.as_slice(), [only] if only.account == account)
+    || !person_and_supervisor(receiver, chat_id, Privacy::Shared)
+      .await
+      .map_err(|why| why.detail)?
+  {
+    return Ok(false);
+  }
+
+  // The console shows a room to whoever has spoken in it, so another person's words put them in it.
+  let mut numbers = receiver
+    .units()
+    .web
+    .senders_of_user(&account.to_string())
+    .await
+    .map_err(|why| why.to_string())?;
+
+  numbers.push(speaker(receiver, account).await.map_err(|why| why.to_string())?);
+
+  let spoke = all(
+    receiver.db(),
+    r#"SELECT DISTINCT "sender_id" FROM "messages"
+       WHERE "chat_id" = $1 AND "agent_name" IS NULL AND "sender_id" IS NOT NULL
+         AND "sender_id" NOT IN (SELECT "sender_id" FROM "messages"
+                                 WHERE "chat_id" = $1 AND "agent_name" IS NOT NULL AND "sender_id" IS NOT NULL)"#,
+    vec![chat_id.into()],
+  )
+  .await
+  .map_err(|why| why.detail)?;
+
+  for row in &spoke {
+    let sender: i64 = row.try_get("", "sender_id").map_err(|why| why.to_string())?;
+
+    if !numbers.contains(&sender) {
+      return Ok(false);
+    }
+  }
+
+  Ok(true)
+}
+
 /// Whether a room is a private room of an account the relation store names a platform administrator: read off
 /// the account the room is kept private to, never off a mark on the room.
 pub async fn private_to_administrator(receiver: &Receiver, chat_id: i64) -> bool {

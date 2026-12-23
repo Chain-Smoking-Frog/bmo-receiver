@@ -434,6 +434,17 @@ impl RunProgress {
     }
   }
 
+  /// One line of a run's log, read as the record or event it holds, or else as what the agency filed it as.
+  pub fn logged(&self, line: &serde_json::Map<String, Value>) -> Option<Self> {
+    let text = line
+      .get("text")
+      .and_then(Value::as_str)
+      .map(str::to_owned)
+      .unwrap_or_else(|| serde_json::to_string(line).unwrap_or_default());
+
+    self.read(&text).or_else(|| self.filed(line))
+  }
+
   /// One line of the record or the stream against what is already known; none where it says nothing new.
   pub fn read(&self, line: &str) -> Option<Self> {
     let trimmed = trim(line);
@@ -731,7 +742,12 @@ fn written_of(block: &Json) -> i64 {
 
 // The tokens a text makes, by estimate.
 fn estimated(text: &str) -> i64 {
-  text.len().div_ceil(BYTES_PER_TOKEN) as i64
+  estimated_bytes(text.len() as u64)
+}
+
+/// The tokens so many written bytes make, by estimate.
+pub(crate) fn estimated_bytes(bytes: u64) -> i64 {
+  bytes.div_ceil(BYTES_PER_TOKEN as u64) as i64
 }
 
 // A count with more added to it, left as it was where nothing was.

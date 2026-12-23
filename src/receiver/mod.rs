@@ -589,6 +589,8 @@ crate::room_holding!(RoomHolding::Refuses {
 #[derive(Clone, Copy, Debug)]
 pub struct LoopPace {
   pub told_gap: Duration,
+  /// How often a handoff's send is looked at for what its run does.
+  pub look: Duration,
   pub typed_poll: Duration,
   pub typed_wait: Duration,
 }
@@ -599,6 +601,7 @@ impl Default for LoopPace {
 
     Self {
       told_gap: Duration::from_millis(loops.told_gap_ms),
+      look: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.pushing.look_ms),
       typed_poll: Duration::from_millis(loops.typed_poll_ms.max(1)),
       typed_wait: Duration::from_millis(loops.typed_wait_ms),
     }

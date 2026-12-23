@@ -232,9 +232,13 @@ pub async fn room_synced(receiver: &Receiver, chat: i64) -> Result<(), String> {
 /// [`room_synced`] where a write already stood on the record: a failure is logged, and the pass at the next start
 /// writes the room again.
 pub async fn room_changed(receiver: &Receiver, chat: i64) {
+  let withdrawn = crate::chat::loops::withdraw(receiver, chat);
+
   if let Err(why) = room_synced(receiver, chat).await {
     println!("chat {chat}: the room's relations were not written, so the next start writes them: {why}");
   }
+
+  withdrawn.judge_again(receiver);
 }
 
 /// The relation's tuples on an object brought to the subjects given: each one missing written, each one held that is

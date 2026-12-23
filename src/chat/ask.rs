@@ -784,15 +784,7 @@ impl Carry {
             continue;
           }
 
-          let text = line
-            .get("text")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-            .unwrap_or_else(|| serde_json::to_string(&line).unwrap_or_default());
-
-          // A line holding a record or an event is read as that; one the agency filed already told apart, as what
-          // it names.
-          if let Some(read) = picture.read(&text).or_else(|| picture.filed(&line)) {
+          if let Some(read) = picture.logged(&line) {
             picture = read;
             at_work = true;
           }

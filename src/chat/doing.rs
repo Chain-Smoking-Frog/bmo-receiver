@@ -2,8 +2,10 @@
 //! stream」).
 
 use receiver_policy::chat_round::CHAT_ROUND;
+use receiver_ports::agency::OpenBlock;
+use serde::Serialize;
 
-use super::progress::{RunAction, RunProgress};
+use super::progress::{RunAction, RunProgress, estimated_bytes};
 use super::talk::clip;
 
 // How many characters of a call's text are kept, an ellipsis marking the cut.
@@ -19,7 +21,7 @@ pub struct Doing {
 }
 
 /// One call a send is at, its `state` none while it runs.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct DoingTool {
   pub name: Option<String>,
   pub text: String,
@@ -73,6 +75,40 @@ impl Doing {
           state: call.state.clone(),
         })
         .collect(),
+    }
+  }
+}
+
+/// A typed line's program, read off the blocks its answer writes, which is all of it the agency shows.
+#[derive(Debug, Default)]
+pub struct TypedBlocks {
+  ended: i64,
+  // The block being written, by its place and kind, with the most bytes it was seen at.
+  open: Option<OpenBlock>,
+}
+
+impl TypedBlocks {
+  /// What the program does now that it is seen writing `block`, or none.
+  pub fn seen(&mut self, block: Option<OpenBlock>) -> Doing {
+    let same = matches!((&self.open, &block), (Some(held), Some(new))
+      if held.index == new.index && held.kind == new.kind && held.bytes <= new.bytes);
+
+    if !same && let Some(held) = self.open.take() {
+      self.ended += estimated_bytes(held.bytes);
+    }
+
+    let state = match block.as_ref().map(|block| block.kind.as_str()) {
+      Some("thinking") => "thinking",
+      Some("text") => "writing",
+      _ => "working",
+    };
+
+    self.open = block;
+
+    Doing {
+      state,
+      tokens: self.ended + self.open.as_ref().map_or(0, |block| estimated_bytes(block.bytes)),
+      ..Doing::default()
     }
   }
 }

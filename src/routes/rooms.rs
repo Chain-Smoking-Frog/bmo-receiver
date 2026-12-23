@@ -1203,6 +1203,7 @@ pub async fn choose_providers(State(served): State<Served>, writable: WritableRo
   }
 
   providers::choose(receiver.db(), room, &asked.providers).await.map_err(store)?;
+  crate::chat::loops::withdraw(&receiver, room).judge_again(&receiver);
   standing(&receiver, room).await
 }
 

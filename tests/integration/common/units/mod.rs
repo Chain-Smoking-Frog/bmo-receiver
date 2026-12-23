@@ -32,8 +32,8 @@ use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
   Agency, Agent, Agents, Delivery, Event, Events, FieldRefusal, Forgotten, KeptEvents, Load, NewSupervisor,
-  OpenRun, Output, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role, RunGround,
-  RunLine, RunningJob, Said, Scope, SendAsk, Session, SessionState, TypedLine, UnitGround,
+  OpenBlock, OpenRun, Output, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role,
+  RunGround, RunLine, RunningJob, Said, Scope, SendAsk, Session, SessionState, TypedLine, UnitGround,
 };
 use receiver_ports::brain::{BrainUnit, Joined};
 use receiver_ports::chat::{Chat, ChatAnswer, ChatServices};

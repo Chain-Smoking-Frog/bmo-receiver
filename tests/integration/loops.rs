@@ -4,8 +4,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use bmo_receiver::accounts::holds_the_served_alone;
 use bmo_receiver::chat::around::Around;
-use bmo_receiver::chat::doing::Doing;
+use bmo_receiver::chat::doing::{Doing, DoingTool};
+use bmo_receiver::chat::handoff;
 use bmo_receiver::chat::instructions::{Queued, Rooms as _, queue};
 use bmo_receiver::chat::lane::Lane;
 use bmo_receiver::chat::loops;
@@ -13,18 +15,23 @@ use bmo_receiver::chat::relays::RELAY_SORT;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Inbound, LoopPace, Room};
+use bmo_receiver::relations;
 use bmo_receiver::roads::own_program;
+use bmo_receiver::roads::{Road, providers};
 use bmo_receiver::routes::routes;
-use receiver_ports::agency::TypedLine;
+use receiver_ports::agency::{Scope, Session, TypedLine};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{owner_said, timings, until};
 use crate::integration::common::session::{StandInSession, agent_says};
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
+  ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, Standing, deployment, registration, unrun, woken,
 };
+use crate::integration::common::{Scratch, kept_private_to};
+
+// A room the console's record holds, with the supervisor's owner its one member.
+const TWO: i64 = -20;
 
 // A group the supervisor answers beside the owner's private chat, and one keeping a program of its own.
 const OTHER: i64 = -9;
@@ -52,6 +59,7 @@ impl Rooms {
 
     standing.receiver = standing.receiver.clone().pacing_loops(LoopPace {
       told_gap: Duration::ZERO,
+      look: Duration::from_millis(5),
       typed_poll: Duration::from_millis(5),
       typed_wait: Duration::from_secs(10),
     });
@@ -83,6 +91,51 @@ impl Rooms {
       session,
       runner,
     }
+  }
+
+  // The private room of the supervisor's owner kept as his, and a room of the record's with his account in it alone.
+  async fn with_room_of_two(self) -> Self {
+    kept_private_to(&self.standing.receiver, OWNER, OWNERS_ACCOUNT).await;
+    providers::choose(self.scratch.db(), TWO, &[Road::Record.key().to_owned()])
+      .await
+      .unwrap();
+    self.join(OWNERS_ACCOUNT).await;
+
+    self
+  }
+
+  async fn join(&self, account: i64) {
+    self
+      .scratch
+      .run(
+        r#"INSERT INTO "room_accounts" ("chat_id", "account", "added_by", "added_at") VALUES ($1, $2, $2, 1)"#,
+        vec![TWO.into(), account.into()],
+      )
+      .await;
+  }
+
+  async fn alone(&self, chat_id: i64) -> bool {
+    holds_the_served_alone(&self.standing.receiver, AGENT, chat_id).await
+  }
+
+  // The work last told the room.
+  fn work(&self, chat_id: i64) -> Option<Value> {
+    self.told(chat_id).pop()?.get("work").cloned()
+  }
+
+  // The call a run's log holds, after the words said before it.
+  fn logging_a_call(&self) {
+    let lines = [
+      json!({ "id": 1, "kind": "text", "text": "reading the ledger" }),
+      json!({ "id": 2, "kind": "tool", "name": "Bash", "text": "cat ledger.txt", "ref": "call-1" }),
+    ];
+
+    self
+      .session
+      .logged
+      .lock()
+      .unwrap()
+      .extend(lines.map(|line| line.as_object().unwrap().clone()));
   }
 
   async fn hand(&self, chat_id: i64, message_id: i64, text: &str) {
@@ -151,6 +204,7 @@ async fn every_room_answered_hears_the_loop_until_it_ends_and_nothing_of_the_wor
       "speaker": { "id": null, "name": AGENT },
       "on": true,
       "here": false,
+      "alone": false,
       "state": "thinking",
       "tokens": 0,
     })
@@ -276,6 +330,7 @@ async fn a_new_state_is_told_within_the_gap_and_the_tokens_of_sends_over_stay_in
   let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.")).await;
   let receiver = rooms.standing.receiver.clone().pacing_loops(LoopPace {
     told_gap: Duration::from_secs(3600),
+    look: Duration::from_millis(5),
     typed_poll: Duration::from_millis(5),
     typed_wait: Duration::from_secs(10),
   });
@@ -313,6 +368,152 @@ async fn a_new_state_is_told_within_the_gap_and_the_tokens_of_sends_over_stay_in
 }
 
 #[tokio::test]
+async fn a_room_holding_others_is_told_nothing_of_work_elsewhere_and_the_room_of_two_is_told_it() {
+  let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.").holding_the_first()).await;
+  let rooms = rooms.with_room_of_two().await;
+
+  rooms.logging_a_call();
+  rooms.hand(OTHER, 1, "words of the group").await;
+  until("the group's own work told", || rooms.work(OTHER).is_some()).await;
+  until("the work told the room of two", || rooms.work(OWNER).is_some()).await;
+
+  assert_eq!(rooms.last(OWNER), Some((true, false)));
+  assert_eq!(
+    rooms.work(OWNER),
+    Some(json!({
+      "said": "reading the ledger",
+      "tools": [{ "name": "Bash", "text": "cat ledger.txt", "state": null }],
+    }))
+  );
+  assert!(rooms.told(OTHER).iter().all(|event| event["alone"] == false));
+
+  rooms.session.let_go();
+  rooms.over().await;
+
+  assert!(rooms.all_off());
+
+  let heard = rooms.told(OTHER).len();
+
+  let looping = loops::begin(&rooms.standing.receiver, &Lane::main(AGENT), OWNER, false);
+
+  looping.saw(calling("cat other-ledger.txt"));
+  until("the group told of the loop", || rooms.told(OTHER).len() > heard).await;
+
+  let group = rooms.told(OTHER).split_off(heard);
+
+  assert!(group.iter().all(|event| event.get("work").is_none()));
+  assert!(!json!(group).to_string().contains("ledger"), "{group:?}");
+}
+
+#[tokio::test]
+async fn someone_coming_into_a_room_of_two_takes_the_work_from_it() {
+  let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered."))
+    .await
+    .with_room_of_two()
+    .await;
+  let receiver = &rooms.standing.receiver;
+  let looping = loops::begin(receiver, &Lane::main(AGENT), TWO, true);
+
+  until("the room judged", || rooms.told(TWO).last().is_some_and(|event| event["alone"] == true)).await;
+  looping.saw(calling("cat ledger.txt"));
+
+  assert!(rooms.work(TWO).is_some());
+
+  rooms.join(OWNERS_ACCOUNT + 1).await;
+  relations::room_changed(receiver, TWO).await;
+
+  assert_eq!(rooms.work(TWO), None);
+
+  looping.saw(calling("cat other-ledger.txt"));
+
+  assert_eq!(rooms.work(TWO), None);
+  assert!(rooms.told(TWO).last().is_some_and(|event| event["alone"] == false));
+}
+
+#[tokio::test]
+async fn only_the_served_and_the_supervisor_make_a_room_of_two_and_doubt_makes_none() {
+  let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.")).await;
+
+  let rooms = rooms.with_room_of_two().await;
+
+  assert!(rooms.alone(OWNER).await);
+  assert!(rooms.alone(TWO).await);
+  assert!(!rooms.alone(OTHER).await);
+  assert!(
+    !holds_the_served_alone(&rooms.standing.receiver, "agent-b", OWNER).await,
+    "a supervisor no one owns serves no one person"
+  );
+
+  rooms
+    .scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES ($1, 1, 31, 'member', 1760000000, 'earlier words', 'road-a')"#,
+      vec![TWO.into()],
+    )
+    .await;
+
+  assert!(!rooms.alone(TWO).await, "the console shows the room to whoever has spoken in it");
+
+  rooms
+    .scratch
+    .run(r#"DELETE FROM "messages" WHERE "chat_id" = $1"#, vec![TWO.into()])
+    .await;
+
+  assert!(rooms.alone(TWO).await);
+
+  rooms.standing.web.going_down();
+
+  assert!(!rooms.alone(TWO).await, "who it serves cannot be read");
+}
+
+#[tokio::test]
+async fn a_handoff_s_send_tells_its_work_to_the_room_of_two_alone() {
+  let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.").holding_the_first()).await;
+  let rooms = rooms.with_room_of_two().await;
+  let receiver = rooms.standing.receiver.clone().pacing_loops(LoopPace {
+    look: Duration::from_millis(5),
+    ..rooms.standing.receiver.loop_pace()
+  });
+
+  rooms.logging_a_call();
+
+  let closing = tokio::spawn(async move {
+    handoff::close_clean(&receiver, AGENT, "agent-a@main", OTHER).await;
+  });
+
+  until("the work told the room of two", || rooms.work(OWNER).is_some()).await;
+  until("the group told the state", || {
+    rooms.figures(OTHER).is_some_and(|(state, _)| state == "command")
+  })
+  .await;
+
+  assert!(
+    rooms
+      .told(OTHER)
+      .iter()
+      .all(|event| event["here"] == false && event.get("work").is_none())
+  );
+
+  rooms.session.let_go();
+  closing.await.unwrap();
+
+  assert!(rooms.all_off());
+}
+
+fn calling(command: &str) -> Doing {
+  Doing {
+    state: "command",
+    tools: vec![DoingTool {
+      name: Some("Bash".to_owned()),
+      text: command.to_owned(),
+      state: None,
+    }],
+    ..Doing::default()
+  }
+}
+
+#[tokio::test]
 async fn a_typed_line_s_loop_is_told_from_its_first_sight_until_the_program_is_on_none() {
   let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.")).await;
   let hook = axum::http::Request::post("/hooks/typed-line")
@@ -326,11 +527,26 @@ async fn a_typed_line_s_loop_is_told_from_its_first_sight_until_the_program_is_o
 
   assert!(rooms.told(OWNER).is_empty(), "the program is on no typed line yet");
 
+  let session = Session {
+    id: "agent-a@main".to_owned(),
+    agent: AGENT.to_owned(),
+    scope: Scope::Agent,
+  };
+  let state = rooms.session.state().await.unwrap();
+
+  rooms.standing.agency.listing(vec![(session, state)]);
+  rooms.standing.agency.writing_block("thinking", 0, 30);
   rooms.standing.agency.typing(Some(TypedLine {
     started_at: 1,
     typed_by: None,
   }));
   until("the typed line's loop", || rooms.last(OWNER) == Some((true, true))).await;
+  until("its thought", || rooms.figures(OWNER) == Some(("thinking".to_owned(), 10))).await;
+  rooms.standing.agency.writing_block("tool", 1, 60);
+  until("its call", || rooms.figures(OWNER) == Some(("working".to_owned(), 30))).await;
+
+  assert_eq!(rooms.work(OWNER), None, "a typed line shows no work");
+
   rooms.standing.agency.typing(None);
   until("its end", || rooms.last(OWNER) == Some((false, true))).await;
 }

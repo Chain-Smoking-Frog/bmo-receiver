@@ -892,11 +892,17 @@ and `external` otherwise.
   id and outside the ring, so a burst of them never pushes a room's messages out of what a screen picks up again,
   and a mark that ended is never handed again as news; what stands of them is handed on opening instead.
 - **A supervisor's loop is told to every room it answers, as `loop`.** Each send of a lane's session, a handoff's
-  and a typed line's among them, holds the lane's loop, told on as the first begins and off as the last ends, and
-  again, at most once a gap, while the program is seen to move. The main lane tells the rooms its supervisor
-  answers that keep no program of their own, an own room's lane that room alone. It carries no words and no other
-  room's number, and its `here` turns false in a room while the lane works elsewhere or another room's words went
-  into its send.
+  and a typed line's among them, holds the lane's loop, told on as the first begins and off as the last ends, again
+  at once where what it does changes, and at most once a gap where its tokens alone moved. The main lane tells the
+  rooms its supervisor answers that keep no program of their own, an own room's lane that room alone. Every room
+  hears the state and the tokens written; no room hears another room's number. `here` turns false in a room while
+  the lane works elsewhere or another room's words went into its send, as a handoff's send always reads.
+- **The work itself, `work`, goes to a room that may see it:** its progress line and the calls it is at, sent while
+  `here` is true or `alone` is. `alone` says the room holds the person the supervisor serves and the supervisor,
+  no one else: that account's private room, or a room the record holds alone with that account its one member, one
+  supervisor at most and no other person's words. It starts false, is read for each loop, and is withdrawn as soon
+  as the room's people or providers change, until read again; what cannot be read leaves it false. A typed line's
+  loop is read off its open blocks alone and has no work.
 - **The picture (`GET /live`) is drawn of what the receiver runs itself:** the chat rounds of every agent's conversations,
   the rooms whose session it is folding and the message each room queued for a round, the picture going
   out again as each of them begins, moves or ends. A round names the messages of its own room it read and, as

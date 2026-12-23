@@ -940,8 +940,12 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   presence」 below), and what `POST /events` says: `message.created`, `briefing.created` or `avatars.changed`.
 - **`loop` says a supervisor's loop runs**, one event a room and supervisor, with no id and standing for a screen
   opened late: `chatId`, `messageId` null, `speaker` `{id: null, name}`, `on`, `since` and `movedAt` in epoch
-  milliseconds, and `here`, true where all the loop works on is this room's (`docs/receiver.md`, 「The event
-  stream」).
+  milliseconds; `here`, true where all the loop works on is this room's; `alone`, true where the room holds the
+  supervisor and the person it serves and no one else; `state`, one of `thinking`, `writing`, `command`,
+  `reading`, `editing`, `searching`, `web`, `tool` and `working`; `tokens`, what the loop wrote; and `work`,
+  `{said: string | null, tools: [{name, text, state}]}`, only where `here` or `alone` is true and there is
+  something to show, `state` null while a call runs (`docs/receiver.md`, 「The event stream」). A reader that does
+  not read `alone` takes it as false.
 - **A round's events name whose round it is.** Every event a conversation tells of its room's round — `run-started`,
   `run-progress`, `sent`, `run-failed` and `waited` among them — and the round as the picture holds it
   carry `speaker`, `{id, name}`: `name` is the registration name of the agent whose round it is, the default
