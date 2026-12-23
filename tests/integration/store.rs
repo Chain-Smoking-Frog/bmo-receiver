@@ -240,18 +240,22 @@ async fn a_send_from_before_its_files_were_kept_says_they_cannot_arrive() {
   let before =
     Migrator::migrations().iter().position(|step| step.name() == UNKEPT_FILES).unwrap() as u32 - 1;
   let marked = format!("{} words", ROADS.marks.voice);
+  let bare = ROADS.marks.picture.as_str();
   let since = 1_794_191_359_000_i64;
 
   Migrator::up(db, Some(before)).await.unwrap();
-  // Line 1 is the only one to say so: 2 is from after, 3 holds its file, 4 is a person's own on a chat service,
-  // 5 was heard, and 6 opens with no placeholder.
+  // Lines 1 and 7 are the ones to say so: an agent's, and a person's bare head on the record. 2 is from after, 3
+  // holds its file, 4 is a person's on a chat service, 5 was heard, 6 opens with no placeholder, and 8 is a
+  // person's words on the record that open with one.
   database
     .run(
       r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_name", "sent_at", "text", "via", "agent_name", "voice_state")
-         VALUES (-1, 1, 'a', $2 - 1, $1, 'road-a', 'agent-a', NULL), (-1, 2, 'a', $2, $1, 'record', NULL, NULL),
-                (-1, 3, 'a', 1, $1, 'record', NULL, NULL), (-1, 4, 'b', 1, $1, 'road-a', NULL, NULL),
-                (-1, 5, 'a', 1, $1, 'record', NULL, 'heard'), (-1, 6, 'a', 1, 'words', 'record', NULL, NULL)"#,
-      vec![marked.into(), since.into()],
+         VALUES (-1, 1, 'a', $2 - 1, $1, 'road-a', 'agent-a', NULL), (-1, 2, 'a', $2, $1, 'record', 'agent-a', NULL),
+                (-1, 3, 'a', 1, $1, 'record', 'agent-a', NULL), (-1, 4, 'b', 1, $3, 'road-a', NULL, NULL),
+                (-1, 5, 'a', 1, $1, 'record', 'agent-a', 'heard'),
+                (-1, 6, 'a', 1, 'words', 'record', 'agent-a', NULL),
+                (-1, 7, 'b', 1, $3 || chr(10), 'record', NULL, NULL), (-1, 8, 'b', 1, $1, 'record', NULL, NULL)"#,
+      vec![marked.into(), since.into(), bare.into()],
     )
     .await;
   database
@@ -269,7 +273,7 @@ async fn a_send_from_before_its_files_were_kept_says_they_cannot_arrive() {
         r#"SELECT "message_id"::text FROM "messages" WHERE "file_state" = 'failed' ORDER BY "message_id""#
       )
       .await,
-    ["1"]
+    ["1", "7"]
   );
 }
 
