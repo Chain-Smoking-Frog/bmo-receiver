@@ -14,6 +14,8 @@ pub struct Kept {
   pub road_silent_seconds: u64,
   /// How long the agency's list of agents is kept, in seconds.
   pub agents_seconds: u64,
+  /// How long the rooms a supervisor answers are kept for telling its loop, in seconds.
+  pub loop_rooms_seconds: u64,
   /// How long the account a chat service's person is linked to is kept, in seconds.
   pub link_seconds: u64,
   /// How long the sender a person's messenger account attaches as is taken as linked, in seconds.

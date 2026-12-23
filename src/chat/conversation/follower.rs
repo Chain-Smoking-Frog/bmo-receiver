@@ -149,6 +149,13 @@ impl Follower {
         let words = paragraph.text.clone();
         let answers = messages.iter().map(|message| message.message_id).collect();
 
+        // Told before the words go out, so no screen reads this room's picture once they are in it.
+        if relayed || rooms.len() > 1 {
+          let receiver = &conversations.0.receiver;
+
+          receiver.loops().mixed(receiver.news(), conversations.lane(), chat_id);
+        }
+
         *self.offered() = Some(Offered { paragraph, rooms });
 
         Some(Offer { words, answers })
@@ -320,6 +327,11 @@ impl Follower {
       CHAT_ROUND.progress.gap_ms as i64,
     );
     let Some(picture) = told else { return };
+    let receiver = &self.conversations.0.receiver;
+
+    receiver
+      .loops()
+      .moved(receiver.news(), self.conversations.lane(), receiver.loop_pace().told_gap);
 
     let message = self
       .conversations

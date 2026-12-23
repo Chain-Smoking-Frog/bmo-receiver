@@ -926,7 +926,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 - **The stream** opens with `event: run`, replays the ring of the last 500 events after the cursor, a reader
   naming no run being handed none and starting at the present, then the picture and each working round's present
-  `run-progress`, then the typing marks that stand and the presence known in the rooms, then sends each as an event
+  `run-progress`, then the typing marks, the presence known in the rooms and the loops that run, then sends each as an
+  event
   named for its kind, a `: ping` comment every fifteen seconds, and `event: stopping` when the service stops on
   purpose.
 - **What goes into the stream:** a message the receiver kept or wrote again — its words edited, its files filed
@@ -939,6 +940,10 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   chat service's new read count of it, as `message.changed`, carrying the room and the message, the picture
   whenever it changes as `live.changed`, a typing mark as `typing` and a presence as `presence` (「Typing and
   presence」 below), and what `POST /events` says: `message.created`, `briefing.created` or `avatars.changed`.
+- **`loop` says a supervisor's loop runs**, one event a room and supervisor, with no id and standing for a screen
+  opened late: `chatId`, `messageId` null, `speaker` `{id: null, name}`, `on`, `since` and `movedAt` in epoch
+  milliseconds, and `here`, true where all the loop works on is this room's (`docs/receiver.md`, 「The event
+  stream」).
 - **A round's events name whose round it is.** Every event a conversation tells of its room's round — `run-started`,
   `run-progress`, `sent`, `run-failed` and `waited` among them — and the round as the picture holds it
   carry `speaker`, `{id, name}`: `name` is the registration name of the agent whose round it is, the default

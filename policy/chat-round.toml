@@ -169,6 +169,14 @@ ceiling_chars = 2000
 [typing]
 every_ms = 4000
 
+# The loop told to every room its supervisor answers (docs/receiver.md, 「The event stream」), in milliseconds: the
+# least gap between two tellings of a loop that moves, how often a line typed into the default answerer's program is
+# looked for on the agency, and how long its first sight is waited for.
+[loops]
+told_gap_ms = 15000
+typed_poll_ms = 2000
+typed_wait_ms = 10000
+
 # The instruction pass (docs/bmo-window.md, 「The agent's queue」): its regular tick in seconds, how often it looks
 # for a row another process wrote in milliseconds, the least gap between two cold wakes in milliseconds, how
 # many failures the agency answered a row and the words a round took go through before they are let go (a failure

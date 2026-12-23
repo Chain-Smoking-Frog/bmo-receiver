@@ -88,6 +88,9 @@ async fn title(receiver: &Receiver, ask: &Value) -> Answered {
 /// The context a line typed into the default answerer's program goes on with, or null where none was composed.
 async fn typed(receiver: &Receiver, ask: &Value) -> Answered {
   let asked = read_ask::<AskLine>(ask)?;
+
+  crate::chat::loops::watch_typed(receiver);
+
   let Some(typing) = receiver.typing() else {
     return answered(json!({ "answer": null }));
   };

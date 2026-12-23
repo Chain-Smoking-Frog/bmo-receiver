@@ -31,6 +31,7 @@ use super::conversation::{
 use super::generation::{self, Standing};
 use super::handoff::{self, Note, carried_note};
 use super::lane::{Lane, agent_of};
+use super::loops;
 use super::progress::RunProgress;
 use super::round_log::Before;
 use crate::now_ms;
@@ -566,6 +567,7 @@ impl Carry {
     // From its send to its end the round waits on the agency: a handoff the agency asks meanwhile, ahead of the
     // fresh session this send goes on, is not held behind the round (docs/unified-bmo.md, 「Replacing the session」).
     let at_agency = receiver.waits_on_agency(agent);
+    let looping = loops::begin(receiver, &Lane::of_key(agent), chat_id);
     let mut sending = tokio::spawn(async move { port.send(&sent).await });
     let mut sent_done = false;
     let mut delivered: Option<Delivery> = None;
@@ -827,6 +829,7 @@ impl Carry {
 
     drop(followed);
     drop(at_agency);
+    drop(looping);
 
     // The send answers once the run has ended; one whose connection was cut leaves its delivery to what its end
     // says, the words taken where it names nothing else.

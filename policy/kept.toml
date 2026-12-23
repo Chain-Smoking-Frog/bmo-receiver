@@ -18,6 +18,10 @@ road_silent_seconds = 30
 # made at the agency is read within this span.
 agents_seconds = 10
 
+# The rooms a supervisor answers, as its loop is told to them, in seconds: judging every room takes most of a
+# second, and a loop begins with every round.
+loop_rooms_seconds = 60
+
 # The account the web unit links a chat service's person to, in seconds. Every typing mark and presence a service
 # tells reads it, a mark renewed every few seconds among them, so it is asked once a span; a link made or taken
 # back at the web unit is read within this span.

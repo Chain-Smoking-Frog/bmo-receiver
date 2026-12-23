@@ -872,6 +872,7 @@ and `external` otherwise.
   - the typing marks that stand and the presence known in the rooms (「Typing and presence」 below), after the
     replay, the picture and the rounds that work, each as `event: bot` with no id, so a screen opened late shows
     who is writing now and who is reachable;
+  - the loops that run, as the present typing marks are;
   - `: ping` every fifteen seconds;
   - `event: stopping` with no id when the receiver stops on purpose, after which the stream ends. The signal
     tells every stream at once and the serve lets go only after them, so a stop never waits out a stream that
@@ -890,6 +891,12 @@ and `external` otherwise.
 - **A typing mark and a presence are told and never replayed.** They go to every listener as they come, with no
   id and outside the ring, so a burst of them never pushes a room's messages out of what a screen picks up again,
   and a mark that ended is never handed again as news; what stands of them is handed on opening instead.
+- **A supervisor's loop is told to every room it answers, as `loop`.** Each send of a lane's session, a handoff's
+  and a typed line's among them, holds the lane's loop, told on as the first begins and off as the last ends, and
+  again, at most once a gap, while the program is seen to move. The main lane tells the rooms its supervisor
+  answers that keep no program of their own, an own room's lane that room alone. It carries no words and no other
+  room's number, and its `here` turns false in a room while the lane works elsewhere or another room's words went
+  into its send.
 - **The picture (`GET /live`) is drawn of what the receiver runs itself:** the chat rounds of every agent's conversations,
   the rooms whose session it is folding and the message each room queued for a round, the picture going
   out again as each of them begins, moves or ends. A round names the messages of its own room it read and, as

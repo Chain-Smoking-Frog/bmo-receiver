@@ -249,6 +249,15 @@ pub struct Typing {
   pub every_ms: u64,
 }
 
+/// The clocks of the loop told to the rooms.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Loops {
+  pub told_gap_ms: u64,
+  pub typed_poll_ms: u64,
+  pub typed_wait_ms: u64,
+}
+
 /// A line typed into the default answerer's program: the tag its line stands under.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -278,6 +287,7 @@ pub struct ChatRound {
   pub progress: Progress,
   pub thinking: Thinking,
   pub typing: Typing,
+  pub loops: Loops,
   pub instructions: Instructions,
   pub backlog: Backlog,
   pub typed: Typed,

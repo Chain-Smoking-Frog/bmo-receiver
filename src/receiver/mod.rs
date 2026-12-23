@@ -526,6 +526,10 @@ pub struct Receiver {
   // Who is writing in a room now and who is reachable now, held in memory alone (docs/receiver.md, 「Typing and
   // presence」).
   present: crate::presence::Present,
+  // The sends under way by lane, told to the rooms their supervisors answer (docs/receiver.md, 「The event
+  // stream」), and the clocks that telling goes by.
+  loops: Arc<crate::chat::loops::Loops>,
+  loop_pace: LoopPace,
   moves: Arc<crate::room_moves::Moves>,
   live_turns: crate::chat::live::Turns,
   live_voices: crate::chat::voices::Voices,
@@ -579,6 +583,27 @@ crate::room_holding!(RoomHolding::Refuses {
   what: "a room a unit holds",
   refuses: held_room_refusal,
 });
+
+/// The clocks of the loops told to the rooms: the least gap between two tellings of a loop that moves, how often a
+/// typed line is looked for, and how long its first sight is waited for.
+#[derive(Clone, Copy, Debug)]
+pub struct LoopPace {
+  pub told_gap: Duration,
+  pub typed_poll: Duration,
+  pub typed_wait: Duration,
+}
+
+impl Default for LoopPace {
+  fn default() -> Self {
+    let loops = &receiver_policy::chat_round::CHAT_ROUND.loops;
+
+    Self {
+      told_gap: Duration::from_millis(loops.told_gap_ms),
+      typed_poll: Duration::from_millis(loops.typed_poll_ms.max(1)),
+      typed_wait: Duration::from_millis(loops.typed_wait_ms),
+    }
+  }
+}
 
 /// The mark of a round waiting on the agency, taken away as it is dropped.
 pub struct AtAgency {
@@ -663,6 +688,8 @@ impl Receiver {
         Duration::from_secs(KEPT.link_seconds),
         Duration::from_secs(receiver_policy::presence::PRESENCE.provider_look_seconds),
       ),
+      loops: Arc::default(),
+      loop_pace: LoopPace::default(),
       moves: Arc::default(),
       live_turns: Default::default(),
       live_voices: Default::default(),
@@ -878,6 +905,21 @@ impl Receiver {
   pub fn looking_at_providers_every(mut self, look: Duration, link_span: Duration) -> Self {
     self.present = crate::presence::Present::new(link_span, look);
     self
+  }
+
+  /// The same receiver, telling its loops and watching a typed line by `pace` rather than the policy's.
+  pub fn pacing_loops(mut self, pace: LoopPace) -> Self {
+    self.loop_pace = pace;
+    self
+  }
+
+  pub fn loop_pace(&self) -> LoopPace {
+    self.loop_pace
+  }
+
+  /// The sends under way by lane, as the rooms are told of them.
+  pub fn loops(&self) -> &Arc<crate::chat::loops::Loops> {
+    &self.loops
   }
 
   /// Who is writing in a room now and who is reachable now.

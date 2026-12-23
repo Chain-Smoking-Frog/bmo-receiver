@@ -165,6 +165,7 @@ async fn closing_send(receiver: &Receiver, agent: &str, session: &str, chat_id: 
   let _at_agency = receiver.waits_on_agency(agent);
   // And the handoff's own send does, so an asking made from inside it is told apart from one in line.
   let _handing = receiver.handoff_waits_on_agency(agent);
+  let _looping = super::loops::begin(receiver, &super::lane::Lane::of_key(agent), chat_id);
 
   // The stream is opened before the send is tried: a send that refuses this one ends after the refusal, and its
   // end is what the asking waits on.
