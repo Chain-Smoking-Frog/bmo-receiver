@@ -36,7 +36,6 @@ mod room_clear;
 mod room_moves;
 mod room_removal;
 mod rooms;
-mod round_log;
 mod say;
 mod sends;
 mod speakers;
@@ -446,7 +445,6 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("DELETE", "/room-moves/{roomId}", delete(room_moves::remove)),
     ("GET", "/rounds/openings", get(openings::openings)),
     ("GET", "/rounds/openings/{instructionId}", get(openings::instruction)),
-    ("GET", "/rounds/pipeline", get(round_log::rounds)),
     ("POST", "/supervisors", post(supervisors::add)),
     ("DELETE", "/supervisors/{supervisorName}", delete(supervisors::remove)),
     ("POST", "/supervisors/{supervisorName}/resets", post(supervisors::reset)),

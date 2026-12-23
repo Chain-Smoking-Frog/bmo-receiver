@@ -2886,7 +2886,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/RoundPipeline"
+              "$ref": "#/components/schemas/SupervisorRoom"
             },
             "type": "array"
           },
@@ -2905,25 +2905,6 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/SupervisorRoom"
-            },
-            "type": "array"
-          },
-          "more": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items",
-          "more"
-        ],
-        "type": "object"
-      },
-      "Page13": {
-        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
-        "properties": {
-          "items": {
-            "items": {
               "$ref": "#/components/schemas/AnswerWatch"
             },
             "type": "array"
@@ -2938,7 +2919,7 @@
         ],
         "type": "object"
       },
-      "Page14": {
+      "Page13": {
         "description": "A page of a collection: its members, and whether anything stands past the last of them.",
         "properties": {
           "items": {
@@ -3333,115 +3314,6 @@
         },
         "required": [
           "items"
-        ],
-        "type": "object"
-      },
-      "PipelineRound": {
-        "description": "One send of a round, or its end.",
-        "properties": {
-          "agentName": {
-            "type": "string"
-          },
-          "answer": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "answerChars": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "at": {
-            "description": "Epoch milliseconds.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "changed": {
-            "type": "boolean"
-          },
-          "detail": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "kind": {
-            "description": "`round` (the round's own send) or `end`.",
-            "type": "string"
-          },
-          "loaded": {
-            "default": null,
-            "description": "On the end, how many pieces the room's earlier rounds of the same session read in full (`attached` or\n`read`), 0 for a session's first round in the room or a round on no session; null on every other row.",
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "ms": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "number": {
-            "description": "From 1: the round's own send, then the round's end.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "outcome": {
-            "description": "`answered` or `failed` for the send, `message` for the end.",
-            "type": "string"
-          },
-          "question": {
-            "description": "The row's name: `message` for the round's own send, empty for its end.",
-            "type": "string"
-          },
-          "reads": {
-            "default": [],
-            "description": "On the end, what the round read from the brain; empty on every other row.",
-            "items": {
-              "$ref": "#/components/schemas/RoundRead"
-            },
-            "type": "array"
-          },
-          "session": {
-            "default": null,
-            "description": "On the end, the agency session the round's send ran on, null where it ran on none; null on every other row.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "versions": {
-            "default": [],
-            "description": "On a send's row whose send spanned more than one round of the agent's program, each of those rounds' answers\nin order, the row's answer built from them; empty on every other row.",
-            "items": {
-              "$ref": "#/components/schemas/RoundVersion"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "id",
-          "agentName",
-          "number",
-          "question",
-          "kind",
-          "answerChars",
-          "changed",
-          "outcome",
-          "detail",
-          "answer",
-          "ms",
-          "at",
-          "reads",
-          "session",
-          "loaded",
-          "versions"
         ],
         "type": "object"
       },
@@ -4624,76 +4496,6 @@
         "required": [
           "round",
           "instructions"
-        ],
-        "type": "object"
-      },
-      "RoundPipeline": {
-        "description": "What a round's sends wrote in the round log, row by row (docs/instruction.md, 「The round log」).",
-        "properties": {
-          "round": {
-            "type": "string"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/PipelineRound"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "round",
-          "rows"
-        ],
-        "type": "object"
-      },
-      "RoundRead": {
-        "description": "One thing a round read from the brain (docs/instruction.md, 「The round log」).",
-        "properties": {
-          "holds": {
-            "description": "What it holds: the index's words for it where the gate's index lists it, else the name it went in with.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "how": {
-            "description": "`attached` (a piece of the send's core that went in full), `held` (one that went as a mark, the session\nholding that version, or a piece the agent read again through the index at a version the session already\nheld) or `read` (a piece the agent read itself through the index during the round at a version new to it).",
-            "type": "string"
-          },
-          "memoryId": {
-            "description": "The brain memory it is, where it is one.",
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "path": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "path",
-          "holds",
-          "how"
-        ],
-        "type": "object"
-      },
-      "RoundVersion": {
-        "description": "One answer of the program's rounds a send of the process spanned (docs/instruction.md, 「The round log」).",
-        "properties": {
-          "opened": {
-            "description": "What opened that round: `handed`, words handed over (the send's own prompt or words pushed into it), or\n`program`, the program on its own (a background task's notice).",
-            "type": "string"
-          },
-          "text": {
-            "description": "That round's answer as it wrote it.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "text",
-          "opened"
         ],
         "type": "object"
       },
@@ -8000,7 +7802,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page14"
+                  "$ref": "#/components/schemas/Page13"
                 }
               }
             },
@@ -14249,68 +14051,6 @@
         ]
       }
     },
-    "/rounds/pipeline": {
-      "get": {
-        "operationId": "roundPipeline",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "room",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "rounds",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page11"
-                }
-              }
-            },
-            "description": "Answered."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, bad-request, failed"
-          }
-        },
-        "summary": "For a room and the rounds named, or its newest rounds where none is named, every row each round's log wrote.",
-        "tags": [
-          "Rounds"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "failed"
-        ]
-      }
-    },
     "/senders/{sender}/private-room": {
       "get": {
         "operationId": "senderPrivateRoom",
@@ -14634,7 +14374,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page12"
+                  "$ref": "#/components/schemas/Page11"
                 }
               }
             },
@@ -14768,7 +14508,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page13"
+                  "$ref": "#/components/schemas/Page12"
                 }
               }
             },

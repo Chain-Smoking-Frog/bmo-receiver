@@ -146,6 +146,3 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   and how many pieces that session's earlier rounds in the room read in full, as `docs/unified-bmo.md`, 「Replacing
   the session」 counts them: the end rows of the room after the session's last release alone, a `held` piece counting
   nothing.
-- **The log is read by round** (`GET /rounds/pipeline`): the rounds a reader names, as a screen names those its
-  messages stand under, in the order of their names; or, where it names none, the room's newest rounds, at most `limit`
-  of them (20 by default, 200 at most), oldest first, the page's `more` saying older rounds stand.

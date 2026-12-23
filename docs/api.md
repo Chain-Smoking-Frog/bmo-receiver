@@ -1172,18 +1172,6 @@ it for every server; the owner cannot be taken out.
 |---|---|---|
 | `GET /rounds/openings` | `room`, `rounds` (comma-separated; a round is named by the number its room had then) | a page of `{round, instructions}`, each instruction `id`, `sort`, `summary`, `createdAt` |
 | `GET /rounds/openings/{instructionId}` | `room` | `id`, `text`: one quiet instruction whole |
-| `GET /rounds/pipeline` | `room`, `rounds` (comma-separated), `limit` | a page of `{round, rows}`, each row a `PipelineRound` |
-
-- **A `PipelineRound`** is one send of a round, or its end (`docs/instruction.md`, 「The round log」):
-  `id`, `agentName`, `number` (from 1: the round's own send, then its end), `question` (the row's name: `message`
-  for the round's own send, empty for its end), `kind` (`round` or `end`), `answerChars`, `changed`, `outcome`
-  (`answered` or `failed` for the send, `message` for the end), `detail` (or null: a send that failed says there why
-  its run failed, `none given` where nothing was named), `answer` (or null: the text the send ended on, which no room
-  reads), `ms`, `at` and `reads`: on the end, what the round read from the brain, each `path`, `holds` (or null) and
-  `how` (`attached`, `held` or `read`; `docs/instruction.md`, 「The round log」), and empty on every other row;
-  `session` and `loaded`: on the end, the agency session the round's send ran on (or null) and how many pieces that
-  session's earlier rounds in the room read in full (`docs/instruction.md`, 「The round log」), and null on every
-  other row; `versions`, always empty. The rows of a round stand in the order they were written.
 
 ## Supervisors
 

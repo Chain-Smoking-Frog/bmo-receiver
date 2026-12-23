@@ -628,5 +628,4 @@ Statements the receiver makes that a sibling's document does not yet match, each
   session (「The brain」 above), another key: in a resident program the agent's own `brain_fold` clears the marks
   its steps left, and in a session whose sends each name a run it clears the marks of its own send alone.
 - **The agency's usage by send** is read by round: every send of a round goes out naming its round, so the agency's
-  ledger opens each under the round's name. No document of the agency
-  states a per-send usage record the console reads beside a round's pipeline rows yet.
+  ledger opens each under the round's name.

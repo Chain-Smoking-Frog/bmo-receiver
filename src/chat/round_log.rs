@@ -1,15 +1,13 @@
-//! The round log (docs/instruction.md, 「The round log」): a row for a round's own send and one for its end, read
-//! back by round. The rows of a judgement, an audit, a closing check or an instruction stage are no longer written.
+//! The round log (docs/instruction.md, 「The round log」): a row for a round's own send and one for its end. The rows of a judgement, an audit, a closing check or an instruction stage are no longer written.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use receiver_ports::gate::IndexEntry;
-use sea_orm::{ConnectionTrait, QueryResult};
-use serde_json::{Value, json};
+use sea_orm::ConnectionTrait;
 
 use crate::receiver::Receiver;
 use crate::store::{Fault, settings};
-use crate::{all, now_ms, one, run};
+use crate::{now_ms, one, run};
 
 /// What the session held as a round's send went out: the session it continued and each path it held with the
 /// version.
@@ -382,83 +380,4 @@ pub async fn loaded<C: ConnectionTrait>(db: &C, chat_id: i64, session: Option<&s
     .count() as i64;
 
   Ok(before + full)
-}
-
-/// A row of the log as the routes answer it.
-pub fn member(row: &QueryResult) -> Result<Value, Fault> {
-  Ok(json!({
-    "id": row.try_get::<i64>("", "id")?,
-    "agentName": row.try_get::<String>("", "agent")?,
-    "number": row.try_get::<i64>("", "number")?,
-    "question": row.try_get::<String>("", "question")?,
-    "kind": row.try_get::<String>("", "kind")?,
-    "answerChars": row.try_get::<i64>("", "answer_chars")?,
-    "changed": row.try_get::<bool>("", "changed")?,
-    "outcome": row.try_get::<String>("", "outcome")?,
-    "detail": row.try_get::<Option<String>>("", "detail")?,
-    "answer": row.try_get::<Option<String>>("", "answer")?,
-    "ms": row.try_get::<i64>("", "ms")?,
-    "at": row.try_get::<i64>("", "at")?,
-    "reads": row
-      .try_get::<Option<String>>("", "reads")?
-      .and_then(|reads| serde_json::from_str::<Vec<Read>>(&reads).ok())
-      .unwrap_or_default(),
-    "session": row.try_get::<Option<String>>("", "session")?,
-    "loaded": row.try_get::<Option<i64>>("", "loaded")?,
-    "versions": row
-      .try_get::<Option<String>>("", "versions")?
-      .and_then(|versions| serde_json::from_str::<Value>(&versions).ok())
-      .unwrap_or_else(|| json!([])),
-  }))
-}
-
-/// A room's newest rounds, at most `limit` of them, oldest first, and whether older rounds stand.
-pub async fn newest_rounds<C: ConnectionTrait>(
-  db: &C,
-  chat_id: i64,
-  limit: u64,
-) -> Result<(Vec<String>, bool), Fault> {
-  let rows = all(
-    db,
-    r#"SELECT "round" FROM "instruction_rounds" WHERE "chat_id" = $1
-         GROUP BY "round" ORDER BY max("id") DESC LIMIT $2"#,
-    vec![chat_id.into(), (limit + 1).into()],
-  )
-  .await?;
-  let mut rounds = rows
-    .iter()
-    .map(|row| row.try_get::<String>("", "round"))
-    .collect::<Result<Vec<String>, _>>()?;
-  let more = rounds.len() as u64 > limit;
-
-  rounds.truncate(limit as usize);
-  rounds.reverse();
-
-  Ok((rounds, more))
-}
-
-/// The rows of the rounds named, each round's in the order they were written, a round with none not in it.
-pub async fn read<C: ConnectionTrait>(
-  db: &C,
-  chat_id: i64,
-  rounds: &[String],
-) -> Result<Vec<Value>, Fault> {
-  let mut read: Vec<(String, Vec<Value>)> = vec![];
-
-  for round in rounds {
-    let rows = all(
-      db,
-      r#"SELECT "id", "agent", "number", "question", "kind", "answer_chars", "changed", "outcome", "detail",
-                "answer", "ms", "at", "reads", "session", "loaded", "versions"
-           FROM "instruction_rounds" WHERE "chat_id" = $1 AND "round" = $2 ORDER BY "id""#,
-      vec![chat_id.into(), round.clone().into()],
-    )
-    .await?;
-
-    if !rows.is_empty() {
-      read.push((round.clone(), rows.iter().map(member).collect::<Result<Vec<Value>, Fault>>()?));
-    }
-  }
-
-  Ok(read.into_iter().map(|(round, rows)| json!({ "round": round, "rows": rows })).collect())
 }

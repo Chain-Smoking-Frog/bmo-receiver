@@ -2192,23 +2192,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/rounds/pipeline": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** For a room and the rounds named, or its newest rounds where none is named, every row each round's log wrote. */
-        get: operations["roundPipeline"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/senders/{sender}/private-room": {
         parameters: {
             query?: never;
@@ -3607,21 +3590,16 @@ export interface components {
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page11: {
-            items: components["schemas"]["RoundPipeline"][];
-            more: boolean;
-        };
-        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page12: {
             items: components["schemas"]["SupervisorRoom"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page13: {
+        Page12: {
             items: components["schemas"]["AnswerWatch"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page14: {
+        Page13: {
             items: components["schemas"]["RoomMoved"][];
             more: boolean;
         };
@@ -3745,58 +3723,6 @@ export interface components {
         /** @description A room's pinned messages, newest pin first. */
         Pins: {
             items: components["schemas"]["Message"][];
-        };
-        /** @description One send of a round, or its end. */
-        PipelineRound: {
-            agentName: string;
-            answer: string | null;
-            /** Format: int64 */
-            answerChars: number;
-            /**
-             * Format: int64
-             * @description Epoch milliseconds.
-             */
-            at: number;
-            changed: boolean;
-            detail: string | null;
-            /** Format: int64 */
-            id: number;
-            /** @description `round` (the round's own send) or `end`. */
-            kind: string;
-            /**
-             * Format: int64
-             * @description On the end, how many pieces the room's earlier rounds of the same session read in full (`attached` or
-             *     `read`), 0 for a session's first round in the room or a round on no session; null on every other row.
-             * @default null
-             */
-            loaded: number | null;
-            /** Format: int64 */
-            ms: number;
-            /**
-             * Format: int64
-             * @description From 1: the round's own send, then the round's end.
-             */
-            number: number;
-            /** @description `answered` or `failed` for the send, `message` for the end. */
-            outcome: string;
-            /** @description The row's name: `message` for the round's own send, empty for its end. */
-            question: string;
-            /**
-             * @description On the end, what the round read from the brain; empty on every other row.
-             * @default []
-             */
-            reads: components["schemas"]["RoundRead"][];
-            /**
-             * @description On the end, the agency session the round's send ran on, null where it ran on none; null on every other row.
-             * @default null
-             */
-            session: string | null;
-            /**
-             * @description On a send's row whose send spanned more than one round of the agent's program, each of those rounds' answers
-             *     in order, the row's answer built from them; empty on every other row.
-             * @default []
-             */
-            versions: components["schemas"]["RoundVersion"][];
         };
         /**
          * @description Whether a person is reachable now: online, busy or not; away, signed in but idle; offline.
@@ -4308,38 +4234,6 @@ export interface components {
         RoundOpening: {
             instructions: components["schemas"]["Opening"][];
             round: string;
-        };
-        /** @description What a round's sends wrote in the round log, row by row (docs/instruction.md, 「The round log」). */
-        RoundPipeline: {
-            round: string;
-            rows: components["schemas"]["PipelineRound"][];
-        };
-        /** @description One thing a round read from the brain (docs/instruction.md, 「The round log」). */
-        RoundRead: {
-            /** @description What it holds: the index's words for it where the gate's index lists it, else the name it went in with. */
-            holds: string | null;
-            /**
-             * @description `attached` (a piece of the send's core that went in full), `held` (one that went as a mark, the session
-             *     holding that version, or a piece the agent read again through the index at a version the session already
-             *     held) or `read` (a piece the agent read itself through the index during the round at a version new to it).
-             */
-            how: string;
-            /**
-             * Format: int64
-             * @description The brain memory it is, where it is one.
-             */
-            memoryId?: number | null;
-            path: string;
-        };
-        /** @description One answer of the program's rounds a send of the process spanned (docs/instruction.md, 「The round log」). */
-        RoundVersion: {
-            /**
-             * @description What opened that round: `handed`, words handed over (the send's own prompt or words pushed into it), or
-             *     `program`, the program on its own (a background task's notice).
-             */
-            opened: string;
-            /** @description That round's answer as it wrote it. */
-            text: string;
         };
         /**
          * @description The branch a change takes for the work running under it (docs/api.md, the rooms' supervisors): the work
@@ -6327,7 +6221,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page14"];
+                    "application/json": components["schemas"]["Page13"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -9803,39 +9697,6 @@ export interface operations {
             };
         };
     };
-    roundPipeline: {
-        parameters: {
-            query: {
-                room: number;
-                rounds?: string;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page11"];
-                };
-            };
-            /** @description A refusal or failure: unauthorized, bad-request, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
     senderPrivateRoom: {
         parameters: {
             query?: never;
@@ -10047,7 +9908,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page12"];
+                    "application/json": components["schemas"]["Page11"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -10116,7 +9977,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page13"];
+                    "application/json": components["schemas"]["Page12"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */

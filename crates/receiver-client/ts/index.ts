@@ -102,8 +102,6 @@ export type PinRooms = Schemas["PinRooms"];
 export type PinRoom = Schemas["PinRoom"];
 export type PublishedEvent = Schemas["PublishedEvent"];
 export type Live = Schemas["Live"];
-export type RoundPipeline = Schemas["RoundPipeline"];
-export type PipelineRound = Schemas["PipelineRound"];
 export type Pins = Schemas["Pins"];
 export type Sticker = Schemas["Sticker"];
 export type Stickers = Schemas["Stickers"];
@@ -772,13 +770,6 @@ export function receiverClient(options: ReceiverOptions) {
     /** `PUT /rooms/{roomId}/supervisors`. */
     async setRoomSupervisors(roomId: number, body: RoomSupervisors): Promise<RoomSupervisors> {
       return answered(await client.PUT("/rooms/{roomId}/supervisors", { params: { path: { roomId } }, body }));
-    },
-
-    /** `GET /rounds/pipeline`: what each named round's log wrote. */
-    async roundPipeline(room: number, rounds: string[]): Promise<Page<RoundPipeline>> {
-      return answered(
-        await client.GET("/rounds/pipeline", { params: { query: { room, rounds: rounds.join(",") } } }),
-      );
     },
 
     /** `PUT /pinned-rooms`. */

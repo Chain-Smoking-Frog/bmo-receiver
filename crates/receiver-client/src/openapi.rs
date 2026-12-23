@@ -2403,21 +2403,6 @@ pub fn openapi() -> Value {
     vec!["unauthorized", "not-found", "failed"]
   );
   add!(
-    "GET",
-    "/rounds/pipeline",
-    "roundPipeline",
-    "Rounds",
-    "For a room and the rounds named, or its newest rounds where none is named, every row each round's log wrote.",
-    vec![
-      parameter("room", "integer", true),
-      parameter("rounds", "string", false),
-      parameter("limit", "integer", false),
-    ],
-    None,
-    vec![(200, json_answer::<Page<RoundPipeline>>(&mut generator))],
-    vec!["unauthorized", "bad-request", "failed"]
-  );
-  add!(
     "POST",
     "/supervisors",
     "addSupervisor",
