@@ -364,6 +364,9 @@ no block with a count or an end line, no room block, no reference, no queue line
 composes it from what the room brought and hands the gate nothing: what the brain holds of the room and its people is the agent's to
 read from the brain itself.
 
+- **The room's brief, where its session does not hold it.** A room with a brief (`docs/api.md`, 「Rooms」) opens
+  the send with a `[room-brief]` line, after a `[language]` one, once to a session and generation, and again when
+  the brief changes or the session folds (`docs/messages.md`, 「The line grammar」).
 - **The words, in the order they arrived.** One chat line to each message of the batch and one system line to each
   quiet instruction, by the time each carries (`chat-round.toml`, `[line]`); a round of two messages and one
   instruction is three lines.

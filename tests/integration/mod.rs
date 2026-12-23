@@ -54,6 +54,7 @@ mod receiver;
 mod relaunch;
 mod reset_point;
 mod rested_road;
+mod room_brief;
 mod room_clear;
 mod room_moves;
 mod room_record;

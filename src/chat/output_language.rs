@@ -113,7 +113,7 @@ fn key(agent: &str, scope: Scope) -> String {
   }
 }
 
-async fn generation_of(receiver: &Receiver, session: &str) -> Option<i64> {
+pub(super) async fn generation_of(receiver: &Receiver, session: &str) -> Option<i64> {
   let state = receiver.units().agency.state(session).await.unwrap_or_default();
 
   state.generation.as_i64().filter(|generation| *generation > 0)

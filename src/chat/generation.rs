@@ -27,6 +27,10 @@ pub async fn forget(receiver: &Receiver, agent: &str, session: &str) {
     eprintln!("{agent}: session {session}'s loads were not forgotten: {}", why.detail);
   }
 
+  if let Err(why) = super::room_brief::forget(db, session).await {
+    eprintln!("{agent}: session {session}'s room briefs were not forgotten: {}", why.detail);
+  }
+
   if let Err(why) = forget_state(db, agent, session).await {
     eprintln!("{agent}: session {session}'s cache record was not forgotten: {}", why.detail);
   }

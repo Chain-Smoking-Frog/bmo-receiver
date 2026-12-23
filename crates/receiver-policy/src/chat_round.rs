@@ -314,6 +314,14 @@ pub struct ChatRound {
   pub situation: Situation,
   pub voice_print: VoicePrint,
   pub language: LanguageTold,
+  pub room_brief: RoomBriefTold,
+}
+
+/// The line that tells a session its room's brief.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoomBriefTold {
+  pub tag: String,
 }
 
 /// The line that tells a session its output languages.

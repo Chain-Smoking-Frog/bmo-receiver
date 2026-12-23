@@ -411,6 +411,11 @@ impl Conversations {
       crate::chat::output_language::told(&receiver, told, held.session.as_deref()).await;
     }
 
+    // A session compacted inside the send holds the brief as a summary alone, so the next round tells it again.
+    if let Some(briefed) = composed.briefed.filter(|_| !reply.compacted) {
+      crate::chat::room_brief::told(&receiver, briefed, held.session.as_deref()).await;
+    }
+
     if let Some(reason) = held.replaced.last() {
       self.state().woken.insert(chat_id, reason.to_string());
     }

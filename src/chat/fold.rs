@@ -66,6 +66,10 @@ pub async fn forget_held(receiver: &Receiver, agent: &str, chat_id: i64, session
   if let Err(why) = super::context::forget_documents(receiver, Some(session)).await {
     eprintln!("the folded session's loads were not forgotten for chat {chat_id}: {}", why.detail);
   }
+
+  if let Err(why) = super::room_brief::forget(receiver.db(), session).await {
+    eprintln!("the folded session's room briefs were not forgotten for chat {chat_id}: {}", why.detail);
+  }
 }
 
 /// How an agent's one session is handed over once full, as the provider of the road it stands on declares it.

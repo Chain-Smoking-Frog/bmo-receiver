@@ -92,6 +92,8 @@ pub struct Reply {
   pub fold_ratio: Option<f64>,
   /// Whether the session's program carries its own fold, as the agency says.
   pub folds_itself: bool,
+  /// Whether the session's program compacted it inside the send.
+  pub compacted: bool,
   pub replaced: Vec<SessionReason>,
   pub run: Option<String>,
   /// What the session held as the round went out, which what a round read is counted from.

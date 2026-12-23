@@ -1046,13 +1046,15 @@ impl Carry {
     let answer = ended.get("answer").and_then(Value::as_str).unwrap_or_default();
     let outcome = ended.get("outcome").and_then(Value::as_str).unwrap_or_default();
 
+    let compacted = ended.get("compacted").and_then(Value::as_bool).unwrap_or(false);
+
     if delivered == Delivery::Delivered {
       let _ = remember_room(receiver, &session.id, chat_id).await;
 
       // A send whose program compacted the session inside it left what it was handed, and what the session held
       // before, as a summary alone: the record of what it holds is let go as after a fold, so the next send hands
       // it in full again (docs/unified-bmo.md, 「The system prompt and the room switch」).
-      if ended.get("compacted").and_then(Value::as_bool).unwrap_or(false) {
+      if compacted {
         super::fold::forget_held(receiver, agent, chat_id, &session.id).await;
       }
 
@@ -1112,6 +1114,7 @@ impl Carry {
           context_window: standing.context.get("window").and_then(Value::as_i64),
           fold_ratio: standing.fold_ratio,
           folds_itself: standing.folds_itself,
+          compacted,
           replaced: replaced.clone(),
           run: run.clone(),
           before,

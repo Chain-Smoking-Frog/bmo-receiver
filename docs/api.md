@@ -244,8 +244,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   Every room answer carries it as `holder`, null for a room no unit holds. A held room's removal is refused 409
   `held-room`, and `DELETE /rooms/{roomId}?holder=` is the holder's own removal.
 - **A room's brief** is a text the service that holds the room sets for it with `PUT /rooms/{roomId}/brief`: what
-  the room is for. It is the room's record the console and the brain read; no round carries it. A blank brief is
-  none.
+  the room is for. It is the room's record, and a round's `[room-brief]` line tells it to a session that does not
+  hold it as it stands (`docs/bmo-window.md`, 「What every round carries」). A blank brief is none.
 - **Every write in a room names the account it acts for** where the console acts for a person: `account`, a number,
   in the body or the query; `by` where a route takes one; or the relay's `Owner-Key`. Wherever it is named it is one
   account, and two that differ are refused 400 `bad-request`. Every route that changes a room, a message in it or

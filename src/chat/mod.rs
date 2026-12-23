@@ -40,6 +40,7 @@ pub mod relays;
 pub mod reply;
 pub mod reset;
 pub mod restart;
+pub mod room_brief;
 pub mod round_log;
 pub mod runner;
 pub mod shape;

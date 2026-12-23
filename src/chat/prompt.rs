@@ -12,6 +12,7 @@ use super::answer_watch::watch_lines;
 use super::cache::{self, Route};
 use super::conversation::unified_session;
 use super::output_language;
+use super::room_brief;
 use super::shape::{Reading, sends};
 use crate::Fault;
 use crate::receiver::{Inbound, Receiver, rows};
@@ -44,6 +45,8 @@ pub struct Composed {
   pub archived: Vec<i64>,
   /// The languages line the prompt carries, recorded once the round's send is taken.
   pub told: Option<output_language::Told>,
+  /// The room brief's line the prompt carries, recorded once the round's send is taken.
+  pub briefed: Option<room_brief::Told>,
 }
 
 // Whether the round opens on a session that does not hold the room's conversation: a handover, to a session the
@@ -265,10 +268,17 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
   lines.extend(watch_lines(receiver, round.agent, round.batch).await?);
 
   let mut told = None;
+  let mut briefed = None;
 
   if let Some(session) = standing.as_deref().filter(|_| !lines.is_empty()) {
     let unified = unified_session(receiver, round.agent).await;
     let scope = super::ask::scope_of(round.lane, unified, chat_id);
+
+    // Each goes to the head, so the languages line stands over the brief's.
+    if let Some((line, owed)) = room_brief::line(receiver, chat_id, session).await? {
+      lines.insert(0, line);
+      briefed = Some(owed);
+    }
 
     if let Some((line, owed)) = output_language::line(receiver, round.agent, scope, session).await? {
       lines.insert(0, line);
@@ -278,6 +288,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
 
   Ok(Composed {
     told,
+    briefed,
     prompt: lines.join("\n"),
     context,
     archived: archived.iter().map(|message| message.message_id).collect(),

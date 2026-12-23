@@ -461,6 +461,12 @@ object = "receiver/user:*"
 why = "The project unit calls for the person it names."
 
 [[relation]]
+subject = "service:project"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The project unit posts its notices into rooms."
+
+[[relation]]
 subject = "service:voc"
 relation = "editor"
 object = "receiver/instruction:*"

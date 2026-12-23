@@ -185,6 +185,8 @@ and when a room sees it typing.
 - **One line to a send:** the rows of an album stand under its first row.
 - **A `[language]` line opens a round's prompt** where its session is owed the output languages
   (`docs/answer-checks.md`, 「The language an answer goes out in」).
+- **A `[room-brief]` line follows it** where the room has a brief (`docs/api.md`, 「Rooms」) and the session does not
+  hold it as it stands: once to a session and generation, and again when the brief changes or the session folds.
 - **A watched sender's words are followed by an `[answer-watch]` line,** one for each answer watch the agent keeps on
   that sender in that room, after the round's other lines: the watch's number, room and sender, what was asked, the
   answer awaited, why, what to do then, and that only the awaited answer closes it (`[answer_watch]` of

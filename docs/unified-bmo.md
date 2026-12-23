@@ -44,7 +44,7 @@
 - **A room adds no manner of speech:** the supervisor speaks in its own persona in every room. Who the people of a
   room are is the brain's, never a room's document.
 - **A send carries its lines and nothing before them.** Its prompt opens on its first tagged line
-  (`docs/messages.md`, 「The line grammar」): no room block, no room mark, no brief and no index stands in front.
+  (`docs/messages.md`, 「The line grammar」): no room block, no room mark and no index stands in front; a room's brief is one of the lines.
   The send's `room` is the room's chat id alone, which the agency answers the room's line by. What the room is,
   who it speaks to and what it may do the agent learns from the lines and from its brain.
 - **No leaking between rooms:** a session that answers several rooms is handed each room's words under that

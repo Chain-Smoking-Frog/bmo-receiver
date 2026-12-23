@@ -32,6 +32,11 @@ told = "Your output languages from now on: written messages {message}, voice mes
 named = "in {name}"
 free = "in the language you judge"
 
+# The line that tells a session its room's brief, under the tag `tag`, when the session has not been told it as it
+# stands (docs/messages.md, 「The line grammar」).
+[room_brief]
+tag = "room-brief"
+
 # The lines a round's log is told of what it went back to read.
 [reads]
 range = "chat {chat} · {span} · {count} messages"

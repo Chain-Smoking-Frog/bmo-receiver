@@ -58,7 +58,7 @@ pub(crate) struct Round {
   pub(crate) standing: Standing,
   pub(crate) chat: Arc<StandInChat>,
   pub(crate) session: Arc<StandInSession>,
-  runner: Runner,
+  pub(crate) runner: Runner,
 }
 
 impl Round {
