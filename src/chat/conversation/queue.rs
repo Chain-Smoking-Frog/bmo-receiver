@@ -48,7 +48,7 @@ impl Conversations {
       // The deadline has come: its timer is the task running this, which nothing is to abort now.
       drop(conv.timer.take());
 
-      conv.answered && conv.buffer.is_empty() && conv.instructions.is_empty() && !conv.in_flight
+      conv.answered && conv.buffer.is_empty() && conv.instructions.is_empty() && !conv.has_round()
     };
 
     if closes {
@@ -56,7 +56,7 @@ impl Conversations {
       return;
     }
 
-    let pumps = self.state().active.get(&chat_id).is_some_and(|conv| !conv.in_flight);
+    let pumps = self.state().active.get(&chat_id).is_some_and(|conv| !conv.has_round());
 
     // The round the deadline sets going is no part of the deadline's own task.
     if pumps {
@@ -226,7 +226,7 @@ impl Conversations {
         conv.answered = false;
       }
 
-      (restarts, !conv.in_flight)
+      (restarts, !conv.has_round())
     };
 
     if restarts {
@@ -261,7 +261,7 @@ impl Conversations {
           conv.instruction_roads.extend(via.clone());
           conv.instruction_events.extend(events.clone());
           self.ring();
-          (true, !conv.in_flight)
+          (true, !conv.has_round())
         }
         None => (false, false),
       }
@@ -301,7 +301,7 @@ impl Conversations {
           conv.instruction_ids.extend(id);
           conv.instruction_roads.extend(via);
           conv.instruction_events.extend(events);
-          !conv.in_flight
+          !conv.has_round()
         }
         std::collections::hash_map::Entry::Vacant(vacant) => {
           let mut conv = Conv::new(chat_id, room, held);
@@ -365,6 +365,10 @@ impl Conversations {
           agent = self.agent()
         );
 
+        if self.state().given_back.contains_key(&chat_id) {
+          self.schedule_reopen(chat_id);
+        }
+
         return;
       }
     }
@@ -407,7 +411,7 @@ impl Conversations {
       .state()
       .active
       .get(&chat_id)
-      .map(|conv| (!conv.instructions.is_empty() || !conv.buffer.is_empty()) && !conv.in_flight);
+      .map(|conv| (!conv.instructions.is_empty() || !conv.buffer.is_empty()) && !conv.has_round());
 
     if pending == Some(true) {
       self.spawn_pump(chat_id);
@@ -425,7 +429,7 @@ impl Conversations {
       let mut state = self.state();
       let Some(conv) = state.active.get_mut(&chat_id) else { return };
 
-      if conv.in_flight {
+      if conv.has_round() {
         return;
       }
 
@@ -471,7 +475,13 @@ impl Conversations {
       return;
     }
 
-    let round_lock = self.round_clear_of(|state| state.folding.contains(&chat_id)).await;
+    // A quiet round asked without the lock may stand in the room by now, which this round is not to run over.
+    let round_lock = self
+      .round_clear_of(|state| {
+        state.folding.contains(&chat_id)
+          || state.active.get(&chat_id).is_some_and(|conv| conv.quiet.is_some())
+      })
+      .await;
     let (messages, instructions, read, empty) = {
       let mut state = self.state();
       let Some(conv) = state.active.get_mut(&chat_id) else {
@@ -617,11 +627,14 @@ impl Conversations {
       match crate::chat::instructions::waiting(self.0.receiver.db(), self.agent(), chat_id).await {
         Ok(false) => self.schedule_reopen(chat_id),
         Ok(true) => {}
-        Err(why) => eprintln!(
-          "chat {chat_id}: whether {} had a row waiting in the room could not be read: {}",
-          self.agent(),
-          why.detail
-        ),
+        Err(why) => {
+          eprintln!(
+            "chat {chat_id}: whether {} had a row waiting in the room could not be read: {}",
+            self.agent(),
+            why.detail
+          );
+          self.schedule_reopen(chat_id);
+        }
       }
     }
 

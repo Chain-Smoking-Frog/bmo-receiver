@@ -8,6 +8,7 @@
 mod answering;
 mod follower;
 mod queue;
+mod quiet;
 mod round;
 mod seams;
 
@@ -46,6 +47,7 @@ use tokio::task::JoinHandle;
 pub use answering::{Answering, AnsweringRound, HeardMessage, Lines};
 use follower::left_waiting;
 pub use follower::{Follower, told_as, unanswered};
+use quiet::{QuietMark, Stood};
 pub use seams::{
   Aside, AsideOutcome, Asking, Carrying, CutBy, Failure, Health, Held, Hooks, Noting, Offer, Orders, Reply,
   Sending, Sent, Talking, Touching, Typing, Unsent,
@@ -90,6 +92,8 @@ struct Conv {
   first_call: bool,
   answered: bool,
   in_flight: bool,
+  // The name of the quiet round working in the room, apart from the pump's own round.
+  quiet: Option<String>,
   window_until: i64,
   timer: Option<JoinHandle<()>>,
   carried: Option<Carried>,
@@ -234,6 +238,11 @@ struct Taken {
 }
 
 impl Conv {
+  // Whether a round stands in the room, the pump's or a quiet one.
+  fn has_round(&self) -> bool {
+    self.in_flight || self.quiet.is_some()
+  }
+
   // When the earliest of the words it holds, those queued, was sent, in epoch milliseconds.
   fn earliest_held(&self) -> Option<i64> {
     self.buffer.iter().map(|message| message.sent_at).min()
@@ -285,6 +294,7 @@ impl Conv {
       first_call: true,
       answered: false,
       in_flight: false,
+      quiet: None,
       window_until: 0,
       timer: None,
       carried: None,
@@ -294,15 +304,6 @@ impl Conv {
       working: None,
     }
   }
-}
-
-// How a room's conversation stood before a quiet round was opened in it.
-struct Stood {
-  opened: bool,
-  in_flight: bool,
-  said: bool,
-  working: Option<Working>,
-  carried: Option<Carried>,
 }
 
 // A round under way, counted until it is dropped.
@@ -707,7 +708,7 @@ impl Conversations {
       && state
         .active
         .values()
-        .all(|conv| !conv.in_flight && conv.buffer.is_empty() && conv.instructions.is_empty())
+        .all(|conv| !conv.has_round() && conv.buffer.is_empty() && conv.instructions.is_empty())
   }
 
   /// Whether no words of any room wait for the agent: nothing gathering, on its way, or left unread for a round
@@ -782,7 +783,7 @@ impl Conversations {
     let mut rooms: Vec<i64> = state
       .active
       .iter()
-      .filter(|(_, conv)| conv.in_flight)
+      .filter(|(_, conv)| conv.has_round())
       .map(|(chat_id, _)| *chat_id)
       .collect();
 
@@ -819,7 +820,7 @@ impl Conversations {
             let conv = standing.get_mut();
 
             conv.take_back(back);
-            !conv.in_flight
+            !conv.has_round()
           }
           std::collections::hash_map::Entry::Vacant(vacant) => {
             let mut conv = Conv::new(chat_id, back.room, held);
@@ -944,7 +945,7 @@ impl Conversations {
       .state()
       .active
       .get(&chat_id)
-      .is_none_or(|conv| !conv.in_flight && conv.buffer.is_empty())
+      .is_none_or(|conv| !conv.has_round() && conv.buffer.is_empty())
   }
 
   /// Whether the room is settled with no words on their way to a conversation.
@@ -954,12 +955,12 @@ impl Conversations {
 
   /// Whether a round of the agent's stands in any room now.
   pub fn busy(&self) -> bool {
-    self.state().active.values().any(|conv| conv.in_flight)
+    self.state().active.values().any(|conv| conv.has_round())
   }
 
   /// Whether a round of the agent's is working in the room now, from its first send until its answer goes out.
   pub fn in_round(&self, chat_id: i64) -> bool {
-    self.state().active.get(&chat_id).is_some_and(|conv| conv.in_flight)
+    self.state().active.get(&chat_id).is_some_and(Conv::has_round)
   }
 
   /// Whether the round working in the room now is a quiet one, which sends nothing into the room
@@ -969,7 +970,7 @@ impl Conversations {
       .state()
       .active
       .get(&chat_id)
-      .is_some_and(|conv| conv.in_flight && conv.carried.as_ref().is_some_and(|carried| carried.quiet))
+      .is_some_and(|conv| conv.has_round() && conv.carried.as_ref().is_some_and(|carried| carried.quiet))
   }
 
   /// Words taken into the lane's round that is being carried join its record as they are taken, before any paragraph
@@ -1047,7 +1048,7 @@ impl Conversations {
       .state()
       .active
       .get(&round_chat)
-      .filter(|conv| conv.in_flight)
+      .filter(|conv| conv.has_round())
       .and_then(|conv| conv.working.clone())
       .ok_or_else(|| format!("no round of {agent} is working to say this with"))?;
     let verb = send_verb(&said);
@@ -1299,7 +1300,7 @@ impl Conversations {
   /// tool may summarise while the round works (docs/voiced-notices.md, 「The summary of a notice round」).
   pub fn notice_line(&self, chat_id: i64, message_id: i64) -> bool {
     self.state().active.get(&chat_id).is_some_and(|conv| {
-      conv.in_flight
+      conv.has_round()
         && conv.working.as_ref().is_some_and(|working| working.notice)
         && conv.last_line.as_ref().is_some_and(|(sent, _)| sent.message_id == message_id)
     })
@@ -1445,7 +1446,7 @@ impl Conversations {
         if let Some(conv) = state.active.get_mut(&room) {
           conv.buffer.splice(0..0, waiting);
 
-          if room != chat_id && !conv.in_flight {
+          if room != chat_id && !conv.has_round() {
             pumps.push(room);
           }
         }

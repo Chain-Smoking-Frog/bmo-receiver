@@ -555,8 +555,11 @@ impl Conversations {
           carried: conv.carried.take(),
         };
 
-        conv.in_flight = true;
-        conv.said = false;
+        if !conv.in_flight {
+          conv.said = false;
+        }
+
+        conv.quiet = Some(round.clone());
         conv.working = Some(Working {
           round: round.clone(),
           began: asking.began,
@@ -578,6 +581,7 @@ impl Conversations {
 
       return carried;
     };
+    let mark = QuietMark::new(self.clone(), chat_id, round.clone(), stood);
     // The record of whose words the send answers is opened by the words pushed into it, and goes with the send.
     let _answering = self.state().answering.is_none().then(|| AnsweringRound(self.clone()));
     let follower = Follower::new(self, chat_id);
@@ -588,14 +592,20 @@ impl Conversations {
       self.settle_quiet(chat_id, &round, carried, asked.as_ref().err()).await;
     }
 
-    self.stand_again(chat_id, stood).await;
+    self.stand_again(chat_id, mark).await;
 
     asked
   }
 
   // What a quiet round took, settled by how its send ended: read where its words belong and its rows done, or,
   // where the send failed, the words back in their rooms and the rows back in the queue.
-  async fn settle_quiet(&self, chat_id: i64, round: &str, carried: Carried, failure: Option<&Failure>) {
+  pub(super) async fn settle_quiet(
+    &self,
+    chat_id: i64,
+    round: &str,
+    carried: Carried,
+    failure: Option<&Failure>,
+  ) {
     let ids = carried.settling.clone();
     let pushed = carried.into_shown();
     let db = self.0.receiver.db();
@@ -636,37 +646,6 @@ impl Conversations {
       Ok(_) => {}
       Err(why) => eprintln!("chat {chat_id}: the rows of round {round} were not settled: {}", why.detail),
     }
-  }
-
-  // The room's conversation as it stood before its quiet round: one the round opened closes unless something was
-  // said or read in it, and what still waits opens the room's next round.
-  async fn stand_again(&self, chat_id: i64, stood: Stood) {
-    let window = self.window_ms().await;
-    let closes = {
-      let mut state = self.state();
-      let Some(conv) = state.active.get_mut(&chat_id) else { return };
-      let said = conv.said;
-
-      conv.in_flight = stood.in_flight;
-      conv.said = stood.said || (stood.in_flight && said);
-      conv.working = stood.working;
-      conv.carried = stood.carried;
-
-      let waits = !conv.buffer.is_empty() || !conv.instructions.is_empty();
-      let kept = conv.answered || said || waits;
-
-      if stood.opened && kept {
-        self.set_deadline(conv, chat_id, window);
-      }
-
-      stood.opened && !kept
-    };
-
-    if closes {
-      self.close(chat_id).await;
-    }
-
-    self.pump_pending(chat_id);
   }
 
   // The agent's round lock, taken while no fold `blocked` names is under way: a fold consolidates its session under
@@ -776,10 +755,14 @@ impl Conversations {
       };
 
       conv.in_flight = false;
-      conv.working = None;
+
+      // A quiet round standing here keeps its own name for its sends, and the conversation with it.
+      if conv.quiet.is_none() {
+        conv.working = None;
+      }
 
       if batch.is_empty() {
-        !conv.answered && conv.buffer.is_empty() && conv.instructions.is_empty()
+        !conv.has_round() && !conv.answered && conv.buffer.is_empty() && conv.instructions.is_empty()
       } else {
         conv.answered = true;
         false

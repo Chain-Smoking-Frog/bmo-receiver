@@ -14,7 +14,7 @@ use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::cache::{
   CacheState, Route, force_key, force_reset, owe_replacement, owed_replacement, set_active_route, state_key,
 };
-use bmo_receiver::chat::conversation::{Timings, Touching};
+use bmo_receiver::chat::conversation::{Asking as RoundAsking, Held, Timings, Touching};
 use bmo_receiver::chat::handoff::{Asking, pending_key};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
@@ -23,6 +23,7 @@ use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
 use receiver_codes::SessionReason;
 use receiver_ports::agency::SendAsk;
+use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
@@ -448,6 +449,114 @@ async fn a_handoff_asked_while_the_round_waits_on_the_agency_is_asked_without_wa
 
   session.let_go();
   until_sends(&runner, &session, 2).await;
+}
+
+// A quiet round's asking in the owner's room, as a handoff's note asks one.
+fn quiet_asking() -> (RoundAsking, Held) {
+  let asking = RoundAsking {
+    chat_id: OWNER,
+    session: String::new(),
+    prompt: "a note".to_owned(),
+    via: None,
+    answers: vec![],
+    began: 0,
+    context: vec![],
+    standing: true,
+    once: false,
+    handoff: false,
+  };
+  let held = Held {
+    lane: AGENT.to_owned(),
+    chat_id: OWNER,
+    session: None,
+    account: None,
+    context_tokens: None,
+    replaced: vec![],
+    last_consumed_id: None,
+  };
+
+  (asking, held)
+}
+
+fn carried_quietly(runner: &Runner) -> tokio::task::JoinHandle<()> {
+  let conversations = runner.of(AGENT);
+
+  tokio::spawn(async move {
+    let (asking, held) = quiet_asking();
+
+    conversations.carry_quietly(&asking, &held).await.unwrap();
+  })
+}
+
+#[tokio::test]
+async fn a_quiet_round_opened_as_a_round_ends_leaves_no_round_standing_behind_it() {
+  let session = Arc::new(StandInSession::new("agent-a@agent", "the answer").holding_send(2));
+  let (scratch, _data, standing, runner) = stood_handing(session.clone()).await;
+  let held_back = scratch.db().begin().await.unwrap();
+
+  held_back
+    .execute_unprepared(r#"LOCK TABLE "instruction_rounds" IN EXCLUSIVE MODE"#)
+    .await
+    .unwrap();
+  standing
+    .receiver
+    .message(&worded(1, "what is new"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+  waiting_on_the_round_log(&scratch).await;
+
+  let quiet = carried_quietly(&runner);
+
+  until_that("the quiet round's send", || session.prompts().len() == 2 && session.working()).await;
+  assert!(runner.of(AGENT).in_quiet_round(OWNER));
+  held_back.rollback().await.unwrap();
+  until_that("the first round's end", || runner.of(AGENT).answering().is_none()).await;
+  session.let_go();
+  quiet.await.unwrap();
+
+  assert!(!runner.of(AGENT).in_round(OWNER), "a round stands with nothing working");
+
+  standing
+    .receiver
+    .message(&worded(2, "and now"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+  until_sends(&runner, &session, 3).await;
+}
+
+// Waits, bounded, until a round stands at writing its log, behind the lock a test holds on it.
+async fn waiting_on_the_round_log(scratch: &Scratch) {
+  let waited = tokio::time::timeout(Duration::from_secs(20), async {
+    let asked = Statement::from_string(
+      DbBackend::Postgres,
+      r#"SELECT 1 FROM pg_locks WHERE NOT "granted" AND "relation" = 'instruction_rounds'::regclass"#,
+    );
+
+    while scratch.db().query_one(asked.clone()).await.unwrap().is_none() {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await;
+
+  assert!(waited.is_ok(), "the round never reached its log");
+}
+
+#[tokio::test]
+async fn words_after_an_abandoned_quiet_round_open_a_round() {
+  let session = Arc::new(StandInSession::new("agent-a@agent", "the answer").holding_send(1));
+  let (_scratch, _data, standing, runner) = stood_handing(session.clone()).await;
+  let quiet = carried_quietly(&runner);
+
+  until_that("the quiet round's send", || session.working()).await;
+  quiet.abort();
+  assert!(quiet.await.unwrap_err().is_cancelled());
+
+  standing
+    .receiver
+    .message(&worded(1, "what is new"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+  until_that("the message's send", || session.prompts().len() == 2).await;
 }
 
 #[tokio::test]
