@@ -1,12 +1,14 @@
 //! Which lanes run a send now, told to every room the lane's supervisor answers (docs/receiver.md, 「The event
 //! stream」). The work itself, its progress line and calls, goes to a room only while all of it is that room's own,
-//! or where the room holds the supervisor and the person it serves alone; no other room's number goes to any.
+//! or where the room holds the supervisor and the person it serves alone; outside that work, no other room's number
+//! goes to any.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use futures_util::StreamExt;
 use receiver_policy::kept::KEPT;
 use receiver_ports::agency::Scope;
 use serde_json::json;
@@ -331,31 +333,38 @@ async fn tell_answered(receiver: Receiver, lane: Lane, began: u64) {
   judge(receiver, lane, began, added).await;
 }
 
-// Each room of the loop begun as `began` judged, and told again where it holds the supervisor and its person alone,
-// unless its people changed while it was read.
+// How many rooms of a loop are judged at once, so one asked of a slow chat service holds no other back.
+const JUDGED_AT_ONCE: usize = 8;
+
+// Each room of the loop begun as `began` judged, and told again where it holds the supervisor and its person alone.
 async fn judge(receiver: Receiver, lane: Lane, began: u64, rooms: Vec<i64>) {
-  for room in rooms {
-    let asked = receiver.loops().held().count;
+  futures_util::stream::iter(rooms)
+    .for_each_concurrent(JUDGED_AT_ONCE, |room| judge_room(&receiver, &lane, began, room))
+    .await;
+}
 
-    if !crate::accounts::holds_the_served_alone(&receiver, lane.agent(), room).await {
-      continue;
-    }
+// A verdict read while the room's people changed is not taken.
+async fn judge_room(receiver: &Receiver, lane: &Lane, began: u64, room: i64) {
+  let asked = receiver.loops().held().count;
 
-    let news = receiver.news_shared();
-    let mut held = receiver.loops().held();
+  if !crate::accounts::holds_the_served_alone(receiver, lane.agent(), room).await {
+    return;
+  }
 
-    if held.changed.get(&room).is_some_and(|at| *at > asked) {
-      continue;
-    }
+  let news = receiver.news_shared();
+  let mut held = receiver.loops().held();
 
-    let Some(running) = held.lanes.get_mut(&lane.key()).filter(|running| running.began == began) else {
-      return;
-    };
+  if held.changed.get(&room).is_some_and(|at| *at > asked) {
+    return;
+  }
 
-    if let Some(told) = running.told.get_mut(&room) {
-      told.alone = true;
-      running.tell(news.as_ref(), lane.agent(), room);
-    }
+  let Some(running) = held.lanes.get_mut(&lane.key()).filter(|running| running.began == began) else {
+    return;
+  };
+
+  if let Some(told) = running.told.get_mut(&room) {
+    told.alone = true;
+    running.tell(news.as_ref(), lane.agent(), room);
   }
 }
 

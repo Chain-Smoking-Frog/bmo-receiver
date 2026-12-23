@@ -241,7 +241,7 @@ async fn watched<T>(
 
     let Ok(output) = agency.output(session).await else { continue };
 
-    if output.run.is_empty() || earlier.as_ref() == Some(&output.run) {
+    if !output.running || earlier.as_ref() == Some(&output.run) {
       continue;
     }
 

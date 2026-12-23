@@ -322,6 +322,11 @@ async fn settled(receiver: &Receiver, from: i64, to: i64) {
   forget(receiver, from).await;
   forget(receiver, to).await;
   *receiver.moves().moved.write().await = None;
+
+  // The move brings one room's people and words into the other.
+  for room in [from, to] {
+    crate::chat::loops::withdraw(receiver, room).judge_again(receiver);
+  }
 }
 
 // Whether a round stands in the room.
