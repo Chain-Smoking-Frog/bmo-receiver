@@ -8,6 +8,7 @@ use bmo_receiver::accounts::holds_the_served_alone;
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::doing::{Doing, DoingTool};
 use bmo_receiver::chat::handoff;
+use bmo_receiver::chat::instructions::Destination;
 use bmo_receiver::chat::instructions::{Queued, Rooms as _, queue};
 use bmo_receiver::chat::lane::Lane;
 use bmo_receiver::chat::loops;
@@ -281,7 +282,17 @@ async fn a_round_opening_on_another_room_s_relayed_answer_is_never_told_as_here(
 
   rooms
     .runner
-    .instruct(AGENT, Default::default(), OWNER, text.to_owned(), id, None, vec![])
+    .instruct(
+      AGENT,
+      Destination {
+        lane: Default::default(),
+        chat_id: OWNER,
+      },
+      text.to_owned(),
+      id,
+      None,
+      vec![],
+    )
     .await;
   until("the send", || rooms.session.working()).await;
 

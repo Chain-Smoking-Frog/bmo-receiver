@@ -9,6 +9,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::instructions::Destination;
 use bmo_receiver::chat::instructions::{Queued, Rooms, queue};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
@@ -94,7 +95,17 @@ impl OwnersChat {
 
     self
       .runner
-      .instruct(AGENT, Default::default(), OWNER, text.to_owned(), id, None, vec![])
+      .instruct(
+        AGENT,
+        Destination {
+          lane: Default::default(),
+          chat_id: OWNER,
+        },
+        text.to_owned(),
+        id,
+        None,
+        vec![],
+      )
       .await;
   }
 

@@ -35,8 +35,7 @@ pub trait Rooms: Send + Sync {
   fn instruct(
     &self,
     agent: &str,
-    lane: Addressed,
-    chat_id: i64,
+    to: Destination,
     text: String,
     id: i64,
     via: Option<String>,
@@ -69,13 +68,13 @@ impl Rooms for Runner {
   fn instruct(
     &self,
     agent: &str,
-    lane: Addressed,
-    chat_id: i64,
+    to: Destination,
     text: String,
     id: i64,
     via: Option<String>,
     events: Vec<SituationEvent>,
   ) -> BoxFuture<'_, ()> {
+    let Destination { lane, chat_id } = to;
     let agent = agent.to_owned();
 
     Box::pin(async move {
@@ -156,6 +155,13 @@ pub enum TalkTakes {
   Later,
   /// No talk of the agent's is answered on a lane of its own there: the row is the room's lane's.
   Never,
+}
+
+/// The lane and room a row is handed to.
+#[derive(Clone, Copy, Debug)]
+pub struct Destination {
+  pub lane: Addressed,
+  pub chat_id: i64,
 }
 
 /// The lane a row is addressed to.
@@ -763,7 +769,17 @@ async fn hand(receiver: &Receiver, rooms: &dyn Rooms, row: &Row, chat_id: i64) -
   let text = row.text.clone();
 
   rooms
-    .instruct(&row.agent, row.lane, chat_id, text, row.id, row.via.clone(), row.events.clone())
+    .instruct(
+      &row.agent,
+      Destination {
+        lane: row.lane,
+        chat_id,
+      },
+      text,
+      row.id,
+      row.via.clone(),
+      row.events.clone(),
+    )
     .await;
 
   Ok(())
@@ -1242,14 +1258,13 @@ impl Rooms for Holding<'_> {
   fn instruct(
     &self,
     agent: &str,
-    lane: Addressed,
-    chat_id: i64,
+    to: Destination,
     text: String,
     id: i64,
     via: Option<String>,
     events: Vec<SituationEvent>,
   ) -> BoxFuture<'_, ()> {
-    self.rooms.instruct(agent, lane, chat_id, text, id, via, events)
+    self.rooms.instruct(agent, to, text, id, via, events)
   }
 
   fn is_active(&self, agent: &str, lane: Addressed, chat_id: i64) -> bool {

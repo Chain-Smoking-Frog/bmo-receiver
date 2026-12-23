@@ -35,8 +35,7 @@ impl Rooms for Recorded {
   fn instruct(
     &self,
     _agent: &str,
-    _lane: bmo_receiver::chat::instructions::Addressed,
-    _chat_id: i64,
+    _to: bmo_receiver::chat::instructions::Destination,
     _text: String,
     id: i64,
     _via: Option<String>,
