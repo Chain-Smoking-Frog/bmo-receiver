@@ -49,7 +49,9 @@ pub async fn until(what: &str, holds: impl Fn() -> bool) {
 pub async fn waiting_on_lock(scratch: &Scratch, table: &str) {
   let asked = Statement::from_sql_and_values(
     DbBackend::Postgres,
-    r#"SELECT 1 FROM pg_locks WHERE NOT "granted" AND "relation" = $1::text::regclass"#,
+    r#"SELECT 1 FROM pg_locks
+       WHERE NOT "granted" AND "relation" = $1::text::regclass
+         AND "database" = (SELECT "oid" FROM pg_database WHERE "datname" = current_database())"#,
     [table.into()],
   );
   let waited = tokio::time::timeout(Duration::from_secs(20), async {
