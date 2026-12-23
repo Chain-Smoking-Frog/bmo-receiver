@@ -255,7 +255,7 @@ renew_wait_ms = 5000
 gap_messages = 200
 # The system's own line the note send opens on, under the tag `tag`: {room} is the room the note is of.
 tag = "session"
-line = "situation note, room {room}: write what is under way and how far, what is settled, what is open or waits on whom, what you promised, and what to tell or ask him; under {ceiling} characters, state work impersonally and quote no line"
+line = "situation note, room {room}: write what is under way and how far, what is settled, what is open or waits on whom, what you promised, and what to tell or ask him; only what this room may hear, other work only as busy elsewhere; under {ceiling} characters, state work impersonally and quote no line"
 cut = "…"
 # A first-person claim in the room's language that a reply, fix, attachment or send happened: the note may hold
 # none, fresh or copied.
@@ -292,7 +292,7 @@ rules = "[live-talk] Answer first with speak, one or two short sentences as said
 lines_head = "[live-talk] The room's latest lines:"
 since_head = "[live-talk] Said in the room since your last talk:"
 note_head = "[live-talk] The working session's note on the room:"
-note_renewed = "[live-talk] The working session renewed its note on the room. Say nothing for this unless he asks.\n{note}"
+note_renewed = "[live-talk] The working session renewed its note on the room. Do not answer this now: answer about the work from it, and bring up what it says to tell or ask him when the talk comes to it.\n{note}"
 summary_ask = "[live-talk] The talk is over. As your answer, with no tool, write its summary for the working session: what was talked about, what was settled, what was asked and which of it you passed already, what you promised, what is left open, and how he seemed where it matters."
 summary_row = "The live talk in this room ended. Its summary, from the talk's own session, follows: answer none of it aloud, and do what it asks only where that was not passed already.\n{summary}"
 lines_row = "The live talk in this room ended and no summary of it was written. Its lines as the room keeps them follow: answer none of them aloud, and do not do again what was handed over during the talk.\n{lines}"
