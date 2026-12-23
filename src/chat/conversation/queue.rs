@@ -400,11 +400,18 @@ impl Conversations {
 
   // A round of a talk's lane that failed: the lane tries once more on a session opened afresh, and the working lane
   // takes the talk and its words after that.
-  async fn talk_failed(&self, chat_id: i64, record: &Record) {
-    let room = self.state().active.get(&chat_id).map_or_else(Room::default, |conv| conv.room);
-    let mut words: Vec<(Inbound, Room)> = record.took.iter().cloned().map(|word| (word, room)).collect();
+  async fn talk_failed(&self, chat_id: i64, record: &Record, why: &str) {
+    eprintln!("chat {chat_id}: the talk's round failed: {why}");
 
-    words.extend(self.drain(chat_id).await);
+    let room = self.state().active.get(&chat_id).map(|conv| conv.room);
+    let drained = self.drain(chat_id).await;
+    let room = room.or_else(|| drained.first().map(|(_, room)| *room));
+    let mut words: Vec<(Inbound, Room)> = match room {
+      Some(room) => record.took.iter().cloned().map(|word| (word, room)).collect(),
+      None => Vec::new(),
+    };
+
+    words.extend(drained);
     self.shown_typing(chat_id, false).await;
 
     let receiver = self.receiver();
@@ -589,7 +596,7 @@ impl Conversations {
     let why = ended.as_ref().err().map(Failure::said).unwrap_or_default();
 
     if failed && self.live_room() == Some(chat_id) {
-      self.talk_failed(chat_id, &record).await;
+      self.talk_failed(chat_id, &record, &why).await;
     } else if let Err(failure) = ended {
       if failed {
         self.leave_unread(chat_id, &record, counted);

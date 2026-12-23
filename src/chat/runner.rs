@@ -97,9 +97,13 @@ impl Runner {
 
       None
     });
-    let (talk, taken) = receiver.talk_lanes().takes(room, agent, part.is_some())?;
+    let taken = receiver.talk_lanes().takes(room, agent, part.is_some())?;
 
-    super::talk_lane::idle_clock(receiver.clone(), room, talk, taken);
+    if taken.woke {
+      super::talk_lane::reopened(receiver, room).await;
+    }
+
+    super::talk_lane::idle_clock(receiver.clone(), room, taken.talk, taken.count);
 
     Some(self.of(&Lane::live(agent, room).key()))
   }
@@ -191,8 +195,13 @@ impl crate::receiver::Runner for Runner {
   ) -> BoxFuture<'a, bool> {
     Box::pin(async move {
       let lanes = self.0.receiver.talk_lanes();
-      let _routing = lanes.routing().await;
-      let talking = match lanes.stands(message.chat_id) {
+      let apart = lanes.stands(message.chat_id);
+      // Held only where a talk stands, so no other room's word waits on this one's.
+      let _routing = match apart {
+        true => Some(lanes.routing().await),
+        false => None,
+      };
+      let talking = match apart {
         true => self.talking(agent, message).await,
         false => None,
       };

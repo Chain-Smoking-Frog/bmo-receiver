@@ -204,6 +204,27 @@ async fn a_round_holding_another_person_s_words_is_nobody_s_own() {
 }
 
 #[tokio::test]
+async fn one_other_person_s_round_beside_his_own_leaves_a_call_that_names_neither_closed() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  front.standing.web.linking(HIS, ACCOUNT.to_string());
+  front.standing.web.linking(THEIRS, "99".to_owned());
+
+  for (other, personal) in [(HIS, true), (THEIRS, false)] {
+    front.standing.taken.carrying_each(vec![
+      Answering::of(PRIVATE).holding([HIS]),
+      Answering::of(GROUP).holding([other]),
+    ]);
+
+    let (_, answer) = get(&front, &format!("/acting-account?supervisor={OWNED}")).await;
+
+    assert_eq!(answer["personalRound"], json!(personal), "{answer}");
+  }
+}
+
+#[tokio::test]
 async fn a_speaker_the_web_unit_links_to_no_account_is_somebody_else() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;

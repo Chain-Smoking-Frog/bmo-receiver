@@ -797,6 +797,13 @@
               "null"
             ]
           },
+          "session": {
+            "description": "The session the asking round goes on, which tells apart two rounds of one agent working in one room.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "via": {
             "default": null,
             "type": [

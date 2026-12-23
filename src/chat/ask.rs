@@ -537,7 +537,7 @@ impl Carry {
       answered,
       judged,
     } = match Lane::of_key(agent).live_room() {
-      Some(room) => self.talk_opening(agent, room, started, opened).await?,
+      Some(room) => self.talk_opening(agent, room, started, opened, &asking.prompt).await?,
       None => self.opening(asking, agent, unified, started, &standing, opened).await?,
     };
     let replacing = !replaced.is_empty();
@@ -894,8 +894,14 @@ impl Carry {
     room: i64,
     started: Session,
     opened: Standing,
+    asked: &str,
   ) -> Result<Opening, Failure> {
     let receiver = &self.receiver;
+
+    // A session opened anew holds nothing of the talk it would be asked to sum up.
+    if !started.resumed && asked == CHAT_ROUND.live_lane.summary_ask {
+      return Err(Failure::Failed("the talk's session is gone".to_owned()));
+    }
 
     if !started.resumed {
       super::output_language::untold(receiver, &agent_of(agent), Scope::LiveTalk { room })

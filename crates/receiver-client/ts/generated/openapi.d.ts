@@ -2734,6 +2734,8 @@ export interface components {
              * @default null
              */
             room: number | null;
+            /** @description The session the asking round goes on, which tells apart two rounds of one agent working in one room. */
+            session?: string | null;
             /** @default null */
             via: string | null;
         };

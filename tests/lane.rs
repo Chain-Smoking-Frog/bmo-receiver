@@ -34,3 +34,18 @@ fn an_own_room_s_lane_starts_its_session_at_the_own_room_scope_whatever_the_supe
   assert_eq!(Lane::main("agent-a").scope(true, 42), Scope::Agent);
   assert_eq!(Lane::main("agent-a").scope(false, 42), Scope::Room { room: 42 });
 }
+
+#[test]
+fn a_call_s_session_names_one_lane_of_its_own_agent_s_or_none() {
+  let of = |session| Lane::of_session("agent-a", session);
+
+  assert_eq!(Lane::live("agent-a", -5).key(), "agent-a@live--5");
+  assert_eq!(of("agent-a@live--5"), Some(Lane::live("agent-a", -5)));
+  assert_eq!(of("agent-a@own-42"), Some(Lane::own("agent-a", 42)));
+  assert_eq!(of("agent-a"), Some(Lane::main("agent-a")));
+  assert_eq!(of("agent-a@-7"), Some(Lane::main("agent-a")));
+
+  for other in ["agent-b", "agent-b@live--5", "agent-ab", "agent-a@worker", "agent-a@run:3"] {
+    assert_eq!(of(other), None, "{other}");
+  }
+}

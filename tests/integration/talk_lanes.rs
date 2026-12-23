@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::conversation::Saying;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::{situation, talk_lane};
 use bmo_receiver::data_root::DataRoot;
@@ -243,6 +244,14 @@ async fn a_talk_s_session_that_fails_twice_leaves_the_words_to_the_working_sessi
   let working: Vec<_> = talk.handed("a word said aloud").into_iter().filter(|session| session == MAIN).collect();
 
   assert_eq!(working.len(), 1);
+
+  // The web's reconnect of the same talk leaves it with the working session.
+  talk.open().await;
+  talk.part(2, "said after it fell").await;
+  talk.reaches("said after it fell").await;
+  talk.rests().await;
+
+  assert_eq!(talk.handed("said after it fell"), [MAIN]);
 }
 
 #[tokio::test]
@@ -265,7 +274,25 @@ async fn a_reconnect_goes_on_the_same_talk_and_a_lost_one_does_not_keep_the_room
 
   talk.open().await;
   talk.reaches(OPENS).await;
-  tokio::time::sleep(SOON * 2).await;
+  let receiver = talk.front.receiver();
+
+  until("the room handed back", || !receiver.talk_lanes().answers(ROOM)).await;
+  talk.written(ROOM, 900, "written long after").await;
+  talk.reaches("written long after").await;
+
+  assert_eq!(talk.handed("written long after"), [MAIN]);
+}
+
+#[tokio::test]
+async fn a_talk_reconnected_after_a_rest_and_dropped_again_gives_the_room_back() {
+  let talk = talking(answering(), apart(), HELD, SOON).await;
+  let receiver = talk.front.receiver();
+
+  for _ in 0..2 {
+    talk.open().await;
+    until("the room handed back", || !receiver.talk_lanes().answers(ROOM)).await;
+  }
+
   talk.written(ROOM, 900, "written long after").await;
   talk.reaches("written long after").await;
 
@@ -288,6 +315,7 @@ async fn a_talk_s_end_hands_its_summary_over_once_and_leaves_its_session_resting
 
   assert!(row.contains("Answered."), "{row}");
   assert_eq!(talk.handed(SUMMARY_ASK), [LIVE]);
+  assert!(talk.handed(AGAIN).is_empty(), "the ask to sum up opens nothing");
   talk.rests().await;
   assert_eq!(talk.rows().await.len(), 1);
   assert!(talk.front.standing.agency.ended().is_empty(), "the session rests");
@@ -359,7 +387,10 @@ async fn with_no_exchange_nothing_passes_either_way() {
   assert!(!talk.handed("measuring a bench").contains(&LIVE.to_owned()));
 
   talk.close().await;
-  tokio::time::sleep(SOON * 3).await;
+
+  let receiver = talk.front.receiver();
+
+  until("the talk gone", || !receiver.talk_lanes().stands(ROOM)).await;
 
   assert!(talk.handed(SUMMARY_ASK).is_empty());
   assert!(talk.rows().await.is_empty());
@@ -381,6 +412,23 @@ async fn two_rounds_in_one_room_s_agent_are_told_apart_by_the_session_each_call_
   assert!(!asks(Some(MAIN), ROOM), "the working session's call reaches no talk's round");
   assert!(!asks(Some("agent-b@live-42"), ROOM), "another agent's session is no lane of this one");
   assert_eq!(talk.runner.answering(AGENT).len(), 2);
+
+  let says = |session: &'static str, room| {
+    let saying = Saying {
+      words: "a line".to_owned(),
+      send: None,
+      reply_to: None,
+      via: None,
+      spoken: None,
+    };
+
+    talk.runner.say(AGENT, Some(session), room, room, saying)
+  };
+
+  assert!(says(LIVE, ROOM).await.is_ok());
+  assert!(says(MAIN, WORK).await.is_ok());
+  assert!(says(LIVE, WORK).await.is_err());
+  assert!(says(MAIN, ROOM).await.is_err());
 
   talk.session.let_go();
   talk.session.let_go();

@@ -144,7 +144,7 @@ pub struct Taken {
   said: Mutex<Vec<SaidWords>>,
   next: std::sync::atomic::AtomicI64,
   idle: std::sync::atomic::AtomicBool,
-  answering: Mutex<Option<Answering>>,
+  answering: Mutex<Vec<Answering>>,
   heard: Mutex<(i64, Vec<HeardMessage>)>,
   room_lane: std::sync::atomic::AtomicBool,
   working: Mutex<std::collections::BTreeSet<i64>>,
@@ -188,6 +188,11 @@ impl Taken {
 
   /// The round every agent carries now, as its record of it reads: none where no round is carried.
   pub fn carrying(&self, answering: Option<Answering>) {
+    *self.answering.lock().unwrap() = answering.into_iter().collect();
+  }
+
+  /// The rounds carried at once, one to a lane.
+  pub fn carrying_each(&self, answering: Vec<Answering>) {
     *self.answering.lock().unwrap() = answering;
   }
 
@@ -283,7 +288,7 @@ impl Runner for Taken {
   }
 
   fn answering(&self, _agent: &str) -> Vec<Answering> {
-    self.answering.lock().unwrap().clone().into_iter().collect()
+    self.answering.lock().unwrap().clone()
   }
 
   fn heard(&self, _agent: &str, _session: Option<&str>, room: i64) -> Vec<HeardMessage> {

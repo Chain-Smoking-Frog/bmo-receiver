@@ -77,7 +77,7 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   }
 
   // Before the talk's name is answered, so its first part already finds the lane that takes it.
-  talk_lane::opened(&receiver, room, &supervisor).await;
+  talk_lane::opened(&receiver, room, &supervisor, asked.since).await;
 
   answered(json!({ "talk": talk }))
 }
