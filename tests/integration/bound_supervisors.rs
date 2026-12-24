@@ -150,10 +150,7 @@ async fn a_call_naming_a_room_not_its_own_is_never_personal() {
   front.standing.web.linking(sender, OWNERS_ACCOUNT.to_string());
 
   for (room, personal) in [(OWN, true), (OTHER, false)] {
-    front
-      .standing
-      .taken
-      .carrying(Some(Answering::of(room).holding([sender])));
+    front.standing.taken.carrying(Some(Answering::of(room).holding([sender])));
 
     let (status, answer) = get(&front, &format!("/acting-account?supervisor={BOUND}&room={room}")).await;
 
