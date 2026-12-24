@@ -3,7 +3,7 @@
 use axum::{
   Extension,
   extract::{Path, RawQuery, State},
-  http::StatusCode,
+  http::{HeaderMap, StatusCode},
 };
 use futures_util::stream::{self, StreamExt, TryStreamExt};
 use receiver_codes::ProgramRoomRefusal;
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use super::console::ROOMS_READ_AT_ONCE;
 use super::keys::Kind;
 use super::say::known;
-use super::writable::{WritableRoom, open_to};
+use super::writable::{WritableRoom, keyed_account, open_to};
 use super::{Answered, Credential, Refusal, Served, answered, code, query, read, refused, store};
 use crate::receiver::{Receiver, reads};
 use crate::roads::{added, archived, held, listed, program_room};
@@ -192,7 +192,7 @@ pub async fn linking(State(served): State<Served>, Path(room): Path<i64>) -> Ans
 
 /// `GET /program-rooms?by=`: the rooms the account may link: on the console's room list, neither held, archived nor
 /// linked, open to the account and governed by it.
-pub async fn linkable(State(served): State<Served>, raw: RawQuery) -> Answered {
+pub async fn linkable(State(served): State<Served>, headers: HeaderMap, raw: RawQuery) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
   let Some(by) = query::<Offering>(raw)?.by else {
     return Err(refused(
@@ -201,6 +201,16 @@ pub async fn linkable(State(served): State<Served>, raw: RawQuery) -> Answered {
       "by names the account that would link a room",
     ));
   };
+
+  // The key was checked for the account `Owner-Key` names, so no other account's rooms are read under it.
+  if keyed_account(&headers)?.is_some_and(|keyed| keyed != by) {
+    return Err(refused(
+      StatusCode::BAD_REQUEST,
+      "bad-request",
+      "a call names one account, in its query or Owner-Key alike",
+    ));
+  }
+
   let shown = reads::shown(receiver.db()).await.map_err(store)?;
   let offered: Vec<Option<Value>> = stream::iter(shown.into_iter().map(|room| offer(&receiver, by, room)))
     .buffered(ROOMS_READ_AT_ONCE)

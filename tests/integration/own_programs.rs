@@ -776,4 +776,13 @@ async fn the_rooms_offered_for_a_link_are_those_the_account_may_link() {
     refusal(offered(String::new()).await),
     (StatusCode::BAD_REQUEST, "bad-request".to_owned())
   );
+
+  let request = Request::get("/program-rooms?by=77")
+    .header("authorization", format!("Bearer {KEY}"))
+    .header("owner-key", OWNERS_ACCOUNT.to_string())
+    .body(Body::empty())
+    .unwrap();
+  let status = front.routes.clone().oneshot(request).await.unwrap().status();
+
+  assert_eq!(status, StatusCode::BAD_REQUEST, "another account's rooms under the caller's own name");
 }
