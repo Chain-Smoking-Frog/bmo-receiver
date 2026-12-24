@@ -107,6 +107,9 @@ static SENTENCE_START: LazyLock<Regex> = LazyLock::new(|| {
 static DASH: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"\s*[\u{2014}\u{2015}]+\s*|\s+\u{2013}\s+").expect("a dash"));
 
+// What may stand where a dash was: any signs and spaces but those a sentence ends on.
+const REPLACED: &str = r"[^\p{L}\p{N}.!?…。｡．！？~～]+";
+
 // Finds the opening words, whatever signs took the place of the dashes between them; none where they are no words.
 fn opened_on(opening: &str) -> Option<Regex> {
   // The spaces let a dash at either end be read as one with a space on both its sides.
@@ -123,7 +126,7 @@ fn opened_on(opening: &str) -> Option<Regex> {
   }
 
   // Refused only past the size a pattern may have, which no sentence's opening words come near.
-  Regex::new(&written.join(r"[^\p{L}\p{N}]+")).ok()
+  Regex::new(&written.join(REPLACED)).ok()
 }
 
 // Where the first sentence opening on `opening` begins; none where no sentence does.

@@ -134,6 +134,45 @@ fn a_sentence_is_found_by_opening_words_whose_dashes_were_replaced_in_it() {
 }
 
 #[test]
+fn a_dash_in_the_opening_words_passes_no_sentence_s_end() {
+  let said: toml::Table = include_str!("fixtures/alerts-korean.toml").parse().expect("the fixture is TOML");
+  let [first, ended, crossing] =
+    ["first", "ended", "crossing"].map(|key| said[key].as_str().expect("words"));
+  let korean = format!("{first} {ended}");
+
+  assert_eq!(heard(&korean, &[before(Done, crossing)]), [(General, korean.as_str())]);
+
+  for end in [
+    ". ",
+    "! ",
+    "? ",
+    "\u{2026} ",
+    "\u{3002}",
+    "\u{ff0e}",
+    "\u{ff01}",
+    "\u{ff1f}",
+    ".\" ",
+    "~ ",
+  ] {
+    let words = format!("{NEWS} The new disk{end}It is here.");
+
+    assert_eq!(
+      heard(&words, &[before(Trouble, "The new disk \u{2014} It is")]),
+      [(General, words.as_str())],
+      "{end}"
+    );
+  }
+
+  let words = format!("{NEWS}\nThe new disk\nIt is here.");
+
+  assert_eq!(
+    heard(&words, &[before(Trouble, "The new disk \u{2014} It is")]),
+    [(General, words.as_str()), (Trouble, "The new disk\nIt is here.")],
+    "a line break is passed"
+  );
+}
+
+#[test]
 fn of_three_sounds_or_more_the_two_most_urgent_are_heard() {
   let words = format!("{NEWS} {FIXED} {BROKEN} {ASKED}");
   let marks = [before(Done, FIXED), before(Trouble, BROKEN), before(Question, ASKED)];

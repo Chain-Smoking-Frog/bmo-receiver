@@ -9,3 +9,7 @@ drawn_out = "어젯밤 백업은 두 디스크 모두 오류 하나 없이 끝�
 # A sentence with an aside between two dashes, and its opening words as its writer wrote them.
 dashed = "새 디스크 \u2014 어제 고른 제품 \u2014 오늘 주문할까요?"
 dashed_opening = "새 디스크 \u2014 어제 고른 제품 \u2014 오늘"
+
+# Two short sentences, and opening words whose dash would join them.
+ended = "백업. 완료했습니다."
+crossing = "백업 \u2014 완료"
