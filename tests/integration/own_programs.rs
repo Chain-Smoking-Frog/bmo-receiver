@@ -362,6 +362,9 @@ async fn an_agent_room_is_added_with_the_chosen_supervisors_on_programs_of_their
 
   for refused in [room(&["agent-z"]), json!({ "provider": "road-a", "roomId": 1, "ownPrograms": [AGENT] })]
   {
-    assert_eq!(post(&front, "/rooms", refused).await.0, StatusCode::BAD_REQUEST);
+    let (status, body) = post(&front, "/rooms", refused).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.to_string().contains("ownPrograms"), "{body}");
   }
 }
