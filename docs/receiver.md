@@ -92,8 +92,9 @@ flowchart TD
   asker was taken off the room or rests is queued for the agent that speaks for the room (`docs/api.md`,
   「Instructions」), so the result is told in the room's own voice. A job's status notice is the exception: it
   follows the supervisor that ordered its item to a room that supervisor answers, else to its owner account's
-  private room (`docs/api.md`, 「Instructions」). A row whose agent stops answering after it was queued is let go by the pass, as every row no send
-  could take.
+  private room; a name no supervisor is registered under is read as the default answerer's (`docs/api.md`,
+  「Instructions」). A row whose agent stops answering after it was queued is let go by the pass, as every row no
+  send could take.
 
 ## The one hard rule
 
