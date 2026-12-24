@@ -105,6 +105,11 @@ pub fn deployments(roots: &Path, only: Option<&[String]>) -> Vec<Deployed> {
   found
 }
 
+/// The repository a unit's deploy root is named for.
+pub fn repository_of(unit: &str) -> String {
+  format!("{ROOT_PREFIX}{unit}")
+}
+
 /// The one line naming the deployments since the last briefing, in the restart policy's words.
 pub fn instruction(deployed: &[Deployed]) -> String {
   let said = &RESTART.briefing;

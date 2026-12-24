@@ -64,6 +64,8 @@ pub struct StandInSession {
   hide_situation: Mutex<bool>,
   // The words a send's prompt holds for the session to refuse it, as an agency that cannot carry it answers.
   refusing: Mutex<Option<String>>,
+  // The words a send's prompt holds that have it refused once, as a session not ready to take one answers.
+  pub unready: Mutex<Option<String>>,
   // The words a send's prompt holds that end it as a run whose program died.
   failing: Mutex<Option<String>>,
   // Whether a send asked while another works is refused as the agency refuses a session in a send, and how many
@@ -112,6 +114,7 @@ impl StandInSession {
       acting: Mutex::default(),
       hide_situation: Mutex::new(true),
       refusing: Mutex::default(),
+      unready: Mutex::default(),
       failing: Mutex::default(),
       busy: Mutex::default(),
       refused: Mutex::default(),
@@ -436,6 +439,23 @@ impl StandInSession {
           url: format!("http://agency.invalid/sessions/{}/messages", self.id),
           status: 503,
           answer: None,
+        });
+      }
+
+      if self
+        .unready
+        .lock()
+        .unwrap()
+        .take_if(|words| send.prompt.contains(words.as_str()))
+        .is_some()
+      {
+        return Err(receiver_ports::PortFailure::Answered {
+          url: format!("http://agency.invalid/sessions/{}/messages", self.id),
+          status: 422,
+          answer: Some(WireError {
+            code: "backend-refused".to_owned(),
+            error: "the session was not started".to_owned(),
+          }),
         });
       }
 

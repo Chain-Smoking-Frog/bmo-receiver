@@ -211,6 +211,25 @@ talk」).
 - **A part is one message,** the person's voice message of the kind `live` with its words as its transcript, kept
   and handed to the room's agents at once, a talk's parts one at a time. No answer is waited on: the supervisor's
   own round reads it and answers as it answers any words.
+- **A part or a sound is timed by its sound:** `sentAt` is when it began, counted back from the request by the
+  event's `beganMs` and the caller's `lag`. A part also keeps when its speaker stopped, which the wait for its answer
+  and a sound's wake are counted from.
+- **The quiet after a part with `[more]` ends it:** told of it, the receiver has the talk's own session answer the
+  part, read at once, unless a later part or an agent's line stands after it. It does so once for a part.
+- **A line the agent said is timed as it sounds:** told when the listener heard it, the line takes that moment as
+  `sentAt` and the kind `live-said`. The first one that answers a part keeps the stages from the part's end to
+  that sound: `quietMs`, `hearingMs`, `keptMs`, `enteredMs`, `recallMs`, `thinkingMs`, `speakMs`, `voiceMs`,
+  `playMs` and `totalMs`, those known adding up to the total. They are read from the run's `time` lines and its
+  `speak` call.
+- **An answer newer words outdate is never heard.** A send of the talk's agent waits, within
+  `live_lane.hearing_wait_ms`, for words told as being heard (`live-hearing`). A line said aloud that has not been
+  told `sounded` when a new part comes is taken back: it leaves the room, its speech is stopped and the talk's
+  session is told with the new words. A `speak` asks once more for parts that came
+  while its voice was taken in or made: a voice made before the line is sent is not sent, the call refused
+  `new-words`, and a line kept ahead of its sound is taken back. A line a chat service already carries stays. This holds for a talk opened with `tellsSounded`, or once it has told one
+  sounding, and for `live_lane.withdrawn_limit` lines in a row.
+- **A part that is only a name the agent is called by** has no `[more]` where its speaker is not speaking on
+  (`speaksOn` false).
 - **A part's line says how it was said:** `[live]`, `[after:<n>s]` the silence since the speaker's part before,
   where the talk had one, and `[more]` where the speaker did not sound finished or was speaking on. A part said over
   the agent's voice carries the note `cut: he spoke over your message <id> after <n>s of it` under its words.
@@ -238,6 +257,8 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
 - **Where the working session stands** rides the talk session's sends as `[work]` lines where it changed: what it does,
   the jobs the supervisor holds and what was handed over and no round has finished. The receiver writes them from
   what it holds, telling a room only what the loop's news would.
+- **The opening note names who speaks** under a line's head, so what is ruled of them is known before their first
+  word.
 - **The room's situation note** as it stands rides the opening note, with no wait on the working session, and one
   renewed while the talk stands is handed to the talk's session (`docs/instruction.md`, 「The situation note」).
 - **The talk's end** hands the working session one row: the talk session's summary, or the talk's lines where there is
@@ -267,8 +288,8 @@ session says into the room goes out written, `speak` among it.
 
 - **A sound that is no speech is a message of its own,** of kind `live-sound`, holding its recording, its labels and
   the line `sound: {names}`. It is carried to none of the room's other providers and is never transcribed.
-- **It wakes the room only shortly after a part of its talk** (the policy's `sound_wake_ms`), as a sound the speaker
-  wants heard, and then goes to the talk's session as a part does, without counting towards a summary.
+- **It wakes the room only where it lasted to the end of a part of its talk or past it and began shortly after**
+  (the policy's `sound_wake_ms`), as a sound the speaker wants heard, and then goes to the talk's session as a part does, without counting towards a summary.
 - **Any other sound wakes nobody,** a restart's backlog included. The talk's next part names each under its line; one
   no part took up is named under the talk's summary, and stands among the lines where there is none.
 
@@ -428,6 +449,17 @@ that room's supervisor, whose round there takes them up, or lets them go.
   room's answer reaches the agent as the room's words. Only another supervisor's room is handed, as below.
 - **Nor is a quiet round.** A round no room's words opened that holds only agent-only rows refuses a send its agent
   asks into that room, `quiet` (`docs/bmo-window.md`, 「Quiet instruction」).
+- **Nor is one past words its round has not read.** A `say`, `speak`, `voice`, `photo` or `file` the round puts
+  straight into a room is judged once, right before it goes: where a person said words there that the round's
+  program has not read, nothing goes and nothing is recorded, and the call is refused `new-words` with their lines.
+  Unread are the words the receiver still holds or a push is carrying, which are waited for up to `settle_ms`,
+  words that went in while the send waited to be judged, and words pushed in that stand queued in the program, as
+  the agency names them. A live talk's line is pushed to
+  be read at once, so a send that comes after it went in was written past it, and it holds that send only while it
+  still stands queued. Other rooms' words, agents' lines, a live talk's sounds and quiet instructions do not count. A
+  room's sends are held at most `limit` times in a row for new words; words already told hold another call only
+  while they stand unread and for `again_ms`. An agency that does not answer in `ask_ms` names none
+  (`chat-round.toml`, `[unread]`).
 - **Every other send is handed over, and nothing reaches the room on that call.** A command at a shell, a job's
   run, a worker, a runner, a unit's own process, a script or a round's tool call that failed over to the shell asks
   the same route, and the receiver queues a quiet instruction marked as words handed to the supervisor and
@@ -518,6 +550,8 @@ that room's supervisor, whose round there takes them up, or lets them go.
   or arrived while the handover held the agent's round — go to the fresh session's first send in their room as
   its new messages, right behind the handoff note, and the failures the old session counted on them are cleared
   (`docs/unified-bmo.md`, 「Replacing the session」).
+- **A line of a live talk stands in that line by when it was written down,** since its time is its sound's: wherever
+  one of two lines compared is one, the later written is the later, though it shows earlier.
 - **It only ever moves forward in the room's line:** a conversation handed older words after newer ones still marks
   the newest it read.
 - **The brain's read marks are another record:** one per agent and message, kept for its recollectors, and

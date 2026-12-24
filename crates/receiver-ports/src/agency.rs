@@ -743,6 +743,12 @@ pub trait Agency: Send + Sync {
     now: bool,
   ) -> BoxFuture<'a, Answer<Said>>;
 
+  /// The numbers of the room messages pushed into the run the session is working that its program holds queued and
+  /// has not read. An agency that cannot tell names none.
+  fn unread<'a>(&'a self, _session: &'a str) -> BoxFuture<'a, Answer<Vec<i64>>> {
+    Box::pin(async { Ok(Vec::new()) })
+  }
+
   /// A supervisor registered, answered with the agency's `supervisor` and `brain`, or the field the agency
   /// refused. A name the agency holds already is its 409 `name-taken`.
   fn add_supervisor<'a>(
@@ -822,6 +828,11 @@ struct Words<'a> {
 #[derive(Deserialize)]
 struct Pushed {
   said: Said,
+}
+
+#[derive(Deserialize)]
+struct UnreadWords {
+  unread: Vec<i64>,
 }
 
 #[derive(Deserialize)]
@@ -907,7 +918,7 @@ struct SupervisorRoad {
 
 impl Agency for HttpAgency {
   fn supervisors(&self) -> BoxFuture<'_, Answer<Agents>> {
-    Box::pin(self.caller.get(&["supervisors"], &[]))
+    Box::pin(async move { self.caller.get(&["supervisors"], &[("bound", "all".to_owned())]).await })
   }
 
   fn supervisor<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Answer<Option<Agent>>> {
@@ -1163,6 +1174,14 @@ impl Agency for HttpAgency {
         .await?;
 
       Ok(pushed.said)
+    })
+  }
+
+  fn unread<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<Vec<i64>>> {
+    Box::pin(async move {
+      let words: UnreadWords = self.caller.get(&["sessions", session, "words"], &[]).await?;
+
+      Ok(words.unread)
     })
   }
 

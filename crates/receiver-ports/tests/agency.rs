@@ -163,7 +163,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
   assert_eq!(
     unit.took(),
     [
-      call("GET /supervisors", "", None),
+      call("GET /supervisors", "bound=all", None),
       call("GET /roles", "", None),
       call("GET /repositories", "", None),
       call("GET /supervisors/agent-a/road", "", None),
@@ -360,6 +360,16 @@ async fn a_supervisor_is_added_removed_and_reset_on_the_routes_the_agency_serves
       call("POST /supervisors", "", Some(added)),
     ]
   );
+}
+
+#[tokio::test]
+async fn the_unread_pushed_words_are_read_by_their_numbers() {
+  let unit = StandIn::start().await;
+  let agency = HttpAgency::new(&unit.peer("t"));
+
+  unit.answer("GET /sessions/agent-a@-7/words", 200, json!({ "run": "r-1", "unread": [41, 43] }));
+
+  assert_eq!(agency.unread("agent-a@-7").await.unwrap(), [41, 43]);
 }
 
 #[tokio::test]

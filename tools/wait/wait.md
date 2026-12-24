@@ -1,6 +1,9 @@
 # bmo/wait
 
-A reminder or a watch: the call waits for a moment, or runs a shell check until it exits 0, then answers with your
+A watch or a short wait. A promise to act at a time or once something happens is not set here: write it to memory
+with its `schedule` (`bmo/brain_learn`, changed with `bmo/brain_schedule`), and the brain wakes you for it.
+
+The call waits for a moment, or runs a shell check until it exits 0, then answers with your
 note. Run it with `bmo use --async` so the round goes on and the call's end wakes you in the room with the note and
 the memory you gave it.
 
@@ -31,9 +34,9 @@ Remind yourself in ten minutes, in this room:
 
     bmo use bmo/wait --async --room <chat id> --agent <your name> --memory "They asked to be told before lunch" --json '{"seconds": 600, "note": "Ask whether the build finished"}'
 
-A moment days away is set the same way; nothing but the moment or a stop ends the wait:
+A moment may be named instead of a span; nothing but the moment or a stop ends the wait:
 
-    bmo use bmo/wait --async --room <chat id> --agent <your name> --json '{"until": "2026-10-26T09:00:00+09:00", "note": "The meeting starts in an hour"}'
+    bmo use bmo/wait --async --room <chat id> --agent <your name> --json '{"until": "2026-10-26T09:00:00+09:00", "note": "Look at the upload again"}'
 
 Wake when a file appears, checking every minute:
 
@@ -92,6 +95,6 @@ An answer with `isError: true` is a refusal; its text says why, and nothing wait
 
 ## Promises
 
-- A promise to act once something happens ("I will tell you when it is done") is kept only where something wakes
-  you when it happens: this tool's wait or watch, an item's event, or the end of a `bmo use … --async` call. Where
-  nothing will wake you, do not make the promise.
+- A promise ("I will tell you on Monday", "I will tell you when it is done") is kept only where something wakes
+  you for it: a memory with a `schedule`, this tool's watch of a command, or the end of a `bmo use … --async` call.
+  Where nothing will wake you, do not make the promise.

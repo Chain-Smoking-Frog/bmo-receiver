@@ -431,6 +431,19 @@ pub trait Runner: Send + Sync {
     false
   }
 
+  /// The words people said in `chat_id` that the program of the agent's round working in `round_chat` has not
+  /// read, oldest first, which a send of the round into the room is held for; none where it may go, and none where
+  /// no conversations stand.
+  fn unread_words<'a>(
+    &'a self,
+    _agent: &'a str,
+    _session: Option<&'a str>,
+    _round_chat: i64,
+    _chat_id: i64,
+  ) -> BoxFuture<'a, Vec<Inbound>> {
+    Box::pin(async { Vec::new() })
+  }
+
   /// The agent's own round puts words into a room it answers: the room's gates, the send on the road the round
   /// answers on, and everything that follows the room's answer going out (docs/messages.md, 「What an agent can
   /// send back」). `round_chat` is the room the asking round works in and `chat_id` the room the words go into; the
@@ -551,6 +564,7 @@ pub struct Receiver {
   re_attach_pace: Duration,
   // How long one call to the agency made while a send is followed is waited on.
   answer_within: Duration,
+  speech_within: Duration,
   // How often a carried send's run is read by the stall watch, and how long it may read as over.
   stall_watch: (Duration, Duration),
   // How long a round waits between two tries to put its message into its room.
@@ -727,6 +741,9 @@ impl Receiver {
       situation_updates: true,
       re_attach_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.pace_ms.max(1)),
       answer_within: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.answer_ms),
+      speech_within: Duration::from_millis(
+        receiver_policy::voice_briefing::VOICE_BRIEFING.speech_within_ms,
+      ),
       stall_watch: (
         Duration::from_secs(
           receiver_policy::chat_round::CHAT_ROUND.conversation.stalled_look_seconds.max(1),
@@ -1015,6 +1032,16 @@ impl Receiver {
   pub fn reopening_after(mut self, pace: Duration) -> Self {
     self.reopen_wait = pace;
     self
+  }
+
+  /// The same receiver, waiting `bound` on a speech before its words go out written rather than the policy's.
+  pub fn speaking_within(mut self, bound: Duration) -> Self {
+    self.speech_within = bound;
+    self
+  }
+
+  pub fn speech_within(&self) -> Duration {
+    self.speech_within
   }
 
   /// The same receiver, holding a talk its web let go for `grace` and one that hears nothing for `idle` rather than

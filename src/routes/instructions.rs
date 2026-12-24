@@ -20,6 +20,7 @@ use receiver_codes::{Code, FixedLine};
 use receiver_policy::chat_round::CHAT_ROUND;
 
 use super::rooms::no_private_room;
+use super::supervisors::seatable;
 use super::{Accepted, Answered, Refusal, Served, answered, query, read, refused, store};
 use crate::accounts;
 use crate::chat::instructions::{Cause, Queued, queue, queue_told};
@@ -88,6 +89,10 @@ struct Instruction {
   /// The unit that published it, kept with the row and named in every round it rides.
   #[serde(default)]
   publisher: Option<String>,
+  /// Whether its publisher's `kind` is queued once for good: a repeat answers the row first written, delivered or
+  /// not, so it needs both.
+  #[serde(default)]
+  once: bool,
   /// A fixed line the room hears at once as the service's own, as the row is written, for a fact a person must not
   /// wait for a round to hear.
   #[serde(default)]
@@ -157,6 +162,14 @@ async fn destination(
     return Ok(Some((said, agent.to_owned())));
   }
 
+  // A supervisor of one room is told of its work in that room alone, which is where the notice stands.
+  if agents::bound_room(receiver, agent).await?.is_some() {
+    return Ok(Some((
+      said,
+      agents::voice_of(receiver, said, crate::listings::Asked::Instruction).await?,
+    )));
+  }
+
   let own = accounts::agents_private_room(receiver, agent).await;
   let mut seen = std::collections::HashSet::from([said]);
   let mut rooms: Vec<i64> = own.into_iter().collect();
@@ -215,15 +228,31 @@ async fn unnamed(receiver: &Receiver, said: i64) -> Result<Option<(i64, String)>
 pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Accepted {
   let asked = read::<Instruction>(&body)?;
   let line = asked.line.clone().map(asked_line).transpose()?.flatten();
+  let unnamed = |word: &Option<String>| word.as_deref().is_none_or(|word| word.trim().is_empty());
+
+  if asked.once && (unnamed(&asked.kind) || unnamed(&asked.publisher)) {
+    return Err(refused(
+      StatusCode::BAD_REQUEST,
+      "bad-request",
+      "An instruction queued once names its kind and its publisher.",
+    ));
+  }
   let receiver: Receiver = (*served.receiver).clone();
   // An instruction naming no agent is the default answerer's, the agent that answers every room naming none.
   let queuing = asked.agent_name.clone().unwrap_or_else(|| receiver.default_answerer());
-  let own_room = accounts::agents_or_deployments_private_room(&receiver, &queuing).await;
+  let bound = agents::bound_room(&receiver, &queuing).await.map_err(reached)?;
+  let own_room = match bound {
+    Some(own) => Some(own),
+    None => accounts::agents_or_deployments_private_room(&receiver, &queuing).await,
+  };
   let room_id = match asked.room {
     Some(room) => room,
     None => own_room.ok_or_else(|| no_private_room("the account the queuing agent belongs to"))?,
   };
   let room_id = led(&receiver, room_id).await.map_err(store)?.unwrap_or(room_id);
+
+  seatable(&queuing, bound, room_id)?;
+
   let room = rows::kept_work_room(receiver.db(), room_id, own_room).await.map_err(store)?;
   let told = room.chat_id.ok_or_else(|| {
     no_private_room("the account the queuing agent belongs to, told of a removed room's work,")
@@ -242,6 +271,7 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
     via: asked.via.as_deref(),
     run_id: asked.run,
     publisher: asked.publisher.as_deref(),
+    once: asked.once,
     lane: Default::default(),
   };
 
@@ -251,7 +281,10 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
     text = format!("{told_here} {text}");
     // The removed room's road is not the private room's, and its kind must not replace a pending row of its own.
     queued.via = None;
-    queued.kind = None;
+    // A kind queued once is told apart by it, and so replaces no other row.
+    if !queued.once {
+      queued.kind = None;
+    }
   }
 
   // A job's status notice follows the supervisor that ordered its item; every other instruction keeps the room it

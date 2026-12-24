@@ -107,6 +107,7 @@ family. No code carries a sentence in a room's language.
 | `other-rooms-file` | 403 | `room` | a file of another room's folder |
 | `job-sends-room-file` | 403 | | a job asked to send a room's file |
 | `quiet` | 409 | `agent`, `room` | the agent's session asked a send into the room while its quiet round works there: a round no room's words opened that holds only agent-only rows, of which nothing goes into the room |
+| `new-words` | 409 | `room`, `words` | the agent's round asked a send into a room where a person said words its program has not read, `words` their lines; nothing went |
 | `speak-emotion` | 400 | `emotion`, `emotions` | `speak` named an emotion outside the set an answer is said with |
 | `speak-voiceless` | 409 | `agent` | `speak` was asked by an agent whose registration names no voice |
 | `speak-no-engine` | 409 | | `speak` was asked where no voice engine is named |
@@ -197,6 +198,7 @@ The refusals of the supervisor routes and of a room's list of supervisors (`docs
 | `no-agent` | 409 | | the account a call naming no agent acts as asked: such a call acts as no account, and is called from an agent's own round |
 | `units-supervisor` | 409 | `supervisor`, `unit` | the account a named supervisor acts as asked, and the agency files it under an organisation unit and no account, so it stands for no account |
 | `no-owner-account` | 409 | `supervisor` | the account a named supervisor acts as asked, and the agency registers it with neither an `ownerAccount` nor an `ownerUnit`, so it stands for no account |
+| `room-bound` | 409 | `supervisor`, `room` | a supervisor of one room asked to stand, be told, watch or send in another room, or words asked to bring its answer back to another room; `room` is its own |
 
 ## Facts
 

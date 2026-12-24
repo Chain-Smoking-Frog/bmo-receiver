@@ -15,7 +15,7 @@ use bmo_chat_client::{
   AccountRoomsQuery, ChatCapability, ChatContactKind, ChatDeclaration, ChatMessengerAccount, ChatStart,
   ChatStartRequest, ClientFailure, ContactsQuery, ErrorCode, PeopleQuery, ProviderRoom,
 };
-use receiver_codes::{RoomAdditionRefusal, RoomMembersRefusal};
+use receiver_codes::{RoomAdditionRefusal, RoomMembersRefusal, SupervisorRefusal};
 use receiver_policy::kept::KEPT;
 use receiver_ports::chat::Chat;
 use serde::Deserialize;
@@ -968,7 +968,15 @@ async fn agent_room(served: Served, asked: Adding) -> Accepted {
   let receiver: Receiver = (*served.receiver).clone();
 
   for name in &members {
-    super::supervisors::registered(&receiver, name).await?;
+    let agent = super::supervisors::registered(&receiver, name).await?;
+
+    // The room being made is nobody's own yet, so a supervisor of one room stands in none of them.
+    if let Some(own) = agents::Designated::of(&agent, "").bound_room {
+      return Err(code(&SupervisorRefusal::RoomBound {
+        supervisor: name.clone(),
+        room: own,
+      }));
+    }
   }
 
   let room = crate::roads::record::next_room(receiver.db()).await.map_err(store)?;

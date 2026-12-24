@@ -19,11 +19,13 @@ const ROOM: i64 = -9_001;
 const OTHER: i64 = 4_200;
 const MEMBER: Actor = Actor {
   account: 7,
+  room: None,
   administrator: false,
   folders: Vec::new(),
 };
 const ADMINISTRATOR: Actor = Actor {
   account: 1,
+  room: None,
   administrator: true,
   folders: Vec::new(),
 };
@@ -800,4 +802,39 @@ async fn a_leaders_answer_that_does_not_read_is_refused_never_read_as_the_platfo
   let refusal = refused(Noun::Room, ADMINISTRATOR, request(Step::List), &book).await;
 
   assert!(refusal.why.contains("do not read as accounts and units"), "{refusal}");
+}
+
+#[tokio::test]
+async fn an_agent_held_to_one_room_reads_that_room_of_the_accounts_alone() {
+  let book = Book::default();
+
+  book.answer("GET /accounts/7/rooms", 200, json!({ "rooms": [ROOM, OTHER] }));
+  book.answer("GET /accounts/7/linked-rooms", 200, json!({ "rooms": [], "senders": [] }));
+  book.answer(&format!("GET /rooms/{ROOM}/messages"), 200, json!({ "items": [], "more": false }));
+
+  let held = Actor {
+    room: Some(ROOM),
+    ..MEMBER
+  };
+  let elsewhere = Request {
+    room: Some(OTHER),
+    ..request(Step::List)
+  };
+
+  worked(Noun::Message, held.clone(), in_room(Step::List, None), &book).await;
+
+  let refusal = refused(Noun::Message, held, elsewhere, &book).await;
+
+  assert!(refusal.why.contains(&format!("does not read room {OTHER}")), "{refusal}");
+}
+
+#[tokio::test]
+async fn a_held_room_that_is_no_number_refuses_the_call() {
+  let book = Book::default();
+
+  book.answer("GET /acting-account", 200, json!({ "account": 7, "room": "nine" }));
+
+  let refusal = stood(&book).await.actor(Some("agent-a")).await.unwrap_err();
+
+  assert!(refusal.why.contains("no room number"), "{refusal}");
 }

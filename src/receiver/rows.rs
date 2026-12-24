@@ -170,7 +170,9 @@ pub async fn retitle<C: ConnectionTrait>(db: &C, chat_id: i64, title: &str) -> R
 /// pin, the hearing and a stored picture the message brings none of, and, where the message names no agent, the
 /// kept agent's name and voice. The agent whose words these are and the voice they went out in are set on a send
 /// the receiver archives itself and on a provider's line under the room's own number, and none on any other message
-/// a provider handed over (docs/store.md, 「The tables」). Its words and transcript are written as they came.
+/// a provider handed over (docs/store.md, 「The tables」). Its words and transcript are written as they came. A
+/// message written for the first time is a `spoken` signal for the brain, in the same write (docs/receiver.md,
+/// 「What the brain is told happened」).
 pub async fn save_message(
   db: &DatabaseConnection,
   message: &Inbound,
@@ -179,7 +181,8 @@ pub async fn save_message(
 ) -> Result<(), Fault> {
   run(
     db,
-    r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "image_path", "image_state", "transcript", "voice_seconds", "voice_state", "reply_to_message_id", "quoted_passage", "via", "album", "agent_name", "voice", "reader_account")
+    r#"WITH "kept" AS (
+       INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "image_path", "image_state", "transcript", "voice_seconds", "voice_state", "reply_to_message_id", "quoted_passage", "via", "album", "agent_name", "voice", "reader_account")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        ON CONFLICT ("chat_id", "message_id") DO UPDATE SET "sender_id" = excluded."sender_id",
          "sender_name" = CASE WHEN excluded."agent_name" IS NULL AND "messages"."agent_name" IS NOT NULL
@@ -196,7 +199,14 @@ pub async fn save_message(
          "via" = excluded."via", "album" = excluded."album",
          "agent_name" = COALESCE(excluded."agent_name", "messages"."agent_name"),
          "voice" = CASE WHEN excluded."agent_name" IS NULL THEN "messages"."voice" ELSE excluded."voice" END,
-         "reader_account" = COALESCE(excluded."reader_account", "messages"."reader_account")"#,
+         "reader_account" = COALESCE(excluded."reader_account", "messages"."reader_account")
+       RETURNING "chat_id", "message_id", "sender_id", "sent_at", "agent_name", (xmax = 0) AS "new"
+       )
+       INSERT INTO "brain_signals" ("id", "event", "chat_id", "sender_id", "agent", "at")
+       SELECT 'spoken:' || "chat_id" || ':' || "message_id" || ':' || "sent_at", 'spoken', "chat_id", "sender_id",
+         "agent_name", "sent_at"
+       FROM "kept" WHERE "new" AND ("sender_id" IS NOT NULL OR "agent_name" IS NOT NULL)
+       ON CONFLICT ("id") DO NOTHING"#,
     vec![
       message.chat_id.into(),
       message.message_id.into(),
@@ -362,6 +372,79 @@ pub async fn message(
 // is shown and no round is handed (docs/messages.md, 「A working round's thinking」).
 const SPOKEN: &str = r#""kind" IS DISTINCT FROM 'thinking'"#;
 
+/// SQL for whether the row aliased `line` stands after the row aliased `mark` as a read position counts a room's
+/// lines: by when each was written down where either was said or heard in a live talk, whose `sent_at` is its
+/// sound's and may be earlier than lines already read; else by when each was sent and then written down.
+pub fn stands_after(line: &str, mark: &str) -> String {
+  format!(
+    r#"(CASE WHEN "{line}"."live" IS NOT NULL OR "{mark}"."live" IS NOT NULL THEN "{line}"."rowid" > "{mark}"."rowid"
+        ELSE ("{line}"."sent_at", "{line}"."rowid") > ("{mark}"."sent_at", "{mark}"."rowid") END)"#
+  )
+}
+
+/// The line a read position that has taken `among` stands at, or every line of the room where none are named: the
+/// later written down of the last one sent and the last one of a live talk, so nothing before it reads as new.
+pub async fn mark_of(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  among: Option<&[i64]>,
+) -> Result<Option<i64>, Fault> {
+  if among.is_some_and(<[i64]>::is_empty) {
+    return Ok(None);
+  }
+
+  let held = among.map_or_else(String::new, |ids| {
+    let marks: Vec<String> = (0..ids.len()).map(|at| format!("${}", at + 2)).collect();
+
+    format!(r#" AND "message_id" IN ({})"#, marks.join(", "))
+  });
+  let mut values = vec![chat_id.into()];
+
+  values.extend(among.unwrap_or_default().iter().map(|&id| id.into()));
+
+  let row = one(
+    db,
+    &format!(
+      r#"SELECT "message_id" FROM (
+           (SELECT "message_id", "rowid" FROM "messages" WHERE "chat_id" = $1 AND {SPOKEN}{held}
+              ORDER BY "sent_at" DESC, "rowid" DESC LIMIT 1)
+           UNION ALL
+           (SELECT "message_id", "rowid" FROM "messages" WHERE "chat_id" = $1 AND "live" IS NOT NULL{held}
+              ORDER BY "rowid" DESC LIMIT 1)
+         ) "last" ORDER BY "rowid" DESC LIMIT 1"#
+    ),
+    values,
+  )
+  .await?;
+
+  Ok(row.map(|row| row.try_get("", "message_id")).transpose()?)
+}
+
+/// Whether a line of the room heard sounding was kept as the answer to `part`, with the stages of its time.
+pub async fn answered_aloud(db: &DatabaseConnection, chat_id: i64, part: i64) -> Result<bool, Fault> {
+  let found = one(
+    db,
+    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "kind" = $2
+       AND "live"::jsonb ->> 'answers' = $3 AND "live"::jsonb -> 'stages' IS NOT NULL LIMIT 1"#,
+    vec![chat_id.into(), crate::chat::live::SAID.into(), part.to_string().into()],
+  )
+  .await?;
+
+  Ok(found.is_some())
+}
+
+/// Whether the message left the room.
+pub async fn is_deleted(db: &DatabaseConnection, chat_id: i64, message_id: i64) -> Result<bool, Fault> {
+  let found = one(
+    db,
+    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 AND "deleted_at" IS NOT NULL"#,
+    vec![chat_id.into(), message_id.into()],
+  )
+  .await?;
+
+  Ok(found.is_some())
+}
+
 /// Whether the room's record holds the message.
 pub async fn holds_message<C: ConnectionTrait>(
   db: &C,
@@ -478,8 +561,8 @@ pub async fn recent_messages(
   )
 }
 
-/// The room's messages after one, in the room's line: after where that message stands by when it was sent and then
-/// by when it was written down, or after its number where the room no longer holds it.
+/// The room's messages after one as a read position counts them (`stands_after`), in the order they were sent, or
+/// after its number where the room no longer holds it.
 pub async fn messages_after(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -489,10 +572,12 @@ pub async fn messages_after(
   let rows = all(
     db,
     &format!(
-      r#"SELECT * FROM "messages" WHERE "chat_id" = $1 AND {SPOKEN} AND (
-           ("sent_at", "rowid") > (SELECT "c"."sent_at", "c"."rowid" FROM "messages" "c" WHERE "c"."chat_id" = $1 AND "c"."message_id" = $2)
-           OR (NOT EXISTS (SELECT 1 FROM "messages" "c" WHERE "c"."chat_id" = $1 AND "c"."message_id" = $2) AND "message_id" > $2)
-         ) ORDER BY "sent_at", "rowid""#
+      r#"SELECT "m".* FROM "messages" "m"
+         LEFT JOIN "messages" "c" ON "c"."chat_id" = $1 AND "c"."message_id" = $2
+         WHERE "m"."chat_id" = $1 AND "m".{SPOKEN}
+           AND CASE WHEN "c"."message_id" IS NULL THEN "m"."message_id" > $2 ELSE {} END
+         ORDER BY "m"."sent_at", "m"."rowid""#,
+      stands_after("m", "c")
     ),
     vec![chat_id.into(), after.into()],
   )
@@ -665,17 +750,19 @@ pub async fn last_read(db: &DatabaseConnection, chat_id: i64) -> Result<Option<i
   Ok(position.map(|row| row.try_get("", "last_read_message_id")).transpose()?)
 }
 
-/// Whether the room's session has already read this message: it stands at or before the room's read position in
-/// the room's line, by when it was sent and then by when it was written down.
+/// Whether the room's session has already read this message: it does not stand after the room's read position
+/// (`stands_after`).
 pub async fn is_read(db: &DatabaseConnection, chat_id: i64, message_id: i64) -> Result<bool, Fault> {
   let Some(last_read) = self::last_read(db, chat_id).await? else {
     return Ok(false);
   };
   let compared = one(
     db,
-    r#"SELECT CASE WHEN ("m"."sent_at", "m"."rowid") <= ("r"."sent_at", "r"."rowid") THEN 1 ELSE 0 END AS "earlier"
-       FROM "messages" "m", "messages" "r"
-       WHERE "m"."chat_id" = $1 AND "m"."message_id" = $2 AND "r"."chat_id" = $1 AND "r"."message_id" = $3"#,
+    &format!(
+      r#"SELECT CASE WHEN {} THEN 0 ELSE 1 END AS "earlier" FROM "messages" "m", "messages" "r"
+         WHERE "m"."chat_id" = $1 AND "m"."message_id" = $2 AND "r"."chat_id" = $1 AND "r"."message_id" = $3"#,
+      stands_after("m", "r")
+    ),
     vec![chat_id.into(), message_id.into(), last_read.into()],
   )
   .await?;

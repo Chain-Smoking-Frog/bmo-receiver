@@ -30,6 +30,7 @@ pub fn timings() -> Timings {
     queue: Duration::from_millis(1),
     window: Some(Duration::from_secs(60)),
     look: Duration::from_millis(5),
+    ..Timings::of_policy()
   }
 }
 

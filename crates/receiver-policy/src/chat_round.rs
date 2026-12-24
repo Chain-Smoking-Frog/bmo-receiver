@@ -33,9 +33,23 @@ pub struct LiveLane {
   pub summary_parts: u32,
   /// How long after the talk's last part a sound still wakes the room.
   pub sound_wake_ms: i64,
+  /// The line a talk's note names its speaker by, as a room's line names a sender.
+  pub opened_by: String,
   /// The publisher the working session's rows of a talk are kept under.
   pub tag: String,
   pub opening: String,
+  /// What a talk's session is told where nobody has spoken after a part told with more to come.
+  pub rested: String,
+  /// How long a send waits for words still being heard in its talk.
+  pub hearing_wait_ms: u64,
+  /// How long a line said aloud and not heard sounding may still be taken back by newer words.
+  pub unsounded_within_ms: u64,
+  /// How many lines in a row newer words take back before one is let stand.
+  pub withdrawn_limit: u32,
+  /// What a talk's session is told of its line taken back.
+  pub withdrawn: String,
+  /// How long after a line was said it may still be told as heard.
+  pub sounded_within_ms: i64,
   /// `{room}` the chat.
   pub own_session: String,
   pub again: String,
@@ -250,6 +264,17 @@ pub struct Pushing {
   pub look_ms: u64,
 }
 
+/// When a working round's send is held for words its program has not read: the holds in a row for new words, how
+/// long told words hold again, and how long a push under way and the agency's answer are waited for.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unread {
+  pub limit: u32,
+  pub again_ms: i64,
+  pub settle_ms: u64,
+  pub ask_ms: u64,
+}
+
 /// How a send cut from the round that follows it is re-attached to: the wait between two tries while the agency
 /// answers nothing, how long the round keeps trying before it fails, and how long one of its calls is waited on.
 #[derive(Debug, Deserialize)]
@@ -370,6 +395,7 @@ pub struct ChatRound {
   pub said: Said,
   pub cut: Cut,
   pub pushing: Pushing,
+  pub unread: Unread,
   pub attach: Attach,
   pub send: Send,
   pub progress: Progress,

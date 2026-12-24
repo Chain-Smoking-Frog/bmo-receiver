@@ -682,7 +682,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body or query | Answers |
 |---|---|---|
-| `POST /instructions` | `agentName?`, `room?`, `said` (`fact` or `order`), `sort`, `summary?`, `kind?`, `cause?` (`reply` or `housekeeping`), `events?`, `agentOnly?`, `ridesUntil?`, `ridesForGood?`, `via?`, `run?`, `publisher?`, `line?` | 201, `{id}` |
+| `POST /instructions` | `agentName?`, `room?`, `said` (`fact` or `order`), `sort`, `summary?`, `kind?`, `cause?` (`reply` or `housekeeping`), `events?`, `agentOnly?`, `ridesUntil?`, `ridesForGood?`, `via?`, `run?`, `publisher?`, `once?`, `line?` | 201, `{id}` |
 | `GET /instructions/{instructionId}` | | `id`, `state` (`pending`, `handed` or `delivered`); 404 where the row was let go — withdrawn, replaced, or ended without a send carrying it (`docs/bmo-window.md`, 「Quiet instruction」) — though the row stays kept |
 | `DELETE /instructions/{instructionId}` | | 204 |
 
@@ -729,17 +729,24 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 - **An instruction repeated is not queued again** (`docs/bmo-window.md`, 「Quiet instruction」): one whose agent,
   room, publisher, kind, sort, events, run and words are those of a row still waiting, or of a row let go as
   failed within the instruction policy's `repeat_minutes`, writes nothing and is answered 201 with that row's id.
+- **One marked `once`** is queued a single time for its `publisher` and `kind`: any row already written under the
+  two, delivered or let go, is answered 201 with its id, whatever the words, room and agent of the call. It names
+  both, else it is refused 400 `bad-request`, and it keeps its `kind` where it goes to a private room for a removed
+  one.
 - **A withdrawn instruction** that was handed or is gone is no refusal; it is simply no longer pending.
 
 ## The live talk
 
 | Route | Body | Answers |
 |---|---|---|
-| `POST /rooms/{roomId}/live-talks` | `account`, `name` (the account's shown name), `since` (the moment the talk was switched on, epoch milliseconds) | `talk`, the talk's name, `<roomId>-<since>`; `voices`, `[{key, name}]`, the print under the account's number and the voices claimed in its talks; `names`, the words the talk's hearing is to be told of, the most wanted first: the call names of the agent talked with, then those voices' names, a voice with no shown name left out, and no call names where the agency does not list its agents |
+| `POST /rooms/{roomId}/live-talks` | `account`, `name` (the account's shown name), `since` (the moment the talk was switched on, epoch milliseconds), `tellsSounded?` (whether its listener tells `sounded`) | `talk`, the talk's name, `<roomId>-<since>`; `voices`, `[{key, name}]`, the print under the account's number and the voices claimed in its talks; `names`, the words the talk's hearing is to be told of, the most wanted first: the call names of the agent talked with, then those voices' names, a voice with no shown name left out, and no call names where the agency does not list its agents |
 | `DELETE /rooms/{roomId}/live-talks` | `account`, `since` | nothing; the account's talk switched on then is let go, and no other |
-| `POST /rooms/{roomId}/live-parts` | a form: `talk`, `part` (the `part` event of the voice engine's hearing stream, as JSON), `passing?` (words separated by commas), `cut?` (`{messageId, seconds}` as JSON, the agent's voice the part was said over) and one `file`, the part's sound | `messageId`, the message the part is kept as, or null where it left nothing; `speaker`, the name of the voice recognised, and `unknown`, the number of an unrecognised one, each or null |
+| `POST /rooms/{roomId}/live-parts` | a form: `talk`, `part` (the `part` event of the voice engine's hearing stream, as JSON), `passing?` (words separated by commas), `lag?` (the milliseconds the caller held the event before this request), `cut?` (`{messageId, seconds}` as JSON, the agent's voice the part was said over) and one `file`, the part's sound | `messageId`, the message the part is kept as, or null where it left nothing; `speaker`, the name of the voice recognised, and `unknown`, the number of an unrecognised one, each or null; `withdrawn`, `[{messageId}]`, the lines of the talk's agent the part took back before they sounded |
 | `PUT /rooms/{roomId}/live-parts/{messageId}/claim` | `asker`, as `POST /sends` takes it, `name?` | nothing; the voice that spoke the part is saved (`docs/messages.md`, 「Claiming a voice」) |
-| `POST /rooms/{roomId}/live-sounds` | a form: `talk`, `sound` (the `sound` event of the voice engine's hearing stream, as JSON) and one `file`, the sound | `messageId`, the message of kind `live-sound` the sound is kept as (`docs/messages.md`, 「Sounds」) |
+| `POST /rooms/{roomId}/live-sounds` | a form: `talk`, `sound` (the `sound` event of the voice engine's hearing stream, as JSON), `lag?` as a part's and one `file`, the sound | `messageId`, the message of kind `live-sound` the sound is kept as (`docs/messages.md`, 「Sounds」) |
+| `PUT /rooms/{roomId}/live-hearing` | `talk`, `agoMs?` (how long before this call the speech began), `on`: true as speech begins (the hearing's `speaking`), false once every part of it is posted (its `speaking` false); a part or a sound told ends it too | `{}` |
+| `POST /rooms/{roomId}/live-rests` | `talk`, `messageId`, a part of it told with more to come after which nobody has spoken (the hearing's `rested`) | `woke`, whether the talk's session was told to answer it |
+| `PUT /rooms/{roomId}/live-lines/{messageId}/sounded` | `talk`, `agoMs?` (how long before this call the line began to sound), `playMs?` (how long the listener held its first sound before playing it) | `messageId`, `sentAt`, the moment the line is timed by from here on, and `stages`, null but for the first line that answers a part; `no-line` for no line the talk's agent said lately |
 | `POST /rooms/{roomId}/talk-reports` | `asker`, as `POST /sends` takes it, `kind` (`ask`, `correction` or `cancel`), `content` | nothing; what the talk's own session hands its supervisor's working session, sent at once with the talk's lines. Refused to any other session (`not-talk-session`) and where the exchange is off (`exchange-off`) |
 
 - **Who answers a talk is the supervisor's setting** (`liveAnswer`, `liveExchange`; `docs/messages.md`, 「The live
@@ -1194,7 +1201,7 @@ it for every server; the owner cannot be taken out.
 | `GET /supervisors/{supervisorName}/watches` | `chat` (optional), one room's alone | a page of `AnswerWatch` (`id`, `agent`, `chat`, `person`, `asked`, `awaited`, `why`, `then`, `madeAt`): the supervisor's standing answer watches, oldest first |
 | `POST /supervisors/{supervisorName}/watches` | `chat`, `person`, the sender the awaited person's lines stand under, `asked`, `awaited`, `why` and `then`, none blank | 201, the `AnswerWatch`; `not-found` (404) for a room the receiver does not hold (`docs/wake.md`, 「Who reaches the session」) |
 | `DELETE /supervisors/{supervisorName}/watches/{watchId}` | | `closed`, true; `not-found` (404) where the supervisor keeps no watch of that number |
-| `GET /acting-account` | `supervisor`, the agent; `room` (optional), the room the call comes from | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalRound`, whether the round that agent carries now answers that account's own words and nobody else's, and `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
+| `GET /acting-account` | `supervisor`, the agent; `room` (optional), the room the call comes from | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalRound`, whether the round that agent carries now answers that account's own words and nobody else's, false where the room named is not the one a supervisor of one room is held to, `room`, the one room a supervisor of one room is held to and absent otherwise, and `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
 | `GET /acting-ground` | `supervisor`, the agent | `supervisor`, `subject`, the relation store's subject the agent's ground is judged as (`user:<account>` or `unit:<unit>`), `account` and `unit`, the one of them it acts as and null for the other, and `folders`, that ground's folders on this machine; `unknown-supervisor` (404), `no-agent` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
@@ -1225,6 +1232,13 @@ it for every server; the owner cannot be taken out.
   the caller sets. A supervisor the agency does not register is
   refused 404 `unknown-supervisor`. The agent verbs act as the account the route answers on every route they ask
   (`docs/verbs.md`).
+- **A supervisor of one room** (the agency's `boundRoom`) is held to that room everywhere the receiver answers for
+  it (`docs/wake.md`, 「A supervisor of one room」). `GET /acting-account` answers its `room`, which it leaves out for any
+  other agent, `administrator` false whatever its owner is, and in `folders` that room's three alone, which
+  `GET /acting-ground` and the reach of a path answer too. It reads no other room's messages. Seating it in another
+  room or in a new one, a watch on another room, an instruction naming another room and an answer asked back from
+  its room to another are refused `room-bound` (409), and its send to another room answers the same refusal in
+  words. Its removal takes its rows of rooms turned off, windows and watches with it.
 - **The folders that are an account's own ground** (`folders`) are answered for every account, a platform
   administrator's as any other's. They are what the agency answers of the account, its isolation home and the work folder of every
   agent whose owner account it is (its `GET /person-ground/{ownerAccount}`), and beside them the three folders of

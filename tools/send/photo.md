@@ -47,6 +47,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 
 | Refusal | What to do |
 |---|---|
+| `nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. |
 | `what goes out here is written in <language> ...` | Write the sentence it names again in that language. A translation that was asked for or a quoted original goes in `asIs`; code and commands go in backticks. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the caption holds it, or drop it. |
 | `... was reset after this round began ...` | End the round. Make no other call. |

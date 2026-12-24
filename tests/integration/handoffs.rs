@@ -290,6 +290,7 @@ async fn the_next_fresh_sessions_first_send_opens_on_the_kept_handoff_then_the_r
     queue: Duration::from_millis(1),
     window: Some(Duration::from_secs(60)),
     look: Duration::from_millis(5),
+    ..Timings::of_policy()
   };
   let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings, AGENT);
   let mut agent = registration(AGENT, "Agent A", vec![ADDRESS], None);

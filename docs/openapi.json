@@ -1627,6 +1627,11 @@
           "line": {
             "description": "A fixed line the room hears at once as the service's own as the row is written, its `code` and fields\n(docs/codes.md, 「Fixed lines」): those a unit may ask for alone, `supply-closed` and `research-failed`."
           },
+          "once": {
+            "default": false,
+            "description": "Whether its publisher's `kind` is queued once for good: a repeat answers the row first written, delivered or\nnot, so it needs both.",
+            "type": "boolean"
+          },
           "publisher": {
             "default": null,
             "description": "The unit or source that published the row, kept with it and named in every round it rides; a row naming none\nis read by the first word of its kind.",
@@ -1699,7 +1704,8 @@
           "ridesForGood",
           "via",
           "run",
-          "publisher"
+          "publisher",
+          "once"
         ],
         "type": "object"
       },

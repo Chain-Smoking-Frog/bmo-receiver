@@ -16,6 +16,10 @@ pub struct StandInBrain {
   pub voice_unlinks: Mutex<Vec<(String, String)>>,
   /// Every name written for a person first heard by voice: the person's key and the name.
   pub voice_names: Mutex<Vec<(String, String)>>,
+  /// Every signal taken, in order.
+  pub signals: Mutex<Vec<Signal>>,
+  /// Whether no signal is taken, as while the brain is down.
+  pub down: AtomicBool,
 }
 
 impl StandInBrain {
@@ -26,6 +30,8 @@ impl StandInBrain {
       voice_links: Mutex::default(),
       voice_names: Mutex::default(),
       voice_unlinks: Mutex::default(),
+      signals: Mutex::default(),
+      down: AtomicBool::new(false),
     }
   }
 
@@ -83,6 +89,21 @@ impl BrainUnit for StandInBrain {
     self.folds.lock().unwrap().push((BRAIN, session_key.to_owned()));
 
     Box::pin(async { Ok(Some(0)) })
+  }
+
+  fn signal<'a>(&'a self, signal: &'a Signal) -> BoxFuture<'a, Answer<()>> {
+    if self.down.load(Ordering::SeqCst) {
+      let why = PortFailure::Unreachable {
+        url: "/signals".to_owned(),
+        why: "the brain does not listen".to_owned(),
+      };
+
+      return Box::pin(async { Err(why) });
+    }
+
+    self.signals.lock().unwrap().push(signal.clone());
+
+    Box::pin(async { Ok(()) })
   }
 
   fn join_person<'a>(&'a self, keys: &'a [String]) -> BoxFuture<'a, Answer<Joined>> {

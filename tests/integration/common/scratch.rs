@@ -35,12 +35,28 @@ static COPIES: AtomicU32 = AtomicU32::new(0);
 static SWEPT: Once = Once::new();
 static MADE: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
 
-/// The suite's PostgreSQL server, as the run names it, and the machine's own socket where nothing does.
+/// The suite's PostgreSQL server: the one the run names, and the testbed's own test server where it names none.
+// Panics where neither is there.
 pub fn test_address() -> String {
-  std::env::var("BMO_TEST_POSTGRES")
-    .ok()
-    .filter(|named| !named.is_empty())
-    .unwrap_or_else(|| "postgres:///bmo_test?host=/var/run/postgresql".into())
+  if let Ok(named) = std::env::var("BMO_TEST_POSTGRES")
+    && !named.is_empty()
+  {
+    return named;
+  }
+
+  let directory = std::env::home_dir()
+    .expect("a home directory")
+    .join(".local/state/bmo-test-postgres/socket");
+  let socket = directory.join(".s.PGSQL.5432");
+
+  assert!(
+    socket.exists(),
+    "no test PostgreSQL server: {} is missing. Running the tests through bmo-testbed stands the server up, \
+     or BMO_TEST_POSTGRES names another one.",
+    socket.display()
+  );
+
+  format!("postgres:///bmo_test?host={}", directory.display())
 }
 
 /// Whether a process is alive, read off the kernel's own listing.

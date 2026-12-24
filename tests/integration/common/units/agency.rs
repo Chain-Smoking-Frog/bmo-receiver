@@ -72,6 +72,12 @@ pub struct StandInAgency {
   pub pushed_files: Mutex<Vec<Vec<String>>>,
   pub pushed_answers: Mutex<Vec<Vec<i64>>>,
   pub saying: Mutex<Option<Said>>,
+  /// The numbers it names unread of the pushed words; none set, the read fails.
+  pub unread_words: Mutex<Option<Vec<i64>>>,
+  /// The sessions asked for their unread words, one an ask.
+  pub unread_asks: Mutex<Vec<String>>,
+  /// Whether an ask for the unread words is never answered.
+  pub unread_hangs: std::sync::atomic::AtomicBool,
   /// The events it keeps from the moment its output is next read, as the agency's end is published after it.
   pub kept_after_output: Mutex<Option<Vec<Event>>>,
   /// Whether every push is answered that no such run is going.
@@ -123,6 +129,8 @@ pub struct StandInAgency {
   pub open: Mutex<Vec<OpenRun>>,
   /// The jobs starting or running, as the list of jobs answers them.
   pub running: Mutex<Vec<RunningJob>>,
+  // Whether the list of running jobs is asked and never answered.
+  pub jobs_unanswered: Mutex<bool>,
   pub attached: Mutex<Vec<(i64, i64)>>,
   // The sessions it lists, each with its state, where a test sets them.
   pub listed: Mutex<Option<Vec<(Session, SessionState)>>>,
@@ -167,6 +175,9 @@ impl StandInAgency {
       pushed_files: Mutex::default(),
       pushed_answers: Mutex::default(),
       saying: Mutex::default(),
+      unread_words: Mutex::default(),
+      unread_asks: Mutex::default(),
+      unread_hangs: std::sync::atomic::AtomicBool::new(false),
       kept_after_output: Mutex::default(),
       run_gone: Mutex::default(),
       output_reads: Mutex::default(),
@@ -198,6 +209,7 @@ impl StandInAgency {
       folds: Mutex::default(),
       open: Mutex::default(),
       running: Mutex::default(),
+      jobs_unanswered: Mutex::default(),
       attached: Mutex::default(),
       listed: Mutex::default(),
       down: Mutex::default(),
@@ -648,6 +660,10 @@ impl Agency for StandInAgency {
       return agency_down("jobs");
     }
 
+    if *self.jobs_unanswered.lock().unwrap() {
+      return Box::pin(std::future::pending());
+    }
+
     let running = self.running.lock().unwrap().clone();
 
     Box::pin(async move { Ok(running) })
@@ -800,6 +816,24 @@ impl Agency for StandInAgency {
 
       said.ok_or(PortFailure::Transport {
         url: "agency/session/push".to_owned(),
+        why: "the stand-in says nothing".to_owned(),
+      })
+    })
+  }
+
+  fn unread<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<Vec<i64>>> {
+    self.unread_asks.lock().unwrap().push(session.to_owned());
+
+    let unread = self.unread_words.lock().unwrap().clone();
+    let hangs = self.unread_hangs.load(std::sync::atomic::Ordering::SeqCst);
+
+    Box::pin(async move {
+      if hangs {
+        std::future::pending::<()>().await;
+      }
+
+      unread.ok_or(PortFailure::Transport {
+        url: "agency/session/unread".to_owned(),
         why: "the stand-in says nothing".to_owned(),
       })
     })

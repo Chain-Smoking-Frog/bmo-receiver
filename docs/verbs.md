@@ -47,6 +47,8 @@ either.
   one with neither a unit nor an owner account is refused `no-owner-account`. A call naming no agent acts as no
   account and is refused `no-agent`. The tool and the command act only inside an agent's round.
   Whether the account is a platform administrator is the relation store's answer, never a header the call sets.
+- **A supervisor of one room acts in that room alone:** the same answer names its `room`, and a step reads and
+  changes no other, whatever its owner account reads.
 - **The same answer says how far the caller reaches on this machine:** `folders`, the folders that are that
   account's own ground, which is what every step of a noun taking a path opens its path against
   (`docs/room-files.md`, 「Tools that take a path」). A platform administrator's account is answered none and

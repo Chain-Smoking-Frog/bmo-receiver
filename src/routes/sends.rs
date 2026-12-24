@@ -9,7 +9,10 @@
 //! through the round's own gates, and every other send is handed to the room's supervisor as an order, whose round
 //! there takes it up in its own round, and nothing goes out on that call. A send an agent asks into a room its
 //! quiet round works in is refused before any of these, which no room's words opened and which holds only
-//! agent-only rows.
+//! agent-only rows. A send the round puts straight into a room, words or a picture or a file, is held while words
+//! a person said there are unread by the round's program, refused with their lines.
+
+use std::sync::Arc;
 
 use axum::{
   body::Bytes,
@@ -20,7 +23,7 @@ use bmo_chat_client::ChatSend;
 use serde::Deserialize;
 use serde_json::json;
 
-use receiver_codes::SendRefusal;
+use receiver_codes::{SendRefusal, SupervisorRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use room_calls::line::NO_ROOM;
@@ -33,12 +36,14 @@ use crate::chat::cut_off;
 use crate::chat::handed;
 use crate::chat::output_language::{self, OutputLanguages};
 use crate::chat::owner_order;
+use crate::chat::prompt;
 use crate::chat::quiet_round;
 use crate::chat::relays::{self, Relay};
 use crate::chat::spoken;
 use crate::chat::talk_handdown;
 use crate::form::outgoing;
 use crate::receiver::Receiver;
+use crate::receiver::wake::agents;
 use crate::verbs::room_files::Asking;
 use crate::verbs::sends::Sends;
 use crate::verbs::{VerbError, draws, messages};
@@ -52,6 +57,42 @@ async fn asking(receiver: &Receiver, asker: &Asker, named: Option<i64>) -> Askin
   } else {
     Asking::Round
   }
+}
+
+// Holds a send of the asker's round into `chat` while words a person said there are unread by its program: the
+// refusal, those words in the lines a push shows them as.
+async fn unread_there(receiver: &Receiver, asker: &Asker, chat: i64) -> Result<(), String> {
+  let agent = asker.agent_name.as_deref().map(str::trim).filter(|agent| !agent.is_empty());
+  let (Some(runner), Some(agent), Some(round_chat)) = (receiver.runner(), agent, handed::round_room(asker))
+  else {
+    return Ok(());
+  };
+  let words = runner.unread_words(agent, asker.session.as_deref(), round_chat, chat).await;
+
+  if words.is_empty() {
+    return Ok(());
+  }
+
+  let (lines, _) = prompt::lines_in_order(receiver, &words, &[], &[]).await.map_err(|why| why.detail)?;
+
+  Err(
+    SendRefusal::NewWords {
+      room: chat,
+      words: lines.join("\n"),
+    }
+    .to_string(),
+  )
+}
+
+// The sends of a picture or a file that holds no words, held as words are.
+fn held_for_unread(sends: Sends, receiver: &Receiver, asker: &Asker, chat: i64) -> Sends {
+  let (receiver, asker) = (receiver.clone(), asker.clone());
+
+  sends.held_by(Arc::new(move || {
+    let (receiver, asker) = (receiver.clone(), asker.clone());
+
+    Box::pin(async move { unread_there(&receiver, &asker, chat).await })
+  }))
 }
 
 // One send that holds no words carried as its asker, answering the lines it said, or those lines with the refusal
@@ -76,6 +117,8 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
 
       let asking = asking(receiver, asker, input.owner_message).await;
 
+      let sends = held_for_unread(sends, receiver, asker, chat);
+
       messages::photo(&reach, &sends, receiver.data_root(), chat, &pictures, input.reply_to, asking).await
     }
     Act::File(input) => {
@@ -91,6 +134,8 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
       let reach = reach(receiver, asker).await?;
 
       let asking = asking(receiver, asker, input.owner_message).await;
+
+      let sends = held_for_unread(sends, receiver, asker, chat);
 
       messages::file(&reach, &sends, receiver.data_root(), chat, &files, input.reply_to, asking).await
     }
@@ -286,6 +331,9 @@ async fn said(receiver: &Receiver, asked: &Asked, silent: bool) -> Result<Vec<St
     Act::Brief(_) => return Err("a briefing is made by its own act".to_owned()),
     other => return Err(format!("{} holds no words to say", other.tool())),
   };
+
+  unread_there(receiver, asker, chat).await?;
+
   let sent = runner
     .say(
       agent,
@@ -360,6 +408,24 @@ async fn reach(receiver: &Receiver, asker: &Asker) -> Result<Reach, VerbError> {
     .map_err(|why| VerbError::Refused(why.error))
 }
 
+// Why a supervisor of one room may not send to the room the asker names; none where it may, or no such supervisor
+// asks. A registration that cannot be read sends nothing.
+async fn held_elsewhere(receiver: &Receiver, asker: &Asker) -> Option<String> {
+  let agent = asker.agent_name.as_deref().map(str::trim).filter(|agent| !agent.is_empty())?;
+
+  match agents::bound_room(receiver, agent).await {
+    Ok(Some(own)) if asker.room != Some(own) => Some(
+      SupervisorRefusal::RoomBound {
+        supervisor: agent.to_owned(),
+        room: own,
+      }
+      .to_string(),
+    ),
+    Ok(_) => None,
+    Err(why) => Some(why.to_string()),
+  }
+}
+
 // One send handed to the room's supervisor, answering the line saying so and the order's number. A line asking
 // for an answer back from a round of another room waits on the order for that answer.
 async fn handed(receiver: &Receiver, asked: &Asked) -> Result<serde_json::Value, VerbError> {
@@ -367,6 +433,22 @@ async fn handed(receiver: &Receiver, asked: &Asked) -> Result<serde_json::Value,
   let chat = asker.room.ok_or_else(|| VerbError::Refused(NO_ROOM.to_owned()))?;
   let refused = |why: crate::receiver::NotReceived| VerbError::Refused(why.to_string());
   let agent = handed::supervisor(receiver, asker, chat).await.map_err(refused)?;
+
+  // An answer wanted back in another room would carry the words of a supervisor of one room out of it.
+  if let Act::Say(input) = act
+    && input.reply
+    && handed::round_room(asker).is_some_and(|asking| asking != chat)
+    && let Some(room) = agents::bound_room(receiver, &agent).await.map_err(refused)?
+  {
+    return Err(VerbError::Refused(
+      SupervisorRefusal::RoomBound {
+        supervisor: agent,
+        room,
+      }
+      .to_string(),
+    ));
+  }
+
   let handing = handed::hand(receiver, asker, &agent, chat, &handed::asked(asker, act))
     .await
     .map_err(refused)?;
@@ -391,6 +473,10 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
 
   if let Some(refusal) = cut_off::overtaken(&receiver, &asked.asker).await {
+    return answered(json!({ "lines": [], "refusal": refusal }));
+  }
+
+  if let Some(refusal) = held_elsewhere(&receiver, &asked.asker).await {
     return answered(json!({ "lines": [], "refusal": refusal }));
   }
 

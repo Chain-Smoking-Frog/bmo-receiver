@@ -6,6 +6,7 @@
 pub mod accounts;
 pub mod answer_watches;
 pub mod audience;
+pub mod brain_signals;
 pub mod chat;
 pub mod command;
 pub mod config;

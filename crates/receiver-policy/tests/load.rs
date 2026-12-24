@@ -3,6 +3,7 @@
 
 use receiver_policy::alerts::ALERTS;
 use receiver_policy::answer_reading::ANSWER_READING;
+use receiver_policy::brain_signals::BRAIN_SIGNALS;
 use receiver_policy::chat_health::CHAT_HEALTH;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::commands::COMMANDS;
@@ -38,11 +39,12 @@ fn parts() -> Vec<&'static str> {
   let _ = (&*RESIDENT_RUN, &*REST, &*RESTART, &*ROADS, &*ROLES, &*SCRIPTS);
   let _ = (&*ALERTS, &*ANSWER_READING, &*KEPT, &*OPEN_FILES, &*PRESENCE);
   let _ = (&*TALK, &*WAKE, &*OWNER_FACTS, &*TOOL_HOST, &*VOICE_BRIEFING);
-  let _ = (&*PERSON_JOINS, &*RESENDS, &*OUTPUT_LANGUAGE);
+  let _ = (&*PERSON_JOINS, &*RESENDS, &*OUTPUT_LANGUAGE, &*BRAIN_SIGNALS);
 
   vec![
     "alerts.toml",
     "answer-reading.toml",
+    "brain-signals.toml",
     "chat-health.toml",
     "chat-round.toml",
     "commands.toml",

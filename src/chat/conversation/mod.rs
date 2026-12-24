@@ -15,6 +15,7 @@ mod round_lock;
 mod seams;
 mod stalled;
 mod talk;
+mod unread;
 
 use super::ask::Carry;
 use super::health::{FailureOrders, RoomHealth};
@@ -63,12 +64,15 @@ use stalled::{Delivery, Took, Waiting};
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// How long the room queue gathers a room's words, how long the default answerer's window keeps a room listening
-/// where its row says nothing else, and how often a working round is looked at for words that came for its room.
+/// where its row says nothing else, how often a working round is looked at for words that came for its room, and
+/// how long a send of the round waits for a push under way and for the agency's word on what stands unread.
 #[derive(Clone, Copy, Debug)]
 pub struct Timings {
   pub queue: Duration,
   pub window: Option<Duration>,
   pub look: Duration,
+  pub settle: Duration,
+  pub ask: Duration,
 }
 
 impl Timings {
@@ -80,6 +84,8 @@ impl Timings {
       queue: Duration::from_millis(held.queue_ms),
       window: None,
       look: Duration::from_millis(CHAT_ROUND.pushing.look_ms),
+      settle: Duration::from_millis(CHAT_ROUND.unread.settle_ms),
+      ask: Duration::from_millis(CHAT_ROUND.unread.ask_ms),
     }
   }
 }
@@ -92,6 +98,8 @@ struct Conv {
   instruction_ids: Vec<i64>,
   instruction_roads: Vec<String>,
   instruction_events: Vec<SituationEvent>,
+  // Whether an instruction waiting is to be read at once by the send working.
+  urgent: bool,
   seen: HashSet<i64>,
   asked_at: Option<i64>,
   held: Held,
@@ -174,6 +182,8 @@ pub struct Carried {
   // What the push under way took out of the conversation, until the agency answers for it; a cut-off takes it
   // from here.
   taken: Option<Taken>,
+  // What the round's sends into a room are judged by.
+  unread: unread::Unread,
   // The rows the round's own send holds in its prompt, and the session carrying the round now, as the agency
   // named its run.
   own: Vec<i64>,
@@ -201,6 +211,7 @@ impl Carried {
       open: true,
       pushing: false,
       taken: None,
+      unread: unread::Unread::default(),
       own: vec![],
       session: None,
       quiet: false,
@@ -295,6 +306,7 @@ impl Conv {
       instruction_ids: vec![],
       instruction_roads: vec![],
       instruction_events: vec![],
+      urgent: false,
       seen: HashSet::new(),
       asked_at: None,
       held,
@@ -410,15 +422,36 @@ impl State {
       .and_then(|carried| carried.taken.take());
 
     if let Some(taken) = taken {
+      if let Some(carried) = self.active.get_mut(&working).and_then(|conv| conv.carried.as_mut()) {
+        carried.unread.unwaited(&taken.messages);
+      }
+
       self.give_back(working, taken.messages, taken.instructions, taken.ids, taken.roads, taken.events);
     }
+  }
+
+  // The words waiting in every conversation of the lane, the working room's first, taken for the lane's working
+  // round, whatever their senders and rooms (docs/instruction.md, 「What came in meanwhile」).
+  fn meanwhile(&mut self, working: i64) -> Vec<Inbound> {
+    let mut rooms: Vec<i64> = self.active.keys().copied().collect();
+    let mut took = vec![];
+
+    rooms.sort_unstable_by_key(|room| (*room != working, *room));
+
+    for room in rooms {
+      if let Some(conv) = self.active.get_mut(&room) {
+        took.append(&mut conv.buffer);
+      }
+    }
+
+    took
   }
 
   // What the working room's push under way takes out of the lane's conversations: the working room's quiet
   // instructions where the round takes them, and every room's waiting words, held with the working round until the
   // agency answers. Returns the instructions and row ids taken; none where there is nothing to push, with every word
   // back in its own room.
-  fn take_push(&mut self, working: i64, messages: Vec<Inbound>) -> Option<(Vec<String>, Vec<i64>)> {
+  fn take_push(&mut self, working: i64, messages: Vec<Inbound>) -> Option<(Vec<String>, Vec<i64>, bool)> {
     let takes = self
       .active
       .get(&working)
@@ -431,7 +464,7 @@ impl State {
       return None;
     };
 
-    let (instructions, ids, roads, events) = {
+    let (instructions, ids, roads, events, urgent) = {
       let conv = self.active.get_mut(&working)?;
 
       if takes {
@@ -440,6 +473,7 @@ impl State {
           std::mem::take(&mut conv.instruction_ids),
           std::mem::take(&mut conv.instruction_roads),
           std::mem::take(&mut conv.instruction_events),
+          std::mem::take(&mut conv.urgent),
         )
       } else {
         Default::default()
@@ -458,7 +492,7 @@ impl State {
       return None;
     }
 
-    let built = (instructions.clone(), ids.clone());
+    let built = (instructions.clone(), ids.clone(), urgent);
 
     if self.active.get(&working).and_then(|conv| conv.carried.as_ref()).is_none() {
       self.give_back(working, messages, instructions, ids, roads, events);
@@ -523,6 +557,8 @@ struct Inner {
   orders: Arc<dyn Orders>,
   // Rung as words or a quiet instruction come in.
   arrived: tokio::sync::Notify,
+  // Rung as a push ends, however it ends, for the sends waiting on the words it carries.
+  pushed: tokio::sync::Notify,
   // The rooms whose note waits to be renewed for a live talk, none while no renewal is due.
   renewals: Mutex<std::collections::BTreeSet<i64>>,
 }
@@ -557,6 +593,7 @@ impl Conversations {
       timings,
       state: Mutex::new(State::default()),
       arrived: tokio::sync::Notify::new(),
+      pushed: tokio::sync::Notify::new(),
       renewals: Mutex::default(),
       round: RoundLock::default(),
       queue_hold: Arc::default(),
@@ -686,6 +723,7 @@ impl Conversations {
     }
 
     drop(state);
+    self.0.pushed.notify_waiters();
 
     for chat_id in rooms {
       self.0.receiver.news().drop_queued(chat_id);
@@ -712,6 +750,8 @@ impl Conversations {
       state.drop_deliveries(|room| room == chat_id);
       state.active.remove(&chat_id)
     };
+
+    self.0.pushed.notify_waiters();
 
     if let Some(timer) = conv.and_then(|mut conv| conv.timer.take()) {
       timer.abort();
@@ -1228,6 +1268,7 @@ impl Conversations {
     for tried in 1..=tries {
       match self.0.sending.send(&self.0.receiver, outgoing).await {
         Ok(sent) => return Ok(sent),
+        Err(unsent) if unsent.held => return Err(unsent.reason),
         Err(unsent) if unsent.may_have_gone => {
           return Err(format!(
             "the line may have reached the room though its send failed, so it was not sent again: {}",
@@ -1361,57 +1402,6 @@ impl Conversations {
     }
   }
 
-  /// The words waiting in every conversation of the lane, the working room's first, taken for the lane's working
-  /// round, whatever their senders and rooms (docs/instruction.md, 「What came in meanwhile」): every waiting word
-  /// joins the working round.
-  pub async fn meanwhile(&self, chat_id: i64) -> Vec<Inbound> {
-    let waiting: Vec<(i64, Vec<Inbound>)> = {
-      let state = self.state();
-      let mut rooms: Vec<i64> = state
-        .active
-        .iter()
-        .filter(|(_, conv)| !conv.buffer.is_empty())
-        .map(|(room, _)| *room)
-        .collect();
-
-      rooms.sort_unstable();
-
-      if let Some(at) = rooms.iter().position(|room| *room == chat_id) {
-        let working = rooms.remove(at);
-
-        rooms.insert(0, working);
-      }
-
-      rooms
-        .into_iter()
-        .filter_map(|room| state.active.get(&room).map(|conv| (room, conv.buffer.clone())))
-        .collect()
-    };
-
-    if waiting.is_empty() {
-      return vec![];
-    }
-
-    // Exactly the words looked at go, each room's by its own numbers; any that came since wait for the next look.
-    let mut state = self.state();
-    let mut took = vec![];
-
-    for (room, looked) in waiting {
-      let Some(conv) = state.active.get_mut(&room) else {
-        continue;
-      };
-      let ids: HashSet<i64> = looked.iter().map(|message| message.message_id).collect();
-      let (taken, kept): (Vec<Inbound>, Vec<Inbound>) = std::mem::take(&mut conv.buffer)
-        .into_iter()
-        .partition(|message| ids.contains(&message.message_id));
-
-      conv.buffer = kept;
-      took.extend(taken);
-    }
-
-    took
-  }
-
   /// The working room's round in the live picture moved on to its own messages its round took while it works, pushed
   /// into a round or shown under a question; each other room's queued mark clears where its words went into the
   /// working round instead (docs/receiver.md, 「The event stream」).
@@ -1531,6 +1521,11 @@ impl Conversations {
   // The answer a room asked for of this one, as a quiet instruction to the room that asked; a relay still waiting on
   // the order its line rides relays nothing.
   async fn relay_answer(&self, chat_id: i64, answer: &str) {
+    // A supervisor of one room answers no other room, so what a room asked back waits for another agent's answer.
+    if !matches!(wake::agents::bound_room(&self.0.receiver, self.agent()).await, Ok(None)) {
+      return;
+    }
+
     let db = self.0.receiver.db();
     let now = now_ms();
     let row = one(
@@ -1818,6 +1813,7 @@ async fn designated(receiver: &Receiver, agent: &str) -> wake::agents::Designate
       window_seconds: None,
       owner_account: None,
       owner_unit: None,
+      bound_room: None,
       default_answerer: agent == receiver.default_answerer(),
     },
   }
@@ -1833,8 +1829,8 @@ fn waited(chat_id: i64, message_id: Option<i64>, verdict: Option<&str>) -> Value
   })
 }
 
-// Whether one message of a room stands at or before another, by the moment it was sent and the order it was
-// filed in rather than by its number, since a room's numbers come from the service and are not its own.
+// Whether one message of a room stands at or before another as a read position counts them, rather than by its
+// number, since a room's numbers come from the service and are not its own.
 async fn stands_at_or_before(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -1843,9 +1839,11 @@ async fn stands_at_or_before(
 ) -> bool {
   let row = one(
     db,
-    r#"SELECT (m."sent_at", m."rowid") <= (r."sent_at", r."rowid") AS "earlier"
-       FROM "messages" m, "messages" r
-       WHERE m."chat_id" = $1 AND m."message_id" = $2 AND r."chat_id" = $1 AND r."message_id" = $3"#,
+    &format!(
+      r#"SELECT NOT {} AS "earlier" FROM "messages" "m", "messages" "r"
+         WHERE "m"."chat_id" = $1 AND "m"."message_id" = $2 AND "r"."chat_id" = $1 AND "r"."message_id" = $3"#,
+      crate::receiver::rows::stands_after("m", "r")
+    ),
     vec![chat_id.into(), message_id.into(), other_id.into()],
   )
   .await

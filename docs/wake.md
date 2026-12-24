@@ -174,6 +174,18 @@ its rounds.
   that failed the policy's limit. Words the rest held stay unread, the owner's private chat's among them, and
   are answered as the rest lifts (`docs/messages.md`, 「Backlog」).
 
+## A supervisor of one room
+
+- **It is woken in its room alone** (the agency's `boundRoom`), is never the supervisor a person's own private chat
+  or a call by name outside its room reaches, and no chat account calls it anywhere.
+- **Its words stay there.** It sends to no other room and no other room's answer is brought to or from it: an
+  answer of its own is never relayed, and what concerns it that would go to its owner's private room goes to its
+  room or nowhere. A job's notice it cannot answer is said there in the room's voice.
+- **Where it answers, one agent takes each message.** Of those a ground holds for, the first called by name (the
+  longer name where two stand at one place), then the one replied to, then the one whose window opened last, then
+  one watching the sender. An agent's line is weighed with its writer among them, its own name in it calling
+  nobody, and where the writer comes first nobody is woken. Rooms it does not answer are weighed as ever.
+
 ## The names and the window
 
 - **The names matched** are the agent's registered label and its call names, the `aliases` the agency serves on

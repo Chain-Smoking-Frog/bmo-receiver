@@ -161,6 +161,7 @@ async fn bench() -> Bench {
     INSERT INTO message_reactions (chat_id, message_id, by, emoji, at) VALUES ({OLD}, -1, '55', '👍', 2500);
     INSERT INTO chat_titles (chat_id, title) VALUES ({OLD}, 'Mina at work'), ({NEW}, 'Mina K');
     INSERT INTO added_rooms (chat_id, added_at) VALUES ({OLD}, 900);
+    INSERT INTO brain_signals (id, event, chat_id, at) VALUES ('waiting', 'spoken', {OLD}, 2600);
     INSERT INTO denied_chats (chat_id) VALUES ({NEW});
     INSERT INTO allowed_chats (chat_id) VALUES ({OLD});
     INSERT INTO chat_reads (chat_id, last_read_message_id) VALUES ({OLD}, -980), ({NEW}, 30);
@@ -273,6 +274,34 @@ async fn two_rooms_of_one_chat_become_one_and_an_undoing_puts_them_back() {
   // A room put back is not moved by the next telling.
   bench.moves().await;
   assert_eq!(bench.whole().await, before);
+}
+
+// A live line is timed by its sound, so the one read last may be timed before a line read earlier.
+#[tokio::test]
+async fn the_read_position_of_a_live_line_written_later_is_the_later_of_the_two() {
+  let bench = bench().await;
+  let sql = format!(
+    r#"
+    INSERT INTO messages (chat_id, message_id, sender_id, sender_name, sent_at, text, via, live) VALUES
+      ({OLD}, -970, 55, 'Mina', 6000, 'heard live', 'record', '{{}}');
+    UPDATE chat_reads SET last_read_message_id = -970 WHERE chat_id = {OLD};
+    "#
+  );
+
+  bench.scratch.db().execute_unprepared(&sql).await.unwrap();
+  bench.moves().await;
+
+  let read = all(
+    bench.db(),
+    r#"SELECT "m"."text" FROM "chat_reads" "r" JOIN "messages" "m"
+         ON "m"."chat_id" = "r"."chat_id" AND "m"."message_id" = "r"."last_read_message_id"
+       WHERE "r"."chat_id" = $1"#,
+    vec![NEW.into()],
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(read[0].try_get::<String>("", "text").unwrap(), "heard live");
 }
 
 #[tokio::test]

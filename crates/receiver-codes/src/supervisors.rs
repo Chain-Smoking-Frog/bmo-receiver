@@ -51,6 +51,8 @@ pub enum SupervisorRefusal {
      belong to registers its owner in the console"
   )]
   NoOwnerAccount { supervisor: String },
+  #[error("{supervisor} is a supervisor of room {room} alone, so it stands, reads and speaks nowhere else")]
+  RoomBound { supervisor: String, room: i64 },
 }
 
 impl SupervisorRefusal {
@@ -64,7 +66,8 @@ impl SupervisorRefusal {
       | Self::Running { .. }
       | Self::NoAgent
       | Self::UnitsSupervisor { .. }
-      | Self::NoOwnerAccount { .. } => StatusCode::CONFLICT,
+      | Self::NoOwnerAccount { .. }
+      | Self::RoomBound { .. } => StatusCode::CONFLICT,
       Self::Name
       | Self::Label
       | Self::Provider { .. }
