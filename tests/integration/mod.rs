@@ -66,6 +66,7 @@ mod session_generation;
 mod session_replacement;
 mod situation;
 mod speakers;
+mod spent_window;
 mod stalled;
 mod stop_notice;
 mod store;

@@ -673,7 +673,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 - **The notice switches** are each account's own, kept on its private room (`docs/voiced-notices.md`, 「Operating
   notices per chat」): `restart`, the going-down line and the back notice, and `rest`, the line a rest begins with
-  and the notice of its lifting. The account is the one `Owner-Key` names; a call naming none is refused 400
+  and the line or notice of its lifting. Every other room holds its own `rest` switch, thrown inside the room
+  (`docs/rooms.md`). The account is the one `Owner-Key` names; a call naming none is refused 400
   `bad-request`, and an account keeping no private room 404 `private-room-missing`. Each is on unless it was set
   off. A kind that is neither is refused 404 `not-found`, and a body whose `on` is not a boolean 400
   `bad-request`.

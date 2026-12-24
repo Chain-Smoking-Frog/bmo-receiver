@@ -14,6 +14,8 @@ pub enum CommandKind {
   Unmute,
   NoticeRestartOn,
   NoticeRestartOff,
+  NoticeRestOn,
+  NoticeRestOff,
   PhotosOn,
   PhotosOff,
 }
@@ -26,7 +28,7 @@ pub struct OwnerCommand {
 }
 
 // Each command with the phrases that say it. A kind the policy gives no phrase is never said in words.
-fn phrases() -> [(CommandKind, &'static [String]); 6] {
+fn phrases() -> [(CommandKind, &'static [String]); 8] {
   let said = &COMMANDS.phrases;
 
   [
@@ -34,6 +36,8 @@ fn phrases() -> [(CommandKind, &'static [String]); 6] {
     (CommandKind::Mute, &said.mute),
     (CommandKind::NoticeRestartOn, &said.notice_restart_on),
     (CommandKind::NoticeRestartOff, &said.notice_restart_off),
+    (CommandKind::NoticeRestOn, &said.notice_rest_on),
+    (CommandKind::NoticeRestOff, &said.notice_rest_off),
     (CommandKind::PhotosOn, &said.photos_on),
     (CommandKind::PhotosOff, &said.photos_off),
   ]

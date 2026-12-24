@@ -18,6 +18,10 @@ pub enum SettingFact {
   RestartNoticeSwitched {
     on: bool,
   },
+  /// The usage limit's notices in this room, the line a spent window is told in and its lifting's.
+  RestNoticeSwitched {
+    on: bool,
+  },
   /// A member muted, or unmuted.
   MemberMuted {
     muted: bool,
@@ -36,6 +40,7 @@ impl SettingFact {
       Self::ChatAllowed => "chat-allowed",
       Self::PhotosSwitched { .. } => "photos",
       Self::RestartNoticeSwitched { .. } => "notice-restart",
+      Self::RestNoticeSwitched { .. } => "notice-rest",
       Self::MemberMuted { .. } | Self::MuteTargetMissing => "mute",
     }
   }
@@ -62,6 +67,12 @@ impl std::fmt::Display for SettingFact {
       Self::RestartNoticeSwitched { on } => {
         write!(f, "The owner switched restart notices {} in this chat.", switched(*on))
       }
+      Self::RestNoticeSwitched { on } => write!(
+        f,
+        "The owner switched the usage limit's notices {} in this chat: the line said here when the limit is \
+         reached, and the one said when it lifts.",
+        switched(*on)
+      ),
       Self::MemberMuted { muted: false } => {
         f.write_str("The owner unmuted a member of this chat: you answer that person here again.")
       }

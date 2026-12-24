@@ -521,6 +521,9 @@ pub struct Receiver {
   // The rooms this receiver has launched for and the moment the last first launch was given, by which a room's
   // first launch is spaced from another room's (docs/bmo-window.md, 「Quiet instruction」).
   launches: Arc<tokio::sync::Mutex<Launches>>,
+  // Held while the rest's lines are told in the rooms, so the agency's event and the rest's pass, coming together,
+  // tell no room twice.
+  rest_telling: Arc<tokio::sync::Mutex<()>>,
   // The agents whose one session is being replaced now, each with the rooms told so during this replacement
   // (docs/unified-bmo.md, 「Replacing the session」).
   replacing: Arc<std::sync::Mutex<std::collections::HashMap<String, std::collections::HashSet<i64>>>>,
@@ -714,6 +717,7 @@ impl Receiver {
       place: Arc::default(),
       federation: None,
       launches: Arc::default(),
+      rest_telling: Arc::default(),
       replacing: Arc::default(),
       handovers: Arc::default(),
       output_languages: Arc::default(),
@@ -762,6 +766,11 @@ impl Receiver {
   /// The rooms this receiver has launched for and the moment the last first launch was given.
   pub fn launches(&self) -> &tokio::sync::Mutex<Launches> {
     &self.launches
+  }
+
+  /// The telling of the rest's lines in the rooms, one at a time.
+  pub fn rest_telling(&self) -> &tokio::sync::Mutex<()> {
+    &self.rest_telling
   }
 
   /// The agent's one session marked as being replaced now: a room whose words arrive meanwhile is told once.
@@ -1579,6 +1588,12 @@ impl Receiver {
 
         rows::set_notice(db, chat_id, "restart", on).await?;
         SettingFact::RestartNoticeSwitched { on }
+      }
+      CommandKind::NoticeRestOn | CommandKind::NoticeRestOff => {
+        let on = command.kind == CommandKind::NoticeRestOn;
+
+        rows::set_notice(db, chat_id, wake::rest::NOTICE, on).await?;
+        SettingFact::RestNoticeSwitched { on }
       }
       CommandKind::Mute | CommandKind::Unmute => {
         let mute = command.kind == CommandKind::Mute;

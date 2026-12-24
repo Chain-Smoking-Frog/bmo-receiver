@@ -14,6 +14,10 @@ use crate::kinds::HandoverCause;
 pub enum FixedLine {
   /// A usage limit begins: no model can answer while it holds. `until` is epoch seconds where it is known.
   RestBegins { until: Option<i64> },
+  /// The usage limit lifted and the agent answers again, said in each room that heard the limit's line for that
+  /// silence: the rooms are told from their marks rather than by a round, so the lifting costs no model round
+  /// outside the administrators' private rooms, which hear it voiced.
+  RestEnds,
   /// The provider stopped answering.
   ProviderDown,
   /// A run broke and no session can answer the order about it: the last resort, out of what the run left.

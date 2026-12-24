@@ -60,3 +60,6 @@ command also has a plain form that is the same in every language, given below.
   providers」).
 - **The owner switches the room's restart notice** on and off with `notice:restart:on|off`, and whether the
   agent opens the pictures the room stores with `photos:on|off` (or the words of the policy for each).
+- **The owner switches the room's usage limit notices** with `notice:rest:on|off` (or the rest words of the
+  policy): the line a spent window is told in there and its lifting's (`docs/voiced-notices.md`, 「Rest and a
+  run's fall」). A room with no row for it is on.

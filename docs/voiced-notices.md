@@ -40,8 +40,9 @@ agent that answers the room says the line.
   second round on the strength of a notice's words: what a line means to do is never read out of its words, since
   the receiver matches no person's language in code.
 - **Recipients and switches are the notice's own.** A voiced notice goes to exactly the chats the line is for,
-  under the per-chat switches (「Operating notices per chat」), and the rest rule holds: a rest and its lifting are
-  told to the owner alone, and a room's session folding says nothing to any room.
+  under the per-chat switches (「Operating notices per chat」), and a room's session folding says nothing to any
+  room. The rest is the one notice that goes beyond the administrators: a usage limit's line and its lifting's are
+  said in every room the rest silences (「Rest and a run's fall」).
 - **Pass-through content is not a notice.** A search, browse or say result, or a session's own answer is already
   written by an agent and goes out as it is. A job's report is not among them: it is the worker's English to the
   agent, and the agent tells it (「What each path says」 below).
@@ -109,11 +110,23 @@ agent that answers the room says the line.
      instruction writes the brief; a round the owner's own words opened answers him first. A release that failed
      its checks or never went live has no deployment record and is named in no brief; the deployment outcome
      notice tells that release's outcome as it happened.
-- **Rest and a run's fall.** Going to rest is a fixed line (see below), said in every platform administrator's private room as
-  the agency's `rest.changed` comes: `rest-begins` with its end for a limit, carried as `until` so the line names
-  until when it rests, `provider-down` for an outage. Coming back (the rest lifted, the outage over, the provider
-  answering again, a downgraded answer) is voiced. Both the line and the lifting's notice stand under each room's
-  own `rest` switch. A supervisor
+- **Rest and a run's fall.** Going to rest is a fixed line (see below): `provider-down` for an outage, said in
+  every platform administrator's private room as the agency's `rest.changed` comes, and `rest-begins` for a
+  usage limit, carrying its end as `until`, said in every room the rest silences. Those are each administrator's
+  private room and every other room the receiver listens to whose answering agent has no road that takes a send,
+  skipping the infrastructure room, an archived room, a read-only room and a room no road holds; a room denied,
+  kept for its record alone, is not listened to. The receiver reads the silence off the agency's `GET /rest`, on
+  `rest.changed` and on the rest's own pass (`policy/rest.toml`, `lift_check_seconds`), never off the event's
+  words, and tells one spent window once: the silence is named in the store by its `until` first read, and each
+  room told keeps a mark of it (`docs/store.md`, 「The settings」), so a restart, an event heard twice or an
+  `until` that moves tells nobody again. When the deployment no longer rests, every room marked hears the fixed
+  line `rest-ends` and its mark is forgotten; a room archived, turned read-only or no longer listened to since
+  loses its mark and hears nothing. An administrator's private room hears the lifting voiced instead, the one
+  round it costs, since a model answers again by then. A limit's silence that turned into an outage keeps its
+  marks until the deployment answers again, and a `rest.changed` tells only the spent side, leaving the lifting
+  to the pass. Nothing on this road opens a session, starts a send or queues a row but that voiced lifting. The
+  outage over, the provider answering again and a downgraded answer are voiced. Every line and the lifting's
+  notice stand under the `rest` switch of the room each is said in. A supervisor
   stands on one road, so no stand-in answers for it while that road is closed and no notice tells of one. The
   agency publishes a job's run's fall as an event (`worker.changed`) and the receiver queues its notice for every
   platform administrator's private room: the role the run ran as and the repository it ran in, with the checkout of it beside it,
@@ -386,6 +399,10 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   room by the owner's command (`notice:restart:on` and `notice:restart:off`), and `rest`, the rest's line and its
   lifting's notice; the console reads and sets an account's own, `Owner-Key` naming it (`docs/api.md`,
   「Notices」).
+- **Every other room holds the same `rest` switch,** since a usage limit's line is said in every room the rest
+  silences: on until it is set off in that room with `notice:rest:off` (or the rest words of the policy), and set
+  on again with `notice:rest:on`. A room switched off is told nothing and marked nothing, so a pass after it is
+  switched on, while the window is still spent, tells it.
 - **The restart notice is every platform administrator's private room's,** each under its own switch. The going-down line is a system notice the stopping
   receiver sends, a deployment's or an unannounced stop's (「System notices」). On the next start-up the owner's
   session is told it is back, with the deployment's purpose, and says so in the same round as the deployment's
@@ -452,8 +469,8 @@ web unit's language packs (`POST /words/render`, `docs/boundary-api.md`, 「The 
 - **A fixed line the receiver says into a room itself is kept as one.** The room's record keeps its words as they
   were rendered, with the kind `fixed-line` and the line it was said from, its code and its fields, so a screen
   reading the room knows what the line is without matching its words (`docs/api.md`, 「Messages」). This holds for
-  each line in the table below the receiver says on its own: the rest, a broken run's last resort, a shut room, a
-  memory being tidied, a room's members by account, a session handed over, the going-down notices (「System
+  each line in the table below the receiver says on its own: the rest and its lifting, a broken run's last resort,
+  a shut room, a memory being tidied, a room's members by account, a session handed over, the going-down notices (「System
   notices」), and a person's supply left empty, which the agency asks for beside the instruction it queues (`docs/api.md`, 「Instructions」, its `line`), and an agent's
   night of sleep, which the agency asks to be kept (`docs/api.md`, 「Kept lines」). A draw's line goes out as the agent's send, so it does
   not carry the kind.
@@ -465,6 +482,7 @@ web unit's language packs (`POST /words/render`, `docs/boundary-api.md`, 「The 
 | Line | Why it stays fixed |
 | --- | --- |
 | `rest-begins` (a usage limit begins) | No model can answer while the limit holds. |
+| `rest-ends` (the usage limit lifted), said in every room that heard `rest-begins` but an administrator's private room, which hears the lifting voiced | A round in each of those rooms would cost a model round for one short line; a room told the agent cannot answer is owed the word that it can. |
 | `provider-down` (the provider stopped answering) | No model can answer during the outage. |
 | `run-broken`, the last resort when a run broke and the agent cannot answer the order about it | No session is able to say it; it is composed out of what the broken run left. |
 | `chat-denied` | The room is being shut; its session is not woken for it. |

@@ -16,6 +16,7 @@ use bmo_receiver::road_facts::{ROAD_CHANGED, RoadChanges, RoadFact};
 use bmo_receiver::verbs::reload::{DOCUMENTS_MOVED, Places, Reloads};
 use bmo_receiver::workers::{DOWNGRADED, Workers};
 use bmo_receiver::{all, now_ms, run};
+use receiver_ports::agency::{Rest, RestKind};
 use sea_orm::DatabaseConnection;
 use serde_json::json;
 
@@ -565,10 +566,22 @@ fn a_supervisors_road_is_named_as_the_supervisor_and_keyed_by_it() {
   );
 }
 
+// The deployment resting for a usage limit, as the agency answers it.
+fn limit() -> Rest {
+  Rest {
+    resting: true,
+    until: Some(1_900_000_000),
+    kind: Some(RestKind::Limit),
+  }
+}
+
 #[tokio::test]
 async fn the_deployment_resting_is_told_in_its_fixed_lines() {
   let heard = Heard::on().await;
 
+  // A limit's line is said off the agency's own rest and the marks in the store, not off the event's words, so
+  // the rest stands while the event comes (docs/voiced-notices.md, 「Rest and a run's fall」).
+  heard.standing.agency.at_rest(limit());
   heard.session.told(
     RESTING,
     json!({ "account": "account-a", "kind": "limit", "until": 1_900_000_000, "notice": "resting" }),
@@ -594,6 +607,7 @@ async fn the_rest_switch_off_keeps_the_rests_line_from_the_owner() {
   bmo_receiver::receiver::rows::set_notice(heard.db(), OWNER, "rest", false)
     .await
     .unwrap();
+  heard.standing.agency.at_rest(limit());
   heard.session.told(
     RESTING,
     json!({ "account": "account-a", "kind": "limit", "until": 1_900_000_000, "notice": "resting" }),

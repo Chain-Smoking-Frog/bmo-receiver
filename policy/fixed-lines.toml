@@ -6,6 +6,7 @@
 
 [sentences.ko]
 rest-begins = "사용 한도에 걸려 한동안 답할 수 없어요. 한도가 풀리면 다시 답할게요."
+rest-ends = "사용 한도가 풀렸어요. 이제 다시 답할게요."
 provider-down = "모델 제공처가 지금 응답하지 않아 답할 수 없어요. 돌아오면 다시 답할게요."
 run-broken = "{agent}의 작업이 중간에 멈췄어요. {cause}"
 chat-denied = "이 방은 이제 듣지 않아요. 여기서 하는 말은 더 남기지 않습니다."
@@ -25,6 +26,7 @@ slept = "{date} 밤 {agent}의 수면: 새로 익힌 것 {learned}개, 합친 �
 
 [sentences.en]
 rest-begins = "A usage limit has been reached, so I cannot answer for a while. I will answer again once it lifts."
+rest-ends = "The usage limit has lifted. I can answer again."
 provider-down = "The model provider is not answering right now, so I cannot answer. I will answer again once it is back."
 run-broken = "The work of {agent} stopped partway. {cause}"
 chat-denied = "This room is no longer listened to. What is said here is no longer kept."

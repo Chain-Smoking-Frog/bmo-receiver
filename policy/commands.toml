@@ -21,5 +21,7 @@ unmute = ["member:unmute", "뮤트 해제", "뮤트 풀어", "뮤트 풀어줘",
 mute = ["member:mute", "뮤트"]
 notice_restart_on = ["notice:restart:on", "재시작 알림 켬", "재시작 알림 켜"]
 notice_restart_off = ["notice:restart:off", "재시작 알림 끔", "재시작 알림 꺼"]
+notice_rest_on = ["notice:rest:on", "사용 한도 알림 켬", "사용 한도 알림 켜"]
+notice_rest_off = ["notice:rest:off", "사용 한도 알림 끔", "사용 한도 알림 꺼"]
 photos_on = ["photos:on", "이 방 사진 열람 켬", "이 방 사진 열람 켜", "사진 열람 켬", "사진 열람 켜", "사진 봐"]
 photos_off = ["photos:off", "이 방 사진 열람 끔", "이 방 사진 열람 꺼", "사진 열람 끔", "사진 열람 꺼", "사진 보지 마"]

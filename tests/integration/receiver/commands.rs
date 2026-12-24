@@ -30,6 +30,8 @@ fn a_phrase_is_read_with_the_agents_name_before_it_and_a_polite_ending_after_it(
     Some(CommandKind::Unmute)
   );
   assert_eq!(read("notice:restart:off"), Some(CommandKind::NoticeRestartOff));
+  assert_eq!(read("notice:rest:on"), Some(CommandKind::NoticeRestOn));
+  assert_eq!(read("notice:rest:off"), Some(CommandKind::NoticeRestOff));
   assert_eq!(read(&format!("{}.", last(&phrases.photos_off))), Some(CommandKind::PhotosOff));
   assert_eq!(read(&format!("{} story{}", last(&phrases.photos_on), tails[0])), None);
 }
