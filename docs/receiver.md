@@ -1399,6 +1399,11 @@ is kept.
   rooms it would have answered for are read off what the record keeps. Within the span every reader of the facts
   reads the kept answer: the room list and one room, the message page's `by`, the wake, the roads a line goes out
   on.
+- **A strict reading takes a chat service that did not answer for unread, not for one that holds nothing.** It reads
+  the same kept answers and asks no more often, but where the answer turns on a service that did not come, could not
+  be reached or is passed by, it is an error; what another service's answer settles stands. A room's members not
+  listed are unread the same way, unless the service refuses to list them. The usage limit's lines alone read so
+  (`docs/voiced-notices.md`, 「Rest and a run's fall」), since each lets something go on what it reads.
 - **A chat service asking the receiver for a room is answered off what the receiver holds,** and no chat service is
   asked afresh for that answer (`docs/api.md`, 「The chat services」): the room's record and list of providers, the
   owner's private room by its number, what each service declared and said of the room as it is kept, and a service
