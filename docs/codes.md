@@ -107,6 +107,7 @@ family. No code carries a sentence in a room's language.
 | `other-rooms-file` | 403 | `room` | a file of another room's folder |
 | `job-sends-room-file` | 403 | | a job asked to send a room's file |
 | `quiet` | 409 | `agent`, `room` | the agent's session asked a send into the room while its quiet round works there: a round no room's words opened that holds only agent-only rows, of which nothing goes into the room |
+| `new-words` | 409 | `room`, `words` | the agent's round asked a send into a room where a person said words its program has not read, `words` their lines; nothing went |
 | `speak-emotion` | 400 | `emotion`, `emotions` | `speak` named an emotion outside the set an answer is said with |
 | `speak-voiceless` | 409 | `agent` | `speak` was asked by an agent whose registration names no voice |
 | `speak-no-engine` | 409 | | `speak` was asked where no voice engine is named |

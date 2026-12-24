@@ -15,6 +15,7 @@ mod round_lock;
 mod seams;
 mod stalled;
 mod talk;
+mod unread;
 
 use super::ask::Carry;
 use super::health::{FailureOrders, RoomHealth};
@@ -174,6 +175,8 @@ pub struct Carried {
   // What the push under way took out of the conversation, until the agency answers for it; a cut-off takes it
   // from here.
   taken: Option<Taken>,
+  // What the round's sends into a room are judged by.
+  unread: unread::Unread,
   // The rows the round's own send holds in its prompt, and the session carrying the round now, as the agency
   // named its run.
   own: Vec<i64>,
@@ -201,6 +204,7 @@ impl Carried {
       open: true,
       pushing: false,
       taken: None,
+      unread: unread::Unread::default(),
       own: vec![],
       session: None,
       quiet: false,
@@ -410,8 +414,29 @@ impl State {
       .and_then(|carried| carried.taken.take());
 
     if let Some(taken) = taken {
+      if let Some(carried) = self.active.get_mut(&working).and_then(|conv| conv.carried.as_mut()) {
+        carried.unread.unwaited(&taken.messages);
+      }
+
       self.give_back(working, taken.messages, taken.instructions, taken.ids, taken.roads, taken.events);
     }
+  }
+
+  // The words waiting in every conversation of the lane, the working room's first, taken for the lane's working
+  // round, whatever their senders and rooms (docs/instruction.md, 「What came in meanwhile」).
+  fn meanwhile(&mut self, working: i64) -> Vec<Inbound> {
+    let mut rooms: Vec<i64> = self.active.keys().copied().collect();
+    let mut took = vec![];
+
+    rooms.sort_unstable_by_key(|room| (*room != working, *room));
+
+    for room in rooms {
+      if let Some(conv) = self.active.get_mut(&room) {
+        took.append(&mut conv.buffer);
+      }
+    }
+
+    took
   }
 
   // What the working room's push under way takes out of the lane's conversations: the working room's quiet
@@ -523,6 +548,8 @@ struct Inner {
   orders: Arc<dyn Orders>,
   // Rung as words or a quiet instruction come in.
   arrived: tokio::sync::Notify,
+  // Rung as a push ends, however it ends, for the sends waiting on the words it carries.
+  pushed: tokio::sync::Notify,
   // The rooms whose note waits to be renewed for a live talk, none while no renewal is due.
   renewals: Mutex<std::collections::BTreeSet<i64>>,
 }
@@ -557,6 +584,7 @@ impl Conversations {
       timings,
       state: Mutex::new(State::default()),
       arrived: tokio::sync::Notify::new(),
+      pushed: tokio::sync::Notify::new(),
       renewals: Mutex::default(),
       round: RoundLock::default(),
       queue_hold: Arc::default(),
@@ -686,6 +714,7 @@ impl Conversations {
     }
 
     drop(state);
+    self.0.pushed.notify_waiters();
 
     for chat_id in rooms {
       self.0.receiver.news().drop_queued(chat_id);
@@ -1359,57 +1388,6 @@ impl Conversations {
     if let Err(why) = self.0.receiver.filed(chat_id, message_id, via, declared).await {
       eprintln!("chat {chat_id}: the answer could not be handed to the receiver: {why}");
     }
-  }
-
-  /// The words waiting in every conversation of the lane, the working room's first, taken for the lane's working
-  /// round, whatever their senders and rooms (docs/instruction.md, 「What came in meanwhile」): every waiting word
-  /// joins the working round.
-  pub async fn meanwhile(&self, chat_id: i64) -> Vec<Inbound> {
-    let waiting: Vec<(i64, Vec<Inbound>)> = {
-      let state = self.state();
-      let mut rooms: Vec<i64> = state
-        .active
-        .iter()
-        .filter(|(_, conv)| !conv.buffer.is_empty())
-        .map(|(room, _)| *room)
-        .collect();
-
-      rooms.sort_unstable();
-
-      if let Some(at) = rooms.iter().position(|room| *room == chat_id) {
-        let working = rooms.remove(at);
-
-        rooms.insert(0, working);
-      }
-
-      rooms
-        .into_iter()
-        .filter_map(|room| state.active.get(&room).map(|conv| (room, conv.buffer.clone())))
-        .collect()
-    };
-
-    if waiting.is_empty() {
-      return vec![];
-    }
-
-    // Exactly the words looked at go, each room's by its own numbers; any that came since wait for the next look.
-    let mut state = self.state();
-    let mut took = vec![];
-
-    for (room, looked) in waiting {
-      let Some(conv) = state.active.get_mut(&room) else {
-        continue;
-      };
-      let ids: HashSet<i64> = looked.iter().map(|message| message.message_id).collect();
-      let (taken, kept): (Vec<Inbound>, Vec<Inbound>) = std::mem::take(&mut conv.buffer)
-        .into_iter()
-        .partition(|message| ids.contains(&message.message_id));
-
-      conv.buffer = kept;
-      took.extend(taken);
-    }
-
-    took
   }
 
   /// The working room's round in the live picture moved on to its own messages its round took while it works, pushed

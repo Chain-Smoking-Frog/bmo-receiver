@@ -363,6 +363,16 @@ async fn a_supervisor_is_added_removed_and_reset_on_the_routes_the_agency_serves
 }
 
 #[tokio::test]
+async fn the_unread_pushed_words_are_read_by_their_numbers() {
+  let unit = StandIn::start().await;
+  let agency = HttpAgency::new(&unit.peer("t"));
+
+  unit.answer("GET /sessions/agent-a@-7/words", 200, json!({ "run": "r-1", "unread": [41, 43] }));
+
+  assert_eq!(agency.unread("agent-a@-7").await.unwrap(), [41, 43]);
+}
+
+#[tokio::test]
 async fn words_pushed_into_a_working_send_read_each_answer_the_agency_gives() {
   let unit = StandIn::start().await;
   let agency = HttpAgency::new(&unit.peer("t"));

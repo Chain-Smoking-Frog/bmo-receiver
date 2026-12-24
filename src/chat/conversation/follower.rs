@@ -105,14 +105,15 @@ impl Follower {
 
       carried.pushing = true;
     }
-    let messages = conversations.meanwhile(chat_id).await;
     // What the push takes stands with the round until the agency answers, where a cut-off reaches it; the paragraph
-    // is built from a copy.
-    let (instructions, ids) = ({
+    // is built from a copy. The words leave their rooms under the same lock, so a send judged meanwhile finds them.
+    let (messages, instructions, ids) = {
       let mut state = conversations.state();
+      let messages = state.meanwhile(chat_id);
+      let (instructions, ids) = state.take_push(chat_id, messages.clone())?;
 
-      state.take_push(chat_id, messages.clone())
-    })?;
+      (messages, instructions, ids)
+    };
 
     // Whose the words the round was given are, whether one came in relayed from another room and whether one stands
     // under no sender at all are written into its record here, before a paragraph built from them can reach it: a
@@ -180,6 +181,8 @@ impl Follower {
         if let Some(carried) = state.active.get_mut(&chat_id).and_then(|conv| conv.carried.as_mut()) {
           carried.pushing = false;
         }
+
+        conversations.0.pushed.notify_waiters();
 
         None
       }
@@ -305,6 +308,7 @@ impl Follower {
           );
 
           carried.quiet = false;
+          carried.unread.entered(&messages, now_ms());
           carried.shown.extend(messages);
           carried.roads.extend(roads);
           carried.settling.extend(ids);
@@ -316,6 +320,7 @@ impl Follower {
 
           (Some(took), None)
         } else {
+          carried.unread.unwaited(&taken.messages);
           (None, Some(taken))
         }
       };
@@ -326,6 +331,9 @@ impl Follower {
 
       took
     };
+
+    conversations.0.pushed.notify_waiters();
+
     let Some((messages, pushed, took, ids, session)) = took else { return };
 
     if let Some(session) = session
@@ -361,9 +369,10 @@ impl Follower {
 
     state.give_back_taken(self.chat_id);
 
-    let conv = state.active.get_mut(&self.chat_id)?;
+    let carried = state.active.get_mut(&self.chat_id)?.carried.take();
 
-    conv.carried.take()
+    self.conversations.0.pushed.notify_waiters();
+    carried
   }
 
   // The round's picture, published to the room's screens where it changed (docs/receiver.md, 「The event stream」).
