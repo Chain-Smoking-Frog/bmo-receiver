@@ -15,7 +15,6 @@ use serde::{Deserialize, Serialize};
 use crate::accounts::{Concerned, concerned_rooms};
 use crate::chat::restart::notice_enabled;
 use crate::hearing::Hearer;
-use crate::receiver::wake::agents::group_room;
 use crate::receiver::{Inbound, NotReceived, NotSaid, Receiver, rows};
 use crate::room_record::setting::{ROOM, RoomSetting};
 use crate::store::{Fault, settings};
@@ -104,11 +103,11 @@ pub struct HeldRoom {
 }
 
 impl HeldRoom {
-  fn held(called: bool) -> Self {
+  fn held() -> Self {
     HeldRoom {
       stage: Stage::Held,
       voiced: false,
-      called,
+      called: false,
       unsettled: vec![],
       tries: 0,
       next_at: None,
@@ -199,21 +198,20 @@ async fn record_held(
     }
   }
 
-  // An agent a group room does not designate was called into it by name. Nobody is called into a one-to-one: one
-  // that does not designate the agent was not read as the wake took it. The telling settles that, and a room not read
-  // now.
-  let unsettled = HeldRoom {
-    unsettled: persons,
-    ..HeldRoom::held(false)
+  // An agent the room is not read to designate was called into a group by name, or was taken by a wake that could not
+  // read the room. The telling settles which, by the words held.
+  let answers = match telling::answerers(receiver, chat_id).await {
+    Ok(answerers) => answerers.holds(agent).map_err(NotReceived::from),
+    Err(why) => Err(why),
   };
-  let record = match telling::designated(receiver, chat_id).await {
-    Ok((_, designated)) if designated.iter().any(|one| one.name == agent) => HeldRoom::held(false),
-    Ok((room, _)) if group_room(room) => HeldRoom::held(true),
-    Ok(_) => unsettled,
-    Err(why) => {
-      eprintln!("chat {chat_id}: whether the room designates {agent} was not read: {why}");
-      unsettled
-    }
+
+  if let Err(why) = &answers {
+    eprintln!("chat {chat_id}: whether the room designates {agent} was not read: {why}");
+  }
+
+  let record = HeldRoom {
+    unsettled: if matches!(answers, Ok(true)) { vec![] } else { persons },
+    ..HeldRoom::held()
   };
 
   settings::held_or_set(db, &key, &record.kept()).await?;

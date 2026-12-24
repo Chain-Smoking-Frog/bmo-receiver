@@ -9,18 +9,20 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use bmo_chat_client::{ChatModeStanding, ChatVoice, ErrorCode};
+use bmo_chat_client::{ChatCapability, ChatModeStanding, ChatVoice, ErrorCode};
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::reply::{Voiceless, say_line_as};
 use bmo_receiver::chat::restart::{lift_rest_if_due, resume_backlog_since};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::hearing::Hearer;
+use bmo_receiver::listings::{Asked, Spans};
 use bmo_receiver::receiver::listening::{Standing as Held, listens};
 use bmo_receiver::receiver::speech::NotSaid;
-use bmo_receiver::receiver::wake::Waking;
-use bmo_receiver::receiver::wake::rest::{RESTING, Rests, held_since, note_held, pass};
+use bmo_receiver::receiver::wake::rest::{NOTICE, RESTING, Rests, held_since, note_held, pass};
+use bmo_receiver::receiver::wake::{Waking, agents};
 use bmo_receiver::receiver::{Context, Deployment, Inbound, Room, rows};
+use bmo_receiver::roads::Roads;
 use bmo_receiver::roads::archived::{self, archived};
 use bmo_receiver::roads::avatar;
 use bmo_receiver::roads::providers::read_only;
@@ -28,13 +30,14 @@ use receiver_codes::FixedLine;
 use receiver_policy::fixed_lines::FIXED_LINES;
 use receiver_policy::rest::REST;
 use receiver_ports::agency::{Agent, Event, Rest, RestKind};
+use receiver_ports::chat::ChatServices;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::{timings, until};
+use crate::integration::common::helpers::{member, timings, until};
 use crate::integration::common::session::{StandInSession, agent_says, no_stages};
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, owned_by, registration, unrun,
+  ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, owned_by, registration, unrun, unrun_over,
 };
 
 /// An agent that is not the default answerer, and the account of the person who owns it.
@@ -65,6 +68,9 @@ const INFRASTRUCTURE: i64 = -187;
 
 /// The private room of the person who owns the other agent, who is no administrator.
 const PERSONS: i64 = -188;
+
+/// A group room on a second chat service, where a test stands one.
+const ELSEWHERE: i64 = -189;
 
 /// Every room of the test, each held by the chat road, so a room told nothing is told nothing for its own
 /// reason and not for want of a road.
@@ -168,6 +174,24 @@ impl Spent {
 
   // The same with further chat services standing beside the one that holds the rooms.
   async fn beside(session: StandInSession, others: Vec<Arc<StandInChat>>) -> Self {
+    Self::over(session, others, Roads::new).await
+  }
+
+  // The same with every answer of a chat service asked anew, and one that does not come passed by for `silent`.
+  async fn asking_anew(others: Vec<Arc<StandInChat>>, silent: Duration) -> Self {
+    Self::over(StandInSession::new("session-a", "Here."), others, move |chats| {
+      Roads::keeping_for(chats, Duration::ZERO)
+        .waiting_within(Duration::from_millis(50))
+        .passing_by_for(silent)
+    })
+    .await
+  }
+
+  async fn over(
+    session: StandInSession,
+    others: Vec<Arc<StandInChat>>,
+    roads: impl FnOnce(ChatServices) -> Roads,
+  ) -> Self {
     let scratch = Scratch::new().await;
 
     no_stages(scratch.db()).await;
@@ -176,7 +200,8 @@ impl Spent {
 
     let chat = chatting();
     let chats = [vec![chat.clone()], others].concat();
-    let standing = unrun(scratch.db(), DataRoot::new(data.path()), chats, with_infrastructure());
+    let standing =
+      unrun_over(scratch.db(), DataRoot::new(data.path()), chats, with_infrastructure(), roads);
     let session = Arc::new(session);
 
     standing.agency.registering(vec![registration(AGENT, "Agent A", vec![AGENT], None)]);
@@ -265,6 +290,67 @@ impl Spent {
     let room = room_of(message.chat_id);
 
     self.standing.receiver.message(&message, &Context::default(), room).await.unwrap();
+  }
+
+  // A message a chat service hands over, its room as the service answers of it at that moment.
+  async fn hears_as_read(&self, message: Inbound) {
+    let receiver = &self.standing.receiver;
+    let room = receiver.roads().room_facts(message.chat_id).await.unwrap();
+
+    receiver.message(&message, &Context::default(), room).await.unwrap();
+  }
+
+  // The room naming these agents and no other.
+  async fn naming(&self, room: i64, agents: &[&str]) {
+    self
+      .scratch
+      .run(r#"DELETE FROM "room_supervisors" WHERE "chat_id" = $1"#, vec![room.into()])
+      .await;
+
+    for agent in agents {
+      self
+        .scratch
+        .run(
+          r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+          vec![room.into(), (*agent).into()],
+        )
+        .await;
+    }
+  }
+
+  // The room's members listed as these.
+  async fn lists(&self, room: i64, members: &[i64]) {
+    tokio::time::timeout(PATIENCE, async {
+      while !agents::room_members(&self.standing.receiver, room, Asked::By("the test"))
+        .await
+        .unwrap()
+        .is_some_and(|(_, listed)| listed == members)
+      {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+      }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("the members were never listed as {members:?}"));
+  }
+
+  // The lines of the limit and its lifting said in the room, as `agent|code`, in the order said.
+  async fn lines_in(&self, room: i64) -> Vec<String> {
+    let room = format!("{room}|");
+
+    self
+      .lines()
+      .await
+      .iter()
+      .filter_map(|line| line.strip_prefix(&room).map(str::to_owned))
+      .collect()
+  }
+
+  // The limit lifted from `now` on, its lifting due eleven minutes later: that moment.
+  async fn lifts(&self, now: i64) -> i64 {
+    self.opens();
+    self.pass(now).await;
+
+    now + 10 * MINUTE
   }
 
   // Every room and agent recorded as kept from answering, as `room:agent=record`.
@@ -2139,4 +2225,311 @@ async fn a_round_the_limit_cut_after_it_spoke_records_no_room() {
 
   assert_eq!(spent.chat.sent().len(), 1, "the round answered in the room");
   assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
+// The receiver's own wake over the rooms, each answer of a chat service asked anew: the limit published, the person's
+// private room listened to, and the group naming nobody.
+async fn spent_asking_anew(silent: Duration) -> Spent {
+  let mut spent = Spent::asking_anew(vec![], silent).await;
+
+  spent.waking().await;
+  spent.naming(GROUP, &[]).await;
+  avatar::set(spent.scratch.db(), PERSONS, true, 0).await.unwrap();
+  rows::allow_chat(spent.scratch.db(), PERSONS).await.unwrap();
+  spent.standing.web.linking(OTHERS_ACCOUNT, OTHERS_ACCOUNT.to_string());
+  spent.spends().await;
+
+  spent
+}
+
+// Words of the person who owns the other agent.
+fn persons_words(chat_id: i64, text: &str) -> Inbound {
+  Inbound {
+    sender_id: Some(OTHERS_ACCOUNT),
+    ..said(chat_id, 1, text)
+  }
+}
+
+// A one-to-one whose service did not answer as a person spoke there is no group: its agent answers it by the room's own
+// answer and by no call, so once another answers it, it tells no lifting there.
+#[tokio::test]
+async fn words_heard_while_the_service_is_silent_leave_a_private_room_private() {
+  for (text, named) in [("agent-b, are you there", false), ("are you there", true)] {
+    let spent = spent_asking_anew(Duration::ZERO).await;
+
+    if named {
+      spent.naming(PERSONS, &[OTHER]).await;
+    }
+
+    spent.chat.hush();
+    spent.hears_as_read(persons_words(PERSONS, text)).await;
+    assert_eq!(
+      spent.unanswered().await,
+      [format!(r#"{PERSONS}:{OTHER}={{"stage":"held","tries":0,"unsettled":[1]}}"#)],
+      "{text}"
+    );
+
+    spent.chat.unhush();
+    spent.pass(NOW).await;
+    assert_eq!(spent.lines_in(PERSONS).await, [format!("{OTHER}|rest-begins")], "{text}");
+
+    spent.naming(PERSONS, &[AGENT]).await;
+
+    let lifted = spent.lifts(NOW + MINUTE).await;
+
+    spent.pass(lifted).await;
+    assert_eq!(spent.lines_in(PERSONS).await, [format!("{OTHER}|rest-begins")], "{text}");
+    assert_eq!(spent.unanswered().await, Vec::<String>::new(), "{text}");
+  }
+}
+
+// Words heard while a service that did not answer is passed by are judged as those heard while it is silent.
+#[tokio::test]
+async fn words_heard_while_the_service_is_passed_by_leave_a_private_room_private() {
+  let spent = spent_asking_anew(Duration::from_secs(600)).await;
+
+  spent.chat.hush();
+  spent.standing.receiver.roads().room_facts(PERSONS).await.unwrap();
+  spent.chat.unhush();
+  spent.hears_as_read(persons_words(PERSONS, "agent-b, are you there")).await;
+
+  assert_eq!(
+    spent.unanswered().await,
+    [format!(r#"{PERSONS}:{OTHER}={{"stage":"held","tries":0,"unsettled":[1]}}"#)]
+  );
+}
+
+// In a group whose service did not answer as the words came, the agent they called tells both lines, and one they
+// did not call and the room does not name tells neither.
+#[tokio::test]
+async fn words_heard_while_the_service_is_silent_are_told_in_a_group_by_the_agent_they_called() {
+  for (text, agent, told) in [
+    ("agent-b, are you there", OTHER, vec!["agent-b|rest-begins", "agent-b|rest-ends"]),
+    ("agent-a, are you there", AGENT, vec![]),
+  ] {
+    let spent = spent_asking_anew(Duration::ZERO).await;
+
+    spent.chat.hush();
+    spent.hears_as_read(persons_words(GROUP, text)).await;
+    assert!(
+      spent.unanswered().await[0].starts_with(&format!("{GROUP}:{agent}=")),
+      "{:?}",
+      spent.unanswered().await
+    );
+
+    spent.chat.unhush();
+    spent.pass(NOW).await;
+
+    let lifted = spent.lifts(NOW + MINUTE).await;
+
+    spent.pass(lifted).await;
+    assert_eq!(spent.lines_in(GROUP).await, told, "{text}");
+  }
+}
+
+// An agent standing in a group by its account alone, whose members the service did not list as the words were held,
+// is not taken for one called there: once it left, it tells no lifting.
+#[tokio::test]
+async fn an_agent_whose_standing_in_a_group_was_not_read_is_not_taken_for_called() {
+  const ACCOUNT: i64 = 7_001;
+
+  let mut spent = Spent::asking_anew(vec![], Duration::ZERO).await;
+  let mut accounted = owned_by(other(), OTHERS_ACCOUNT);
+  let span = Duration::from_millis(1);
+
+  spent.standing.receiver = spent.standing.receiver.clone().keeping_listings_for(Spans {
+    members: span,
+    pages: span,
+    ask: Duration::from_secs(5),
+    wait: Duration::from_secs(5),
+    first: Duration::from_secs(5),
+    failed: span,
+    stale: Duration::from_secs(600),
+  });
+  accounted
+    .row
+    .insert("accounts".to_owned(), json!([{ "service": "road-a", "number": ACCOUNT.to_string() }]));
+  spent.with_the_other_agent(accounted).await;
+  spent.naming(GROUP, &[]).await;
+  spent.chat.cans.lock().unwrap().insert(ChatCapability::MemberList);
+  spent.chat.denying_members(503, ErrorCode::NotReady, "The stand-in is not ready.");
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  note_held(&spent.standing.receiver, OTHER, GROUP, &[said(GROUP, 1, "agent-b, are you there")]).await;
+  assert_eq!(
+    spent.unanswered().await,
+    [format!(r#"{GROUP}:{OTHER}={{"stage":"held","tries":0,"unsettled":[1]}}"#)]
+  );
+
+  spent.chat.relisting(GROUP, vec![member(ACCOUNT, "Agent B")]);
+  spent.chat.listing_members_again();
+  spent.lists(GROUP, &[ACCOUNT]).await;
+  spent.pass(NOW).await;
+  assert_eq!(spent.lines_in(GROUP).await, [format!("{OTHER}|rest-begins")]);
+
+  spent.chat.relisting(GROUP, vec![]);
+  spent.lists(GROUP, &[]).await;
+
+  let lifted = spent.lifts(NOW + MINUTE).await;
+
+  spent.pass(lifted).await;
+  assert_eq!(spent.lines_in(GROUP).await, [format!("{OTHER}|rest-begins")]);
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
+// The person's private room told of the limit by the other agent, its lifting due at the moment answered.
+async fn lifting_in_a_private_room() -> (Spent, i64) {
+  let spent = spent_asking_anew(Duration::ZERO).await;
+
+  spent.hears_as_read(persons_words(PERSONS, "are you there")).await;
+  spent.pass(NOW).await;
+  assert_eq!(spent.lines_in(PERSONS).await, [format!("{OTHER}|rest-begins")]);
+
+  let lifted = spent.lifts(NOW + MINUTE).await;
+
+  (spent, lifted)
+}
+
+// A service that does not answer as the limit lifts leaves the room its record, and the lifting is told once when it
+// answers again.
+#[tokio::test]
+async fn a_private_rooms_lifting_waits_while_its_service_is_silent() {
+  let (spent, lifted) = lifting_in_a_private_room().await;
+
+  spent.chat.hush();
+  spent.pass(lifted).await;
+  spent.pass(lifted + MINUTE).await;
+  assert_eq!(
+    spent
+      .unanswered()
+      .await
+      .iter()
+      .filter(|record| record.starts_with(&PERSONS.to_string()))
+      .count(),
+    1,
+    "{:?}",
+    spent.unanswered().await
+  );
+
+  spent.chat.unhush();
+  spent.pass(lifted + 3 * MINUTE).await;
+  spent.pass(lifted + 4 * MINUTE).await;
+
+  assert_eq!(
+    spent.lines_in(PERSONS).await,
+    [format!("{OTHER}|rest-begins"), format!("{OTHER}|rest-ends")]
+  );
+}
+
+// What the service answered, and what the record alone says of a room whose service is silent, ends the waiting.
+#[tokio::test]
+async fn a_private_rooms_lifting_ends_where_the_room_is_known_to_hear_none() {
+  let still_held = async |spent: &Spent| {
+    spent.unanswered().await.iter().any(|record| record.starts_with(&PERSONS.to_string()))
+  };
+
+  for case in ["left", "read-only", "archived", "switched-off", "unregistered"] {
+    let (spent, lifted) = lifting_in_a_private_room().await;
+    let db = spent.scratch.db();
+
+    match case {
+      "left" => spent.chat.leaving(PERSONS),
+      "read-only" => {
+        spent.chat.moding(ChatVoice::HumanAvatar, ChatModeStanding::Inactive);
+        spent.chat.moding(ChatVoice::HumanReader, ChatModeStanding::Active);
+        spent.standing.receiver.roads().declaration_now("road-a").await.unwrap();
+      }
+      "archived" => archived::set(db, PERSONS, "owner", true, 1).await.unwrap(),
+      "switched-off" => rows::set_notice(db, PERSONS, NOTICE, false).await.unwrap(),
+      _ => {
+        spent
+          .standing
+          .agency
+          .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
+      }
+    }
+
+    if !matches!(case, "left" | "read-only") {
+      spent.chat.hush();
+    }
+
+    spent.pass(lifted).await;
+    assert!(!still_held(&spent).await, "{case}: {:?}", spent.unanswered().await);
+    assert_eq!(spent.lines_in(PERSONS).await, [format!("{OTHER}|rest-begins")], "{case}");
+  }
+}
+
+// A group on a chat service of its own, beside the service that holds the administrator's private room, which the
+// record keeps for nobody yet.
+async fn spent_on_two_services() -> (Spent, Arc<StandInChat>) {
+  let other = Arc::new(StandInChat::new("road-b").holding(&[ELSEWHERE]));
+  let mut spent = Spent::asking_anew(vec![other.clone()], Duration::ZERO).await;
+
+  spent.waking().await;
+  spent.scratch.run(r#"DELETE FROM "private_rooms""#, vec![]).await;
+  rows::allow_chat(spent.scratch.db(), ELSEWHERE).await.unwrap();
+  spent.naming(ELSEWHERE, &[AGENT]).await;
+  spent.spends().await;
+
+  (spent, other)
+}
+
+// An administrator whose chat service is silent keeps the limit from no room that is surely not his: his own waits,
+// and hears the lifting in the agent's own voice as every administrator's does.
+#[tokio::test]
+async fn an_administrators_silent_service_keeps_the_limit_from_no_other_room() {
+  let (spent, _other) = spent_on_two_services().await;
+
+  spent.hears(said(ADMINISTRATOR, 1, "are you there")).await;
+  spent
+    .hears(Inbound {
+      via: "road-b".into(),
+      ..said(ELSEWHERE, 1, "agent-a, are you there")
+    })
+    .await;
+  spent.scratch.run(r#"DELETE FROM "private_rooms""#, vec![]).await;
+  spent.chat.hush();
+  spent.chat.hush_private_rooms(true);
+  spent.pass(NOW).await;
+  assert_eq!(spent.lines().await, [format!("{ELSEWHERE}|{AGENT}|rest-begins")]);
+
+  spent.chat.unhush();
+  spent.chat.hush_private_rooms(false);
+  spent.pass(NOW + MINUTE).await;
+  assert_eq!(spent.lines_in(ADMINISTRATOR).await, [format!("{AGENT}|rest-begins")]);
+
+  let lifted = spent.lifts(NOW + 2 * MINUTE).await;
+
+  spent.pass(lifted).await;
+  assert_eq!(spent.notices().await, [format!("{ADMINISTRATOR}|{AGENT}|rest-lifted:{AGENT}")]);
+  assert_eq!(spent.lines_in(ADMINISTRATOR).await, [format!("{AGENT}|rest-begins")]);
+}
+
+// An administrator whose room is not read for twenty hours is asked for at the growing waits, and one record stands
+// for each room and agent.
+#[tokio::test]
+async fn an_administrators_silent_service_is_asked_at_growing_waits() {
+  let (spent, _other) = spent_on_two_services().await;
+  let asked = || spent.chat.private_rooms_asked.load(Ordering::SeqCst);
+  let mut asked_at = vec![];
+
+  spent.hears(said(ADMINISTRATOR, 1, "are you there")).await;
+  spent.scratch.run(r#"DELETE FROM "private_rooms""#, vec![]).await;
+  spent.chat.hush();
+  spent.chat.hush_private_rooms(true);
+
+  for minute in 0..20 * 60 {
+    let before = asked();
+
+    spent.pass(NOW + minute * MINUTE).await;
+
+    if asked() > before {
+      asked_at.push(minute);
+    }
+  }
+
+  let expected: Vec<i64> = [0, 1, 3, 7].into_iter().chain((15..20 * 60).step_by(16)).collect();
+
+  assert_eq!(asked_at, expected);
+  assert_eq!(spent.unanswered().await, [held(ADMINISTRATOR, AGENT)]);
 }

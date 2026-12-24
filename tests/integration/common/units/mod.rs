@@ -173,6 +173,18 @@ pub fn unrun(
   chats: Vec<Arc<StandInChat>>,
   given: Deployment,
 ) -> Standing {
+  unrun_over(db, data_root, chats, given, Roads::new)
+}
+
+/// The same standing over the roads `roads` makes of the chat services, for a test of how long an answer of theirs
+/// is kept or waited for.
+pub fn unrun_over(
+  db: &DatabaseConnection,
+  data_root: DataRoot,
+  chats: Vec<Arc<StandInChat>>,
+  given: Deployment,
+  roads: impl FnOnce(ChatServices) -> Roads,
+) -> Standing {
   let heard = Arc::new(Heard::default());
   let waking = Arc::new(WakeStandIn::default());
   let gate = Arc::new(StandInGate::default());
@@ -188,7 +200,7 @@ pub fn unrun(
   let followers = Arc::new(StandInFollowers::default());
   let services = ChatServices::of(chats.into_iter().map(|chat| (chat.key.clone(), chat as Arc<dyn Chat>)));
   let units = Units {
-    roads: Roads::new(services),
+    roads: roads(services),
     agency: agency.clone(),
     gate: gate.clone(),
     job: job.clone(),

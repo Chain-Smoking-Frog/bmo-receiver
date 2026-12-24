@@ -6,7 +6,8 @@
 //! said, so neither a restart nor a send that broke says a line twice. Each send writes what it came to as it ends,
 //! however late, and no line goes out while an earlier one of the agent is on its way to the room.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -19,6 +20,7 @@ use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
 use super::{HELD_ROOM, HeldRoom, LIMIT, Limit, NOTICE, Stage, ahead, rest, road_answers};
+use crate::accounts::{self, Privacy};
 use crate::chat::notices::{Voiced, queue_notice_as};
 use crate::chat::reply::say_line_as;
 use crate::chat::restart::{kick, notice_enabled};
@@ -42,8 +44,26 @@ pub struct RestTelling {
   unread: Mutex<HashMap<Asking, Unread>>,
 }
 
-// What is asked before a line: a room, of the agent that owes it one, or of who answers it.
-type Asking = (i64, Option<String>);
+// What is asked before a line.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Asking {
+  // A room, of the agent that owes it a line.
+  Line(i64, String),
+  // Who answers a room.
+  Answerers(i64),
+  // Which room is the private one of an administrator, by account.
+  PrivateRoom(i64),
+}
+
+impl fmt::Display for Asking {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match self {
+      Self::Line(chat_id, agent) => write!(f, "chat {chat_id}: the rest's line of {agent}"),
+      Self::Answerers(chat_id) => write!(f, "chat {chat_id}: the rest's line of whoever answers it"),
+      Self::PrivateRoom(account) => write!(f, "the rest's line in the private room of account {account}"),
+    }
+  }
+}
 
 // How often in a row it could not be read, and before when it is not asked again, in epoch milliseconds.
 struct Unread {
@@ -98,7 +118,6 @@ impl RestTelling {
     &self,
     asking: Asking,
     now: i64,
-    what: &str,
     reading: impl Future<Output = Result<T, NotReceived>>,
   ) -> Option<T> {
     if self.unread().get(&asking).is_some_and(|unread| unread.next_at > now) {
@@ -117,9 +136,7 @@ impl RestTelling {
     let times = held.get(&asking).map_or(0, |unread| unread.times);
 
     if times == 0 {
-      let of = asking.1.as_deref().map(|agent| format!(" of {agent}")).unwrap_or_default();
-
-      eprintln!("chat {}: {what}{of} waits, asked again at growing spans: {why}", asking.0);
+      eprintln!("{asking} waits, asked again at growing spans: {why}");
     }
 
     let wait = REST.say_again_seconds << times.min(REST.say_tries - 2);
@@ -211,6 +228,10 @@ struct Told {
 }
 
 impl Told {
+  fn asking(&self) -> Asking {
+    Asking::Line(self.chat_id, self.agent.clone())
+  }
+
   fn key(&self) -> String {
     HELD_ROOM.key(self.chat_id, &[&self.agent])
   }
@@ -223,21 +244,27 @@ impl Told {
     settings::forget(receiver.db(), &self.key()).await
   }
 
-  // Whether the rest's line is kept from the room: an administrator's private room where it is locked or only
-  // read, and any other where nothing wakes an agent or which is the infrastructure room.
+  // Whether the rest's line is kept from the room: one that is locked or switched off, an administrator's private
+  // room that is only read, and any other where nothing wakes an agent or which is the infrastructure room. An
+  // error where that turns on a chat service that did not answer.
   async fn kept_from(&self, receiver: &Receiver) -> Result<bool, NotReceived> {
     let (db, chat_id) = (receiver.db(), self.chat_id);
+    let infrastructure = !self.record.voiced && Some(chat_id) == receiver.deployment().infra_room;
 
-    if self.record.voiced {
-      return Ok(
-        archived::archived(db, chat_id).await?.is_some()
-          || providers::read_only(db, receiver.roads(), chat_id).await?,
-      );
+    if infrastructure
+      || archived::archived(db, chat_id).await?.is_some()
+      || !notice_enabled(db, chat_id, NOTICE).await
+    {
+      return Ok(true);
     }
 
-    Ok(
-      Some(chat_id) == receiver.deployment().infra_room || wakes_nobody(receiver, chat_id).await?.is_some(),
-    )
+    let strict = receiver.strictly();
+
+    if self.record.voiced {
+      return Ok(providers::read_only(db, strict.roads(), chat_id).await?);
+    }
+
+    Ok(wakes_nobody(&strict, chat_id).await?.is_some())
   }
 
   // The record with whether the agent answers the room settled, where it was not as the words were held; none where it
@@ -247,12 +274,16 @@ impl Told {
       return Ok(Some(self.clone()));
     }
 
-    let (room, designated) = designated(receiver, self.chat_id).await?;
+    let answerers = answerers(receiver, self.chat_id).await?;
     let mut called = false;
 
-    if !designated.iter().any(|one| one.name == self.agent) {
+    if !answerers.holds(&self.agent)? {
+      let Answerers {
+        room, designated, ..
+      } = &answerers;
+
       for message in &self.record.unsettled {
-        called = calls(receiver, &self.agent, (self.chat_id, *message), room, &designated).await?;
+        called = calls(receiver, &self.agent, (self.chat_id, *message), *room, designated).await?;
 
         if called {
           break;
@@ -260,7 +291,7 @@ impl Told {
       }
 
       if !called {
-        self.hand_over(receiver, room, &designated).await?;
+        self.hand_over(receiver, &answerers).await?;
 
         return Ok(None);
       }
@@ -276,17 +307,15 @@ impl Told {
     }))
   }
 
-  async fn hand_over(
-    &self,
-    receiver: &Receiver,
-    room: Room,
-    designated: &[Designated],
-  ) -> Result<(), Fault> {
-    if room.one_to_one() {
-      for one in designated {
+  // The record gone, each agent that does answer a one-to-one owing the line in its place.
+  async fn hand_over(&self, receiver: &Receiver, answerers: &Answerers) -> Result<(), NotReceived> {
+    if answerers.room.one_to_one() {
+      answerers.all_read()?;
+
+      for one in &answerers.designated {
         let key = HELD_ROOM.key(self.chat_id, &[&one.name]);
 
-        settings::held_or_set(receiver.db(), &key, &HeldRoom::held(false).kept()).await?;
+        settings::held_or_set(receiver.db(), &key, &HeldRoom::held().kept()).await?;
       }
 
       receiver.rest_telling().notify_one();
@@ -294,20 +323,21 @@ impl Told {
 
     // One that took more words since it was read is judged by them at the next pass.
     match &self.stored {
-      Some(stored) => settings::forget_as(receiver.db(), &self.key(), stored).await,
+      Some(stored) => Ok(settings::forget_as(receiver.db(), &self.key(), stored).await?),
       None => Ok(()),
     }
   }
 
   // Whether the agent still answers in the room: one the room designates, or one a person called into it by name
-  // and the agency still registers and binds to no other room, whose account has not left.
+  // and the agency still registers and binds to no other room, whose account has not left. An error where that could
+  // not be read.
   async fn answers(&self, receiver: &Receiver) -> Result<bool, NotReceived> {
     let stands = if self.record.called {
       agents::registered(receiver, &self.agent)
         .await?
         .is_some_and(|agent| agent.may_stand_in(self.chat_id))
     } else {
-      designated(receiver, self.chat_id).await?.1.iter().any(|one| one.name == self.agent)
+      answerers(receiver, self.chat_id).await?.holds(&self.agent)?
     };
 
     Ok(stands && agents::account_stands(receiver, &self.agent).await)
@@ -434,16 +464,45 @@ impl Told {
   }
 }
 
-// A room and the agents that answer it; an error where whose private room it is decides and cannot be read, so no
-// record goes for a read that failed.
-pub(super) async fn designated(
-  receiver: &Receiver,
-  chat_id: i64,
-) -> Result<(Room, Vec<Designated>), NotReceived> {
-  let room = receiver.roads().room_facts(chat_id).await?;
-  let (agents, _) = agents::room_designated_if_read(receiver, chat_id, room, Asked::Send).await?;
+// Who answers a room, as far as its chat service said.
+pub(super) struct Answerers {
+  room: Room,
+  designated: Vec<Designated>,
+  // The agents of which it was not read whether they answer the room, by name.
+  unread: Vec<String>,
+}
 
-  Ok((room, agents))
+impl Answerers {
+  // Whether the agent is one of them; an error where that was not read.
+  pub(super) fn holds(&self, agent: &str) -> Result<bool, String> {
+    if self.unread.iter().any(|name| name == agent) {
+      return Err(format!("whether {agent} stands in the room was not read"));
+    }
+
+    Ok(self.designated.iter().any(|one| one.name == agent))
+  }
+
+  // An error where one more may answer the room.
+  fn all_read(&self) -> Result<(), String> {
+    match self.unread.as_slice() {
+      [] => Ok(()),
+      unread => Err(format!("whether {} stand in the room was not read", unread.join(", "))),
+    }
+  }
+}
+
+// Who answers a room; an error where what decides it could not be read, a chat service that did not answer among it,
+// so no record goes for a read that failed.
+pub(super) async fn answerers(receiver: &Receiver, chat_id: i64) -> Result<Answerers, NotReceived> {
+  let strict = receiver.strictly();
+  let room = strict.roads().room_facts(chat_id).await?;
+  let (designated, unread) = agents::room_designated_if_read(&strict, chat_id, room, Asked::Send).await?;
+
+  Ok(Answerers {
+    room,
+    designated,
+    unread,
+  })
 }
 
 async fn records(receiver: &Receiver) -> Result<Vec<Told>, Fault> {
@@ -470,47 +529,99 @@ async fn records(receiver: &Receiver) -> Result<Vec<Told>, Fault> {
   Ok(records)
 }
 
+// The private rooms of the platform administrators, and the accounts of those whose room could not be read.
+#[derive(Default)]
+struct Administrators {
+  rooms: BTreeSet<i64>,
+  unread: BTreeSet<i64>,
+}
+
+impl Administrators {
+  // Each found on its own, so one whose chat service does not answer keeps no other waiting; an error where who they
+  // are could not be read.
+  async fn read(receiver: &Receiver, now: i64) -> Result<Self, NotReceived> {
+    let strict = &receiver.strictly();
+    let accounts: BTreeSet<i64> = crate::relations::platform_admins(receiver).await?.into_iter().collect();
+    let found = join_all(accounts.into_iter().map(|account| async move {
+      let reading = async { Ok(accounts::private_room_found(strict, account).await?) };
+
+      (account, receiver.rest_telling().read(Asking::PrivateRoom(account), now, reading).await)
+    }))
+    .await;
+    let mut administrators = Self::default();
+
+    for (account, room) in found {
+      match room {
+        Some(room) => administrators.rooms.extend(room),
+        None => {
+          administrators.unread.insert(account);
+        }
+      }
+    }
+
+    Ok(administrators)
+  }
+
+  // Whether the room may be the private one of an administrator whose room could not be read.
+  async fn may_hold(&self, receiver: &Receiver, chat_id: i64) -> Result<bool, NotReceived> {
+    if self.unread.is_empty() || self.rooms.contains(&chat_id) {
+      return Ok(false);
+    }
+
+    Ok(match accounts::privacy(&receiver.strictly(), chat_id).await? {
+      Privacy::Of(account) => self.unread.contains(&account),
+      Privacy::Sealed => true,
+      Privacy::Shared => false,
+    })
+  }
+}
+
 // The limit told by every agent it silences, each room on its own so none waits for another's send. Where the
 // administrators cannot be read nobody is told this time, since how a room hears the lifting depends on whether it
-// is one of theirs.
+// is one of theirs; where one's room cannot be, only the rooms that may be it wait.
 async fn begun(
   receiver: &Receiver,
   now: i64,
   line: &FixedLine,
   records: Vec<Told>,
 ) -> Result<(), NotReceived> {
-  let administrators = receiver.read_administrators_private_rooms().await?;
+  let administrators = Administrators::read(receiver, now).await?;
   let mut told: BTreeMap<(i64, String), Told> =
     records.into_iter().map(|told| ((told.chat_id, told.agent.clone()), told)).collect();
+  let answered = join_all(administrators.rooms.iter().map(|&chat_id| async move {
+    let reading = answerers(receiver, chat_id);
 
-  for chat_id in &administrators {
-    let telling = receiver.rest_telling();
-    let reading = designated(receiver, *chat_id);
-    let Some((_, agents)) = telling.read((*chat_id, None), now, Saying::Limit.named(), reading).await
-    else {
-      continue;
-    };
+    (chat_id, receiver.rest_telling().read(Asking::Answerers(chat_id), now, reading).await)
+  }))
+  .await;
 
-    for agent in agents.into_iter().map(|agent| agent.name) {
-      told.entry((*chat_id, agent.clone())).or_insert_with(|| Told {
-        chat_id: *chat_id,
-        agent,
-        record: HeldRoom::held(false),
+  for (chat_id, answerers) in answered {
+    for agent in answerers.into_iter().flat_map(|answerers| answerers.designated) {
+      told.entry((chat_id, agent.name.clone())).or_insert_with(|| Told {
+        chat_id,
+        agent: agent.name,
+        record: HeldRoom::held(),
         stored: None,
       });
     }
   }
 
+  let administrators = &administrators;
   let telling = told.into_values().map(|mut told| {
     if told.record.stage == Stage::Held {
-      told.record.voiced = administrators.contains(&told.chat_id);
+      told.record.voiced = administrators.rooms.contains(&told.chat_id);
     }
 
     async move {
-      let asking = (told.chat_id, Some(told.agent.clone()));
-      let telling = tell_begun(receiver, now, line, &told);
+      let telling = async {
+        if told.record.stage == Stage::Held && administrators.may_hold(receiver, told.chat_id).await? {
+          return Ok(());
+        }
 
-      receiver.rest_telling().read(asking, now, Saying::Limit.named(), telling).await;
+        tell_begun(receiver, now, line, &told).await
+      };
+
+      receiver.rest_telling().read(told.asking(), now, telling).await;
     }
   });
 
@@ -532,10 +643,7 @@ async fn tell_begun(
     Stage::Held => {}
   }
 
-  if !told.due(now)
-    || told.kept_from(receiver).await?
-    || !notice_enabled(receiver.db(), told.chat_id, NOTICE).await
-  {
+  if !told.due(now) || told.kept_from(receiver).await? {
     return Ok(());
   }
 
@@ -605,10 +713,7 @@ async fn opened(
   }
 
   join_all(told.iter().map(|told| async move {
-    let asking = (told.chat_id, Some(told.agent.clone()));
-    let telling = tell_lifted(receiver, now, told);
-
-    receiver.rest_telling().read(asking, now, Saying::Lifting.named(), telling).await;
+    receiver.rest_telling().read(told.asking(), now, tell_lifted(receiver, now, told)).await;
   }))
   .await;
 
@@ -620,18 +725,13 @@ async fn tell_lifted(receiver: &Receiver, now: i64, told: &Told) -> Result<(), N
     return Ok(());
   }
 
-  if told.kept_from(receiver).await? || !notice_enabled(receiver.db(), told.chat_id, NOTICE).await {
+  // An agent that is gone altogether leaves nothing to wait for, whatever its room's chat service answers.
+  if agents::registered(receiver, &told.agent).await?.is_none() || told.kept_from(receiver).await? {
     return Ok(told.forget(receiver).await?);
   }
 
-  // The instruction pass lets go of a voiced notice whose agent answers the room no more, so there only an agent that
-  // is gone altogether is looked for.
-  let stands = match told.record.voiced {
-    true => agents::registered(receiver, &told.agent).await?.is_some(),
-    false => told.answers(receiver).await?,
-  };
-
-  if !stands {
+  // The instruction pass lets go of a voiced notice whose agent answers the room no more.
+  if !told.record.voiced && !told.answers(receiver).await? {
     return Ok(told.forget(receiver).await?);
   }
 

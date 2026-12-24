@@ -78,6 +78,8 @@ pub struct StandInChat {
   pub listed: Mutex<BTreeMap<i64, Vec<ChatMember>>>,
   /// Whether it went quiet after it was built, as a road that stops answering does while its service runs.
   pub hushed: std::sync::atomic::AtomicBool,
+  /// The rooms of its own it no longer holds, as one its account was put out of.
+  pub left: Mutex<BTreeSet<i64>>,
   /// Whether it takes, from a test's word on and until its next, the question of what it declares, and of whose
   /// one-to-one a room of its own is, and never answers it.
   pub declaration_hushed: std::sync::atomic::AtomicBool,
@@ -191,6 +193,11 @@ impl StandInChat {
   /// From now on it answers every question of a room, and every listing, again.
   pub fn unhush(&self) {
     self.hushed.store(false, Ordering::SeqCst);
+  }
+
+  /// From now on it answers that it does not hold the room.
+  pub fn leaving(&self, room: i64) {
+    self.left.lock().unwrap().insert(room);
   }
 
   /// Whether, from now on, it takes the question of what it declares and answers it not.
@@ -781,7 +788,7 @@ impl Chat for StandInChat {
       return refused;
     }
 
-    let owns = self.owns.contains(&chat_id);
+    let owns = self.owns.contains(&chat_id) && !self.left.lock().unwrap().contains(&chat_id);
     let identity = self.identity_of(chat_id);
     let private_to = self.private.get(&chat_id).copied();
     let title = self.titles.get(&chat_id).cloned();

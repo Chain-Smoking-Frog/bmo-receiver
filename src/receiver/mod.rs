@@ -1272,22 +1272,6 @@ impl Receiver {
     rooms
   }
 
-  /// The same rooms, or why they could not be read: for a reader that must not take administrators it could not read
-  /// for having no room.
-  pub async fn read_administrators_private_rooms(&self) -> Result<Vec<i64>, String> {
-    let mut rooms = Vec::new();
-
-    for account in crate::relations::platform_admins(self).await? {
-      if let Some(room) = crate::accounts::private_room_found(self, account).await?
-        && !rooms.contains(&room)
-      {
-        rooms.push(room);
-      }
-    }
-
-    Ok(rooms)
-  }
-
   /// The name the owner goes by in a room: the one the room's own service last showed him by there, never one
   /// his console rows carry; else his registered name, the user the account model links his number to; and his
   /// number where neither stands (docs/unified-bmo.md, 「The cases」).
