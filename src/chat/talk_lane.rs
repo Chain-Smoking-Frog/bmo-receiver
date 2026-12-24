@@ -581,19 +581,25 @@ pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64, spe
 
 /// The lines `lines`, said aloud and not heard before the words of message `message`, taken back: they leave the
 /// room, their speech is stopped and the talk's session is told.
-pub async fn withdraw(receiver: &Receiver, talk: &live::Talk, lines: &[i64], message: i64, words: &str) {
+pub async fn withdraw(
+  receiver: &Receiver,
+  talk: &live::Talk,
+  lines: &[i64],
+  message: i64,
+  words: &str,
+) -> Vec<i64> {
   let room = talk.room;
   let taken_back = match crate::receiver::platform::deleted(receiver.db(), room, lines).await {
     Ok(taken_back) => taken_back,
     Err(why) => {
       eprintln!("chat {room}: an answer newer words outdated was not taken back: {}", why.detail);
 
-      return;
+      return Vec::new();
     }
   };
 
   if taken_back.is_empty() {
-    return;
+    return taken_back;
   }
 
   for line in &taken_back {
@@ -608,7 +614,7 @@ pub async fn withdraw(receiver: &Receiver, talk: &live::Talk, lines: &[i64], mes
 
   let lane = Lane::live(&talk.supervisor, room).key();
   let Some(conversations) = receiver.runner().and_then(|runner| runner.lane(&lane)) else {
-    return;
+    return taken_back;
   };
   let named: Vec<String> = taken_back.iter().map(i64::to_string).collect();
   let told = fill_marks(
@@ -617,6 +623,8 @@ pub async fn withdraw(receiver: &Receiver, talk: &live::Talk, lines: &[i64], mes
   );
 
   conversations.instruct_now(room, told).await;
+
+  taken_back
 }
 
 /// Nobody has spoken since the part `message`, told with more to come: the talk's session is told to answer it,

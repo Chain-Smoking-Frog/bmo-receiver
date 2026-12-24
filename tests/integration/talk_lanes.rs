@@ -1270,6 +1270,10 @@ async fn a_full_talk_session_is_started_again_before_its_next_send() {
 impl Talking {
   // A part as the hearing told it, posted `lag` milliseconds after, and the message it was kept as.
   async fn says(&self, heard: Value, lag: u64) -> i64 {
+    self.answered_to(heard, lag).await["messageId"].as_i64().expect("a kept part")
+  }
+
+  async fn answered_to(&self, heard: Value, lag: u64) -> Value {
     let part = |name: &str, value: &str| {
       format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
     };
@@ -1291,9 +1295,7 @@ impl Talking {
 
     let bytes = axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
 
-    serde_json::from_slice::<Value>(&bytes).unwrap()["messageId"]
-      .as_i64()
-      .expect("a kept part")
+    serde_json::from_slice::<Value>(&bytes).unwrap()
   }
 
   // A part its speaker did not sound finished with.
@@ -1548,7 +1550,9 @@ async fn an_answer_newer_words_reach_before_it_sounds_is_taken_back_and_the_talk
   talk.heard("Dog").await;
   assert!(!rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
 
-  talk.part(1, "no wait").await;
+  let heard = json!({ "type": "part", "id": 1, "text": "no wait", "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null });
+
+  assert_eq!(talk.answered_to(heard, 0).await["withdrawn"], json!([{ "messageId": line }]));
   assert!(rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
   talk.reaches("was not heard").await;
   assert_eq!(talk.handed("was not heard"), [LIVE]);

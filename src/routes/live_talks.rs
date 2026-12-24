@@ -263,8 +263,8 @@ fn written<T: serde::de::DeserializeOwned>(field: &str, text: &str) -> Result<T,
 }
 
 /// `POST /rooms/{roomId}/live-parts`: a form of `talk`, `part`, `passing?`, `cut?` and the part's sound, answered
-/// with `messageId` once the part is in the room and handed to its agents, and with `speaker`, the name of the
-/// voice recognised, or `unknown`, the number of an unrecognised one.
+/// with `messageId` once the part is in the room and handed to its agents, with `speaker`, the name of the
+/// voice recognised, or `unknown`, the number of an unrecognised one, and with `withdrawn`, the lines it took back.
 pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let received = now_ms();
   let room = writable.room;
@@ -281,7 +281,7 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   if heard.text.trim().is_empty() || only_passing(&heard.text, &form.passing) {
     talk.floor.heard(ended);
 
-    return answered(json!({ "messageId": null, "speaker": null, "unknown": null }));
+    return answered(json!({ "messageId": null, "speaker": null, "unknown": null, "withdrawn": [] }));
   }
 
   // Its own task, so a caller that lets go never leaves a part kept and not handed on.
@@ -296,6 +296,7 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
     "messageId": labelled.message,
     "speaker": labelled.speaker,
     "unknown": labelled.unknown,
+    "withdrawn": labelled.withdrawn.iter().map(|line| json!({ "messageId": line })).collect::<Vec<_>>(),
   }))
 }
 
@@ -449,6 +450,7 @@ struct Labelled {
   message: i64,
   speaker: Option<String>,
   unknown: Option<i64>,
+  withdrawn: Vec<i64>,
 }
 
 // The part kept and handed to the room's agents, the talk's parts one at a time, and the one line it leaves in the
@@ -516,9 +518,11 @@ async fn taken(
 
   let outdated = talk.floor.outdated(spoken_over);
 
-  if !outdated.is_empty() {
-    talk_lane::withdraw(&receiver, &talk, &outdated, message, &heard.text).await;
-  }
+  let withdrawn = if outdated.is_empty() {
+    Vec::new()
+  } else {
+    talk_lane::withdraw(&receiver, &talk, &outdated, message, &heard.text).await
+  };
 
   eprintln!(
     "chat {}: live part {}",
@@ -550,6 +554,7 @@ async fn taken(
     message,
     speaker: shown,
     unknown,
+    withdrawn,
   })
 }
 
