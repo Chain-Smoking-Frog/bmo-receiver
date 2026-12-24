@@ -355,15 +355,56 @@ async fn called_own(
   let Some(user) = receiver.units.web.user_of_sender(sender).await.ok().flatten() else {
     return Ok(None);
   };
-  let Some(own) = owned_by(receiver, &user).await? else {
+
+  own_of(receiver, inbound, agents, basis.text, &user).await
+}
+
+// The supervisor `user` owns, where the words call it, the room does not name it and the user is a member there.
+async fn own_of(
+  receiver: &Receiver,
+  inbound: &Inbound,
+  agents: &[Designated],
+  text: &str,
+  user: &str,
+) -> Result<Option<Designated>, NotReceived> {
+  let Some(own) = owned_by(receiver, user).await? else {
     return Ok(None);
   };
 
-  if agents.iter().any(|agent| agent.name == own.name) || !own.called_by(basis.text) {
+  if agents.iter().any(|agent| agent.name == own.name) || !own.called_by(text) {
     return Ok(None);
   }
 
-  Ok(member(receiver, inbound, &user).await?.then_some(own))
+  Ok(member(receiver, inbound, user).await?.then_some(own))
+}
+
+// Whether a person's kept message calls the agent into the room, by the rule `called_own` judges it by as it comes,
+// but an error where who wrote it cannot be read.
+async fn calls(
+  receiver: &Receiver,
+  agent: &str,
+  (chat_id, message_id): (i64, i64),
+  room: Room,
+  agents: &[Designated],
+) -> Result<bool, NotReceived> {
+  if !group_room(room) {
+    return Ok(false);
+  }
+
+  let db = receiver.db();
+  let Some(inbound) = rows::message(db, chat_id, message_id, Road::Record.key()).await? else {
+    return Ok(false);
+  };
+  let Some(sender) = inbound.sender_id else {
+    return Ok(false);
+  };
+  let Some(user) = receiver.units.web.user_of_sender(sender).await? else {
+    return Ok(false);
+  };
+  let words = rows::wake_words(db, chat_id, message_id, &inbound.text).await?;
+  let own = own_of(receiver, &inbound, agents, &words, &user).await?;
+
+  Ok(own.is_some_and(|own| own.name == agent))
 }
 
 /// Whether the person who said a message is a member of its room: one whose words a chat service carrying the room

@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::accounts::{Concerned, concerned_rooms};
 use crate::chat::restart::notice_enabled;
 use crate::hearing::Hearer;
+use crate::receiver::wake::agents::group_room;
 use crate::receiver::{Inbound, NotReceived, NotSaid, Receiver, rows};
 use crate::room_record::setting::{ROOM, RoomSetting};
 use crate::store::{Fault, settings};
@@ -90,6 +91,10 @@ pub struct HeldRoom {
   /// Whether a person called the agent into the room by name, which the room does not designate.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub called: bool,
+  /// The person's messages it was kept from, by their numbers, where whether it answers the room was not settled as
+  /// they were held; none once it is.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub unsettled: Vec<i64>,
   /// How many sends of the line owed surely did not arrive.
   #[serde(default)]
   pub tries: u32,
@@ -104,6 +109,7 @@ impl HeldRoom {
       stage: Stage::Held,
       voiced: false,
       called,
+      unsettled: vec![],
       tries: 0,
       next_at: None,
     }
@@ -141,16 +147,27 @@ pub async fn note_unanswered(receiver: &Receiver, agent: &str, chat_id: i64, mes
     }
   };
 
-  if messages.iter().all(|message| agents.contains(&message.message_id)) {
+  let persons: Vec<i64> = messages
+    .iter()
+    .map(|message| message.message_id)
+    .filter(|number| !agents.contains(number))
+    .collect();
+
+  if persons.is_empty() {
     return;
   }
 
-  if let Err(why) = record_held(receiver, agent, chat_id).await {
+  if let Err(why) = record_held(receiver, agent, chat_id, persons).await {
     eprintln!("chat {chat_id}: that the rest kept {agent} from answering was not kept: {why}");
   }
 }
 
-async fn record_held(receiver: &Receiver, agent: &str, chat_id: i64) -> Result<(), Fault> {
+async fn record_held(
+  receiver: &Receiver,
+  agent: &str,
+  chat_id: i64,
+  persons: Vec<i64>,
+) -> Result<(), Fault> {
   let db = receiver.db();
   let key = HELD_ROOM.key(chat_id, &[agent]);
 
@@ -158,17 +175,23 @@ async fn record_held(receiver: &Receiver, agent: &str, chat_id: i64) -> Result<(
     return Ok(());
   }
 
-  // An agent the room does not designate was called into it by name. Where who answers the room cannot be read it
-  // is taken as called, so the telling does not drop it for a list that was never read.
-  let called = match telling::designated(receiver, chat_id).await {
-    Ok(designated) => !designated.iter().any(|name| name == agent),
+  // An agent a group room does not designate was called into it by name. Nobody is called into a one-to-one, so
+  // there the wake took an agent for one it could not read; that, and a room not read now, the telling settles.
+  let unsettled = HeldRoom {
+    unsettled: persons,
+    ..HeldRoom::held(false)
+  };
+  let record = match telling::designated(receiver, chat_id).await {
+    Ok((_, designated)) if designated.iter().any(|one| one.name == agent) => HeldRoom::held(false),
+    Ok((room, _)) if group_room(room) => HeldRoom::held(true),
+    Ok(_) => unsettled,
     Err(why) => {
       eprintln!("chat {chat_id}: whether the room designates {agent} was not read: {why}");
-      true
+      unsettled
     }
   };
 
-  settings::held_or_set(db, &key, &HeldRoom::held(called).kept()).await?;
+  settings::held_or_set(db, &key, &record.kept()).await?;
   receiver.rest_telling().notify_one();
 
   Ok(())

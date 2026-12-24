@@ -1658,18 +1658,211 @@ async fn an_administrators_agent_registered_no_longer_is_given_no_lifting_to_voi
   assert_eq!(spent.unanswered().await, Vec::<String>::new());
 }
 
-// Whose private room it is unread, whether its agent left is not known: the record stays, and the lifting is told once
-// it is read.
-#[tokio::test]
-async fn a_private_rooms_lifting_waits_while_whose_room_it_is_cannot_be_read() {
+// The limit published, and the private room of the person who owns the other agent listened to, which that agent answers.
+async fn spent_beside_a_persons_room() -> Spent {
   let spent = Spent::new().await;
-  let web = &spent.standing.web;
 
   spent.with_the_other_agent(owned_by(other(), OTHERS_ACCOUNT)).await;
   avatar::set(spent.scratch.db(), PERSONS, true, 0).await.unwrap();
   rows::allow_chat(spent.scratch.db(), PERSONS).await.unwrap();
-  web.linking(OTHERS_ACCOUNT, OTHERS_ACCOUNT.to_string());
+  spent.standing.web.linking(OTHERS_ACCOUNT, OTHERS_ACCOUNT.to_string());
   spent.spends().await;
+
+  spent
+}
+
+fn in_persons(agent: &str, code: &str) -> String {
+  format!("{PERSONS}|{agent}|{code}")
+}
+
+// The agent recorded in a person's private room while whose room it is could not be read answers it by the room's own
+// answer and by no call, so it tells no lifting there once another agent answers the room.
+#[tokio::test]
+async fn an_agent_recorded_unread_that_leaves_a_private_room_tells_no_lifting_there() {
+  let spent = spent_beside_a_persons_room().await;
+  let web = &spent.standing.web;
+
+  web.linking_nothing();
+  note_held(&spent.standing.receiver, OTHER, PERSONS, &[said(PERSONS, 1, "agent-b, are you there")]).await;
+  web.linking_again();
+  spent.pass(NOW).await;
+  assert!(
+    spent.lines().await.contains(&in_persons(OTHER, "rest-begins")),
+    "{:?}",
+    spent.lines().await
+  );
+
+  spent
+    .scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+      vec![PERSONS.into(), AGENT.into()],
+    )
+    .await;
+  spent.opens();
+  spent.pass(NOW + MINUTE).await;
+  spent.pass(NOW + 11 * MINUTE).await;
+
+  assert!(
+    !spent.lines().await.contains(&in_persons(OTHER, "rest-ends")),
+    "{:?}",
+    spent.lines().await
+  );
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
+// The wake takes the default answerer where whose private room it is cannot be read: once it is, the agent that does
+// answer the room tells both lines there, and the default answerer neither.
+#[tokio::test]
+async fn a_private_rooms_own_agent_tells_the_limit_recorded_for_the_default_one() {
+  let spent = spent_beside_a_persons_room().await;
+  let web = &spent.standing.web;
+
+  web.linking_nothing();
+  note_held(&spent.standing.receiver, AGENT, PERSONS, &[said(PERSONS, 1, "are you there")]).await;
+  spent.pass(NOW).await;
+  assert_eq!(spent.lines().await, Vec::<String>::new(), "no private room is read");
+
+  web.linking_again();
+  spent.pass(NOW + MINUTE).await;
+  spent.pass(NOW + 2 * MINUTE).await;
+  spent.opens();
+  spent.pass(NOW + 3 * MINUTE).await;
+  spent.pass(NOW + 13 * MINUTE).await;
+
+  let told: Vec<String> = spent
+    .lines()
+    .await
+    .into_iter()
+    .filter(|line| line.starts_with(&PERSONS.to_string()))
+    .collect();
+
+  assert_eq!(told, [in_persons(OTHER, "rest-begins"), in_persons(OTHER, "rest-ends")]);
+}
+
+// The same where the room was read as the words were held, only the wake before it having taken the default answerer.
+#[tokio::test]
+async fn a_private_room_read_again_as_its_words_are_held_is_told_by_its_own_agent() {
+  let spent = spent_beside_a_persons_room().await;
+
+  note_held(&spent.standing.receiver, AGENT, PERSONS, &[said(PERSONS, 1, "are you there")]).await;
+  spent.pass(NOW).await;
+  spent.pass(NOW + MINUTE).await;
+
+  let told: Vec<String> = spent
+    .lines()
+    .await
+    .into_iter()
+    .filter(|line| line.starts_with(&PERSONS.to_string()))
+    .collect();
+
+  assert_eq!(told, [in_persons(OTHER, "rest-begins")]);
+}
+
+// The other agent recorded in the group for a message of its owner's while the agency lists no agent, the group not
+// naming it, and then the limit told, lifted and told as lifted. The group's lines.
+async fn recorded_unread_in_the_group(text: &str) -> Vec<String> {
+  let spent = Spent::new().await;
+  let receiver = &spent.standing.receiver;
+
+  spent.with_the_other_agent(owned_by(other(), OTHERS_ACCOUNT)).await;
+  spent.standing.web.linking(OTHERS_ACCOUNT, OTHERS_ACCOUNT.to_string());
+  spent
+    .scratch
+    .run(r#"DELETE FROM "room_supervisors" WHERE "supervisor" = $1"#, vec![OTHER.into()])
+    .await;
+  spent
+    .scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES ($1, 1, $2, 'tester', 1000, $3, 'road-a')"#,
+      vec![GROUP.into(), OTHERS_ACCOUNT.into(), text.into()],
+    )
+    .await;
+  spent.spends().await;
+  *spent.standing.agency.unlisted.lock().unwrap() = true;
+  receiver.forget_agents();
+  note_held(receiver, OTHER, GROUP, &[said(GROUP, 1, text)]).await;
+  assert_eq!(
+    spent.unanswered().await,
+    [format!(r#"{GROUP}:{OTHER}={{"stage":"held","tries":0,"unsettled":[1]}}"#)]
+  );
+  *spent.standing.agency.unlisted.lock().unwrap() = false;
+  receiver.forget_agents();
+  spent.pass(NOW).await;
+  spent.opens();
+  spent.pass(NOW + MINUTE).await;
+  spent.pass(NOW + 11 * MINUTE).await;
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+
+  spent.group_lines().await
+}
+
+// An agent the group names no more, whom the words held did not call, says nothing there.
+#[tokio::test]
+async fn an_agent_recorded_unread_that_the_group_neither_names_nor_called_says_nothing() {
+  assert_eq!(recorded_unread_in_the_group("are you there").await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn an_agent_recorded_unread_whom_the_words_called_tells_both_lines() {
+  assert_eq!(
+    recorded_unread_in_the_group("agent-b, are you there").await,
+    ["rest-begins", "rest-ends"]
+  );
+}
+
+// A room that cannot be read is asked again after a minute, then after twice as long each time up to sixteen minutes,
+// and hears the lifting once within that of being read.
+#[tokio::test]
+async fn a_room_that_cannot_be_read_is_asked_at_growing_waits() {
+  let spent = spent_beside_a_persons_room().await;
+  let web = &spent.standing.web;
+
+  note_held(&spent.standing.receiver, OTHER, PERSONS, &[said(PERSONS, 1, "are you there")]).await;
+  spent.pass(NOW).await;
+  spent.opens();
+  spent.pass(NOW + MINUTE).await;
+  web.linking_nothing();
+
+  let lifted = NOW + 11 * MINUTE;
+  let mut asked_at = vec![];
+
+  for minute in 0..20 * 60 {
+    let before = web.links_asked.load(Ordering::SeqCst);
+
+    spent.pass(lifted + minute * MINUTE).await;
+
+    if web.links_asked.load(Ordering::SeqCst) > before {
+      asked_at.push(minute);
+    }
+  }
+
+  let expected: Vec<i64> = [0, 1, 3, 7].into_iter().chain((15..20 * 60).step_by(16)).collect();
+
+  assert_eq!(asked_at, expected);
+  web.linking_again();
+
+  for minute in 0..=16 {
+    spent.pass(lifted + (20 * 60 + minute) * MINUTE).await;
+  }
+
+  let told = spent.lines().await;
+
+  assert_eq!(
+    told.iter().filter(|line| **line == in_persons(OTHER, "rest-ends")).count(),
+    1,
+    "{told:?}"
+  );
+}
+
+// Whose private room it is unread, whether its agent left is not known: the record stays, and the lifting is told once
+// it is read.
+#[tokio::test]
+async fn a_private_rooms_lifting_waits_while_whose_room_it_is_cannot_be_read() {
+  let spent = spent_beside_a_persons_room().await;
+  let web = &spent.standing.web;
+
   note_held(&spent.standing.receiver, OTHER, PERSONS, &[said(PERSONS, 1, "are you there")]).await;
   spent.pass(NOW).await;
 
@@ -1682,7 +1875,7 @@ async fn a_private_rooms_lifting_waits_while_whose_room_it_is_cannot_be_read() {
   spent.pass(NOW + 11 * MINUTE).await;
   assert_eq!(spent.unanswered().await.len(), 1, "{:?}", spent.unanswered().await);
 
-  web.links_down.store(false, Ordering::SeqCst);
+  web.linking_again();
   spent.pass(NOW + 12 * MINUTE).await;
 
   assert!(spent.lines().await.contains(&format!("{PERSONS}|{OTHER}|rest-ends")));

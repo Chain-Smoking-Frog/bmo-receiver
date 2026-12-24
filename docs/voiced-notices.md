@@ -116,7 +116,10 @@ agent that answers the room says the line.
   1. **Who tells a limit, and where.** Each agent the limit silences tells it in its own name, in each
      administrator's private room it answers and in each room where the limit left a person's words to it
      unanswered. A room nobody spoke in, one no agent answers and one whose called agent answers all the same are
-     told nothing; nor are the infrastructure room, a room not listened to, an archived room and a read-only one.
+     told nothing; where that could not be read as the words were held, it is read before the line is said, by the
+     words that were held, and in a one-to-one the agent that does answer it tells the limit in place of one that
+     does not. The infrastructure room, a room not listened to, an archived room and a read-only one are told
+     nothing either.
   2. **What counts as a limit.** The agency answers `GET /rest` with `limit` for a refused login too, and
      publishes a `rest.changed` of the kind `limit` only for a usage limit, so the line is said while both
      stand: the deployment resting for `limit`, and a published limit whose `until` has not passed. The end
@@ -139,8 +142,9 @@ agent that answers the room says the line.
      `rest-ends`, and in an administrator's private room is given a voiced notice instead, the one round the
      lifting costs, since a model answers again by then. `rest-ends` is judged by the chain and sent again as the
      limit's line is. An agent that answers the room no more, or is registered no more, tells no lifting there and
-     its record goes; where who answers the room cannot be read, the lifting waits. The words the limit held are
-     answered at once and wait for none of this.
+     its record goes; where who answers the room cannot be read, the lifting waits, as the limit's line does, and the
+     room is asked again after `say_again_seconds`, then after twice as long each time up to the longest wait of a
+     line sent again. The words the limit held are answered at once and wait for none of this.
   5. **Apart from everything else.** One task tells the limit and its lifting, on the events and the words that wake
      it and every `lift_check_seconds`. The agency's next event and the held words' backlog wait for no send of it.
      It waits `say_within_seconds` for one line's send and then goes on: the send goes on by itself, writes what it

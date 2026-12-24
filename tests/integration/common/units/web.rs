@@ -40,6 +40,8 @@ pub struct StandInWeb {
   pub link_heard: tokio::sync::Notify,
   // Whether it answers no sender's user while every other read of it stands.
   pub links_down: std::sync::atomic::AtomicBool,
+  // How often it was asked for a sender's user, answered or not.
+  pub links_asked: std::sync::atomic::AtomicUsize,
   // Whether an owner itself holds no `admin` on what it owns, as the web unit's store answers; off, the stand-in
   // lets an owner govern what it owns.
   pub owners_ungoverning: std::sync::atomic::AtomicBool,
@@ -72,6 +74,7 @@ impl StandInWeb {
       linked: Mutex::default(),
       link_heard: tokio::sync::Notify::new(),
       links_down: std::sync::atomic::AtomicBool::new(false),
+      links_asked: Default::default(),
       owners_ungoverning: std::sync::atomic::AtomicBool::new(false),
       keys: Mutex::default(),
       declared: Mutex::default(),
@@ -158,6 +161,11 @@ impl StandInWeb {
   /// Reading no sender's user from now on, while every other read of it answers.
   pub fn linking_nothing(&self) {
     self.links_down.store(true, Ordering::SeqCst);
+  }
+
+  /// Every sender's user answered again.
+  pub fn linking_again(&self) {
+    self.links_down.store(false, Ordering::SeqCst);
   }
 
   /// The name the web unit answers for as the administrator's, and its relation store holds as a platform
@@ -289,6 +297,8 @@ fn unanswered(path: &str) -> PortFailure {
 
 impl Web for StandInWeb {
   fn user_of_sender(&self, sender: i64) -> BoxFuture<'_, Answer<Option<String>>> {
+    self.links_asked.fetch_add(1, Ordering::SeqCst);
+
     if *self.down.lock().unwrap() || self.links_down.load(Ordering::SeqCst) {
       return Box::pin(async move { Err(unanswered(&format!("senders/{sender}/user"))) });
     }

@@ -7,7 +7,7 @@
 //! however late, and no line goes out while an earlier one of the agent is on its way to the room.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::join_all;
@@ -23,8 +23,9 @@ use crate::chat::notices::{Voiced, queue_notice_as};
 use crate::chat::reply::say_line_as;
 use crate::chat::restart::{kick, notice_enabled};
 use crate::listings::Asked;
-use crate::receiver::wake::{agents, wakes_nobody};
-use crate::receiver::{NotReceived, Receiver};
+use crate::receiver::wake::agents::Designated;
+use crate::receiver::wake::{agents, calls, wakes_nobody};
+use crate::receiver::{NotReceived, Receiver, Room};
 use crate::roads::archived;
 use crate::roads::providers::{self, Outcome};
 use crate::store::{Fault, settings};
@@ -38,6 +39,16 @@ const OPEN_SINCE: &str = "rest_open_since";
 pub struct RestTelling {
   noted: Notify,
   going: Mutex<HashMap<(i64, String), Going>>,
+  unread: Mutex<HashMap<Asking, Unread>>,
+}
+
+// What is asked before a line: a room, of the agent that owes it one, or of who answers it.
+type Asking = (i64, Option<String>);
+
+// How often in a row it could not be read, and before when it is not asked again, in epoch milliseconds.
+struct Unread {
+  times: u32,
+  next_at: i64,
 }
 
 // A line on its way: the send itself, which may be cut off, and the task that writes what the send came to, which
@@ -72,6 +83,56 @@ impl RestTelling {
   // The line of the agent on its way to the room cut off; whether there was one.
   fn cut(&self, chat_id: i64, agent: &str) -> bool {
     self.going(|going| going.get(&(chat_id, agent.to_owned())).map(|one| one.send.abort()).is_some())
+  }
+}
+
+impl RestTelling {
+  fn unread(&self) -> MutexGuard<'_, HashMap<Asking, Unread>> {
+    self.unread.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  // What `reading` answers at `now`, or none where it could not be read or was not asked, since the wait after an
+  // earlier failure has not passed. The wait doubles each time as a line's does, up to the longest of a line's; the
+  // journal is told the first time alone.
+  async fn read<T>(
+    &self,
+    asking: Asking,
+    now: i64,
+    what: &str,
+    reading: impl Future<Output = Result<T, NotReceived>>,
+  ) -> Option<T> {
+    if self.unread().get(&asking).is_some_and(|unread| unread.next_at > now) {
+      return None;
+    }
+
+    let why = match reading.await {
+      Ok(read) => {
+        self.unread().remove(&asking);
+
+        return Some(read);
+      }
+      Err(why) => why,
+    };
+    let mut held = self.unread();
+    let times = held.get(&asking).map_or(0, |unread| unread.times);
+
+    if times == 0 {
+      let of = asking.1.as_deref().map(|agent| format!(" of {agent}")).unwrap_or_default();
+
+      eprintln!("chat {}: {what}{of} waits, asked again at growing spans: {why}", asking.0);
+    }
+
+    let wait = REST.say_again_seconds << times.min(REST.say_tries - 2);
+
+    held.insert(
+      asking,
+      Unread {
+        times: times + 1,
+        next_at: now + wait * 1_000,
+      },
+    );
+
+    None
   }
 }
 
@@ -179,6 +240,61 @@ impl Told {
     )
   }
 
+  // The record with whether the agent answers the room settled, where it was not as the words were held; none where it
+  // never did, the record gone and a one-to-one's own agent owing the line in its place.
+  async fn settled(&self, receiver: &Receiver) -> Result<Option<Told>, NotReceived> {
+    if self.record.unsettled.is_empty() {
+      return Ok(Some(self.clone()));
+    }
+
+    let (room, designated) = designated(receiver, self.chat_id).await?;
+    let mut called = false;
+
+    if !designated.iter().any(|one| one.name == self.agent) {
+      for message in &self.record.unsettled {
+        called = calls(receiver, &self.agent, (self.chat_id, *message), room, &designated).await?;
+
+        if called {
+          break;
+        }
+      }
+
+      if !called {
+        self.hand_over(receiver, room, &designated).await?;
+
+        return Ok(None);
+      }
+    }
+
+    Ok(Some(Told {
+      record: HeldRoom {
+        called,
+        unsettled: vec![],
+        ..self.record.clone()
+      },
+      ..self.clone()
+    }))
+  }
+
+  async fn hand_over(
+    &self,
+    receiver: &Receiver,
+    room: Room,
+    designated: &[Designated],
+  ) -> Result<(), Fault> {
+    if room.one_to_one() {
+      for one in designated {
+        let key = HELD_ROOM.key(self.chat_id, &[&one.name]);
+
+        settings::held_or_set(receiver.db(), &key, &HeldRoom::held(false).kept()).await?;
+      }
+
+      receiver.rest_telling().notify_one();
+    }
+
+    self.forget(receiver).await
+  }
+
   // Whether the agent still answers in the room: one the room designates, or one a person called into it by name
   // and the agency still registers and binds to no other room, whose account has not left.
   async fn answers(&self, receiver: &Receiver) -> Result<bool, NotReceived> {
@@ -187,7 +303,7 @@ impl Told {
         .await?
         .is_some_and(|agent| agent.may_stand_in(self.chat_id))
     } else {
-      designated(receiver, self.chat_id).await?.contains(&self.agent)
+      designated(receiver, self.chat_id).await?.1.iter().any(|one| one.name == self.agent)
     };
 
     Ok(stands && agents::account_stands(receiver, &self.agent).await)
@@ -312,13 +428,16 @@ impl Told {
   }
 }
 
-// The agents that answer a room, by name; an error where whose private room it is decides and cannot be read, so no
+// A room and the agents that answer it; an error where whose private room it is decides and cannot be read, so no
 // record goes for a read that failed.
-pub(super) async fn designated(receiver: &Receiver, chat_id: i64) -> Result<Vec<String>, NotReceived> {
+pub(super) async fn designated(
+  receiver: &Receiver,
+  chat_id: i64,
+) -> Result<(Room, Vec<Designated>), NotReceived> {
   let room = receiver.roads().room_facts(chat_id).await?;
   let (agents, _) = agents::room_designated_if_read(receiver, chat_id, room, Asked::Send).await?;
 
-  Ok(agents.into_iter().map(|agent| agent.name).collect())
+  Ok((room, agents))
 }
 
 async fn records(receiver: &Receiver) -> Result<Vec<Told>, Fault> {
@@ -359,15 +478,14 @@ async fn begun(
     records.into_iter().map(|told| ((told.chat_id, told.agent.clone()), told)).collect();
 
   for chat_id in &administrators {
-    let agents = match designated(receiver, *chat_id).await {
-      Ok(agents) => agents,
-      Err(why) => {
-        eprintln!("chat {chat_id}: who answers it was not read, so the limit's line waits there: {why}");
-        continue;
-      }
+    let telling = receiver.rest_telling();
+    let reading = designated(receiver, *chat_id);
+    let Some((_, agents)) = telling.read((*chat_id, None), now, Saying::Limit.named(), reading).await
+    else {
+      continue;
     };
 
-    for agent in agents {
+    for agent in agents.into_iter().map(|agent| agent.name) {
       told.entry((*chat_id, agent.clone())).or_insert_with(|| Told {
         chat_id: *chat_id,
         agent,
@@ -383,9 +501,10 @@ async fn begun(
     }
 
     async move {
-      if let Err(why) = tell_begun(receiver, now, line, &told).await {
-        told.unsaid(Saying::Limit.named(), why);
-      }
+      let asking = (told.chat_id, Some(told.agent.clone()));
+      let telling = tell_begun(receiver, now, line, &told);
+
+      receiver.rest_telling().read(asking, now, Saying::Limit.named(), telling).await;
     }
   });
 
@@ -413,6 +532,10 @@ async fn tell_begun(
   {
     return Ok(());
   }
+
+  let Some(told) = told.settled(receiver).await? else {
+    return Ok(());
+  };
 
   if !told.answers(receiver).await? {
     return Ok(told.forget(receiver).await?);
@@ -460,6 +583,7 @@ async fn opened(
     // A lifting on its way may come back as owed, and has waited for the deployment already.
     if !going {
       settings::forget(db, OPEN_SINCE).await?;
+      receiver.rest_telling().unread().clear();
     }
 
     return Ok(());
@@ -475,9 +599,10 @@ async fn opened(
   }
 
   join_all(told.iter().map(|told| async move {
-    if let Err(why) = tell_lifted(receiver, now, told).await {
-      told.unsaid(Saying::Lifting.named(), why);
-    }
+    let asking = (told.chat_id, Some(told.agent.clone()));
+    let telling = tell_lifted(receiver, now, told);
+
+    receiver.rest_telling().read(asking, now, Saying::Lifting.named(), telling).await;
   }))
   .await;
 
