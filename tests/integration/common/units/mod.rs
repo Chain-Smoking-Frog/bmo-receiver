@@ -35,7 +35,7 @@ use receiver_ports::agency::{
   OpenBlock, OpenRun, Output, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role,
   RunGround, RunLine, RunningJob, Said, Scope, SendAsk, Session, SessionState, TypedLine, UnitGround,
 };
-use receiver_ports::brain::{BrainUnit, Joined};
+use receiver_ports::brain::{BrainUnit, Joined, Signal};
 use receiver_ports::chat::{Chat, ChatAnswer, ChatServices};
 use receiver_ports::gate::{Audience, Gate, IndexGroup, Judgement, Reading};
 use receiver_ports::hearing::{Heard as HearingHeard, Hearing};

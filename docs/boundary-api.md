@@ -318,7 +318,8 @@ A session's loads are the documents it was handed in full, each the `path` and t
 Its `docs/boundary-api.md`, in camelCase and behind its token, at the `brain` the configuration names or the
 address its `env/brain.env` gives. The receiver reaches it to report a session's fold (the brain's
 `docs/design.md`, 「Consolidation」), to tell it which senders are one person's (`docs/receiver.md`, 「One person's
-senders in the brain」) and to link a person to the voice they claimed (`docs/messages.md`, 「Claiming a voice」), and
+senders in the brain」), to link a person to the voice they claimed (`docs/messages.md`, 「Claiming a voice」) and to
+tell what happened for the promises that wait on it (`docs/receiver.md`, 「What the brain is told happened」), and
 for nothing else the agent reads or writes: what the agent remembers it writes with its own brain tool, and what a
 send is handed of the brain is the gate's choice (「The gate」 below).
 
@@ -329,6 +330,7 @@ send is handed of the brain is the gate's choice (「The gate」 below).
 | a claimed voice linked, and the name of a person first heard by it | `POST /brains/{brainId}/memories` | `type` (`fact` for the link, `name` for the name), `text`, `actorName` (the agent), `key` (`voiceprint:<print key>` or `voiceprint-name:<print key>`), `subjects`: the person's sender number | 201; 409 where a live memory holds the key, which is left as it is |
 | the link of a voice ended | `GET /brains/{brainId}/memories?key=&status=active&record=false`, then `PATCH /brains/{brainId}/memories/{memoryId}` | the link's key; `status` `invalidated`, `actorName` | `items`, of which the receiver reads each `id` |
 | one person's keys | `POST /person-joins` | `keys`: the sender numbers of one person, two to 50, the standing one first | `joined`, the rows changed: `subjects`, `subjectLinks`, `keys` |
+| something that happened | `POST /signals` | `id`, `event`, `subjects`, each a `type` and `key`, `at` in epoch milliseconds, `agent` where an agent did it | `new`, which the receiver does not read; a signal is let go on any 2xx and kept on any other answer |
 
 - **The agent's brain is kept for the process,** by the agent's name, once a lookup has found it: the next
   call for the agent uses the kept id and asks no lookup. A call on a kept id that the brain answers 404 lets
@@ -343,8 +345,8 @@ send is handed of the brain is the gate's choice (「The gate」 below).
   the send's tools as `BMO_RUN_NAME`, which the brain's tool reports its own `brain_fold` under. No run's name
   outlives its send, so none names the session a fold ends; the session's id is the one key that stays the same
   across its sends.
-- **Offered once.** A call on the brain is never offered again, a refused connection included: a fold's
-  report is not worth holding a fold for.
+- **Offered once.** A call on the brain is never offered again within itself, a refused connection included: a
+  fold's report is not worth holding a fold for, and a signal waits in its queue for the next pass.
 
 What the brain reads of the receiver it reads over this service's own routes (`docs/api.md`), and its documents
 stand under the brain root a document reload reads.

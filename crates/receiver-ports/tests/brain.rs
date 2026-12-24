@@ -1,6 +1,6 @@
 //! The brain's port against a stand-in of the brain's published routes (the brain's `docs/boundary-api.md`).
 
-use receiver_ports::brain::{BrainUnit, HttpBrain, Joined};
+use receiver_ports::brain::{BrainUnit, HttpBrain, Joined, Signal, SignalSubject};
 use receiver_ports::{Peer, PortFailure};
 use serde_json::json;
 
@@ -110,6 +110,33 @@ async fn a_persons_keys_are_joined_in_every_brain_with_no_brain_looked_up() {
     },
   );
   assert_eq!(unit.took(), [call("POST /person-joins", "", Some(json!({ "keys": ["100", "200"] })))],);
+}
+
+#[tokio::test]
+async fn a_signal_goes_out_as_the_brain_takes_it_with_no_agent_where_nobody_did_it() {
+  let unit = StandIn::start().await;
+  let brain = HttpBrain::new(&unit.peer("t"));
+
+  unit.answer("POST /signals", 200, json!({ "new": true }));
+
+  let signal = Signal {
+    id: "spoken:7:1:1000".to_owned(),
+    event: "spoken".to_owned(),
+    subjects: vec![SignalSubject {
+      kind: "room",
+      key: "7".to_owned(),
+    }],
+    at: 1_000,
+    agent: None,
+  };
+
+  brain.signal(&signal).await.unwrap();
+
+  let body = json!({
+    "id": "spoken:7:1:1000", "event": "spoken", "subjects": [{ "type": "room", "key": "7" }], "at": 1000,
+  });
+
+  assert_eq!(unit.took(), [call("POST /signals", "", Some(body))]);
 }
 
 #[tokio::test]

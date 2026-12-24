@@ -94,13 +94,35 @@ pub struct Joined {
   pub keys: i64,
 }
 
+/// A subject a signal names.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SignalSubject {
+  #[serde(rename = "type")]
+  pub kind: &'static str,
+  pub key: String,
+}
+
+/// Something that happened, as the brain's promises wait for it (the brain's `POST /signals`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Signal {
+  /// Names it, so one told twice counts once.
+  pub id: String,
+  pub event: String,
+  pub subjects: Vec<SignalSubject>,
+  /// When it happened, in milliseconds since the epoch.
+  pub at: i64,
+  /// The agent that did it.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub agent: Option<String>,
+}
+
 #[derive(Deserialize)]
 struct PersonJoined {
   joined: Joined,
 }
 
 /// Every call the receiver makes on the brain: each for an agent's one brain, none where the agent has none or more
-/// than one, but the join of a person's keys, which is every brain's.
+/// than one, but the join of a person's keys and the signals, which are every brain's.
 pub trait BrainUnit: Send + Sync {
   /// A session's fold reported to the agent's brain under its key; the marks it cleared.
   fn fold<'a>(&'a self, agent: &'a str, session_key: &'a str) -> BoxFuture<'a, Answer<Option<i64>>>;
@@ -130,6 +152,11 @@ pub trait BrainUnit: Send + Sync {
 
   /// The fact linking a person to the voice print `print_key` ended in the agent's brain.
   fn unlink_voice<'a>(&'a self, _agent: &'a str, _print_key: &'a str) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async { Ok(()) })
+  }
+
+  /// Something that happened told to every brain's promises.
+  fn signal<'a>(&'a self, _signal: &'a Signal) -> BoxFuture<'a, Answer<()>> {
     Box::pin(async { Ok(()) })
   }
 
@@ -284,6 +311,14 @@ impl BrainUnit for HttpBrain {
         let _: IgnoredAny =
           self.caller.patch(&["brains", &brain, "memories", &row.id.to_string()], &moved).await?;
       }
+
+      Ok(())
+    })
+  }
+
+  fn signal<'a>(&'a self, signal: &'a Signal) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async move {
+      let _: IgnoredAny = self.caller.post(&["signals"], signal).await?;
 
       Ok(())
     })

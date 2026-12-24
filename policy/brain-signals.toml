@@ -1,0 +1,6 @@
+# What happened told to the brain (docs/receiver.md, 「What the brain is told happened」).
+
+# How long the clock rests between two passes, in seconds: a promise waiting on someone's words wakes within it.
+every_seconds = 2
+# The most signals one read takes from the queue.
+batch = 100

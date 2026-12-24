@@ -3095,6 +3095,12 @@ export interface components {
              */
             line?: unknown;
             /**
+             * @description Whether its publisher's `kind` is queued once for good: a repeat answers the row first written, delivered or
+             *     not, so it needs both.
+             * @default false
+             */
+            once: boolean;
+            /**
              * @description The unit or source that published the row, kept with it and named in every round it rides; a row naming none
              *     is read by the first word of its kind.
              * @default null
