@@ -76,6 +76,8 @@ pub struct StandInAgency {
   pub unread_words: Mutex<Option<Vec<i64>>>,
   /// The sessions asked for their unread words, one an ask.
   pub unread_asks: Mutex<Vec<String>>,
+  /// Whether an ask for the unread words is never answered.
+  pub unread_hangs: std::sync::atomic::AtomicBool,
   /// The events it keeps from the moment its output is next read, as the agency's end is published after it.
   pub kept_after_output: Mutex<Option<Vec<Event>>>,
   /// Whether every push is answered that no such run is going.
@@ -173,6 +175,7 @@ impl StandInAgency {
       saying: Mutex::default(),
       unread_words: Mutex::default(),
       unread_asks: Mutex::default(),
+      unread_hangs: std::sync::atomic::AtomicBool::new(false),
       kept_after_output: Mutex::default(),
       run_gone: Mutex::default(),
       output_reads: Mutex::default(),
@@ -815,8 +818,13 @@ impl Agency for StandInAgency {
     self.unread_asks.lock().unwrap().push(session.to_owned());
 
     let unread = self.unread_words.lock().unwrap().clone();
+    let hangs = self.unread_hangs.load(std::sync::atomic::Ordering::SeqCst);
 
     Box::pin(async move {
+      if hangs {
+        std::future::pending::<()>().await;
+      }
+
       unread.ok_or(PortFailure::Transport {
         url: "agency/session/unread".to_owned(),
         why: "the stand-in says nothing".to_owned(),

@@ -64,12 +64,15 @@ use stalled::{Delivery, Took, Waiting};
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// How long the room queue gathers a room's words, how long the default answerer's window keeps a room listening
-/// where its row says nothing else, and how often a working round is looked at for words that came for its room.
+/// where its row says nothing else, how often a working round is looked at for words that came for its room, and
+/// how long a send of the round waits for a push under way and for the agency's word on what stands unread.
 #[derive(Clone, Copy, Debug)]
 pub struct Timings {
   pub queue: Duration,
   pub window: Option<Duration>,
   pub look: Duration,
+  pub settle: Duration,
+  pub ask: Duration,
 }
 
 impl Timings {
@@ -81,6 +84,8 @@ impl Timings {
       queue: Duration::from_millis(held.queue_ms),
       window: None,
       look: Duration::from_millis(CHAT_ROUND.pushing.look_ms),
+      settle: Duration::from_millis(CHAT_ROUND.unread.settle_ms),
+      ask: Duration::from_millis(CHAT_ROUND.unread.ask_ms),
     }
   }
 }

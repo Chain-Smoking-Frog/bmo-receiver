@@ -222,7 +222,7 @@ impl Conversations {
   // Waits for the pushes to bring `awaited` into the round, for as long as the policy gives them. One a push
   // refused, or did not bring in time, is waited for no more and left to the next round.
   async fn await_pushes(&self, round_chat: i64, room: i64, mut awaited: Vec<Key>) {
-    let deadline = Instant::now() + Duration::from_millis(CHAT_ROUND.unread.settle_ms);
+    let deadline = Instant::now() + self.0.timings.settle;
 
     while !awaited.is_empty() {
       let pushed = self.0.pushed.notified();
@@ -257,9 +257,8 @@ impl Conversations {
   // The numbers of the pushed messages the agency names unread; none where it does not answer in time or fails.
   async fn queued_at_agency(&self, session: &str) -> Vec<i64> {
     let agency = self.0.receiver.units().agency.clone();
-    let wait = Duration::from_millis(CHAT_ROUND.unread.ask_ms);
 
-    match tokio::time::timeout(wait, agency.unread(session)).await {
+    match tokio::time::timeout(self.0.timings.ask, agency.unread(session)).await {
       Ok(Ok(unread)) => unread,
       Ok(Err(why)) => {
         eprintln!("session {session}: the words its program has not read were not told: {why}");

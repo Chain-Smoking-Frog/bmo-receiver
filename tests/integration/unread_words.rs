@@ -4,9 +4,12 @@
 use std::future::Future;
 use std::pin::pin;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
-use bmo_chat_client::ChatCapability;
+use bmo_chat_client::{AlbumItem, ChatCapability, ChatSend, FileBody};
 use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::live::{Label, Noise, keep_sound};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
@@ -44,6 +47,10 @@ struct Working {
 
 impl Working {
   async fn new() -> Self {
+    Self::timed(timings()).await
+  }
+
+  async fn timed(clocks: Timings) -> Self {
     let scratch = Scratch::new().await;
 
     crate::integration::common::session::no_stages(scratch.db()).await;
@@ -59,7 +66,7 @@ impl Working {
     let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
     let session = Arc::new(StandInSession::new(SESSION, "").holding_the_first());
     let receiver = standing.receiver.clone();
-    let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
+    let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), clocks, AGENT);
     let mut agent = registration(AGENT, "Agent A", vec![ADDRESS], None);
 
     agent.row.insert("voice".to_owned(), json!("voice-a"));
@@ -328,6 +335,64 @@ async fn pending(future: std::pin::Pin<&mut impl Future>) -> bool {
   }
 }
 
+// The one file a send carries, with its name and caption.
+fn file_of(send: &ChatSend) -> (FileBody, &str, Option<&str>) {
+  match send {
+    ChatSend::Document { bytes, file_name } => (bytes.clone(), file_name, None),
+    ChatSend::Album { items, caption } => match items.as_slice() {
+      [AlbumItem::File(file)] => (file.bytes.clone(), &file.name, caption.as_deref()),
+      _ => panic!("one file, not {items:?}"),
+    },
+    _ => panic!("a picture or a file, not {send:?}"),
+  }
+}
+
+// The clocks a test waits out in place of the policy's, and a bound under the policy's wait for a push.
+const SHORT: Duration = Duration::from_millis(200);
+const BOUND: Duration = Duration::from_secs(4);
+
+fn hurried() -> Timings {
+  Timings {
+    settle: SHORT,
+    ask: SHORT,
+    ..timings()
+  }
+}
+
+#[tokio::test]
+async fn a_send_goes_once_a_push_that_never_settles_has_had_its_time() {
+  let room = Working::timed(hurried()).await;
+  let release = Arc::new(tokio::sync::Notify::new());
+
+  *room.front.standing.agency.held_pushes.lock().unwrap() = Some(release.clone());
+  room.hear(2, SECOND).await;
+  room.pushed(SECOND).await;
+
+  let answer = tokio::time::timeout(BOUND, room.sends(say(ANSWER))).await.expect("the send goes");
+
+  assert_went(&answer);
+  assert_eq!(room.chat.sent().len(), 1);
+  assert_eq!(room.asked_of_the_agency(), 0);
+  release.notify_one();
+  room.over().await;
+}
+
+#[tokio::test]
+async fn a_send_goes_once_an_agency_that_never_answers_has_had_its_time() {
+  let room = Working::timed(hurried()).await;
+
+  room.front.standing.agency.unread_hangs.store(true, Ordering::SeqCst);
+  room.hear(2, SECOND).await;
+  room.pushed(SECOND).await;
+
+  let answer = tokio::time::timeout(BOUND, room.sends(say(ANSWER))).await.expect("the send goes");
+
+  assert_went(&answer);
+  assert_eq!(room.chat.sent().len(), 1);
+  assert_eq!(room.asked_of_the_agency(), 1);
+  room.over().await;
+}
+
 #[tokio::test]
 async fn every_direct_send_is_held_and_each_goes_once_the_words_are_read() {
   let room = Working::new().await;
@@ -414,6 +479,34 @@ async fn every_direct_send_is_held_and_each_goes_once_the_words_are_read() {
   for act in sends() {
     assert_went(&room.sends(act).await);
   }
-  assert_eq!(room.chat.sent().len(), 7);
+  let sent = room.chat.sent();
+
+  assert_eq!(sent.len(), 7);
+
+  let worded: Vec<&str> = sent[..3]
+    .iter()
+    .map(|request| match &request.send {
+      ChatSend::Text { text, .. } => text.as_str(),
+      ChatSend::Voice { said, .. } => said.as_str(),
+      other => panic!("words, not {other:?}"),
+    })
+    .collect();
+
+  assert_eq!(worded, [ANSWER, ANSWER, "a note"]);
+
+  // The pictures and files of the held calls arrive whole, with their captions.
+  let drawing = (std::fs::read(&picture).unwrap(), "drawing.png");
+  let written = (b"notes".to_vec(), "notes.txt");
+
+  assert_eq!(
+    sent[3..].iter().map(|request| file_of(&request.send)).collect::<Vec<_>>(),
+    [
+      (drawing.clone(), Some("a drawing")),
+      (drawing, None),
+      (written.clone(), Some("the notes")),
+      (written, None),
+    ]
+    .map(|((bytes, name), caption)| (FileBody::Inline(bytes), name, caption))
+  );
   room.over().await;
 }
