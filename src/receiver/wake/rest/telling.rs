@@ -76,6 +76,7 @@ pub async fn pass(receiver: &Receiver, now: i64) -> Result<(), NotReceived> {
 }
 
 /// One agent in one room, and what the store keeps of the two.
+#[derive(Clone)]
 struct Told {
   chat_id: i64,
   agent: String,
@@ -140,6 +141,35 @@ impl Told {
 
   fn due(&self, now: i64) -> bool {
     self.record.tries < REST.say_tries && self.record.next_at.is_none_or(|next| next <= now)
+  }
+
+  // The line said as the agent and what it came to. The send goes on in a task of its own past the policy's wait, so
+  // a service that never answers holds no later line; what it comes to then is not known here, and may be that it went.
+  async fn say(&self, receiver: &Receiver, line: &FixedLine, what: &'static str) -> Outcome {
+    let (told, line, speaking) = (self.clone(), line.clone(), receiver.clone());
+    let saying = tokio::spawn(async move {
+      match say_line_as(&speaking, &told.agent, told.chat_id, &line).await {
+        Ok(_) => Outcome::Taken,
+        Err(why) => {
+          let outcome = why.outcome();
+
+          told.unsaid(what, why);
+          outcome
+        }
+      }
+    });
+
+    match tokio::time::timeout(receiver.say_rest_within(), saying).await {
+      Ok(Ok(outcome)) => outcome,
+      Ok(Err(why)) => {
+        self.unsaid(what, format!("its send broke off: {why}"));
+        Outcome::Unsure
+      }
+      Err(_) => {
+        self.unsaid(what, "its send is not answered yet, so it counts as told");
+        Outcome::Unsure
+      }
+    }
   }
 
   fn unsaid(&self, what: &str, why: impl std::fmt::Display) {
@@ -266,25 +296,17 @@ async fn tell_begun(
 
   told.keep(receiver, &begun).await?;
 
-  if let Err(why) = say_line_as(receiver, &told.agent, told.chat_id, line).await {
-    let owed = match why.outcome() {
-      Outcome::Taken | Outcome::Unsure => None,
-      // A refused line is not tried again under this limit.
-      Outcome::Refused => Some(HeldRoom {
-        tries: REST.say_tries,
-        ..told.record.clone()
-      }),
-      Outcome::Again => Some(told.failed(Stage::Held, now)),
-    };
+  let owed = match told.say(receiver, line, "the limit's line").await {
+    Outcome::Taken | Outcome::Unsure => return Ok(()),
+    // A refused line is not tried again under this limit.
+    Outcome::Refused => HeldRoom {
+      tries: REST.say_tries,
+      ..told.record.clone()
+    },
+    Outcome::Again => told.failed(Stage::Held, now),
+  };
 
-    told.unsaid("the limit's line", why);
-
-    if let Some(owed) = owed {
-      told.keep(receiver, &owed).await?;
-    }
-  }
-
-  Ok(())
+  Ok(told.keep(receiver, &owed).await?)
 }
 
 // The deployment answers. What was held and never told is over at once; a room that was told hears the lifting once
@@ -363,15 +385,11 @@ async fn tell_lifted(receiver: &Receiver, now: i64, told: &Told) -> Result<(), N
 
   told.forget(receiver).await?;
 
-  if let Err(why) = say_line_as(receiver, &told.agent, told.chat_id, &FixedLine::RestEnds).await {
-    let ending = told.failed(Stage::Ending, now);
-    let again = why.outcome() == Outcome::Again && ending.tries < REST.say_tries;
+  let outcome = told.say(receiver, &FixedLine::RestEnds, "the lifting").await;
+  let ending = told.failed(Stage::Ending, now);
 
-    told.unsaid("the lifting", why);
-
-    if again {
-      told.keep(receiver, &ending).await?;
-    }
+  if outcome == Outcome::Again && ending.tries < REST.say_tries {
+    told.keep(receiver, &ending).await?;
   }
 
   Ok(())

@@ -140,6 +140,8 @@ agent that answers the room says the line.
      answered at once and wait for none of this.
   5. **Apart from everything else.** One task tells the limit and its lifting, on the events and the words that wake
      it and every `lift_check_seconds`. The agency's next event and the held words' backlog wait for no send of it.
+     It waits `say_within_seconds` for one line's send: past that the line counts as unknown and so as told, the send
+     goes on by itself, and a line the service takes late is still kept in the record.
 
   The outage over, the provider answering again and a downgraded answer are voiced. Every line and the lifting's
   notice stand under the `rest` switch of the room each is said in. A supervisor

@@ -12,6 +12,8 @@ pub struct Rest {
   pub say_again_seconds: i64,
   /// In how many sends at most such a line is said.
   pub say_tries: u32,
+  /// How long the telling waits for one such line's send, in seconds, before it goes on without its result.
+  pub say_within_seconds: u64,
   /// How long the deployment has answered before the rooms told of a usage limit are told it lifted, in seconds.
   pub lifted_after_seconds: i64,
 }

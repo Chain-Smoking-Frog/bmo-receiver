@@ -555,6 +555,7 @@ pub struct Receiver {
   stall_watch: (Duration, Duration),
   // How long a round waits between two tries to put its message into its room.
   send_again_pace: Duration,
+  say_rest_within: Duration,
   // How long a line handed over waits for the number of a send on its way, and between two looks.
   echo_wait: Duration,
   echo_pause: Duration,
@@ -736,6 +737,7 @@ impl Receiver {
         ),
       ),
       send_again_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.send.gap_ms.max(1)),
+      say_rest_within: Duration::from_secs(receiver_policy::rest::REST.say_within_seconds),
       echo_wait: Duration::from_millis(receiver_policy::roads::ROADS.echo.wait_ms),
       echo_pause: Duration::from_millis(receiver_policy::roads::ROADS.echo.pause_ms.max(1)),
       voice_stop_pace: Duration::from_millis(
@@ -981,6 +983,17 @@ impl Receiver {
   pub fn sending_again_every(mut self, pace: Duration) -> Self {
     self.send_again_pace = pace.max(Duration::from_millis(1));
     self
+  }
+
+  /// The same receiver, its telling of a rest waiting `span` for one line's send rather than the policy's.
+  pub fn saying_rest_within(mut self, span: Duration) -> Self {
+    self.say_rest_within = span;
+    self
+  }
+
+  /// How long the telling of a rest waits for one line's send; the send itself goes on past it.
+  pub fn say_rest_within(&self) -> Duration {
+    self.say_rest_within
   }
 
   /// How long a round waits between two tries to put its message into its room.

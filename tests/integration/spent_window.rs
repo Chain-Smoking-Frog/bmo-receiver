@@ -905,6 +905,59 @@ async fn a_room_whose_send_is_held_keeps_the_line_from_no_other() {
   assert_eq!(spent.lines().await.len(), 2);
 }
 
+// A chat service that takes a send and never answers holds no pass past the wait for one send: the line counts as told,
+// and is kept once the service answers after all.
+#[tokio::test]
+async fn a_send_never_answered_holds_no_later_pass_and_is_said_once() {
+  let mut spent = Spent::new().await;
+
+  spent.standing.receiver = spent.standing.receiver.clone().saying_rest_within(Duration::from_millis(20));
+
+  let release = spent.chat.hold_next_send();
+
+  spent.spends().await;
+
+  for minutes in 0..3 {
+    tokio::time::timeout(PATIENCE, spent.pass(NOW + minutes * MINUTE))
+      .await
+      .expect("the pass waits for no send without end");
+  }
+
+  until("the send on its road", || spent.chat.holding_a_send()).await;
+  assert_eq!(spent.sends_offered(), 1);
+  assert_eq!(spent.lines().await, Vec::<String>::new());
+  release.notify_one();
+  tokio::time::timeout(PATIENCE, async {
+    while spent.lines().await != [in_private(AGENT, "rest-begins")] {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await
+  .expect("the line is kept once the service answers");
+  assert_eq!(spent.sends_offered(), 1);
+}
+
+// The lifting's send is waited for no longer than the limit's.
+#[tokio::test]
+async fn a_lifting_never_answered_holds_no_later_pass_and_is_said_once() {
+  let (mut spent, lifted) = lifting_in_the_group().await;
+  let begun = spent.sends_offered();
+
+  spent.standing.receiver = spent.standing.receiver.clone().saying_rest_within(Duration::from_millis(20));
+
+  let _held = spent.chat.hold_next_send();
+
+  for minutes in 0..3 {
+    tokio::time::timeout(PATIENCE, spent.pass(lifted + minutes * MINUTE))
+      .await
+      .expect("the pass waits for no send without end");
+  }
+
+  until("the lifting's send on its road", || spent.chat.holding_a_send()).await;
+  assert_eq!(spent.sends_offered() - begun, 1);
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
 // While a room's send is held, the agency's next events are heard and the words the rest held are taken up.
 #[tokio::test]
 async fn a_held_send_keeps_neither_an_event_nor_the_held_words_waiting() {
