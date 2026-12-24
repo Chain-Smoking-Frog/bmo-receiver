@@ -224,8 +224,9 @@ talk」).
 - **An answer newer words outdate is never heard.** A send of the talk's agent waits, within
   `live_lane.hearing_wait_ms`, for words told as being heard (`live-hearing`). A line said aloud that has not been
   told `sounded` when a new part comes is taken back: it leaves the room, its speech is stopped and the talk's
-  session is told with the new words. A `speak` asks once more when its line is under way, for parts that came
-  while its voice was taken in or made. This holds for a talk opened with `tellsSounded`, or once it has told one
+  session is told with the new words. A `speak` asks once more for parts that came
+  while its voice was taken in or made: a voice made before the line is sent is not sent, the call refused
+  `new-words`, and a line kept ahead of its sound is taken back. A line a chat service already carries stays. This holds for a talk opened with `tellsSounded`, or once it has told one
   sounding, and for `live_lane.withdrawn_limit` lines in a row.
 - **A part that is only a name the agent is called by** has no `[more]` where its speaker is not speaking on
   (`speaksOn` false).
@@ -452,7 +453,8 @@ that room's supervisor, whose round there takes them up, or lets them go.
   straight into a room is judged once, right before it goes: where a person said words there that the round's
   program has not read, nothing goes and nothing is recorded, and the call is refused `new-words` with their lines.
   Unread are the words the receiver still holds or a push is carrying, which are waited for up to `settle_ms`,
-  and words pushed in that stand queued in the program, as the agency names them. A live talk's line is pushed to
+  words that went in while the send waited to be judged, and words pushed in that stand queued in the program, as
+  the agency names them. A live talk's line is pushed to
   be read at once, so a send that comes after it went in was written past it, and it holds that send only while it
   still stands queued. Other rooms' words, agents' lines, a live talk's sounds and quiet instructions do not count. A
   room's sends are held at most `limit` times in a row for new words; words already told hold another call only

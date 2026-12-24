@@ -308,7 +308,7 @@ impl Follower {
           );
 
           carried.quiet = false;
-          carried.unread.entered(&messages);
+          carried.unread.entered(&messages, now_ms());
           carried.shown.extend(messages);
           carried.roads.extend(roads);
           carried.settling.extend(ids);

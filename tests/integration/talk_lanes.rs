@@ -21,6 +21,7 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Room, Runner as _, rows};
 use bmo_receiver::roads::brief;
+use bmo_receiver::roads::providers;
 use receiver_ports::agency::Said;
 use receiver_ports::agency::Scope;
 
@@ -258,6 +259,17 @@ impl Talking {
     );
 
     self.scratch.db().execute(marked).await.unwrap();
+  }
+
+  // What the talk's session is answered for a `speak`, taken or refused.
+  async fn asks_to_speak(&self, text: &str) -> Value {
+    let asker = json!({ "room": ROOM, "agentName": AGENT, "session": LIVE, "by": format!("chat:{ROOM}") });
+    let body = json!({ "asker": asker, "tool": "speak", "input": { "text": text } });
+    let (status, answer) = post(&self.front, "/sends", body).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+
+    answer
   }
 
   // A `say` or `speak` of the named session into the room, as its send tool asks it.
@@ -1509,9 +1521,20 @@ async fn talking_aloud() -> Talking {
   talk
 }
 
+// The same talk in a room the record answers, where a line is kept ahead of its sound.
+async fn talking_on_record() -> Talking {
+  let talk = talking_aloud().await;
+
+  providers::choose(talk.scratch.db(), ROOM, &["record".to_owned(), "road-a".to_owned()])
+    .await
+    .unwrap();
+
+  talk
+}
+
 #[tokio::test]
 async fn an_answer_newer_words_reach_before_it_sounds_is_taken_back_and_the_talk_told() {
-  let talk = talking_aloud().await;
+  let talk = talking_on_record().await;
   let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0, "tellsSounded": true });
   let (status, answer) = post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
 
@@ -1588,8 +1611,8 @@ async fn a_speak_right_after_the_line_it_answers_went_in_is_not_held_by_it() {
 }
 
 #[tokio::test]
-async fn words_that_come_while_an_answer_s_voice_is_being_made_take_it_back() {
-  let talk = talking_aloud().await;
+async fn words_that_come_while_a_kept_line_s_voice_is_taken_in_take_it_back() {
+  let talk = talking_on_record().await;
   let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0, "tellsSounded": true });
 
   post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
@@ -1606,6 +1629,57 @@ async fn words_that_come_while_an_answer_s_voice_is_being_made_take_it_back() {
   talk.reaches("was not heard").await;
 
   assert_eq!(talk.aloud("the bench is free").await, None);
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn words_that_come_while_an_answer_s_voice_is_made_keep_it_from_being_sent() {
+  let talk = talking_aloud().await;
+
+  talk.open().await;
+  until("the opening send", || talk.session.working()).await;
+
+  let voice = talk.front.standing.voice.clone();
+  let taking = voice.taking.write().await;
+  let (answer, ()) = tokio::join!(talk.asks_to_speak("the bench is free"), async {
+    until("the speech handed over", || voice.handed.load(Ordering::SeqCst) == 1).await;
+    talk.part(1, "no, the other one").await;
+    drop(taking);
+  });
+
+  assert!(answer["refusal"].as_str().unwrap_or_default().contains("no, the other one"), "{answer}");
+  assert_eq!(talk.aloud("the bench is free").await, None);
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_send_waiting_on_words_being_heard_is_refused_with_them() {
+  let talk = talking_aloud().await;
+
+  talk.open().await;
+  until("the opening send", || talk.session.working()).await;
+
+  let path = format!("/rooms/{ROOM}/live-hearing");
+
+  put(&talk.front, &path, json!({ "talk": format!("{ROOM}-0"), "on": true })).await;
+
+  let sending = talk.asks_to_speak("right away");
+
+  tokio::pin!(sending);
+  assert!(
+    tokio::time::timeout(Duration::from_millis(300), &mut sending).await.is_err(),
+    "it waits"
+  );
+  talk.part(1, "hold on").await;
+
+  let answer = sending.await;
+
+  assert!(answer["refusal"].as_str().unwrap_or_default().contains("hold on"), "{answer}");
+  assert_eq!(talk.aloud("right away").await, None);
 
   talk.session.let_go();
   talk.rests().await;

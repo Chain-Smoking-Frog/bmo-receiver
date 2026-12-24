@@ -8,6 +8,10 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
+fn wait() -> Duration {
+  Duration::from_millis(CHAT_ROUND.live_lane.hearing_wait_ms)
+}
+
 #[derive(Default)]
 struct Said {
   // Whether the talk's listener tells when a line sounds: only then is a line known not to have.
@@ -20,9 +24,15 @@ struct Said {
   latest: Option<(i64, String)>,
 }
 
+// Words being heard: since when, epoch ms, and until when they are waited for.
+#[derive(Clone, Copy)]
+struct Hearing {
+  since: i64,
+  until: Instant,
+}
+
 pub struct Floor {
-  // Until when the words now being heard are waited for.
-  hearing: watch::Sender<Option<Instant>>,
+  hearing: watch::Sender<Option<Hearing>>,
   said: Mutex<Said>,
 }
 
@@ -41,26 +51,35 @@ impl Floor {
     self.said.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
-  /// Words being heard or turned into text, waited for no longer than the policy gives them.
-  pub fn hearing(&self) {
-    let until = Instant::now() + Duration::from_millis(CHAT_ROUND.live_lane.hearing_wait_ms);
+  /// Words being heard or turned into text, begun at `since` and waited for no longer than the policy gives them.
+  pub fn hearing(&self, since: i64) {
+    let until = Instant::now() + wait();
 
-    self.hearing.send_replace(Some(until));
+    self.hearing.send_replace(Some(Hearing { since, until }));
   }
 
-  /// The words heard have been handed on, or nothing came of them.
-  pub fn heard(&self) {
+  /// Nothing comes of what was heard.
+  pub fn unheard(&self) {
     self.hearing.send_replace(None);
   }
 
-  /// Returns once no words are being heard.
+  /// What was heard up to `ended`, epoch ms, has been handed on; words begun after it are still heard.
+  pub fn heard(&self, ended: i64) {
+    self
+      .hearing
+      .send_if_modified(|hearing| hearing.take_if(|hearing| hearing.since <= ended).is_some());
+  }
+
+  /// Returns once no words are being heard, and after the policy's wait at the latest.
   pub async fn heard_out(&self) {
+    let deadline = Instant::now() + wait();
     let mut hearing = self.hearing.subscribe();
 
     loop {
-      let Some(until) = *hearing.borrow_and_update() else {
+      let Some(now) = *hearing.borrow_and_update() else {
         return;
       };
+      let until = now.until.min(deadline);
 
       if !matches!(tokio::time::timeout_at(until, hearing.changed()).await, Ok(Ok(()))) {
         return;
@@ -104,6 +123,15 @@ impl Floor {
     let said = self.state();
 
     said.latest.clone().filter(|_| said.parts > parts)
+  }
+
+  /// Whether one more answer may be held back for newer words, counted as one taken back.
+  pub fn hold(&self) -> bool {
+    let mut said = self.state();
+    let may = said.taken_back < CHAT_ROUND.live_lane.withdrawn_limit;
+
+    said.taken_back += u32::from(may);
+    may
   }
 
   /// The lines newer words take back: those said lately that have not begun to sound, but `heard`, which the words

@@ -171,8 +171,7 @@ look_ms = 1000
 
 # A send of a working round into a room is held, and told the new words, where its program has not read words a
 # person said there: at most `limit` times in a row for new words; words already told hold it again only while they
-# still stand unread and for `again_ms` since they were first told. A live talk's line counts as unread for
-# `fresh_ms` after it went in. `settle_ms` is how long a push under way is waited for, and `ask_ms` how long the
+# still stand unread and for `again_ms` since they were first told. `settle_ms` is how long a push under way is waited for, and `ask_ms` how long the
 # agency is waited on for what stands unread; one that does not answer names nothing.
 [unread]
 limit = 2

@@ -275,16 +275,17 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   let cut = form.cut.as_deref().map(|cut| written::<live::Cut>("cut", cut)).transpose()?;
   let file = audio_of(&mut form).ok_or_else(|| bad("a live part carries one sound file"))?;
 
+  let began = heard_at(received, form.lag, heard.began_ms);
+  let ended = heard_at(received, form.lag, heard.quiet_ms);
+
   if heard.text.trim().is_empty() || only_passing(&heard.text, &form.passing) {
-    talk.floor.heard();
+    talk.floor.heard(ended);
 
     return answered(json!({ "messageId": null, "speaker": null, "unknown": null }));
   }
 
   // Its own task, so a caller that lets go never leaves a part kept and not handed on.
   let name = form.talk.unwrap_or_default();
-  let began = heard_at(received, form.lag, heard.began_ms);
-  let ended = heard_at(received, form.lag, heard.quiet_ms);
   let taken = tokio::spawn(taken(receiver, name, talk, heard, (began, ended), cut, file));
   let labelled = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
     eprintln!("chat {room}: a live part was not kept: {why}");
@@ -341,6 +342,9 @@ pub async fn sound(State(served): State<Served>, writable: WritableRoom) -> Answ
   let name = form.talk.unwrap_or_default();
   let began = heard_at(received, form.lag, sounded.began_ms);
   let ended = heard_at(received, form.lag, sounded.quiet_ms);
+  // A sound is no speech, so what was heard up to its end brings no words.
+  talk.floor.heard(ended);
+
   let taken = tokio::spawn(heard(receiver, name, talk, sounded.sounds, (began, ended), file));
   let message = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
     eprintln!("chat {room}: a live sound was not kept: {why}");
@@ -449,11 +453,11 @@ struct Labelled {
 
 // The part kept and handed to the room's agents, the talk's parts one at a time, and the one line it leaves in the
 // log.
-struct HeardOut<'a>(&'a live::Talk);
+struct HeardOut<'a>(&'a live::Talk, i64);
 
 impl Drop for HeardOut<'_> {
   fn drop(&mut self) {
-    self.0.floor.heard();
+    self.0.floor.heard(self.1);
   }
 }
 
@@ -468,7 +472,7 @@ async fn taken(
 ) -> Result<Labelled, String> {
   let _ordered = talk.order.lock().await;
   // Heard out however this ends, the part handed to the room by then where it is kept at all.
-  let _heard = HeardOut(&talk);
+  let _heard = HeardOut(&talk, span.1);
   let spoken_over = cut.as_ref().map(|cut| cut.message_id);
   let file = file.as_kind(ChatFileKind::VoiceNote);
   let started = Instant::now();
@@ -657,7 +661,7 @@ pub async fn sounded(
   writer.for_account(Some(talk.account))?.room(&receiver, room).await?;
 
   let no_line = || refused(StatusCode::NOT_FOUND, "no-line", "The talk's agent said no such line lately");
-  let _ordered = talk.order.lock().await;
+  let ordered = talk.order.lock().await;
   let line = live::said_line(receiver.db(), room, message, &talk.supervisor)
     .await
     .map_err(store)?
@@ -672,6 +676,9 @@ pub async fn sounded(
   if received - line.sent_at > CHAT_ROUND.live_lane.sounded_within_ms {
     return Err(no_line());
   }
+
+  talk.floor.sounded(message);
+  drop(ordered);
 
   let ago = i64::try_from(asked.ago_ms.unwrap_or_default()).unwrap_or(i64::MAX);
   let at = received.saturating_sub(ago).max(line.sent_at);
@@ -692,7 +699,6 @@ pub async fn sounded(
   };
 
   live::keep_said(receiver.db(), room, message, at, &kept).await.map_err(store)?;
-  talk.floor.sounded(message);
   receiver.news().publish(&crate::events::message_changed(room, message));
 
   answered(json!({ "messageId": message, "sentAt": at, "stages": kept.stages }))
@@ -709,11 +715,15 @@ fn held(receiver: &Receiver, room: i64, name: &str) -> Result<Arc<live::Talk>, R
 struct Hearing {
   talk: String,
   on: bool,
+  // How long before this call the speech began.
+  #[serde(default, rename = "agoMs")]
+  ago_ms: Option<u64>,
 }
 
-/// `PUT /rooms/{roomId}/live-hearing`: `talk` and `on`, whether words are being heard that are yet to be told as a
+/// `PUT /rooms/{roomId}/live-hearing`: `talk`, `on` and `agoMs?`, whether words are being heard that are yet to be told as a
 /// part. A send of the talk's agent into the room waits for them.
 pub async fn hearing(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let received = now_ms();
   let asked = read::<Hearing>(writable.writer.body())?;
   let receiver: Receiver = (*served.receiver).clone();
   let room = writable.room;
@@ -723,8 +733,8 @@ pub async fn hearing(State(served): State<Served>, writable: WritableRoom) -> An
   writer.for_account(Some(talk.account))?.room(&receiver, room).await?;
 
   match asked.on {
-    true => talk.floor.hearing(),
-    false => talk.floor.heard(),
+    true => talk.floor.hearing(heard_at(received, None, asked.ago_ms)),
+    false => talk.floor.unheard(),
   }
 
   answered(json!({}))

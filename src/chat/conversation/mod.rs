@@ -1268,6 +1268,7 @@ impl Conversations {
     for tried in 1..=tries {
       match self.0.sending.send(&self.0.receiver, outgoing).await {
         Ok(sent) => return Ok(sent),
+        Err(unsent) if unsent.held => return Err(unsent.reason),
         Err(unsent) if unsent.may_have_gone => {
           return Err(format!(
             "the line may have reached the room though its send failed, so it was not sent again: {}",

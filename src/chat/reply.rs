@@ -11,10 +11,12 @@
 //! agency, and the send's own verdict is written beside the round's.
 
 use bmo_chat_client::{ChatSend, ChatSendRequest, ChatVoice, FileBody};
+use receiver_codes::SendRefusal;
 use receiver_ports::voice::Briefing;
 
 use super::conversation::{BoxFuture, Sent, Unsent};
 use super::spoken::{self, Spoken, Voiced};
+use super::talk_lane;
 use super::turnover::judge;
 use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::now_ms;
@@ -140,9 +142,53 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
       Err(Unsent::nothing_went("no road answers the room"))
     }
     Some(road) => {
-      let voiced = voiced(receiver, &road, reply, &text).await;
+      // What the talk had been told when the answer was taken to be said aloud.
+      let talk = reply.spoken.as_ref().and_then(|_| {
+        let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
 
-      carry(receiver, road, reply, &text, fold, started, voiced).await
+        receiver.live_talks().talk_in(chat_id, &agent)
+      });
+      let parts = talk.as_ref().map(|talk| talk.floor.parts());
+      let voiced = voiced(receiver, &road, reply, &text).await;
+      let newer = || {
+        let (talk, parts) = talk.as_ref().zip(parts)?;
+
+        talk.floor.newer_than(parts).map(|latest| (talk, latest))
+      };
+
+      // Asked once more with the voice made and nothing sent yet.
+      if matches!(voiced, Some(Speech::Made(_)))
+        && let Some((talk, (_, words))) = newer()
+        && talk.floor.hold()
+      {
+        if let Some(engine) = receiver.units().voice.clone()
+          && let Err(why) = engine.stop_in(chat_id, spoken::SPEECH).await
+        {
+          eprintln!("chat {chat_id}: the speech of an answer held back was not stopped: {why}");
+        }
+
+        let refusal = SendRefusal::NewWords {
+          room: chat_id,
+          words,
+        };
+
+        return Err(Unsent::held_back(refusal.to_string()));
+      }
+
+      let taken = matches!(voiced, Some(Speech::Taken(_)));
+      let sent = carry(receiver, road, reply, &text, fold, started, voiced).await?;
+
+      // Asked once more of a line kept ahead of its sound.
+      if taken && let Some((talk, (message, words))) = newer() {
+        let _ordered = talk.order.lock().await;
+        let outdated = talk.floor.outdated(None);
+
+        if !outdated.is_empty() {
+          talk_lane::withdraw(receiver, talk, &outdated, message, &words).await;
+        }
+      }
+
+      Ok(sent)
     }
   }
 }
@@ -351,6 +397,7 @@ async fn carry(
               "the {key} road carried the line, and the room's voice could not be read to keep it: {why}"
             ),
             may_have_gone: true,
+            held: false,
           }),
           Ok(voice) => {
             let line = KeptLine {
@@ -368,6 +415,7 @@ async fn carry(
                   "the {key} road carried the line with no number, and the room did not keep it: {why}"
                 ),
                 may_have_gone: true,
+                held: false,
               }),
             }
           }
@@ -376,6 +424,7 @@ async fn carry(
       Err(why) => Err(Unsent {
         reason: why.to_string(),
         may_have_gone: why.may_have_reached(),
+        held: false,
       }),
     },
   };
@@ -400,8 +449,9 @@ async fn carry(
     }
   };
 
-  // A line said aloud in a talk of the agent's stands unsounded until its listener tells otherwise.
-  if speech.is_some() {
+  // A line kept ahead of its sound stands unsounded until its listener tells otherwise; one a service already
+  // carries cannot be taken back.
+  if matches!(speech, Some(Speech::Taken(_))) {
     let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
 
     if let Some(talk) = receiver.live_talks().talk_in(chat_id, &agent) {

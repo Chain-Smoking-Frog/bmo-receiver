@@ -221,7 +221,8 @@ pub async fn keep_said(
 
   run(
     db,
-    r#"UPDATE "messages" SET "kind" = $3, "live" = $4, "sent_at" = $5 WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    r#"UPDATE "messages" SET "kind" = $3, "live" = $4, "sent_at" = $5 WHERE "chat_id" = $1 AND "message_id" = $2
+         AND "kind" IS NULL AND "deleted_at" IS NULL"#,
     vec![chat_id.into(), message_id.into(), SAID.into(), kept.into(), sent_at.into()],
   )
   .await
