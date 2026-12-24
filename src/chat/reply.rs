@@ -13,6 +13,7 @@
 use bmo_chat_client::{ChatSend, ChatSendRequest, ChatVoice, FileBody};
 use receiver_codes::FixedLine;
 use receiver_ports::voice::Briefing;
+use serde_json::Value;
 
 use super::conversation::{BoxFuture, Sent, Unsent};
 use super::spoken::{self, Spoken, Voiced};
@@ -432,19 +433,28 @@ async fn voice_gone_out(
   }
 }
 
-/// A fixed line said in a room as one agent's own words, where a line nobody asked for goes there: in the account
-/// the agent speaks in on the room's chat service, behind its name tag, and kept as its line. The delegation chain is
-/// asked first, for that service and for each other one a copy would go to (docs/wake.md, 「Who reaches the session」),
-/// and nothing goes where it bars the agent or cannot be read. The number the road
-/// gave it, where it gave one; nothing is said where no sentence can be made of the line. An error's
-/// `NotSaid::outcome` tells whether the line certainly did not go, was refused or may have gone: once the road has
-/// carried it, a record that could not keep it is told to the journal alone, so no caller says it a second time.
-pub async fn say_line_as(
+/// A fixed line ready to be said in a room as one agent's own words (`ready_line_as`).
+#[derive(Debug)]
+pub struct ReadyLine {
+  agent: String,
+  chat_id: i64,
+  text: String,
+  said_from: Value,
+  // The chat service that carries it and the send it takes; none where the room's record alone keeps it.
+  send: Option<(String, ChatSendRequest)>,
+}
+
+/// A fixed line made ready to be said in a room as one agent's own words, where a line nobody asked for goes there:
+/// in the account the agent speaks in on the room's chat service, behind its name tag. The delegation chain is asked
+/// for that service (docs/wake.md, 「Who reaches the session」), and nothing is ready where it bars the agent or
+/// cannot be read; none where no sentence can be made of the line. Nothing is sent or kept. To a receiver reading
+/// strictly (`Receiver::strictly`), what turns on a chat service that did not answer is `NotSaid::Store`.
+pub async fn ready_line_as(
   receiver: &Receiver,
   agent: &str,
   chat_id: i64,
   line: &FixedLine,
-) -> Result<Option<i64>, NotSaid> {
+) -> Result<Option<ReadyLine>, NotSaid> {
   let speech = receiver.speech();
   let Some((text, said_from)) = speech.sentence(line).await else {
     return Ok(None);
@@ -452,24 +462,29 @@ pub async fn say_line_as(
   let road = speech.unasked_road(chat_id).await?;
 
   if let Some(why) = bars_agent(receiver, agent, &road).await {
+    // The record, which the chain keeps from nobody, is the line's road where a service shows the room.
+    if receiver.roads().is_strict()
+      && receiver.roads().chosen(chat_id).await?.is_none()
+      && receiver.roads().shown(chat_id).await?
+    {
+      return Err(format!("room {chat_id}: a road shows it that did not answer a moment ago").into());
+    }
+
     return Err(NotSaid::Barred { chat_id, why });
   }
 
-  let kept = KeptLine {
+  let ready = ReadyLine {
+    agent: agent.to_owned(),
     chat_id,
-    text: &text,
-    reply_to: None,
-    sent: None,
-    agent: Some(agent),
-    voice: None,
-    line: Some(&said_from),
-    files_follow: false,
+    text: text.clone(),
+    said_from,
+    send: None,
   };
   let Road::Service(key) = road else {
-    return keep_and_copy(receiver, agent, &kept).await.map(Some);
+    return Ok(Some(ready));
   };
   let send = ChatSend::Text {
-    text: text.clone(),
+    text,
     silent: false,
     fold: false,
     mentions: Vec::new(),
@@ -490,26 +505,53 @@ pub async fn say_line_as(
     },
   })?;
 
-  let number = speech.act_as_agent(&key, &request).await?;
+  Ok(Some(ReadyLine {
+    send: Some((key, request)),
+    ..ready
+  }))
+}
 
-  match voice_gone_out(receiver, &key, &request).await {
-    Ok(voice) => {
-      let sent = KeptLine {
-        sent: Some((&key, number)),
-        voice,
-        ..kept
-      };
+impl ReadyLine {
+  /// The line sent and kept as the agent's, and copied to each other chat service of the room the chain lets it use.
+  /// The number the road gave it, where it gave one. An error's `NotSaid::outcome` tells whether the line certainly
+  /// did not go, was refused or may have gone: once the road has carried it, a record that could not keep it is told
+  /// to the journal alone, so no caller says it a second time.
+  pub async fn say(&self, receiver: &Receiver) -> Result<Option<i64>, NotSaid> {
+    let Self { agent, chat_id, .. } = self;
+    let kept = KeptLine {
+      chat_id: *chat_id,
+      text: &self.text,
+      reply_to: None,
+      sent: None,
+      agent: Some(agent),
+      voice: None,
+      line: Some(&self.said_from),
+      files_follow: false,
+    };
+    let Some((key, request)) = &self.send else {
+      return keep_and_copy(receiver, agent, &kept).await.map(Some);
+    };
+    let number = receiver.speech().act_as_agent(key, request).await?;
 
-      if let Err(why) = keep_and_copy(receiver, agent, &sent).await {
-        eprintln!("chat {chat_id}: {agent}'s line said on {key} was not kept: {why}");
+    match voice_gone_out(receiver, key, request).await {
+      Ok(voice) => {
+        let sent = KeptLine {
+          sent: Some((key, number)),
+          voice,
+          ..kept
+        };
+
+        if let Err(why) = keep_and_copy(receiver, agent, &sent).await {
+          eprintln!("chat {chat_id}: {agent}'s line said on {key} was not kept: {why}");
+        }
       }
+      Err(why) => eprintln!(
+        "chat {chat_id}: {agent}'s line said on {key} was not kept, since the room's voice could not be read: {why}"
+      ),
     }
-    Err(why) => eprintln!(
-      "chat {chat_id}: {agent}'s line said on {key} was not kept, since the room's voice could not be read: {why}"
-    ),
-  }
 
-  Ok(number)
+    Ok(number)
+  }
 }
 
 // An agent's line kept in the room's record, its words copied to the room's other chat services but those the

@@ -19,7 +19,7 @@ use crate::receiver::{Inbound, NotReceived, NotSaid, Receiver, rows};
 use crate::room_record::setting::{ROOM, RoomSetting};
 use crate::store::{Fault, settings};
 
-pub use telling::{RestTelling, keep, pass};
+pub use telling::{RestTelling, keep, lifting_kind, lifting_stands, pass};
 
 // The setting the moment the rest first held a word back stands under, in epoch milliseconds, kept until the rest
 // lifts and its backlog is served (docs/messages.md, 「Backlog」).

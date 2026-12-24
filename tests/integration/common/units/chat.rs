@@ -78,6 +78,8 @@ pub struct StandInChat {
   pub listed: Mutex<BTreeMap<i64, Vec<ChatMember>>>,
   /// Whether it went quiet after it was built, as a road that stops answering does while its service runs.
   pub hushed: std::sync::atomic::AtomicBool,
+  /// The room it goes quiet at a question of, and how many questions of it it answers before that.
+  pub quiets_at: Mutex<Option<(i64, usize)>>,
   /// The rooms of its own it no longer holds, as one its account was put out of.
   pub left: Mutex<BTreeSet<i64>>,
   /// Whether it takes, from a test's word on and until its next, the question of what it declares, and of whose
@@ -190,8 +192,14 @@ impl StandInChat {
     self.hushed.store(true, Ordering::SeqCst);
   }
 
+  /// From now on it answers `questions` more of the room, and goes quiet at the next as `hush` quiets it.
+  pub fn hush_after(&self, room: i64, questions: usize) {
+    *self.quiets_at.lock().unwrap() = Some((room, questions));
+  }
+
   /// From now on it answers every question of a room, and every listing, again.
   pub fn unhush(&self) {
+    *self.quiets_at.lock().unwrap() = None;
     self.hushed.store(false, Ordering::SeqCst);
   }
 
@@ -779,6 +787,15 @@ impl Chat for StandInChat {
 
   fn room(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ProviderRoom>> {
     self.rooms_asked.fetch_add(1, Ordering::SeqCst);
+
+    if let Some((room, left)) = self.quiets_at.lock().unwrap().as_mut()
+      && *room == chat_id
+    {
+      match left.checked_sub(1) {
+        Some(fewer) => *left = fewer,
+        None => self.hush(),
+      }
+    }
 
     if self.answers_nothing() {
       return Box::pin(std::future::pending());

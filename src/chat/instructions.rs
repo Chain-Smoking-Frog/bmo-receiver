@@ -21,6 +21,7 @@ use tokio::sync::Notify;
 use super::conversation::{BoxFuture, Conversations, Lines, unified_session};
 use super::lane::Lane;
 use super::runner::Runner;
+use crate::receiver::wake::rest::{lifting_kind, lifting_stands};
 use crate::receiver::{Receiver, wake};
 use crate::roads::providers;
 use crate::{Fault, all, now_ms, one, run};
@@ -246,6 +247,7 @@ struct Row {
   text: String,
   restarts: i64,
   sort: Option<String>,
+  kind: Option<String>,
   via: Option<String>,
   events: Vec<SituationEvent>,
   cause: Cause,
@@ -271,8 +273,8 @@ impl Row {
 async fn pending(db: &DatabaseConnection) -> Result<Vec<Row>, Fault> {
   let rows = all(
     db,
-    r#"SELECT "id", "agent", "chat_id", "text", "restarts", "sort", "via", "events", "rides", "ride_until", "cause",
-         "lane", "publisher", "failures"
+    r#"SELECT "id", "agent", "chat_id", "text", "restarts", "sort", "kind", "via", "events", "rides", "ride_until",
+         "cause", "lane", "publisher", "failures"
        FROM "instructions" WHERE "delivered_at" IS NULL AND "handed_at" IS NULL ORDER BY "id""#,
     vec![],
   )
@@ -291,6 +293,7 @@ async fn pending(db: &DatabaseConnection) -> Result<Vec<Row>, Fault> {
       text: row.try_get("", "text")?,
       restarts: row.try_get("", "restarts")?,
       sort: row.try_get("", "sort")?,
+      kind: row.try_get("", "kind")?,
       via: row.try_get("", "via")?,
       events: events
         .unwrap_or_default()
@@ -730,8 +733,11 @@ fn said_again(row: &Row) {
 // read-only room, or of an agent the agency registers no supervisor of. An agent not woken since the receiver
 // started holds no conversation yet, and its row makes one as it is handed. Any other row waits for a round to take
 // it, however long that is; a row whose news a newer state replaces is replaced by that state's row of the same kind.
-async fn deliverable(receiver: &Receiver, row: &Row) -> Result<bool, Fault> {
+// The lifting of the rest waits too while its room's chat service does not answer (docs/voiced-notices.md, 「Rest and
+// a run's fall」).
+async fn deliverable(receiver: &Receiver, row: &Row, now_ms: i64) -> Result<bool, Fault> {
   let kind = row.sort.as_deref().unwrap_or("no sort");
+  let lifting = row.kind.as_deref() == Some(lifting_kind(&row.agent).as_str());
 
   // A row a restart or a failed round cut off is delivered again; it is said so where it is handed, not on every
   // look, since it may still wait for its road or its room.
@@ -754,7 +760,7 @@ async fn deliverable(receiver: &Receiver, row: &Row) -> Result<bool, Fault> {
     Err(_) => return Ok(false),
   }
 
-  if providers::read_only(receiver.db(), receiver.roads(), row.chat_id).await? {
+  if !lifting && providers::read_only(receiver.db(), receiver.roads(), row.chat_id).await? {
     println!(
       "instruction {} for read-only chat {} ({kind}) is never taken, letting it go",
       row.id, row.chat_id
@@ -788,10 +794,18 @@ async fn deliverable(receiver: &Receiver, row: &Row) -> Result<bool, Fault> {
     }
   }
 
-  if !wake::agents::answers(receiver, &row.agent, row.chat_id, crate::listings::Asked::Instruction)
-    .await
-    .unwrap_or(false)
-  {
+  let answers = if lifting {
+    match lifting_stands(receiver, &row.agent, row.chat_id, now_ms).await {
+      Some(stands) => stands,
+      None => return Ok(false),
+    }
+  } else {
+    wake::agents::answers(receiver, &row.agent, row.chat_id, crate::listings::Asked::Instruction)
+      .await
+      .unwrap_or(false)
+  };
+
+  if !answers {
     println!(
       "instruction {} of {} for chat {} ({kind}): its agent does not answer that room, letting it go",
       row.id, row.agent, row.chat_id
@@ -846,7 +860,7 @@ pub async fn deliver_pending(
   let mut held = false;
 
   for row in pending(db).await? {
-    if !deliverable(receiver, &row).await? || !row.opens_round(now_ms) {
+    if !deliverable(receiver, &row, now_ms).await? || !row.opens_round(now_ms) {
       continue;
     }
 
@@ -946,7 +960,7 @@ pub async fn deliver_riders(
       }
     };
 
-    if !rideable || !deliverable(receiver, &row).await? {
+    if !rideable || !deliverable(receiver, &row, now_ms()).await? {
       continue;
     }
 

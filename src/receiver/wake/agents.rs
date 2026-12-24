@@ -774,7 +774,8 @@ pub fn numbers_of(members: &bmo_chat_client::ChatMembers) -> Vec<i64> {
 
 /// Whether an agent's own account stands in a room: none where the agent holds no account at all, so its words go
 /// as they always have; else whether one of its accounts is among the room's members (docs/wake.md, 「Who reaches
-/// the session」).
+/// the session」). To a receiver reading strictly, members the road did not list are an error where the agent holds an
+/// account on it.
 pub async fn account_in_room(
   receiver: &Receiver,
   agent: &str,
@@ -789,7 +790,17 @@ pub async fn account_in_room(
     return Ok(None);
   }
 
-  let Some((service, members)) = room_members(receiver, chat_id, asked).await? else {
+  let listed = if receiver.roads().is_strict() {
+    match members_if_read(receiver, chat_id, asked).await? {
+      Some((service, None)) if designated.accounts.iter().any(|(held, _)| *held == service) => {
+        return Err(format!("room {chat_id}: whether {agent}'s own account stands there was not read"));
+      }
+      listed => listed.map(|(service, members)| (service, members.unwrap_or_default())),
+    }
+  } else {
+    room_members(receiver, chat_id, asked).await?
+  };
+  let Some((service, members)) = listed else {
     return Ok(None);
   };
 

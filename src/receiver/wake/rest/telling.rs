@@ -22,12 +22,12 @@ use tokio::task::AbortHandle;
 use super::{HELD_ROOM, HeldRoom, LIMIT, Limit, NOTICE, Stage, ahead, rest, road_answers};
 use crate::accounts::{self, Privacy};
 use crate::chat::notices::{Voiced, queue_notice_as};
-use crate::chat::reply::say_line_as;
+use crate::chat::reply::{ReadyLine, ready_line_as};
 use crate::chat::restart::{kick, notice_enabled};
 use crate::listings::Asked;
 use crate::receiver::wake::agents::Designated;
 use crate::receiver::wake::{agents, calls, wakes_nobody};
-use crate::receiver::{NotReceived, Receiver, Room};
+use crate::receiver::{NotReceived, NotSaid, Receiver, Room};
 use crate::roads::archived;
 use crate::roads::providers::{self, Outcome};
 use crate::store::{Fault, settings};
@@ -53,6 +53,8 @@ enum Asking {
   Answerers(i64),
   // Which room is the private one of an administrator, by account.
   PrivateRoom(i64),
+  // Whether an agent may still voice a lifting queued for a room.
+  QueuedLifting(i64, String),
 }
 
 impl fmt::Display for Asking {
@@ -61,6 +63,7 @@ impl fmt::Display for Asking {
       Self::Line(chat_id, agent) => write!(f, "chat {chat_id}: the rest's line of {agent}"),
       Self::Answerers(chat_id) => write!(f, "chat {chat_id}: the rest's line of whoever answers it"),
       Self::PrivateRoom(account) => write!(f, "the rest's line in the private room of account {account}"),
+      Self::QueuedLifting(chat_id, agent) => write!(f, "chat {chat_id}: the lifting queued for {agent}"),
     }
   }
 }
@@ -216,6 +219,9 @@ impl Saying {
     }
   }
 }
+
+// A line made ready to be said, none where no sentence can be made of it, or why it is refused.
+type Ready = Result<Option<ReadyLine>, NotSaid>;
 
 /// One agent in one room, and what the store keeps of the two.
 #[derive(Clone)]
@@ -378,11 +384,25 @@ impl Told {
     Ok(settings::get(receiver.db(), &self.key()).await? == self.stored)
   }
 
-  // The line said as the agent by the pass at `now`. The send and the writing of what it came to go on in tasks of
-  // their own past the policy's wait, so a service that never answers holds no other line.
-  async fn say(&self, receiver: &Receiver, line: &FixedLine, saying: Saying, now: i64) {
-    let (told, line, speaking) = (self.clone(), line.clone(), receiver.clone());
-    let send = tokio::spawn(async move { say_line_as(&speaking, &told.agent, told.chat_id, &line).await });
+  // The line made ready to be said as the agent, a refusal within for `say` to settle; an error where what it turns on
+  // could not be read, a chat service that did not answer among it, so the room's record and its count stay.
+  async fn ready(&self, receiver: &Receiver, line: &FixedLine) -> Result<Ready, NotReceived> {
+    match ready_line_as(&receiver.strictly(), &self.agent, self.chat_id, line).await {
+      Err(NotSaid::Store(why)) => Err(why.into()),
+      ready => Ok(ready),
+    }
+  }
+
+  // The line made ready said as the agent by the pass at `now`. The send and the writing of what it came to go on in
+  // tasks of their own past the policy's wait, so a service that never answers holds no other line.
+  async fn say(&self, receiver: &Receiver, ready: Ready, saying: Saying, now: i64) {
+    let speaking = receiver.clone();
+    let send = tokio::spawn(async move {
+      match ready? {
+        Some(line) => line.say(&speaking).await,
+        None => Ok(None),
+      }
+    });
     let cutting = send.abort_handle();
     let (told, keeping) = (self.clone(), receiver.clone());
     let settling = tokio::spawn(async move {
@@ -659,12 +679,14 @@ async fn tell_begun(
     return Ok(());
   }
 
+  let ready = told.ready(receiver, line).await?;
+
   if !told.clear(receiver).await? {
     return Ok(());
   }
 
   told.keep(receiver, &told.begun()).await?;
-  told.say(receiver, line, Saying::Limit, now).await;
+  told.say(receiver, ready, Saying::Limit, now).await;
 
   Ok(())
 }
@@ -697,7 +719,11 @@ async fn opened(
     // A lifting on its way may come back as owed, and has waited for the deployment already.
     if !going {
       settings::forget(db, OPEN_SINCE).await?;
-      receiver.rest_telling().unread().clear();
+      // A lifting already queued waits on past its record.
+      receiver
+        .rest_telling()
+        .unread()
+        .retain(|asking, _| matches!(asking, Asking::QueuedLifting(..)));
     }
 
     return Ok(());
@@ -739,30 +765,56 @@ async fn tell_lifted(receiver: &Receiver, now: i64, told: &Told) -> Result<(), N
     return Ok(());
   }
 
+  if told.record.voiced {
+    return match told.clear(receiver).await? {
+      true => voice_lifted(receiver, told).await,
+      false => Ok(()),
+    };
+  }
+
+  let ready = told.ready(receiver, &FixedLine::RestEnds).await?;
+
   if !told.clear(receiver).await? {
     return Ok(());
   }
 
-  if told.record.voiced {
-    return voice_lifted(receiver, told).await;
-  }
-
   told.forget(receiver).await?;
-
-  told.say(receiver, &FixedLine::RestEnds, Saying::Lifting, now).await;
+  told.say(receiver, ready, Saying::Lifting, now).await;
 
   Ok(())
+}
+
+/// The kind of the row that has an agent voice the lifting. A row replaces a waiting one of its kind in the room,
+/// whichever agent's it is, so the kind names the agent.
+pub fn lifting_kind(agent: &str) -> String {
+  format!("{}:{agent}", CHAT_HEALTH.rest_lifted.kind)
+}
+
+/// Whether an agent may still voice the lifting queued for a room, at `now` in epoch milliseconds: it answers the room
+/// and the room is not read-only. None where that could not be read, a chat service that did not answer among it, or
+/// was not asked again yet, the wait growing as a line's does (`RestTelling::read`).
+pub async fn lifting_stands(receiver: &Receiver, agent: &str, chat_id: i64, now: i64) -> Option<bool> {
+  let reading = async {
+    if providers::read_only(receiver.db(), receiver.strictly().roads(), chat_id).await? {
+      return Ok(false);
+    }
+
+    Ok(answerers(receiver, chat_id).await?.holds(agent)?)
+  };
+
+  receiver
+    .rest_telling()
+    .read(Asking::QueuedLifting(chat_id, agent.to_owned()), now, reading)
+    .await
 }
 
 // An administrator's private room hears the lifting in the agent's own voice: a model answers again by then, and
 // that round carries on the work the rest held. The record goes once the row stands, so a row not written is
 // written at the next pass.
 async fn voice_lifted(receiver: &Receiver, told: &Told) -> Result<(), NotReceived> {
-  let said = &CHAT_HEALTH.rest_lifted;
   let notice = Voiced {
-    fact: said.fact.clone(),
-    // A row replaces a waiting one of its kind in the room, whichever agent's it is.
-    kind: Some(format!("{}:{}", said.kind, told.agent)),
+    fact: CHAT_HEALTH.rest_lifted.fact.clone(),
+    kind: Some(lifting_kind(&told.agent)),
     events: vec![],
     rides: false,
   };
