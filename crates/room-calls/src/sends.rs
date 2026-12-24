@@ -93,15 +93,15 @@ impl Alert {
   }
 }
 
-/// Where a voice note's words are heard after a notification sound.
+// A notification sound and the sentence it is heard before; no doc comment, which every agent would read in the schema.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AlertMark {
-  /// The sound: `trouble`, a serious problem; `question`, an answer is needed; `done`, finished work or a small
-  /// problem already fixed; `general`, any other line, at its opening alone.
+  /// `trouble`: a serious problem; `question`: an answer is needed; `done`: finished or already fixed; `general`: the
+  /// rest, only at the opening.
   pub sound: Alert,
-  /// The opening words of the sentence it is heard before, exactly as the words said aloud hold them (`spoken`
-  /// where given, else `text`); left out, it is the sound the note opens with, `general` where no mark names one.
+  /// Opening words of the sentence it is heard before, from `spoken` where given, else `text`: the first sentence that
+  /// opens so. Left out: the note's opening.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub before: Option<String>,
 }
@@ -337,7 +337,7 @@ pub struct SpeakInput {
   /// original, each written exactly as the words hold it.
   #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
   pub as_is: Vec<String>,
-  /// The notification sounds heard inside the voice note, before the sentences they are marked on.
+  /// Sounds inside the note, two at most; left out unless your own instructions ask for them.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub alerts: Vec<AlertMark>,
 }

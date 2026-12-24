@@ -29,8 +29,8 @@ makes it a number.
   (`docs/room-files.md`). It is for a file a room saves or opens;
   a picture a room is to look at goes through `photo`, and the entry's manual says so.
 - **`speak`**: the `text` said aloud, with an optional `spoken` the caller wrote after the engine's mechanical
-  conversion, an optional `emotion` and an optional `alerts`, the notification sounds heard inside the note, each
-  with the opening words of the sentence it stands before (`tools/send/speak.md`): in the room its own round works in, or any other
+  conversion, an optional `emotion` and an optional `alerts`, the notification sounds heard inside the note, which the
+  manual leaves to the agents told to use them and the schema describes: in the room its own round works in, or any other
   room the agent answers, it goes out at once as a voice note in the agent's own voice (`docs/voiced-notices.md`,
   「An answer said aloud」); asked for another supervisor's room it is handed. Its verb is `voice`, so a room whose road sends no voice note
   is not shown it.

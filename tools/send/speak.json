@@ -2,17 +2,16 @@
   "$defs": {
     "AlertMark": {
       "additionalProperties": false,
-      "description": "Where a voice note's words are heard after a notification sound.",
       "properties": {
         "before": {
-          "description": "The opening words of the sentence it is heard before, exactly as the words said aloud hold them (`spoken`\nwhere given, else `text`); left out, it is the sound the note opens with, `general` where no mark names one.",
+          "description": "Opening words of the sentence it is heard before, from `spoken` where given, else `text`: the first sentence that\nopens so. Left out: the note's opening.",
           "type": [
             "string",
             "null"
           ]
         },
         "sound": {
-          "description": "The sound: `trouble`, a serious problem; `question`, an answer is needed; `done`, finished work or a small\nproblem already fixed; `general`, any other line, at its opening alone.",
+          "description": "`trouble`: a serious problem; `question`: an answer is needed; `done`: finished or already fixed; `general`: the\nrest, only at the opening.",
           "enum": [
             "trouble",
             "question",
@@ -74,7 +73,7 @@
       "type": "array"
     },
     "alerts": {
-      "description": "The notification sounds heard inside the voice note, before the sentences they are marked on.",
+      "description": "Sounds inside the note, two at most; left out unless your own instructions ask for them.",
       "items": {
         "$ref": "#/$defs/AlertMark"
       },

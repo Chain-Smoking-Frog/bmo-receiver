@@ -328,6 +328,20 @@ async fn speak_is_asked_for_the_lines_own_room_with_its_emotion() {
   );
 }
 
+// The manual is read by every agent, and most of them use no notification sounds.
+#[test]
+fn speak_s_manual_leaves_alerts_to_the_agents_told_to_use_them_in_two_lines() {
+  let manual = include_str!("../speak.md");
+  let (_, from) = manual.split_once("\n- `alerts`:").expect("the entry");
+  let (entry, _) = from.split_once("\n- ").expect("an entry after it");
+
+  assert!(entry.lines().count() <= 2, "{entry}");
+
+  for sound in ["trouble", "question", "done", "general"] {
+    assert!(!entry.contains(&format!("`{sound}`")), "{entry}");
+  }
+}
+
 #[tokio::test]
 async fn brief_is_asked_of_the_sends_route_for_the_turns_own_room_with_its_kind_message_and_script() {
   let book = Book::default();
