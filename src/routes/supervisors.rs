@@ -880,14 +880,19 @@ pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answ
   // opening a path a caller names judges the path against (docs/api.md, 「Supervisors」).
   let folders = own_folders(&receiver, account, room).await?;
 
-  answered(json!({
+  let mut acting = json!({
     "supervisor": supervisor,
     "account": account,
-    "room": room,
     "administrator": administrator,
     "personalRound": personal,
     "folders": folders,
-  }))
+  });
+
+  if let Some(room) = room {
+    acting["room"] = json!(room);
+  }
+
+  answered(acting)
 }
 
 /// `GET /acting-ground`: whose ground the named agent stands on and which folders are that ground (docs/api.md,

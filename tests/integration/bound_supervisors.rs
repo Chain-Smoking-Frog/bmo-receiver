@@ -1,13 +1,17 @@
 //! What the routes hold a supervisor of one room to (docs/api.md, 「Supervisors」): seated, read,
 //! told, watched and sending in that room alone, and nothing kept of it once it is removed.
 
+use std::time::Duration;
+
 use axum::http::StatusCode;
+use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::receiver::wake::agents;
 use receiver_ports::agency::Agent;
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, post, put, remove, stood};
-use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, owned_by, registration};
+use crate::integration::common::queue::{Front, front_of, get, post, put, remove, stood};
+use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, owned_by, registration, standing};
 
 const OWN: i64 = -170;
 const OTHER: i64 = -171;
@@ -163,6 +167,61 @@ async fn words_go_neither_from_it_to_another_room_nor_back_to_one_that_asked() {
 
   assert!(answer["refusal"].as_str().is_some_and(|why| why.contains(BOUND)), "{answer}");
   assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await, 0);
+}
+
+#[tokio::test]
+async fn its_jobs_notice_stays_in_its_room_while_it_is_turned_off_there() {
+  let scratch = Scratch::new().await;
+  let front = bench(&scratch).await;
+
+  post(&front, &format!("/rooms/{OWN}/supervisors"), json!({ "supervisor": BOUND })).await;
+  scratch
+    .run(
+      r#"INSERT INTO "room_supervisors_off" ("chat_id", "supervisor") VALUES (-170, $1)"#,
+      vec![BOUND.into()],
+    )
+    .await;
+
+  let notice = json!({ "said": { "order": "done" }, "sort": "job", "agentName": BOUND, "room": OWN });
+  let (status, answer) = post(&front, "/instructions", notice).await;
+
+  assert_eq!(status, StatusCode::CREATED, "{answer}");
+  assert_eq!(
+    scratch
+      .count(r#"SELECT COUNT(*) FROM "instructions" WHERE "chat_id" <> $1"#, vec![OWN.into()])
+      .await,
+    0
+  );
+}
+
+#[tokio::test]
+async fn one_made_a_moment_ago_is_seated_and_known_though_the_list_was_already_kept() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let mut standing = standing(scratch.db(), DataRoot::new(data.path()), vec![]);
+
+  standing.receiver = standing.receiver.clone().keeping_agents_for(Duration::from_secs(600));
+  standing.agency.registering(vec![registration(AGENT, "Agent A", vec![], None)]);
+
+  let front = front_of(data, standing);
+  let receiver = front.receiver();
+
+  scratch.message(OWN, 1, OWNER).await;
+  agents::awake(&receiver).await.unwrap();
+  front
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![], None), bound()]);
+
+  let (status, answer) =
+    post(&front, &format!("/rooms/{OWN}/supervisors"), json!({ "supervisor": BOUND })).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let awake = agents::awake(&receiver).await.unwrap();
+  let there = agents::named_among(scratch.db(), OWN, &awake).await.unwrap();
+
+  assert_eq!(there.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(), [BOUND]);
 }
 
 #[tokio::test]
