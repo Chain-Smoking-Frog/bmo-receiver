@@ -175,16 +175,9 @@ async fn live_service(receiver: &Receiver, agent: &str, chat_id: i64) -> Option<
 }
 
 // Whether words said in the room are heard in a live talk: one held open there, whichever agent it is with, or one
-// answered apart whose web may still come back to it.
+// whose web may still come back to it.
 fn said_live(receiver: &Receiver, chat_id: i64) -> bool {
-  let lanes = receiver.talk_lanes();
-  let answered_apart = || {
-    lanes
-      .standing_in(chat_id)
-      .is_some_and(|(agent, _)| lanes.beside(chat_id, &agent).is_some())
-  };
-
-  receiver.live_talks().held_in(chat_id) || answered_apart()
+  receiver.live_talks().held_in(chat_id) || receiver.talk_lanes().awaited(chat_id)
 }
 
 // The sounds the words are heard with, as the engine takes them; a mark let go is told in the journal.

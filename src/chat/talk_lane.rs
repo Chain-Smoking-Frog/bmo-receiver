@@ -102,6 +102,8 @@ struct Apart {
   failures: u32,
   // Whether its web let it go, which a reconnect within the grace takes back.
   closing: bool,
+  // Whether that reconnect may still come, whichever lane answers the talk.
+  awaited: bool,
   // Whether the room is back on the working lane until he speaks again.
   resting: bool,
   // Whether the working lane took the talk after its own lane failed it.
@@ -235,6 +237,11 @@ impl Lanes {
     self.held().rooms.contains_key(&room)
   }
 
+  /// Whether the room's talk was let go by its web and is not yet given up.
+  pub fn awaited(&self, room: i64) -> bool {
+    self.held().rooms.get(&room).is_some_and(|apart| apart.awaited)
+  }
+
   /// Whether the room's talk is on its own lane now: not let go, not resting and not left to the working lane.
   pub fn answers(&self, room: i64) -> bool {
     self
@@ -279,6 +286,7 @@ impl Lanes {
       && (!apart.fallen || apart.since == since)
     {
       apart.closing = false;
+      apart.awaited = false;
       apart.resting = false;
       apart.since = since;
       apart.setup = setup;
@@ -304,6 +312,7 @@ impl Lanes {
         told: false,
         failures: 0,
         closing: false,
+        awaited: false,
         resting: false,
         fallen: false,
         work: String::new(),
@@ -431,6 +440,7 @@ impl Lanes {
     let apart = held.rooms.get_mut(&room)?;
 
     apart.closing = true;
+    apart.awaited = true;
     apart.closes += 1;
 
     Some((apart.talk, apart.closes))
@@ -442,6 +452,7 @@ impl Lanes {
     let apart = held.rooms.get_mut(&room).filter(|apart| still(apart))?;
 
     apart.resting = true;
+    apart.awaited = false;
 
     Some((apart.agent.clone(), Ending::of(apart)))
   }

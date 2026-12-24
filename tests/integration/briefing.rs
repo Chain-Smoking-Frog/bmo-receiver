@@ -1707,31 +1707,64 @@ async fn in_a_room_a_live_talk_is_held_in_no_agent_s_words_are_heard_after_an_op
   }
 }
 
+// How the talk stands as its web lets it go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stands {
+  Answered,
+  Resting,
+  LeftToTheWorkingLane,
+}
+
 #[tokio::test]
-async fn while_a_talk_s_reconnect_is_awaited_no_other_agent_s_words_are_heard_after_an_opening_sound() {
+async fn while_a_talk_s_reconnect_is_awaited_no_words_are_heard_after_an_opening_sound_and_after_it_they_are()
+ {
   const OTHER: &str = "agent-b";
   const SAID: &str = "The change is merged and every check has passed.";
+  const NEVER: Duration = Duration::from_secs(600);
+  const SOON: Duration = Duration::from_millis(50);
 
-  let owner = record_room_sounding(&[AGENT]).await;
-  let receiver = owner.standing.receiver.clone();
-  let mut talked_to = registration(OTHER, "Agent B", vec![], None);
-
-  talked_to.row.insert("liveAnswer".to_owned(), json!("separate"));
-  owner.standing.agency.registering(vec![voiced(Some(VOICE)), talked_to]);
-  talk_lane::opened(&receiver, ROOM, OTHER, 1, 1).await;
-  talk_lane::closed(&receiver, ROOM);
-  assert!(receiver.talk_lanes().stands(ROOM), "the talk waits for its web");
-
-  spoken_into(&owner, "record", speak_marked(&format!("{SAID} Shall I put it live now?"), None)).await;
-
-  let heard: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
-  let question = BriefingAlert {
-    sound: "question".to_owned(),
-    at: SAID.len() + 1,
+  let alert = |sound: &str, at| BriefingAlert {
+    sound: sound.to_owned(),
+    at,
   };
+  let question = || alert("question", SAID.len() + 1);
 
-  assert_eq!(heard, [[question]]);
-  owner.session.let_go();
+  for stands in [Stands::Answered, Stands::Resting, Stands::LeftToTheWorkingLane] {
+    for (grace, heard) in [(NEVER, vec![question()]), (SOON, vec![alert("done", 0), question()])] {
+      let owner = record_room_sounding(&[AGENT]).await;
+      let idle = if stands == Stands::Resting { SOON } else { NEVER };
+      let receiver = owner.standing.receiver.clone().keeping_talks_for(grace, idle);
+      let lanes = receiver.talk_lanes();
+      let mut talked_to = registration(OTHER, "Agent B", vec![], None);
+
+      talked_to.row.insert("liveAnswer".to_owned(), json!("separate"));
+      owner.standing.agency.registering(vec![voiced(Some(VOICE)), talked_to]);
+      talk_lane::opened(&receiver, ROOM, OTHER, 1, 1).await;
+
+      match stands {
+        Stands::Answered => {}
+        Stands::Resting => until("the rest", || !lanes.answers(ROOM)).await,
+        Stands::LeftToTheWorkingLane => {
+          assert_eq!([lanes.failed(ROOM), lanes.failed(ROOM)], [Some(true), Some(false)]);
+        }
+      }
+
+      talk_lane::closed(&receiver, ROOM);
+
+      if grace == SOON {
+        until("the reconnect given up", || !lanes.awaited(ROOM)).await;
+      }
+
+      let words = format!("{SAID} Shall I put it live now?");
+
+      spoken_into(&owner, "record", speak_marked(&words, None)).await;
+
+      let asked: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
+
+      assert_eq!(asked, [heard], "{stands:?}, its web awaited for {grace:?}");
+      owner.session.let_go();
+    }
+  }
 }
 
 #[tokio::test]
