@@ -609,7 +609,7 @@ impl Chat for StandInChat {
 
     if self
       .cutting_sends
-      .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
+      .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
       .is_ok()
     {
       let url = format!("http://{}.invalid/send", self.key);
@@ -624,7 +624,7 @@ impl Chat for StandInChat {
 
     if self
       .failing_sends
-      .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
+      .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
       .is_ok()
     {
       let url = format!("http://{}.invalid/send", self.key);
