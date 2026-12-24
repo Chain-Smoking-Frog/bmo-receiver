@@ -34,25 +34,7 @@ pub async fn list(State(served): State<Served>, Path(account): Path<String>) -> 
   let account = account_key(&account)?;
   let receiver: &Receiver = &served.receiver;
   let voice = engine(receiver)?;
-  let linked = all(
-    receiver.db(),
-    r#"SELECT "print_key" FROM "voice_links" WHERE "account" = $1
-       GROUP BY "print_key" ORDER BY MIN("created_at"), "print_key""#,
-    vec![account.into()],
-  )
-  .await
-  .map_err(store)?;
-  let mut keys: Vec<String> = linked
-    .iter()
-    .map(|row| row.try_get("", "print_key"))
-    .collect::<Result<_, _>>()
-    .map_err(|why| store(why.into()))?;
-  let own = account.to_string();
-
-  if !keys.contains(&own) {
-    keys.insert(0, own);
-  }
-
+  let keys = voices::keys_of(receiver, account).await.map_err(store)?;
   let mut listed: Vec<Value> = vec![];
 
   for key in keys {

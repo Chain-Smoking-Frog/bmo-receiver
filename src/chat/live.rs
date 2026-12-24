@@ -39,6 +39,13 @@ pub struct Part {
   /// Whether the speaker did not sound finished, or was speaking on already.
   pub more: bool,
   pub cut: Option<Cut>,
+  /// Whether the engine has no more to tell of who said it; a line kept with no word of it is so.
+  #[serde(default = "nothing_more")]
+  pub settled: bool,
+}
+
+fn nothing_more() -> bool {
+  true
 }
 
 /// The line kept as a part of a live talk.
@@ -183,36 +190,67 @@ impl Talks {
   }
 }
 
-/// Who a live talk's voice recognised as a line's speaker, kept with the line beside its sender.
+/// Who spoke a line, kept beside its sender: the name of a recognised voice, else the number of an unrecognised one.
 pub async fn mark_speaker(
   db: &DatabaseConnection,
   chat_id: i64,
   message_id: i64,
-  speaker: &str,
+  speaker: Option<&str>,
+  unknown: Option<i64>,
 ) -> Result<(), Fault> {
   run(
     db,
-    r#"UPDATE "messages" SET "heard_speaker" = $3 WHERE "chat_id" = $1 AND "message_id" = $2"#,
-    vec![chat_id.into(), message_id.into(), speaker.into()],
+    r#"UPDATE "messages" SET "heard_speaker" = $3, "heard_unknown" = $4
+       WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![chat_id.into(), message_id.into(), speaker.into(), unknown.into()],
   )
   .await
   .map(drop)
 }
 
+/// `speaker` put on those of `messages` that carry no name yet, answered with the ones it was put on.
+pub async fn name_speaker(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  messages: &[i64],
+  speaker: &str,
+) -> Result<Vec<i64>, Fault> {
+  if messages.is_empty() {
+    return Ok(Vec::new());
+  }
+
+  let marks: Vec<String> = (0..messages.len()).map(|at| format!("${}", at + 3)).collect();
+  let sql = format!(
+    r#"UPDATE "messages" SET "heard_speaker" = $2, "heard_unknown" = NULL
+       WHERE "chat_id" = $1 AND "heard_speaker" IS NULL AND "message_id" IN ({})
+       RETURNING "message_id""#,
+    marks.join(", ")
+  );
+  let mut values = vec![chat_id.into(), speaker.into()];
+
+  values.extend(messages.iter().map(|&message| message.into()));
+
+  let rows = all(db, &sql, values).await?;
+
+  rows.iter().map(|row| Ok(row.try_get("", "message_id")?)).collect()
+}
+
 /// What a line says of the voice it was spoken in, as the policy words it: none for a line no voice was told of.
-pub fn voice_phrase(speaker: Option<&str>, unknown: Option<i64>) -> Option<String> {
+pub fn voice_phrase(speaker: Option<&str>, unknown: Option<i64>, settled: bool) -> Option<String> {
   let shape = &CHAT_ROUND.shape;
 
   match (speaker, unknown) {
     (Some(name), _) => Some(fill_marks(&shape.voice_heard_as, &[("name", name)])),
     (None, Some(number)) => {
-      Some(fill_marks(&shape.voice_heard_unknown, &[("number", &number.to_string())]))
+      let words = if settled { &shape.voice_heard_unknown } else { &shape.voice_heard_telling };
+
+      Some(fill_marks(words, &[("number", &number.to_string())]))
     }
     (None, None) => None,
   }
 }
 
-/// The phrase of every line among `messages` of one room that carries a recognised voice.
+/// The phrase of every line among `messages` of one room that carries a voice.
 pub async fn voice_phrases(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -223,7 +261,7 @@ pub async fn voice_phrases(
   };
   let rows = all(
     db,
-    r#"SELECT "message_id", "heard_speaker", "heard_unknown" FROM "messages"
+    r#"SELECT "message_id", "heard_speaker", "heard_unknown", "live" FROM "messages"
        WHERE "chat_id" = $1 AND "sent_at" >= $2 AND ("heard_speaker" IS NOT NULL OR "heard_unknown" IS NOT NULL)"#,
     vec![chat_id.into(), first.into()],
   )
@@ -233,8 +271,14 @@ pub async fn voice_phrases(
   for row in &rows {
     let speaker: Option<String> = row.try_get("", "heard_speaker")?;
     let unknown: Option<i64> = row.try_get("", "heard_unknown")?;
+    let live: Option<String> = row.try_get("", "live")?;
+    let part = live
+      .map(|live| serde_json::from_str::<Part>(&live))
+      .transpose()
+      .map_err(|why| Fault::new(why.to_string()))?;
+    let settled = part.is_none_or(|part| part.settled);
 
-    if let Some(phrase) = voice_phrase(speaker.as_deref(), unknown) {
+    if let Some(phrase) = voice_phrase(speaker.as_deref(), unknown, settled) {
       phrases.insert(row.try_get("", "message_id")?, phrase);
     }
   }

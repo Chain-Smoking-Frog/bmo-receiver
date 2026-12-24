@@ -252,20 +252,24 @@ session says into the room goes out written, `speak` among it.
   unrecognised voice's number only for as long as the talk goes on.
 - **A recognised voice is shown beside the sender, never instead of them.** The message's `sender_id`, `sender_name`
   and everything judged from them, the owner's rights included, stay those of the account that holds the talk. The
-  message's `heard_speaker` is the shown name of the person the voice belongs to. `heard_unknown`, the number of an
-  unrecognised voice within its talk, is carried only by lines that already hold one: a part sets none.
-- **Only another account's voice is shown.** A voice recognised as another account's shows its person's name; the
-  sender's own voice and an unrecognised voice leave both null, however many voices the talk has heard.
-- **The agent is told in words that grant nothing:** a part's line carries the policy's `voice_heard_as` phrase,
-  which says the voice was only recognised.
+  message's `heard_speaker` is the shown name of the person the voice belongs to, the account's own included;
+  `heard_unknown` is the number of an unrecognised voice within its talk.
+- **The agent is told in words that grant nothing:** a part's line carries the policy's `voice_heard_as`,
+  `voice_heard_unknown` or, while the engine has not settled who it is, `voice_heard_telling`. The last two say the
+  voice may be whoever opened the talk, so it is answered all the same.
+- **A name learned later is put on the earlier lines** of the same voice number that carry none, once a later part is
+  recognised or the voice is claimed. A voice that arrives unrecognised after it was recognised, or under another
+  unrecognised number, shows the engine numbered the talk afresh, and no line before it is joined to it. A talk
+  numbered afresh whose next voice under a number is already recognised does not show it, so that name is put on the
+  unrecognised lines held under the number.
 
 ## Claiming a voice
 
 A voice print is made from a live talk alone, out of what a person said in it (the voice's
 `docs/boundary-api.md`, 「Voice prints」).
 
-- **A recognised voice's print takes in each part's utterance at once.** An unrecognised voice is saved only when it
-  is claimed.
+- **A recognised voice's print takes in a part's utterance at once** where the engine is sure of it. An unrecognised
+  voice is saved only when it is claimed.
 - **The room's supervisor claims a voice** with `bmo/voice_claim`, naming the part its speaker said it in, with the
   name they gave where they are not the talk's account. Only that supervisor's own working round is taken, and only
   while the running service holds the part.

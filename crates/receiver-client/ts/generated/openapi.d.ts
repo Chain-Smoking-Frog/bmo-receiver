@@ -1424,7 +1424,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One part of a live talk, as a form of talk, part (the hearing stream's part event as JSON), passing, cut and the part's sound, kept and handed to the room's agents and answered with messageId. */
+        /** One part of a live talk, as a form of talk, part (the hearing stream's part event as JSON), passing, cut and the part's sound, kept and handed to the room's agents and answered with messageId, speaker and unknown. */
         post: operations["livePart"];
         delete?: never;
         options?: never;
@@ -1458,7 +1458,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name. */
+        /** A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name and the voices the account knows. */
         post: operations["openLiveTalk"];
         /** The account's live talk switched on at since let go, its body account and since. */
         delete: operations["closeLiveTalk"];

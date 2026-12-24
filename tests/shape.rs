@@ -116,6 +116,7 @@ fn a_live_part_carries_its_marks_in_order_its_time_to_the_second_and_the_cut_und
       message_id: 4,
       seconds: 3.0,
     }),
+    settled: true,
   };
 
   assert_eq!(

@@ -143,6 +143,8 @@ pub struct Shape {
   pub voice_heard_as: String,
   /// A voice message's unrecognised voice, with `{number}` its number within the talk.
   pub voice_heard_unknown: String,
+  /// A voice message's voice still being told apart, with `{number}` its number within the talk.
+  pub voice_heard_telling: String,
   pub file_saved: String,
   pub file_not_stored: String,
   /// The note of a small emoticon set among a message's words, with `{path}` its picture.

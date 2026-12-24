@@ -43,7 +43,8 @@ struct Switched {
   since: i64,
 }
 
-/// `POST /rooms/{roomId}/live-talks`: `account`, `name` and `since`, answered with the talk's name.
+/// `POST /rooms/{roomId}/live-talks`: `account`, `name` and `since`, answered with the talk's name and the voices the
+/// account knows, each as `key` and `name`.
 pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
@@ -61,6 +62,7 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
 
   let supervisor = talked_to(&receiver, room, account).await?;
   let speaking = speaker(&receiver, account, name).await?;
+  let voices = known_voices(&receiver, account).await?;
   let (talk, emptied) = receiver.live_talks().open(
     asked.since,
     live::Talk {
@@ -81,7 +83,19 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   // Before the talk's name is answered, so its first part already finds the lane that takes it.
   talk_lane::opened(&receiver, room, &supervisor, asked.since).await;
 
-  answered(json!({ "talk": talk }))
+  answered(json!({ "talk": talk, "voices": voices }))
+}
+
+async fn known_voices(receiver: &Receiver, account: i64) -> Result<Vec<Value>, Refusal> {
+  let mut known = vec![];
+
+  for key in voices::keys_of(receiver, account).await.map_err(store)? {
+    let name = voices::named(receiver, &key).await.unwrap_or_else(|| key.clone());
+
+    known.push(json!({ "key": key, "name": name }));
+  }
+
+  Ok(known)
 }
 
 /// `DELETE /rooms/{roomId}/live-talks`: `account` and `since`, the account's talk switched on then let go.
@@ -185,7 +199,8 @@ fn written<T: serde::de::DeserializeOwned>(field: &str, text: &str) -> Result<T,
 }
 
 /// `POST /rooms/{roomId}/live-parts`: a form of `talk`, `part`, `passing?`, `cut?` and the part's sound, answered
-/// with `messageId` once the part is in the room and handed to its agents.
+/// with `messageId` once the part is in the room and handed to its agents, and with `speaker`, the name of the
+/// voice recognised, or `unknown`, the number of an unrecognised one.
 pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
@@ -212,18 +227,29 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   };
 
   if heard.text.trim().is_empty() || only_passing(&heard.text, &form.passing) {
-    return answered(json!({ "messageId": null }));
+    return answered(json!({ "messageId": null, "speaker": null, "unknown": null }));
   }
 
   // Its own task, so a caller that lets go never leaves a part kept and not handed on.
   let name = form.talk.unwrap_or_default();
   let taken = tokio::spawn(taken(receiver, name, talk, heard, cut, file));
-  let message = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
+  let labelled = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
     eprintln!("chat {room}: a live part was not kept: {why}");
     refused(StatusCode::INTERNAL_SERVER_ERROR, "unkept", "The part was not kept")
   })?;
 
-  answered(json!({ "messageId": message }))
+  answered(json!({
+    "messageId": labelled.message,
+    "speaker": labelled.speaker,
+    "unknown": labelled.unknown,
+  }))
+}
+
+// A kept part and who it was labelled as said by.
+struct Labelled {
+  message: i64,
+  speaker: Option<String>,
+  unknown: Option<i64>,
 }
 
 // The part kept and handed to the room's agents, the talk's parts one at a time, and the one line it leaves in the
@@ -235,17 +261,20 @@ async fn taken(
   heard: Heard,
   cut: Option<live::Cut>,
   file: Incoming,
-) -> Result<i64, String> {
+) -> Result<Labelled, String> {
   let _ordered = talk.order.lock().await;
   let file = file.as_kind(ChatFileKind::VoiceNote);
   let started = Instant::now();
   let (kept, context) = kept(&receiver, &talk, &heard, cut, &file).await?;
   let message = kept.message_id;
   let speaker = heard.speaker.unwrap_or_default();
+  let shown = match speaker.key.as_deref() {
+    Some(key) => voices::named(&receiver, key).await,
+    None => None,
+  };
+  let unknown = speaker.unknown.filter(|_| shown.is_none());
 
-  if let Some(shown) = shown(&receiver, talk.account, &speaker).await
-    && let Err(why) = live::mark_speaker(receiver.db(), talk.room, message, &shown).await
-  {
+  if let Err(why) = live::mark_speaker(receiver.db(), talk.room, message, shown.as_deref(), unknown).await {
     eprintln!("chat {}: the voice of a live part was not kept: {}", talk.room, why.detail);
   }
 
@@ -261,6 +290,11 @@ async fn taken(
       speaker: speaker.clone(),
     },
   );
+
+  // Before the room is woken, so its round reads the earlier lines under the name.
+  if let Some(key) = speaker.key.as_deref() {
+    voices::name_lines(&receiver, talk.room, message, key).await;
+  }
 
   let kept_ms = started.elapsed().as_millis() as i64;
   let woken = async {
@@ -299,7 +333,11 @@ async fn taken(
   });
   tokio::spawn(async move { voices::learn_recognised(&receiver, &name, &speaker).await });
 
-  Ok(message)
+  Ok(Labelled {
+    message,
+    speaker: shown,
+    unknown,
+  })
 }
 
 // The part kept as the person's voice message with its words on it, waking nobody.
@@ -346,6 +384,7 @@ async fn kept(
     after_ms: heard.after_ms,
     more: heard.more,
     cut,
+    settled: heard.speaker.as_ref().is_none_or(|speaker| speaker.settled),
   };
 
   live::keep_part(receiver.db(), room, kept.message_id, &part)
@@ -353,18 +392,6 @@ async fn kept(
     .map_err(|why| why.detail)?;
 
   Ok((kept, context))
-}
-
-// Who to show as the speaker: the shown name of another account's recognised voice. The sender's own voice and an
-// unrecognised one show nothing.
-async fn shown(receiver: &Receiver, account: i64, speaker: &Speaker) -> Option<String> {
-  let key = speaker.key.as_deref()?;
-
-  if key == account.to_string() {
-    return None;
-  }
-
-  voices::named(receiver, key).await
 }
 
 #[derive(Deserialize)]

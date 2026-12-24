@@ -10446,7 +10446,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-route, no-talk, room-archived, private-room, unkept, upstream-failed, failed"
           }
         },
-        "summary": "One part of a live talk, as a form of talk, part (the hearing stream's part event as JSON), passing, cut and the part's sound, kept and handed to the room's agents and answered with messageId.",
+        "summary": "One part of a live talk, as a form of talk, part (the hearing stream's part event as JSON), passing, cut and the part's sound, kept and handed to the room's agents and answered with messageId, speaker and unknown.",
         "tags": [
           "Sends"
         ],
@@ -10627,7 +10627,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-route, not-own-room, room-archived, private-room, upstream-failed, failed"
           }
         },
-        "summary": "A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name.",
+        "summary": "A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name and the voices the account knows.",
         "tags": [
           "Sends"
         ],

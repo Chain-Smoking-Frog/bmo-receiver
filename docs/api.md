@@ -734,9 +734,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body | Answers |
 |---|---|---|
-| `POST /rooms/{roomId}/live-talks` | `account`, `name` (the account's shown name), `since` (the moment the talk was switched on, epoch milliseconds) | `talk`, the talk's name, `<roomId>-<since>` |
+| `POST /rooms/{roomId}/live-talks` | `account`, `name` (the account's shown name), `since` (the moment the talk was switched on, epoch milliseconds) | `talk`, the talk's name, `<roomId>-<since>`; `voices`, `[{key, name}]`, the print under the account's number and the voices claimed in its talks |
 | `DELETE /rooms/{roomId}/live-talks` | `account`, `since` | nothing; the account's talk switched on then is let go, and no other |
-| `POST /rooms/{roomId}/live-parts` | a form: `talk`, `part` (the `part` event of the voice engine's hearing stream, as JSON), `passing?` (words separated by commas), `cut?` (`{messageId, seconds}` as JSON, the agent's voice the part was said over) and one `file`, the part's sound | `messageId`, the message the part is kept as, or null where it left nothing |
+| `POST /rooms/{roomId}/live-parts` | a form: `talk`, `part` (the `part` event of the voice engine's hearing stream, as JSON), `passing?` (words separated by commas), `cut?` (`{messageId, seconds}` as JSON, the agent's voice the part was said over) and one `file`, the part's sound | `messageId`, the message the part is kept as, or null where it left nothing; `speaker`, the name of the voice recognised, and `unknown`, the number of an unrecognised one, each or null |
 | `PUT /rooms/{roomId}/live-parts/{messageId}/claim` | `asker`, as `POST /sends` takes it, `name?` | nothing; the voice that spoke the part is saved (`docs/messages.md`, 「Claiming a voice」) |
 | `POST /rooms/{roomId}/talk-reports` | `asker`, as `POST /sends` takes it, `kind` (`ask`, `correction` or `cancel`), `content` | nothing; what the talk's own session hands its supervisor's working session, sent at once with the talk's lines. Refused to any other session (`not-talk-session`) and where the exchange is off (`exchange-off`) |
 

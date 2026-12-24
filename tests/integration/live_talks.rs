@@ -75,8 +75,12 @@ async fn opened(front: &Front, room: i64) -> (StatusCode, Value) {
   post(front, &format!("/rooms/{room}/live-talks"), body).await
 }
 
-fn speaker(key: Option<&str>, unknown: Option<i64>, utterance: u64) -> Value {
-  json!({ "key": key, "unknown": unknown, "voices": 1, "utterance": utterance })
+// A voice as the engine tells it, sure of and done with a recognised one and an unrecognised one.
+fn speaker(key: Option<&str>, unknown: Option<i64>, number: i64, utterance: u64) -> Value {
+  json!({
+    "key": key, "unknown": unknown, "number": number, "voices": 1, "utterance": utterance,
+    "settled": true, "sure": key.is_some(),
+  })
 }
 
 fn said(text: &str, speaker: Option<Value>) -> Value {
@@ -297,15 +301,15 @@ async fn a_recognised_voice_is_learned_at_once_and_an_unknown_one_only_when_clai
 
   another_account(&scratch).await;
 
-  let unknown = part(&front, ROOM, said("first", Some(speaker(None, Some(1), 1)))).await;
+  let unknown = part(&front, ROOM, said("first", Some(speaker(None, Some(1), 1, 1)))).await;
 
-  part(&front, ROOM, said("second", Some(speaker(Some("7"), None, 2)))).await;
+  part(&front, ROOM, said("second", Some(speaker(Some("7"), None, 2, 2)))).await;
   until("the recognised voice learned", || !learned(&front).is_empty()).await;
   tokio::time::sleep(Duration::from_millis(20)).await;
 
   assert_eq!(learned(&front), [("7".to_owned(), vec![2], false)]);
   assert_eq!(shown(&scratch).await.iter().filter(|row| row.ends_with("|Someone|Mina|-")).count(), 1);
-  assert!(session_line(&front, unknown).await.ends_with(": first"));
+  assert!(session_line(&front, unknown).await.contains(": first\nunknown voice 1;"));
 
   let (status, answer) = claim(&front, unknown, None).await;
 
@@ -314,10 +318,128 @@ async fn a_recognised_voice_is_learned_at_once_and_an_unknown_one_only_when_clai
   assert_eq!(links(&scratch).await, [format!("{owner}|{owner}|{AGENT}")]);
 }
 
+// The room's lines in order, each as the speaker and the unrecognised number it carries.
+async fn labels(scratch: &Scratch) -> Vec<String> {
+  scratch
+    .texts(
+      r#"SELECT concat_ws('|', COALESCE("heard_speaker", '-'), COALESCE("heard_unknown"::text, '-'))
+         FROM "messages" WHERE "chat_id" = -600 AND "transcript" IS NOT NULL ORDER BY "message_id" DESC"#,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn every_voice_is_labelled_the_accounts_own_and_one_not_yet_told_apart_included() {
+  let (scratch, front) = front().await;
+  let owner = OWNERS_ACCOUNT.to_string();
+  let (status, talk) = opened(&front, ROOM).await;
+
+  assert_eq!(status, StatusCode::OK, "{talk}");
+
+  let name = bmo_receiver::chat::voices::name_of(&front.receiver(), OWNERS_ACCOUNT).await;
+
+  assert_eq!(talk["voices"], json!([{ "key": owner, "name": name }]));
+
+  let mut telling = speaker(None, Some(2), 2, 3);
+
+  telling["settled"] = json!(false);
+
+  let mut unsure = speaker(Some(&owner), None, 1, 1);
+
+  unsure["sure"] = json!(false);
+
+  let mut messages = vec![];
+  let mut answers = vec![];
+
+  for heard in [unsure, speaker(None, Some(1), 3, 2), telling, speaker(Some(&owner), None, 1, 4)] {
+    let (status, answer) = sent(&front, ROOM, &format!("{ROOM}-0"), &said("words", Some(heard)), &[]).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    messages.push(answer["messageId"].as_i64().unwrap());
+    answers.push((answer["speaker"].clone(), answer["unknown"].clone()));
+  }
+
+  assert_eq!(answers[0], (json!(name), Value::Null));
+  assert_eq!(answers[1], (Value::Null, json!(1)));
+  assert_eq!(
+    labels(&scratch).await,
+    [format!("{name}|-"), "-|1".to_owned(), "-|2".to_owned(), format!("{name}|-")]
+  );
+  assert!(session_line(&front, messages[0]).await.contains(&format!("voice sounds like {name};")));
+  assert!(
+    session_line(&front, messages[1])
+      .await
+      .contains("\nunknown voice 1; it may be whoever opened")
+  );
+  assert!(session_line(&front, messages[2]).await.contains("\nvoice 2, still being told apart;"));
+
+  // A line kept before the engine told whether it was done is not said to be still told apart.
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "live" = '{"afterMs":null,"more":false,"cut":null}' WHERE "message_id" = $1"#,
+      vec![messages[2].into()],
+    )
+    .await;
+  assert!(session_line(&front, messages[2]).await.contains("\nunknown voice 2;"));
+
+  // Only the utterance the engine was sure of goes into the print.
+  until("the sure voice learned", || !learned(&front).is_empty()).await;
+  assert_eq!(learned(&front), [(owner, vec![4], false)]);
+}
+
+#[tokio::test]
+async fn a_name_learned_later_is_put_on_the_earlier_lines_of_that_voice_alone() {
+  let (scratch, front) = front().await;
+
+  another_account(&scratch).await;
+  part(&front, ROOM, said("one", Some(speaker(None, Some(1), 1, 1)))).await;
+
+  let other = part(&front, ROOM, said("other", Some(speaker(None, Some(2), 2, 2)))).await;
+
+  part(&front, ROOM, said("two", Some(speaker(Some("7"), None, 1, 3)))).await;
+  assert_eq!(labels(&scratch).await, ["Mina|-", "-|2", "Mina|-"]);
+
+  assert_eq!(claim(&front, other, Some("Jun")).await.0, StatusCode::OK);
+  assert_eq!(labels(&scratch).await, ["Mina|-", "Jun|-", "Mina|-"]);
+}
+
+#[tokio::test]
+async fn a_voice_recognised_by_a_later_part_is_claimed_as_nobody_elses() {
+  let (scratch, front) = front().await;
+
+  another_account(&scratch).await;
+
+  let early = part(&front, ROOM, said("one", Some(speaker(None, Some(1), 1, 1)))).await;
+
+  part(&front, ROOM, said("two", Some(speaker(Some("7"), None, 1, 2)))).await;
+  assert_eq!(claim(&front, early, None).await.1["code"], "not-saved");
+  assert!(links(&scratch).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_talk_numbered_afresh_joins_no_voice_to_the_one_that_held_its_number() {
+  let (scratch, front) = front().await;
+  let owner = OWNERS_ACCOUNT.to_string();
+
+  another_account(&scratch).await;
+  let before = part(&front, ROOM, said("before", Some(speaker(None, Some(2), 1, 1)))).await;
+
+  let after = part(&front, ROOM, said("after", Some(speaker(None, Some(1), 1, 2)))).await;
+
+  assert_eq!(claim(&front, after, None).await.0, StatusCode::OK);
+  assert_eq!(learned(&front), [(owner, vec![2], true)]);
+  assert_eq!(labels(&scratch).await[0], "-|2");
+
+  // The voice from before is still claimed with what it said.
+  front.standing.voice.learnings.lock().unwrap().clear();
+  assert_eq!(claim(&front, before, Some("Jun")).await.0, StatusCode::OK);
+  assert_eq!(learned(&front)[0].1, [1]);
+}
+
 #[tokio::test]
 async fn a_claim_is_taken_from_the_parts_own_supervisor_in_its_own_round_alone() {
   let (scratch, front) = front().await;
-  let message = part(&front, ROOM, said("this is me", Some(speaker(None, Some(1), 1)))).await;
+  let message = part(&front, ROOM, said("this is me", Some(speaker(None, Some(1), 1, 1)))).await;
 
   assert_eq!(claim(&front, message + 100, None).await.1["code"], "no-part");
   assert_eq!(claim_as(&front, "agent-b", message, None).await.1["code"], "not-their-part");
@@ -332,10 +454,10 @@ async fn the_accounts_claim_learns_all_its_voice_said_and_links_it() {
   let (scratch, front) = front().await;
   let owner = OWNERS_ACCOUNT.to_string();
 
-  part(&front, ROOM, said("one", Some(speaker(None, Some(1), 1)))).await;
-  part(&front, ROOM, said("other", Some(speaker(None, Some(2), 2)))).await;
+  part(&front, ROOM, said("one", Some(speaker(None, Some(1), 1, 1)))).await;
+  part(&front, ROOM, said("other", Some(speaker(None, Some(2), 2, 2)))).await;
 
-  let last = part(&front, ROOM, said("two", Some(speaker(None, Some(1), 3)))).await;
+  let last = part(&front, ROOM, said("two", Some(speaker(None, Some(1), 1, 3)))).await;
 
   // The talk's own name of the account is no other person.
   assert_eq!(claim(&front, last, Some("Someone")).await.0, StatusCode::OK);
@@ -366,7 +488,7 @@ async fn a_named_claim_makes_a_person_of_their_own_and_another_persons_voice_is_
   another_account(&scratch).await;
 
   // A voice recognised as another account's is claimed neither by this account nor under a name.
-  let theirs = part(&front, ROOM, said("not yours", Some(speaker(Some("7"), None, 1)))).await;
+  let theirs = part(&front, ROOM, said("not yours", Some(speaker(Some("7"), None, 1, 1)))).await;
 
   until("the recognised voice learned", || !learned(&front).is_empty()).await;
   front.standing.voice.learnings.lock().unwrap().clear();
@@ -378,7 +500,7 @@ async fn a_named_claim_makes_a_person_of_their_own_and_another_persons_voice_is_
   assert!(learned(&front).is_empty());
   assert!(links(&scratch).await.is_empty());
 
-  let message = part(&front, ROOM, said("it is Jun", Some(speaker(None, Some(1), 3)))).await;
+  let message = part(&front, ROOM, said("it is Jun", Some(speaker(None, Some(1), 2, 3)))).await;
 
   assert_eq!(claim(&front, message, Some("Jun")).await.0, StatusCode::OK);
 
@@ -395,7 +517,7 @@ async fn a_named_claim_makes_a_person_of_their_own_and_another_persons_voice_is_
   assert_eq!(front.standing.brain.voice_links.lock().unwrap()[0].1, sender);
 
   // From then on the guest is shown by name.
-  let shown_as = part(&front, ROOM, said("again", Some(speaker(Some(&key), None, 4)))).await;
+  let shown_as = part(&front, ROOM, said("again", Some(speaker(Some(&key), None, 3, 4)))).await;
 
   assert!(session_line(&front, shown_as).await.contains("Jun"));
 }
@@ -404,7 +526,7 @@ async fn a_named_claim_makes_a_person_of_their_own_and_another_persons_voice_is_
 async fn an_accounts_saved_voices_are_listed_and_deleted_with_their_brain_links() {
   let (scratch, front) = front().await;
   let owner = OWNERS_ACCOUNT.to_string();
-  let message = part(&front, ROOM, said("something said", Some(speaker(None, Some(1), 1)))).await;
+  let message = part(&front, ROOM, said("something said", Some(speaker(None, Some(1), 1, 1)))).await;
 
   assert_eq!(claim(&front, message, Some("Jun")).await.0, StatusCode::OK);
 

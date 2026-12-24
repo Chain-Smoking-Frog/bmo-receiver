@@ -1,7 +1,8 @@
 //! The voices of the live talks (docs/messages.md, 「Claiming a voice」): what each voice said to the agent, learned
-//! into its person's print, and a claimed voice linked to the person in the agent's brain.
+//! into its person's print, a claimed voice linked to the person in the agent's brain, and a name learned put on the
+//! voice's earlier lines.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -9,8 +10,9 @@ use receiver_policy::fill_marks;
 use receiver_ports::voice::Speaker;
 
 use crate::accounts;
+use crate::chat::live;
 use crate::receiver::{Receiver, reads};
-use crate::{now_ms, run};
+use crate::{Fault, all, now_ms, run};
 
 // The talks whose voices are held, and the parts a claim can still name.
 const TALKS: usize = 64;
@@ -18,25 +20,6 @@ const PARTS: usize = 512;
 
 // The key of a person who has no account: their record identity.
 const GUEST: &str = "sender:";
-
-// A voice as the engine tells it apart within a talk.
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum Voice {
-  Key(String),
-  Unknown(i64),
-}
-
-impl Voice {
-  fn of(speaker: &Speaker) -> Option<Self> {
-    match (&speaker.key, speaker.unknown) {
-      (Some(key), _) => Some(Self::Key(key.clone())),
-      (None, Some(unknown)) => Some(Self::Unknown(unknown)),
-      (None, None) => None,
-    }
-  }
-}
-
-type Talk = HashMap<Voice, VecDeque<u64>>;
 
 /// Who spoke a part of a live talk and to whom.
 pub struct Spoken {
@@ -48,11 +31,35 @@ pub struct Spoken {
   pub speaker: Speaker,
 }
 
+// A part held for a claim, under its room and message and the numbering of its talk it was told in.
+struct Part {
+  at: (i64, i64),
+  numbering: u32,
+  spoken: Arc<Spoken>,
+}
+
+impl Part {
+  fn of_voice(&self, talk: &str, numbering: u32, number: i64) -> bool {
+    self.spoken.talk == talk && self.numbering == numbering && self.spoken.speaker.number == Some(number)
+  }
+}
+
 #[derive(Default)]
 struct Held {
-  talks: VecDeque<(String, Talk)>,
-  // Each part under its room and message.
-  parts: VecDeque<((i64, i64), Arc<Spoken>)>,
+  // How often each talk was seen numbered afresh: the engine does so once it has let a talk go, and a voice is told
+  // by its number within one numbering only.
+  talks: VecDeque<(String, u32)>,
+  parts: VecDeque<Part>,
+}
+
+// What is held of the voice that spoke a part.
+struct Voiced {
+  spoken: Arc<Spoken>,
+  // The messages of its parts.
+  lines: Vec<i64>,
+  utterances: Vec<u64>,
+  // The person it was recognised as, by this part or else by the latest of its parts that was.
+  key: Option<String>,
 }
 
 /// The utterances each voice of the latest talks said, and who spoke their latest parts.
@@ -67,55 +74,77 @@ impl Voices {
   /// The part kept for a claim, its utterance under its voice.
   pub fn keep(&self, room: i64, message: i64, spoken: Spoken) {
     let mut held = self.held();
+    let Held { talks, parts } = &mut *held;
+    let mut numbering = match talks.iter().position(|(name, _)| *name == spoken.talk) {
+      Some(at) => talks.remove(at).map(|(_, numbering)| numbering).unwrap_or_default(),
+      None => 0,
+    };
+    let speaker = &spoken.speaker;
 
-    if let (Some(number), Some(voice)) = (spoken.speaker.utterance, Voice::of(&spoken.speaker)) {
-      let mut talk = match held.talks.iter().position(|(name, _)| *name == spoken.talk) {
-        Some(at) => held.talks.remove(at).map(|(_, talk)| talk).unwrap_or_default(),
-        None => Talk::new(),
-      };
-      let numbers = talk.entry(voice).or_default();
-
-      numbers.push_back(number);
-
-      while numbers.len() > CHAT_ROUND.voice_print.kept_utterances {
-        numbers.pop_front();
-      }
-
-      held.talks.push_back((spoken.talk.clone(), talk));
-
-      if held.talks.len() > TALKS {
-        held.talks.pop_front();
-      }
+    // A voice once named stays named and keeps its unknown number, unless the engine numbered the talk afresh.
+    if let Some(number) = speaker.number
+      && speaker.key.is_none()
+      && parts
+        .iter()
+        .filter(|part| part.of_voice(&spoken.talk, numbering, number))
+        .any(|part| part.spoken.speaker.key.is_some() || part.spoken.speaker.unknown != speaker.unknown)
+    {
+      numbering += 1;
     }
 
-    held.parts.push_back(((room, message), Arc::new(spoken)));
+    talks.push_back((spoken.talk.clone(), numbering));
 
-    if held.parts.len() > PARTS {
-      held.parts.pop_front();
+    if talks.len() > TALKS {
+      talks.pop_front();
+    }
+
+    parts.push_back(Part {
+      at: (room, message),
+      numbering,
+      spoken: Arc::new(spoken),
+    });
+
+    if parts.len() > PARTS {
+      parts.pop_front();
     }
   }
 
-  fn part(&self, room: i64, message: i64) -> Option<Arc<Spoken>> {
-    self
-      .held()
-      .parts
-      .iter()
-      .find(|(key, _)| *key == (room, message))
-      .map(|(_, spoken)| spoken.clone())
-  }
-
-  // The utterances the part's voice holds now.
-  fn numbers(&self, spoken: &Spoken) -> Vec<u64> {
-    let Some(voice) = Voice::of(&spoken.speaker) else { return Vec::new() };
+  fn voice_of(&self, room: i64, message: i64) -> Option<Voiced> {
     let held = self.held();
+    let part = held.parts.iter().find(|part| part.at == (room, message))?;
+    let spoken = part.spoken.clone();
+    let (mut lines, mut utterances, mut key) = (Vec::new(), Vec::new(), spoken.speaker.key.clone());
 
-    held
-      .talks
-      .iter()
-      .find(|(name, _)| *name == spoken.talk)
-      .and_then(|(_, talk)| talk.get(&voice))
-      .map(|numbers| numbers.iter().copied().collect())
-      .unwrap_or_default()
+    if let Some(number) = spoken.speaker.number {
+      let voice: Vec<&Part> = held
+        .parts
+        .iter()
+        .filter(|other| other.of_voice(&spoken.talk, part.numbering, number))
+        .collect();
+
+      lines = voice.iter().map(|other| other.at.1).collect();
+      key = key.or_else(|| voice.iter().rev().find_map(|other| other.spoken.speaker.key.clone()));
+
+      // The latest of the voice's utterances, the part's own always among them.
+      let own = spoken.speaker.utterance;
+      let kept = CHAT_ROUND.voice_print.kept_utterances.saturating_sub(usize::from(own.is_some()));
+      let others: Vec<u64> = voice
+        .iter()
+        .filter_map(|other| other.spoken.speaker.utterance)
+        .filter(|&utterance| Some(utterance) != own)
+        .collect();
+
+      utterances = others[others.len().saturating_sub(kept)..].to_vec();
+      utterances.extend(own);
+      utterances.sort_unstable();
+    }
+
+    Some(Voiced {
+      spoken,
+      lines,
+      utterances,
+      key,
+    })
   }
 }
 
@@ -154,10 +183,48 @@ pub async fn named(receiver: &Receiver, key: &str) -> Option<String> {
   }
 }
 
-/// A part's utterance taken into the print of the voice it was recognised as; an unrecognised voice is saved only
-/// when it is claimed. A failure is logged and costs the talk nothing.
+/// The keys of the voices an account knows: the print under its own number, then those claimed in its talks.
+pub async fn keys_of(receiver: &Receiver, account: i64) -> Result<Vec<String>, Fault> {
+  let linked = all(
+    receiver.db(),
+    r#"SELECT "print_key" FROM "voice_links" WHERE "account" = $1
+       GROUP BY "print_key" ORDER BY MIN("created_at"), "print_key""#,
+    vec![account.into()],
+  )
+  .await?;
+  let mut keys = linked
+    .iter()
+    .map(|row| row.try_get("", "print_key"))
+    .collect::<Result<Vec<String>, _>>()?;
+  let own = account.to_string();
+
+  if !keys.contains(&own) {
+    keys.insert(0, own);
+  }
+
+  Ok(keys)
+}
+
+/// The name of the person `key` stands for put on the lines of the voice that spoke a part, those that carry none. A
+/// failure is logged and costs the talk nothing.
+pub async fn name_lines(receiver: &Receiver, room: i64, message: i64, key: &str) {
+  let Some(voice) = receiver.live_voices().voice_of(room, message) else { return };
+  let Some(name) = named(receiver, key).await else { return };
+
+  match live::name_speaker(receiver.db(), room, &voice.lines, &name).await {
+    Ok(changed) => {
+      for line in changed {
+        receiver.news().publish(&crate::events::message_changed(room, line));
+      }
+    }
+    Err(why) => eprintln!("chat {room}: the name of a voice was not kept: {}", why.detail),
+  }
+}
+
+/// A part's utterance taken into the print of the voice it was surely recognised as; an unrecognised voice is saved
+/// only when it is claimed. A failure is logged and costs the talk nothing.
 pub async fn learn_recognised(receiver: &Receiver, talk: &str, speaker: &Speaker) {
-  let (Some(number), Some(key)) = (speaker.utterance, speaker.key.as_deref()) else {
+  let (Some(number), Some(key), true) = (speaker.utterance, speaker.key.as_deref(), speaker.sure) else {
     return;
   };
 
@@ -175,21 +242,20 @@ pub async fn claim(
   agent: &str,
   name: Option<&str>,
 ) -> Result<(), Unclaimed> {
-  let spoken = receiver.live_voices().part(room, message).ok_or(Unclaimed::NoPart)?;
+  let voice = receiver.live_voices().voice_of(room, message).ok_or(Unclaimed::NoPart)?;
 
-  if spoken.agent != agent {
+  if voice.spoken.agent != agent {
     return Err(Unclaimed::NotTheirs);
   }
 
-  let number = spoken.speaker.utterance.ok_or(Unclaimed::Unjudged)?;
-
-  if Voice::of(&spoken.speaker).is_none() {
+  let (Some(number), Some(_)) = (voice.spoken.speaker.utterance, voice.spoken.speaker.number) else {
     return Err(Unclaimed::Unjudged);
-  }
+  };
+  let key = claimed(receiver, &voice, name, number).await.map_err(Unclaimed::NotSaved)?;
 
-  let numbers = receiver.live_voices().numbers(&spoken);
+  name_lines(receiver, room, message, &key).await;
 
-  claimed(receiver, &spoken, name, &numbers, number).await.map_err(Unclaimed::NotSaved)
+  Ok(())
 }
 
 async fn learn(
@@ -205,21 +271,21 @@ async fn learn(
 }
 
 // The claimed voice saved under its person's key, with everything the voice said in the talk, then
-// linked to the person.
+// linked to the person; answered with the key.
 async fn claimed(
   receiver: &Receiver,
-  said: &Spoken,
+  voice: &Voiced,
   name: Option<&str>,
-  numbers: &[u64],
   number: u64,
-) -> Result<(), String> {
+) -> Result<String, String> {
+  let (said, numbers) = (&voice.spoken, &voice.utterances);
   let db = receiver.db();
   let own = name_of(receiver, said.account).await;
   let same = |one: &str, other: &str| one.to_lowercase() == other.to_lowercase();
   let guest = name
     .map(str::trim)
     .filter(|name| !name.is_empty() && !same(name, &own) && !same(name, said.caller.trim()));
-  let held = said.speaker.key.as_deref();
+  let held = voice.key.as_deref();
   let other = || "the voice was recognised as another person's".to_owned();
   // The key, the person's sender number, their name, and whether the person is new.
   let (key, sender, name, new) = match guest {
@@ -274,7 +340,7 @@ async fn claimed(
   .map_err(|why| why.detail)?;
 
   let Some(brain) = receiver.units().brain.clone() else {
-    return Ok(());
+    return Ok(key);
   };
   let person = sender.to_string();
 
@@ -287,5 +353,10 @@ async fn claimed(
 
   let fact = fill_marks(&CHAT_ROUND.voice_print.link_fact, &[("name", &name), ("key", &key)]);
 
-  brain.link_voice(&said.agent, &person, &key, &fact).await.map_err(|why| why.to_string())
+  brain
+    .link_voice(&said.agent, &person, &key, &fact)
+    .await
+    .map_err(|why| why.to_string())?;
+
+  Ok(key)
 }

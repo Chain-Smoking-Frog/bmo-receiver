@@ -62,6 +62,15 @@ pub struct Speaker {
   /// The best score against the registered people; none where nobody is registered or it was not judged.
   #[serde(default)]
   pub score: Option<f32>,
+  /// The number of this voice within a live talk, which stays once it is named.
+  #[serde(default)]
+  pub number: Option<i64>,
+  /// Whether no more is to be told of who the voice is.
+  #[serde(default)]
+  pub settled: bool,
+  /// Whether the recording is sure enough to be added to its person's print.
+  #[serde(default)]
+  pub sure: bool,
 }
 
 /// A line and the spoken words a caller would have for it, put to the engine's check.
