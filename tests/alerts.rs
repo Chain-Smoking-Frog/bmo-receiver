@@ -65,22 +65,71 @@ fn a_sound_before_a_later_sentence_is_heard_after_the_one_the_note_opens_on() {
 }
 
 #[test]
-fn a_place_is_counted_in_characters_of_the_words() {
+fn a_place_is_counted_in_characters_of_the_words_after_a_full_stop_or_a_tilde() {
   let said: toml::Table = include_str!("fixtures/alerts-korean.toml").parse().expect("the fixture is TOML");
-  let [first, second, opening] =
-    ["first", "second", "opening"].map(|key| said[key].as_str().expect("words"));
-  let words = format!("{first} {second}");
+  let [stopped, drawn_out, second, opening] =
+    ["first", "drawn_out", "second", "opening"].map(|key| said[key].as_str().expect("words"));
 
-  assert_eq!(
-    planned(&words, &[opens(Done), before(Question, opening)], false).sounds,
-    [
-      Sound { alert: Done, at: 0 },
-      Sound {
-        alert: Question,
-        at: first.chars().count() + 1,
-      },
-    ],
-  );
+  for first in [stopped, drawn_out] {
+    let words = format!("{first} {second}");
+
+    assert_eq!(
+      planned(&words, &[opens(Done), before(Question, opening)], false).sounds,
+      [
+        Sound { alert: Done, at: 0 },
+        Sound {
+          alert: Question,
+          at: first.chars().count() + 1,
+        },
+      ],
+    );
+  }
+}
+
+#[test]
+fn a_tilde_ends_a_sentence_only_with_a_space_after_it() {
+  let range = "Of all the disks 3~5 have stopped answering.";
+
+  assert_eq!(heard(range, &[before(Trouble, "5 have")]), [(General, range)]);
+
+  for tilde in ['~', '\u{ff5e}'] {
+    let words = format!("The nightly backup ran to its very end{tilde} {ASKED}");
+
+    assert_eq!(
+      heard(&words, &[before(Question, ASKED)]),
+      [(General, words.as_str()), (Question, ASKED)]
+    );
+  }
+}
+
+// The words are those a room is sent, whose dashes were replaced; an agent names them as it wrote them.
+#[test]
+fn a_sentence_is_found_by_opening_words_whose_dashes_were_replaced_in_it() {
+  for (said, named) in [
+    ("The new disk: it is here.", "The new disk \u{2014} it is"),
+    ("The new disk: it is here.", "The new disk\u{2015}it is"),
+    ("The new disk: it is here.", "The new disk \u{2013} it is"),
+    ("The new disk: it is here.", "The new disk \u{2014}"),
+    ("The new disk: it is here.", "The new disk \u{2013}"),
+    ("The new disk: it is here.", "\u{2014} The new disk"),
+    ("The new disk, the big one, is here.", "The new disk \u{2014} the big one \u{2014} is"),
+    ("The new disk (big, fast) is here.", "The new disk \u{2014} big, fast \u{2014} is"),
+    ("Disks 3\u{2013}5 are full.", "Disks 3\u{2013}5 are"),
+  ] {
+    let words = format!("{NEWS} {said}");
+
+    assert_eq!(
+      heard(&words, &[before(Trouble, named)]),
+      [(General, words.as_str()), (Trouble, said)],
+      "{named}"
+    );
+  }
+
+  for named in ["The new disk \u{2014} is", "The new \u{2014} it is", "\u{2014}"] {
+    let words = format!("{NEWS} The new disk: it is here.");
+
+    assert_eq!(heard(&words, &[before(Trouble, named)]), [(General, words.as_str())], "{named}");
+  }
 }
 
 #[test]

@@ -2,3 +2,10 @@
 first = "어젯밤 백업은 두 디스크 모두 끝까지 잘 돌았고 오류도 없었습니다."
 second = "새 디스크를 오늘 주문할까요?"
 opening = "새 디스크를"
+
+# A first sentence that ends on a tilde.
+drawn_out = "어젯밤 백업은 두 디스크 모두 오류 하나 없이 끝까지 아주 잘 끝났어요~"
+
+# A sentence with an aside between two dashes, and its opening words as its writer wrote them.
+dashed = "새 디스크 \u2014 어제 고른 제품 \u2014 오늘 주문할까요?"
+dashed_opening = "새 디스크 \u2014 어제 고른 제품 \u2014 오늘"

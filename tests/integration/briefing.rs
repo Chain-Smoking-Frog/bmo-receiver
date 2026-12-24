@@ -1529,6 +1529,11 @@ async fn in_a_record_room_words_whose_sound_fails_are_left_written_and_carried_s
 
 // `speak` marked with a finished opening and a question before the sentence opening on "Shall I".
 fn speak_marked(text: &str, spoken: Option<&str>) -> Act {
+  speak_asking(text, spoken, "Shall I")
+}
+
+// The same, the question before the sentence opening on `asked`.
+fn speak_asking(text: &str, spoken: Option<&str>, asked: &str) -> Act {
   let mark = |sound, before: Option<&str>| AlertMark {
     sound,
     before: before.map(str::to_owned),
@@ -1542,7 +1547,7 @@ fn speak_marked(text: &str, spoken: Option<&str>) -> Act {
     emotion: None,
     reply_to: None,
     as_is: vec![],
-    alerts: vec![mark(Alert::Done, None), mark(Alert::Question, Some("Shall I"))],
+    alerts: vec![mark(Alert::Done, None), mark(Alert::Question, Some(asked))],
   })
 }
 
@@ -1576,6 +1581,46 @@ async fn a_named_agents_voice_note_is_asked_with_its_sounds_placed_in_the_words_
     assert_eq!(asked, [placed(WRITTEN), placed(SPOKEN)]);
     owner.session.let_go();
   }
+}
+
+#[tokio::test]
+async fn a_sound_stands_before_the_sentence_its_agent_named_with_dashes_in_the_words_said() {
+  const FIRST: &str = "The nightly backup of both disks ran to its end.";
+  const NAMED: &str = "The new disk \u{2014} the big one \u{2014} is";
+
+  let said: toml::Table =
+    include_str!("../fixtures/alerts-korean.toml").parse().expect("the fixture is TOML");
+  let [first, dashed, opening] =
+    ["first", "dashed", "dashed_opening"].map(|key| said[key].as_str().expect("words"));
+  let written = format!("{FIRST} {NAMED} here. Shall I put it in?");
+  let spoken = format!("{first} {dashed}");
+  let owner = round_read_on(None, &[AGENT]).await;
+
+  // Words not in the voice's language are said as the spoken words in it.
+  for (languages, act) in [
+    ([None, None, None], speak_asking(&written, None, NAMED)),
+    ([Some("en"), Some("ko"), None], speak_asking(&written, Some(&spoken), opening)),
+  ] {
+    holds(&owner, languages);
+
+    let answer = sent(&owner, OWNER, act).await;
+
+    assert!(answer.get("refusal").is_none(), "{answer}");
+  }
+
+  let asked: Vec<_> = speeches(&owner)
+    .into_iter()
+    .map(|one| {
+      assert!(!one.text.contains('\u{2014}'), "the dashes are replaced: {}", one.text);
+
+      one.alerts.into_iter().map(|alert| (alert.sound, alert.at)).collect::<Vec<_>>()
+    })
+    .collect();
+  let sounds =
+    |first: &str| vec![("done".to_owned(), 0), ("question".to_owned(), first.chars().count() + 1)];
+
+  assert_eq!(asked, [sounds(FIRST), sounds(first)]);
+  owner.session.let_go();
 }
 
 // A live talk of `supervisor`'s held in that room.
