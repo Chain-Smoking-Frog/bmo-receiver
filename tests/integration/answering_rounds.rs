@@ -408,7 +408,7 @@ async fn the_messages_a_round_holds_are_kept_until_it_ends() {
   for agent in [None, Some(ADDED)] {
     let found: Vec<_> = carried(agent, OWNER).into_iter().map(|(_, heard)| heard).collect();
 
-    assert_eq!(found, [both.clone()], "{agent:?}");
+    assert_eq!(found, std::slice::from_ref(&both), "{agent:?}");
   }
 
   assert_eq!(carried(Some(AGENT), OWNER), [], "another supervisor carries none");
