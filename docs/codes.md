@@ -223,7 +223,7 @@ session once the setting has changed, one waiting per setting.
 | `chat-allowed` | | the owner allowed the room |
 | `photos-switched` | `on` | the owner switched opening the room's pictures, for this room alone |
 | `restart-notice-switched` | `on` | the owner switched the room's restart notice |
-| `rest-notice-switched` | `on` | the owner switched the room's usage limit notices, the line a spent window is told in and its lifting's |
+| `rest-notice-switched` | `on` | the owner switched the room's usage limit notices, the line a usage limit is told in and its lifting's |
 | `member-muted` | `muted` | the owner muted or unmuted a member of the room |
 | `mute-target-missing` | | a mute or an unmute named nobody who can be: neither an answered person nor a number, or the owner or the agent |
 
@@ -254,8 +254,8 @@ session once the setting has changed, one waiting per setting.
 
 | Code | Fields | When |
 |---|---|---|
-| `rest-begins` | `until` (epoch seconds, or null) | a usage limit begins |
-| `rest-ends` | | the usage limit lifted, said in each room that heard `rest-begins` for that silence and still hears such lines |
+| `rest-begins` | `until` (epoch seconds, or null) | a usage limit keeps the agent saying it from answering |
+| `rest-ends` | | the usage limit lifted, said by the agent that said `rest-begins` in the room, where such lines are still heard |
 | `provider-down` | | the provider stopped answering |
 | `run-broken` | `agent`, `cause`, `record` | a run broke and no session can answer the order about it |
 | `chat-denied` | | the owner shut the room |

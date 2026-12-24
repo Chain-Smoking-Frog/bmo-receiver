@@ -42,7 +42,7 @@ agent that answers the room says the line.
 - **Recipients and switches are the notice's own.** A voiced notice goes to exactly the chats the line is for,
   under the per-chat switches (「Operating notices per chat」), and a room's session folding says nothing to any
   room. The rest is the one notice that goes beyond the administrators: a usage limit's line and its lifting's are
-  said in every room the rest silences (「Rest and a run's fall」).
+  also said in the rooms where it left a person's words unanswered (「Rest and a run's fall」).
 - **Pass-through content is not a notice.** A search, browse or say result, or a session's own answer is already
   written by an agent and goes out as it is. A job's report is not among them: it is the worker's English to the
   agent, and the agent tells it (「What each path says」 below).
@@ -111,21 +111,28 @@ agent that answers the room says the line.
      its checks or never went live has no deployment record and is named in no brief; the deployment outcome
      notice tells that release's outcome as it happened.
 - **Rest and a run's fall.** Going to rest is a fixed line (see below): `provider-down` for an outage, said in
-  every platform administrator's private room as the agency's `rest.changed` comes, and `rest-begins` for a
-  usage limit, carrying its end as `until`, said in every room the rest silences. Those are each administrator's
-  private room and every other room the receiver listens to whose answering agent has no road that takes a send,
-  skipping the infrastructure room, an archived room, a read-only room and a room no road holds; a room denied,
-  kept for its record alone, is not listened to. The receiver reads the silence off the agency's `GET /rest`, on
-  `rest.changed` and on the rest's own pass (`policy/rest.toml`, `lift_check_seconds`), never off the event's
-  words, and tells one spent window once: the silence is named in the store by its `until` first read, and each
-  room told keeps a mark of it (`docs/store.md`, 「The settings」), so a restart, an event heard twice or an
-  `until` that moves tells nobody again. When the deployment no longer rests, every room marked hears the fixed
-  line `rest-ends` and its mark is forgotten; a room archived, turned read-only or no longer listened to since
-  loses its mark and hears nothing. An administrator's private room hears the lifting voiced instead, the one
-  round it costs, since a model answers again by then. A limit's silence that turned into an outage keeps its
-  marks until the deployment answers again, and a `rest.changed` tells only the spent side, leaving the lifting
-  to the pass. Nothing on this road opens a session, starts a send or queues a row but that voiced lifting. The
-  outage over, the provider answering again and a downgraded answer are voiced. Every line and the lifting's
+  every platform administrator's private room as the agency's `rest.changed` comes, and `rest-begins` for a usage
+  limit, carrying its end as `until`.
+  1. **Who tells a limit, and where.** Each agent the limit silences tells it in its own name, in each
+     administrator's private room it answers and in each room where the limit left a person's words to it
+     unanswered. A room nobody spoke in, one no agent answers and one whose called agent answers all the same are
+     told nothing; nor are the infrastructure room, a room not listened to, an archived room and a read-only one.
+  2. **What counts as a limit.** The agency answers `GET /rest` with `limit` for a refused login too, and
+     publishes a `rest.changed` of the kind `limit` only for a usage limit, so the line is said while both
+     stand: the deployment resting for `limit`, and a published limit whose `until` has not passed. Before an
+     agent says it, its own road is read as closed.
+  3. **Once for one limit.** What was told is kept by room and agent before it is sent (`docs/store.md`, 「The
+     settings」), so neither a restart nor a send that may have arrived says it twice. A send that surely did not
+     arrive is made again after a wait that doubles, in a bounded number of sends (`policy/rest.toml`).
+  4. **Its lifting.** The rooms told of the limit are told that it lifted once the deployment has answered for
+     `lifted_after_seconds`; a limit that falls again sooner is the same one to them. The agent says the fixed line
+     `rest-ends`, and in an administrator's private room is given a voiced notice instead, the one round the
+     lifting costs, since a model answers again by then. The words the limit held are answered at once and wait for
+     none of this.
+  5. **Apart from everything else.** One task tells the limit and its lifting, on the events and the words that wake
+     it and every `lift_check_seconds`. The agency's next event and the held words' backlog wait for no send of it.
+
+  The outage over, the provider answering again and a downgraded answer are voiced. Every line and the lifting's
   notice stand under the `rest` switch of the room each is said in. A supervisor
   stands on one road, so no stand-in answers for it while that road is closed and no notice tells of one. The
   agency publishes a job's run's fall as an event (`worker.changed`) and the receiver queues its notice for every
@@ -399,10 +406,10 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   room by the owner's command (`notice:restart:on` and `notice:restart:off`), and `rest`, the rest's line and its
   lifting's notice; the console reads and sets an account's own, `Owner-Key` naming it (`docs/api.md`,
   「Notices」).
-- **Every other room holds the same `rest` switch,** since a usage limit's line is said in every room the rest
-  silences: on until it is set off in that room with `notice:rest:off` (or the rest words of the policy), and set
-  on again with `notice:rest:on`. A room switched off is told nothing and marked nothing, so a pass after it is
-  switched on, while the window is still spent, tells it.
+- **Every other room holds the same `rest` switch,** since a usage limit's line is said in every room where it
+  left a person's words unanswered: on until it is set off in that room with `notice:rest:off` (or the rest
+  words of the policy), and set on again with `notice:rest:on`. A room switched off is told nothing; switched on
+  while the limit still stands, it is told then.
 - **The restart notice is every platform administrator's private room's,** each under its own switch. The going-down line is a system notice the stopping
   receiver sends, a deployment's or an unannounced stop's (「System notices」). On the next start-up the owner's
   session is told it is back, with the deployment's purpose, and says so in the same round as the deployment's
@@ -460,6 +467,10 @@ web unit's language packs (`POST /words/render`, `docs/boundary-api.md`, 「The 
   its fields takes the sentence the policy keeps for that field's value where it keeps one, and its code's otherwise: `session-handed-over` reads as a reset for the cause `reset`, and as
   the agent going to sleep to tidy its memories and waking in a fresh session for every other cause. Where the policy holds no sentence for the code in that language, the line is dropped, nothing reaches the room,
   and the journal says which line and why. A code and its fields, or any JSON, never stand in a room.
+- **A usage limit's lines are the receiver's own sentences.** `rest-begins` and `rest-ends`, the codes the policy
+  lists under `own`, are said in the policy's sentence first, which writes the moment a limit ends with its time zone
+  (`UTC+09:00`), at the offset the policy writes a room's times in. In a language the policy holds no sentence for,
+  the web unit renders them, asked with no `until`.
 - **A fixed line is the service's own, never an agent's.** No send asks for one: a session's words reach a room
   only as its sends in its own round (`docs/messages.md`, 「What an agent can send back」).
 - **A line a chat service hands over is kept as a fixed line.** A person coming into a room or going out of it, said
@@ -482,7 +493,7 @@ web unit's language packs (`POST /words/render`, `docs/boundary-api.md`, 「The 
 | Line | Why it stays fixed |
 | --- | --- |
 | `rest-begins` (a usage limit begins) | No model can answer while the limit holds. |
-| `rest-ends` (the usage limit lifted), said in every room that heard `rest-begins` but an administrator's private room, which hears the lifting voiced | A round in each of those rooms would cost a model round for one short line; a room told the agent cannot answer is owed the word that it can. |
+| `rest-ends` (the usage limit lifted), said by each agent in the rooms it said `rest-begins` in but an administrator's private room, which hears the lifting voiced | A round in each of those rooms would cost a model round for one short line; a room told the agent cannot answer is owed the word that it can. |
 | `provider-down` (the provider stopped answering) | No model can answer during the outage. |
 | `run-broken`, the last resort when a run broke and the agent cannot answer the order about it | No session is able to say it; it is composed out of what the broken run left. |
 | `chat-denied` | The room is being shut; its session is not woken for it. |

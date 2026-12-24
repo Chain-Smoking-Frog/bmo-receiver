@@ -476,8 +476,9 @@ opens a round there like any instruction:
   checkout it ran in beside it (`docs/voiced-notices.md`, 「What each path says」).
 - **An order:** a run past its clock, withdrawn where its ask closes first (`docs/voiced-notices.md`, 「A run
   past its clock」).
-- **No session at all:** the deployment resting, told in its fixed line, a usage limit's in every room the rest
-  silences (`docs/voiced-notices.md`, 「Rest and a run's fall」); it wakes nobody and queues no row.
+- **No session at all:** the deployment resting, told in its fixed line, a usage limit's also in the
+  rooms where it left a person's words unanswered (`docs/voiced-notices.md`, 「Rest and a run's fall」); it wakes
+  nobody and queues no row.
 - **A road's change:** `road.changed`, told to the person it concerns as 「Quiet instructions」 above states.
 - **A session ended:** `session.deleted` wakes nobody by itself; it brings the instruction pass forward, so a room
   reply owed to the agent starts its round on a fresh session at once.

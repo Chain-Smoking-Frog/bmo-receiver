@@ -43,13 +43,15 @@ flowchart TD
     its room's conversation on the tick and at once where a row was queued, cold wakes paced, the rows that ride
     a round handed to it as it starts, and, as the receiver starts, every row a stopped round left handed and
     unsettled made pending again;
+  - the rest's telling (`docs/voiced-notices.md`, 「Rest and a run's fall」): a usage limit and its lifting said in the
+    rooms they concern, in a task of its own that nothing else waits for;
   - the restart (`docs/voiced-notices.md`, 「What each path says」): a rest lifted past its end, the words it held
     in every room, the owner's private chat among them, answered after it as a backlog (`docs/messages.md`,
-    「Backlog」), and the owner told where it was a limit's rest; and, as the receiver
-    starts, the owner's back notice with the deployment's unit, commit, subject, item and what it cut, then the
-    words a restart left unread handed, by the backlog's rule (`docs/messages.md`, 「Backlog」), to the agents
-    they wake, one room at a time and in room order, the room's read mark advancing as its round goes out; a room
-    with nothing waiting is not served, and a line already served is not served again;
+    「Backlog」); and, as the receiver starts, the owner's back notice with the deployment's unit, commit,
+    subject, item and what it cut, then the words a restart left unread handed, by the backlog's rule
+    (`docs/messages.md`, 「Backlog」), to the agents they wake, one room at a time and in room order, the room's
+    read mark advancing as its round goes out; a room with nothing waiting is not served, and a line already
+    served is not served again;
   - the slots of the agency's double role a store still keeps (`double_slots`), read as the receiver starts,
     before the migration that drops their table, and each given back once by its key with the agency's owner
     release (`docs/boundary-api.md`), so nothing stays held at the agency for a round no process follows; a key

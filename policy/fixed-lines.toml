@@ -4,6 +4,16 @@
 # sentence in the rooms' language is dropped, never sent as its code and fields. A line whose words differ by one of
 # its fields takes, under `choices`, the sentence kept for that field's value, and its code's for any other value.
 
+# The codes said in these sentences first, the web unit asked only for a language that holds none: their words name
+# a moment by its time zone, which the packs do not. One whose `until` is known takes its sentence under `timed`.
+own = ["rest-begins", "rest-ends"]
+
+[timed.ko]
+rest-begins = "사용 한도에 걸려 {until}까지 답할 수 없어요. 한도가 풀리면 다시 답할게요."
+
+[timed.en]
+rest-begins = "A usage limit has been reached, so I cannot answer until {until}. I will answer again once it lifts."
+
 [sentences.ko]
 rest-begins = "사용 한도에 걸려 한동안 답할 수 없어요. 한도가 풀리면 다시 답할게요."
 rest-ends = "사용 한도가 풀렸어요. 이제 다시 답할게요."

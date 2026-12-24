@@ -1,8 +1,9 @@
 //! A fixed line where the web unit's language packs cannot render it (docs/voiced-notices.md, 「Lines that stay
 //! fixed」): every line has a plain sentence in each language the policy holds, a line falls back to it with its
-//! fields filled in as words, and a code with no sentence is dropped, never sent as its code and fields.
+//! fields filled in as words, and a code with no sentence is dropped, never sent as its code and fields. A usage
+//! limit's lines are said in the receiver's own sentence, which names the time zone of the moment it ends.
 
-use bmo_receiver::receiver::speech::plain;
+use bmo_receiver::receiver::speech::{own, plain};
 use receiver_codes::FixedLine;
 use receiver_codes::draws::{DrawAsked, DrawLine, DrawResult};
 use receiver_policy::fixed_lines::FIXED_LINES;
@@ -120,4 +121,22 @@ fn a_handover_line_reads_as_a_reset_for_the_cause_reset_and_as_a_sleep_for_any_o
     assert_ne!(reset, full, "the reset reads apart from the sleep in {language}");
     assert_eq!(full, plain(language, "session-handed-over", &line("other")).unwrap());
   }
+}
+
+#[test]
+fn a_usage_limits_line_names_the_time_zone_of_the_moment_it_ends() {
+  let (code, fields) = fields_of(&FixedLine::RestBegins {
+    until: Some(1_900_000_000),
+  });
+
+  for language in FIXED_LINES.sentences.keys() {
+    let said = own(language, &code, &fields).unwrap_or_else(|| panic!("no sentence in {language}"));
+
+    assert!(said.contains("03-18 02:46 (UTC+09:00)"), "{said}");
+  }
+
+  let (code, fields) = fields_of(&FixedLine::RestBegins { until: None });
+
+  assert_eq!(own("en", &code, &fields).as_deref(), FIXED_LINES.sentence("en", &code));
+  assert_eq!(own("xx", &code, &fields), None, "a language the policy lacks is left to the web unit");
 }

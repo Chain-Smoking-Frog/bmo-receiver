@@ -12,11 +12,12 @@ use crate::kinds::HandoverCause;
 #[serde(tag = "code", rename_all = "kebab-case")]
 #[strum(serialize_all = "kebab-case")]
 pub enum FixedLine {
-  /// A usage limit begins: no model can answer while it holds. `until` is epoch seconds where it is known.
+  /// A usage limit keeps the agent saying it from answering while it holds. `until` is epoch seconds where it is
+  /// known.
   RestBegins { until: Option<i64> },
-  /// The usage limit lifted and the agent answers again, said in each room that heard the limit's line for that
-  /// silence: the rooms are told from their marks rather than by a round, so the lifting costs no model round
-  /// outside the administrators' private rooms, which hear it voiced.
+  /// The usage limit lifted and the agent answers again, said by it in each room it said the limit's line in but
+  /// the administrators' private rooms, which hear the lifting voiced: said by no round, so it costs no model
+  /// round.
   RestEnds,
   /// The provider stopped answering.
   ProviderDown,

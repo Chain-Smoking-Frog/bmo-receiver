@@ -31,8 +31,8 @@ command also has a plain form that is the same in every language, given below.
 - **What stands there is a report on work done to one of them,** put there by whoever did that work through a
   send; the receiver writes none of it by itself.
 - **What may never stand there is the agent's own news.** A job's report and a job that died without reporting go
-  to the owner instead of that room, a session's folding is not said in any room, and the rest, outage and
-  restart notices are the owner's.
+  to the owner instead of that room, a session's folding is not said in any room, the outage and restart
+  notices are the owner's, and a usage limit's lines are said in no infrastructure room.
 - **A person speaking in the room is another matter:** the agent answers there as it answers anywhere.
 
 
@@ -61,5 +61,5 @@ command also has a plain form that is the same in every language, given below.
 - **The owner switches the room's restart notice** on and off with `notice:restart:on|off`, and whether the
   agent opens the pictures the room stores with `photos:on|off` (or the words of the policy for each).
 - **The owner switches the room's usage limit notices** with `notice:rest:on|off` (or the rest words of the
-  policy): the line a spent window is told in there and its lifting's (`docs/voiced-notices.md`, 「Rest and a
-  run's fall」). A room with no row for it is on.
+  policy): the line an agent says there when a usage limit kept it from answering a person, and its lifting's
+  (`docs/voiced-notices.md`, 「Rest and a run's fall」). A room with no row for it is on.

@@ -31,6 +31,14 @@ pub fn clock(milliseconds: i64) -> String {
   written_at(milliseconds, &CHAT_ROUND.line.time_format)
 }
 
+/// The same instant with the time zone it is written in, for a reader who may live in another.
+pub fn zoned_clock(milliseconds: i64) -> String {
+  let minutes = CHAT_ROUND.line.utc_offset_minutes;
+  let (sign, minutes) = (if minutes < 0 { '-' } else { '+' }, minutes.abs());
+
+  format!("{} (UTC{sign}{:02}:{:02})", clock(milliseconds), minutes / 60, minutes % 60)
+}
+
 /// The time field a line carries at the end of its head.
 pub fn time_field(milliseconds: i64) -> String {
   fill_marks(&CHAT_ROUND.line.time, &[("at", &clock(milliseconds))])

@@ -18,6 +18,7 @@ use super::default_answerer::DefaultAnswerer;
 use super::{Deployment, News, Units, resends};
 use crate::Fault;
 use crate::chat::reply::{Voiceless, voiceless};
+use crate::chat::shape::zoned_clock;
 use crate::data_root::DataRoot;
 use crate::roads::providers::{self, Carried, Delivery, SaidBy};
 use crate::roads::{Road, added, record};
@@ -224,18 +225,28 @@ impl Speech {
     self.say_line(chat_id, &FixedLine::ChatDenied).await
   }
 
-  /// A fixed line's words in the rooms' language, as the web unit's language packs render it, or the policy's plain
-  /// sentence for it where they cannot; none where neither can, and the journal says so. A person never reads a
-  /// line's code or its fields.
+  /// A fixed line's words in the rooms' language: the policy's sentence for a code the receiver says itself,
+  /// else as the web unit's language packs render it, or the policy's plain sentence for it where they cannot;
+  /// none where neither can, and the journal says so. A person never reads a line's code or its fields.
   pub async fn rendered(&self, line: &FixedLine) -> Option<String> {
     let (code, fields) = code_and_fields(line)?;
 
     self.rendered_code(&code, fields).await
   }
 
-  /// A line's words where its code and fields are the caller's, rendered in the rooms' language, or the policy's
-  /// plain sentence for the code where the web unit cannot render it; none where neither can.
-  pub async fn rendered_code(&self, code: &str, fields: Map<String, Value>) -> Option<String> {
+  /// A line's words where its code and fields are the caller's, as `rendered` words them.
+  pub async fn rendered_code(&self, code: &str, mut fields: Map<String, Value>) -> Option<String> {
+    if FIXED_LINES.is_own(code) {
+      if let Some(said) = own(&self.deployment.language, code, &fields) {
+        return Some(said);
+      }
+
+      // The packs write a moment without its time zone, so it is left out of what they are asked for.
+      if let Some(until) = fields.get_mut("until") {
+        *until = Value::Null;
+      }
+    }
+
     let asked = Render {
       code: code.to_owned(),
       fields: fields.clone(),
@@ -604,6 +615,23 @@ fn code_and_fields(line: &FixedLine) -> Option<(String, Map<String, Value>)> {
     .unwrap_or_default();
 
   Some((code, fields))
+}
+
+/// The receiver's own sentence for a code it says itself, the moment its `until` names written with its time zone;
+/// none for any other code, and in a language the policy holds no sentence for.
+pub fn own(language: &str, code: &str, fields: &Map<String, Value>) -> Option<String> {
+  if !FIXED_LINES.is_own(code) {
+    return None;
+  }
+
+  let until = fields.get("until").and_then(Value::as_i64);
+
+  match until.zip(FIXED_LINES.timed(language, code)) {
+    Some((until, sentence)) => {
+      Some(fill_marks(sentence, &[("until", &zoned_clock(until.saturating_mul(1_000)))]))
+    }
+    None => FIXED_LINES.sentence(language, code).map(str::to_owned),
+  }
 }
 
 /// A fixed line as the policy's plain sentence for its code in the rooms' language, the one chosen by a field's

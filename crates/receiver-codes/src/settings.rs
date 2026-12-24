@@ -18,7 +18,7 @@ pub enum SettingFact {
   RestartNoticeSwitched {
     on: bool,
   },
-  /// The usage limit's notices in this room, the line a spent window is told in and its lifting's.
+  /// The usage limit's notices in this room, the line a usage limit is told in and its lifting's.
   RestNoticeSwitched {
     on: bool,
   },

@@ -596,7 +596,8 @@ async fn the_deployment_resting_is_told_in_its_fixed_lines() {
 
   let said = heard.said();
 
-  assert!(said[0].contains("rest-begins in en"), "{}", said[0]);
+  // The limit's line is the receiver's own sentence and the outage's the web unit's rendering.
+  assert!(said[0].contains("(UTC+09:00)"), "{}", said[0]);
   assert!(said[1].contains("provider-down in en"), "{}", said[1]);
   assert!(heard.rows().await.is_empty(), "neither wakes a session");
 }

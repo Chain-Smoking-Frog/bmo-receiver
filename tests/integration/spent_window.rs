@@ -25,6 +25,7 @@ use bmo_receiver::roads::archived::{self, archived};
 use bmo_receiver::roads::avatar;
 use bmo_receiver::roads::providers::read_only;
 use receiver_codes::FixedLine;
+use receiver_policy::fixed_lines::FIXED_LINES;
 use receiver_policy::rest::REST;
 use receiver_ports::agency::{Agent, Event, Rest, RestKind};
 use serde_json::json;
@@ -905,7 +906,12 @@ async fn a_line_said_as_an_agent_goes_out_and_is_kept_as_that_agents() {
            FROM "messages" WHERE "kind" = 'fixed-line'"#
       )
       .await,
-    [format!("{}|{OTHER}|rest-ends|rest-ends in en", number.unwrap())]
+    [format!(
+      "{}|{OTHER}|rest-ends|{}",
+      number.unwrap(),
+      FIXED_LINES.sentence("en", "rest-ends").unwrap()
+    )],
+    "the receiver's own sentence and not the web unit's"
   );
 }
 
