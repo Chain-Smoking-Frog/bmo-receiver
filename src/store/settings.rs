@@ -25,6 +25,20 @@ pub async fn set(db: &impl ConnectionTrait, key: &str, value: &str) -> Result<()
   Ok(())
 }
 
+/// The value the key holds, the given one written first where no row holds it, in one statement.
+pub async fn held_or_set(db: &impl ConnectionTrait, key: &str, value: &str) -> Result<String, Fault> {
+  let row = one(
+    db,
+    r#"INSERT INTO "settings" ("key", "value") VALUES ($1, $2)
+       ON CONFLICT ("key") DO UPDATE SET "value" = "settings"."value" RETURNING "value""#,
+    vec![key.into(), value.into()],
+  )
+  .await?;
+  let row = row.ok_or_else(|| Fault::new("the setting was not read"))?;
+
+  Ok(row.try_get("", "value")?)
+}
+
 /// The key's row gone, where there was one.
 pub async fn forget(db: &impl ConnectionTrait, key: &str) -> Result<(), Fault> {
   run(db, r#"DELETE FROM "settings" WHERE "key" = $1"#, vec![key.into()]).await?;

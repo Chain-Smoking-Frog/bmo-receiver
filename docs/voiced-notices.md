@@ -100,8 +100,8 @@ agent that answers the room says the line.
   5. A restart no deployment announced, one with neither a recorded reason nor a fresh deployment record, has no
      purpose to tell: its going-down notice is the restart one, and its
      back notice opens its round at once and says only that the agent is back from an unannounced restart.
-  6. **What went live is briefed to the owner, not the room.** At the first round after a deployment went live,
-     the deployment briefing (`docs/wake.md`, 「Quiet instructions」) goes to the private room of the account
+  6. **What went live is briefed to the owner, not the room.** At the first round of the owner's private
+     room after a deployment went live, the deployment briefing (`docs/wake.md`, 「Quiet instructions」) goes to the private room of the account
      owning the agent, naming one clause a unit: the unit, its version, its deploy message or subject, its commit and when it went
      live, as the deployment record holds them. It asks for one short paragraph in the owner's language, in the
      agent's own words, with no talk of tools and nothing claimed of a release beyond those facts. It is the one

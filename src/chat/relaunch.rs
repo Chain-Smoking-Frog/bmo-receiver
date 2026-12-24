@@ -1,7 +1,8 @@
-//! The deployment briefing (docs/wake.md, 「Quiet instructions」): at the round that finds deployments gone live
-//! since the agent's session last briefed the owner, one quiet row for the owner's private chat naming them and
-//! asking the agent to tell the owner what went live. A deployment is no session event: nothing here says the
-//! session reopened. It is written before that chat's round asks for its riders, so the round carries it.
+//! The deployment briefing (docs/wake.md, 「Quiet instructions」): at a round of the owner's private chat that
+//! finds deployments gone live since the agent last briefed the owner, one quiet row for that chat naming them and
+//! asking the agent to tell the owner what went live. The moment is the agent's, whatever sessions it answers on. A
+//! deployment is no session event: nothing here says a session reopened. The row is written before the round asks
+//! for its riders, so the round carries it.
 
 use std::path::{Path, PathBuf};
 
@@ -9,7 +10,6 @@ use receiver_policy::fill_marks;
 use receiver_policy::restart::RESTART;
 use serde_json::Value;
 
-use super::conversation::unified_session;
 use super::instructions::{Cause, Queued, queue};
 use crate::now_ms;
 use crate::receiver::Receiver;
@@ -144,11 +144,11 @@ impl Briefings {
     Self { roots }
   }
 
-  /// At a round's start: where deployments went live since the agent's session last briefed the owner, the
-  /// owner's briefing written naming them and the moment moved to now. A session never briefed reads as briefed
-  /// the restart policy's fresh while ago, and starts its moment from now. Only an agent that answers the owner's
-  /// private room, by the rule the wake reads who answers a room by, briefs him: another agent's rounds write
-  /// nothing, since a row for an agent that does not answer a room is never handed there.
+  /// At a round's start: an agent with no briefing moment has it set the restart policy's fresh while back, by a
+  /// round of any room. At a round of the owner's private room, deployments live since the moment are written as
+  /// the owner's briefing and the moment moves to the latest of them; a row still waiting stays beside the new one.
+  /// Only an agent that answers that room, by the rule the wake reads who answers a room by, briefs him: another
+  /// agent's rounds write nothing, since a row for an agent that does not answer a room is never handed there.
   pub async fn note(&self, receiver: &Receiver, agent: &str, chat_id: i64) {
     let Some(roots) = &self.roots else {
       return;
@@ -170,32 +170,33 @@ impl Briefings {
       }
     }
 
-    let said = &RESTART.briefing;
-    let key = match unified_session(receiver, agent).await {
-      true => format!("{agent}_briefed_at"),
-      false => format!("{agent}_briefed_at:{chat_id}"),
-    };
     let db = receiver.db();
     let now = now_ms();
-    let briefed = settings::get(db, &key).await.ok().flatten().and_then(|held| held.parse::<i64>().ok());
-    let since = briefed.unwrap_or(now - RESTART.fresh_minutes * 60_000);
+    let key = format!("{agent}_briefed_at");
+    let fresh = now - RESTART.fresh_minutes * 60_000;
+    let since = match settings::held_or_set(db, &key, &fresh.to_string()).await {
+      Ok(held) => held.parse().unwrap_or(fresh),
+      Err(why) => {
+        eprintln!("{agent}: the moment of the last briefing could not be read: {}", why.detail);
+        return;
+      }
+    };
+
+    if chat_id != owner {
+      return;
+    }
+
     let deployed: Vec<Deployed> =
       deployments(roots, None).into_iter().filter(|one| one.at > since).collect();
-
-    if deployed.is_empty() && briefed.is_some() {
+    let Some(latest) = deployed.last().map(|one| one.at) else {
       return;
-    }
+    };
 
-    if let Err(why) = settings::set(db, &key, &now.to_string()).await {
-      eprintln!("{agent}: the moment of the last briefing could not be kept: {}", why.detail);
-    }
-
-    if deployed.is_empty() {
-      return;
-    }
-
+    let said = &RESTART.briefing;
+    // A kind of its own, so the row of a round that failed and gave it back is not replaced by this one.
+    let kind = format!("{}:{now}", said.kind);
     let queued = Queued {
-      kind: Some(&said.kind),
+      kind: Some(&kind),
       sort: Some(&said.sort),
       rides_for_good: true,
       cause: Cause::Housekeeping,
@@ -203,10 +204,16 @@ impl Briefings {
     };
 
     match queue(db, agent, owner, &instruction(&deployed), &queued).await {
-      Ok(id) => println!(
-        "chat {chat_id}: {agent}'s briefing on {} deployment(s), instruction {id} for chat {owner}",
-        deployed.len()
-      ),
+      Ok(id) => {
+        println!(
+          "chat {chat_id}: {agent}'s briefing on {} deployment(s), instruction {id}",
+          deployed.len()
+        );
+
+        if let Err(why) = settings::set(db, &key, &latest.to_string()).await {
+          eprintln!("{agent}: the moment of the last briefing could not be kept: {}", why.detail);
+        }
+      }
       Err(why) => eprintln!("chat {chat_id}: the deployment briefing was not written: {}", why.detail),
     }
   }

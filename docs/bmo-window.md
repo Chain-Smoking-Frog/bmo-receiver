@@ -81,7 +81,7 @@ is written.
 | A failure order for a broken chat round, the default answerer's: in the room the round broke in where it answers that room and a chat service speaks there with its own account, else in the private room of the account owning the agent, naming the agent and the room, and nowhere where that is the room itself (`docs/voiced-notices.md`, 「What each path says」) | the conversation's failure check | instruction table | `round` | opens | `failure-order`, and `failure-order:<room>` in that private room for another room's |
 | The back-up line after a deployment | start-up | instruction table | `round` | rides, for good | — |
 | The back-up line after a restart no deployment announced | start-up | instruction table | `round` | opens | — |
-| The deployment briefing: the deployments since the owner was last briefed, asking the agent to brief him (`docs/wake.md`, 「Quiet instructions」) | the round's start | instruction table | `round` | rides, for good, the owner's rounds | — |
+| The deployment briefing: the deployments since the owner was last briefed, asking the agent to brief him (`docs/wake.md`, 「Quiet instructions」) | the start of a round of the owner's private room | instruction table | `round` | rides, for good, the owner's rounds | — |
 | Rest, outage, recovery, downgrade and fallback notices | the agency's events | instruction table | `round` | opens | — |
 | A continuation of a round whose send the agency's loss of it or the rest cut (「Quiet instruction」) | the round's failure | instruction table | `round` | opens, once the agency answers or the rest lifts | — |
 | A document reload | the agency's `document-move.created` | instruction table | `round` | rides, for good | — |
@@ -349,10 +349,9 @@ round.
   - The machine's room free again after a shortage was told to the owner rides for good: the owner is asked nothing
     by the return, and each free seat asks for its item on its own. The shortage itself opens, once it has lasted.
   - The deployment briefing rides the owner's next round, written just before that round asks for its riders, for
-    good, so it never opens a round of its own. A round of another room that finds deployments since the last briefing writes the row for
-    the private room of the account owning the agent and does not carry it. Only an agent that answers that room, as the wake reads who
-    answers a room (`docs/wake.md`, 「Who reaches the session」), writes the briefing; a round of an agent that does not,
-    a person's own supervisor in their room among them, writes none.
+    good, so it never opens a round of its own. A round of another room writes no row. Only an agent
+    that answers that room, as the wake reads who answers a room (`docs/wake.md`, 「Who reaches the session」), writes
+    the briefing; a round of an agent that does not, a person's own supervisor in their room among them, writes none.
 - **What never rides:** anything the owner must not hear late (a job's ending, a failure, a road that moved or
   closed, a question or a stop, a deployment's outcome that completes an item it carries, a result somebody asked for) and anything that is the machine's only wake for work to
   move: an item awaiting its launch or its approval, a job waiting for a road or a slot, an item's lease that ran

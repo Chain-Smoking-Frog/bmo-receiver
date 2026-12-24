@@ -409,11 +409,11 @@ A quiet instruction reaches an agent's session as `docs/bmo-window.md`, 「Quiet
   where none does, so a deployment of any unit, the agency's included, neither reopens nor relaunches the
   agent's session, and no instruction says it did. The session is replaced only as `docs/unified-bmo.md`,
   「Replacing the session」, states.
-- **Each round's start looks for deployments since the last briefing:** every unit whose deployment record
-  (`docs/boundary-api.md`, 「The deployments」) went live after the moment the agent's session was last briefed,
-  oldest first. The moment is kept under the session's setting (`docs/store.md`): the agent's one session across
-  its rooms where its registration says so, else the room's own. A session never briefed reads as briefed the
-  restart policy's fresh while ago (`fresh_minutes`). Where none went live since, nothing is written.
+- **The owner's private room looks for deployments since the last briefing:** every unit whose deployment record
+  (`docs/boundary-api.md`, 「The deployments」) went live after the agent's briefing moment, oldest first. The
+  moment is one for each agent, whatever sessions it answers on (`docs/store.md`). Where none is kept, the first
+  round of any room sets it the restart policy's fresh while ago (`fresh_minutes`). Only a round of that private
+  room reads the records and writes the line. Where none went live since, nothing is written.
 - **Only an agent that answers its owner account's private room briefs that account,** by the rule 「Who reaches the session」 reads
   who answers a room. A round of any other agent — a person's own supervisor in their room, a group's BMO — looks
   for nothing and writes nothing, and its moment stays unset: a row for an agent that does not answer that
@@ -421,16 +421,16 @@ A quiet instruction reaches an agent's session as `docs/bmo-window.md`, 「Quiet
 - **One line names them,** in the restart policy's words (`restart.toml`, `briefing`): what went live since the
   last briefing, one clause a unit naming its unit, version, moment, deploy message or subject and commit, as the
   deployment record holds them, the clauses joined by `; ` into the one line the row carries, shown as
-  `[deployments][time:…]: <line>`. Its row is of the sort `briefing` and the kind `deployments-briefed`, which a
-  newer one replaces while it waits, and writing it moves the session's moment to now.
+  `[deployments][time:…]: <line>`. Its row is of the sort `briefing` and a kind of its own,
+  `deployments-briefed:<moment written>`, so it replaces no row still waiting. Writing it moves the agent's moment
+  to the latest deployment it names.
 - **The line carries facts and nothing else.** What the owner is to be told and in what manner is the chat system
   prompt's rule for the `[deployments]` tag, not part of the row. A round that carries only the line writes the
   brief; a round the owner's own words opened answers him first.
 - **It is the owner's own** (`docs/bmo-window.md`, 「Rows that ride」): the row is queued for his private room, and
   only a round of that room carries it. It is written before that round asks for its riders, so the round's own
   send carries it. It rides for good and opens no round of its own.
-- **No other room hears of it.** The briefing is said in that private room alone; the room whose round
-  found the deployments is told nothing of them.
+- **No other room hears of it.** The briefing is said in that private room alone.
 
 ### The tool host's changes
 

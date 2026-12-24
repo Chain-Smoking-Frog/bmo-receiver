@@ -46,6 +46,7 @@ mod m20261223_000095_folded_echoes;
 mod m20261223_000096_unkept_files;
 mod m20261224_000097_instruction_lane;
 mod m20261224_000098_supervisor_programs;
+mod m20261224_000099_briefed_once;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -122,6 +123,8 @@ pub const UNKEPT_FILES: &str = m20261223_000096_unkept_files::NAME;
 pub const INSTRUCTION_LANE: &str = m20261224_000097_instruction_lane::NAME;
 /// The migration that keeps each supervisor's own choice of a program of its own in a room.
 pub const SUPERVISOR_PROGRAMS: &str = m20261224_000098_supervisor_programs::NAME;
+/// The one that leaves each agent one moment of the deployment briefing.
+pub const BRIEFED_ONCE: &str = m20261224_000099_briefed_once::NAME;
 /// The migration that keeps what a message that did not go is sent again from.
 pub const RESENDS: &str = m20261222_000093_resends::NAME;
 
@@ -234,6 +237,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261223_000096_unkept_files::Migration),
       Box::new(m20261224_000097_instruction_lane::Migration),
       Box::new(m20261224_000098_supervisor_programs::Migration),
+      Box::new(m20261224_000099_briefed_once::Migration),
     ]
   }
 }
