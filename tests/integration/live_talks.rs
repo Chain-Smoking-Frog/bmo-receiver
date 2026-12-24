@@ -424,6 +424,24 @@ async fn a_talk_answers_the_agents_call_names_then_the_known_voices_names() {
   assert_eq!(talk["names"], json!(["Jun"]));
 }
 
+#[tokio::test]
+async fn a_talk_outside_its_room_never_listens_for_a_supervisor_of_one_room() {
+  let (_scratch, front) = front().await;
+  let mut bound = registration("agent-b", "Agent B", vec!["bee"], None);
+
+  bound.row.insert("boundRoom".to_owned(), json!(OTHER));
+  front
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![AGENT], None), bound]);
+  front.standing.receiver.forget_agents();
+
+  let (status, talk) = opened(&front, ROOM).await;
+
+  assert_eq!(status, StatusCode::OK, "{talk}");
+  assert_eq!(talk["names"], json!(["Agent A", AGENT]));
+}
+
 // The room's lines in order, each as the speaker and the unrecognised number it carries.
 async fn labels(scratch: &Scratch) -> Vec<String> {
   scratch

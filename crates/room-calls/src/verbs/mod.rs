@@ -86,6 +86,8 @@ pub struct Request {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Actor {
   pub account: i64,
+  /// The one room the call is held to, for a supervisor of one room: it reads that room of the account's alone.
+  pub room: Option<i64>,
   pub administrator: bool,
   /// The folders that are this account's own ground, as the receiver answered them; none where the caller
   /// keeps the machine whole, which reaches every folder (`reach`).
@@ -362,12 +364,23 @@ impl Receiver {
       )
     })?;
 
+    let room = match acting.get("room") {
+      None | Some(Value::Null) => None,
+      Some(room) => Some(room.as_i64().ok_or_else(|| {
+        Refusal::new(
+          "the receiver's room the agent is held to is no room number",
+          "the receiver's GET /acting-account",
+          "call again once the receiver answers",
+        )
+      })?),
+    };
     let administrator = acting.get("administrator").and_then(Value::as_bool).unwrap_or(false);
     // A caller keeping the machine whole is answered no folders, and reaches every path without them.
     let folders = if administrator { Vec::new() } else { crate::reach::folders(&acting) };
 
     Ok(Actor {
       account,
+      room,
       administrator,
       folders,
     })
@@ -587,6 +600,7 @@ async fn own_rooms(receiver: &Receiver, actor: &Actor) -> Result<Vec<i64>, Refus
     .flat_map(|answer| answer["rooms"].as_array().into_iter().flatten().filter_map(Value::as_i64))
     .collect();
 
+  rooms.retain(|room| actor.room.is_none_or(|own| own == *room));
   rooms.sort_unstable();
   rooms.dedup();
 

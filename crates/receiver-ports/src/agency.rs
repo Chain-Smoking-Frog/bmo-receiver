@@ -907,7 +907,7 @@ struct SupervisorRoad {
 
 impl Agency for HttpAgency {
   fn supervisors(&self) -> BoxFuture<'_, Answer<Agents>> {
-    Box::pin(self.caller.get(&["supervisors"], &[]))
+    Box::pin(async move { self.caller.get(&["supervisors"], &[("bound", "all".to_owned())]).await })
   }
 
   fn supervisor<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Answer<Option<Agent>>> {

@@ -1521,6 +1521,11 @@ impl Conversations {
   // The answer a room asked for of this one, as a quiet instruction to the room that asked; a relay still waiting on
   // the order its line rides relays nothing.
   async fn relay_answer(&self, chat_id: i64, answer: &str) {
+    // A supervisor of one room answers no other room, so what a room asked back waits for another agent's answer.
+    if !matches!(wake::agents::bound_room(&self.0.receiver, self.agent()).await, Ok(None)) {
+      return;
+    }
+
     let db = self.0.receiver.db();
     let now = now_ms();
     let row = one(
@@ -1808,6 +1813,7 @@ async fn designated(receiver: &Receiver, agent: &str) -> wake::agents::Designate
       window_seconds: None,
       owner_account: None,
       owner_unit: None,
+      bound_room: None,
       default_answerer: agent == receiver.default_answerer(),
     },
   }

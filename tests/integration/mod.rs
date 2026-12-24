@@ -12,6 +12,7 @@ mod agent_verbs;
 mod answer_watches;
 mod answering_rounds;
 mod avatars;
+mod bound_supervisors;
 mod brain_contract;
 mod briefing;
 mod contracts;

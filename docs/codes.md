@@ -197,6 +197,7 @@ The refusals of the supervisor routes and of a room's list of supervisors (`docs
 | `no-agent` | 409 | | the account a call naming no agent acts as asked: such a call acts as no account, and is called from an agent's own round |
 | `units-supervisor` | 409 | `supervisor`, `unit` | the account a named supervisor acts as asked, and the agency files it under an organisation unit and no account, so it stands for no account |
 | `no-owner-account` | 409 | `supervisor` | the account a named supervisor acts as asked, and the agency registers it with neither an `ownerAccount` nor an `ownerUnit`, so it stands for no account |
+| `room-bound` | 409 | `supervisor`, `room` | a supervisor of one room asked to stand, be told, watch or send in another room, or words asked to bring its answer back to another room; `room` is its own |
 
 ## Facts
 

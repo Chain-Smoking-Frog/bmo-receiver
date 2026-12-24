@@ -20,7 +20,7 @@ use bmo_chat_client::ChatSend;
 use serde::Deserialize;
 use serde_json::json;
 
-use receiver_codes::SendRefusal;
+use receiver_codes::{SendRefusal, SupervisorRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use room_calls::line::NO_ROOM;
@@ -39,6 +39,7 @@ use crate::chat::spoken;
 use crate::chat::talk_handdown;
 use crate::form::outgoing;
 use crate::receiver::Receiver;
+use crate::receiver::wake::agents;
 use crate::verbs::room_files::Asking;
 use crate::verbs::sends::Sends;
 use crate::verbs::{VerbError, draws, messages};
@@ -360,6 +361,24 @@ async fn reach(receiver: &Receiver, asker: &Asker) -> Result<Reach, VerbError> {
     .map_err(|why| VerbError::Refused(why.error))
 }
 
+// Why a supervisor of one room may not send to the room the asker names; none where it may, or no such supervisor
+// asks. A registration that cannot be read sends nothing.
+async fn held_elsewhere(receiver: &Receiver, asker: &Asker) -> Option<String> {
+  let agent = asker.agent_name.as_deref().map(str::trim).filter(|agent| !agent.is_empty())?;
+
+  match agents::bound_room(receiver, agent).await {
+    Ok(Some(own)) if asker.room != Some(own) => Some(
+      SupervisorRefusal::RoomBound {
+        supervisor: agent.to_owned(),
+        room: own,
+      }
+      .to_string(),
+    ),
+    Ok(_) => None,
+    Err(why) => Some(why.to_string()),
+  }
+}
+
 // One send handed to the room's supervisor, answering the line saying so and the order's number. A line asking
 // for an answer back from a round of another room waits on the order for that answer.
 async fn handed(receiver: &Receiver, asked: &Asked) -> Result<serde_json::Value, VerbError> {
@@ -367,6 +386,22 @@ async fn handed(receiver: &Receiver, asked: &Asked) -> Result<serde_json::Value,
   let chat = asker.room.ok_or_else(|| VerbError::Refused(NO_ROOM.to_owned()))?;
   let refused = |why: crate::receiver::NotReceived| VerbError::Refused(why.to_string());
   let agent = handed::supervisor(receiver, asker, chat).await.map_err(refused)?;
+
+  // An answer wanted back in another room would carry the words of a supervisor of one room out of it.
+  if let Act::Say(input) = act
+    && input.reply
+    && handed::round_room(asker).is_some_and(|asking| asking != chat)
+    && let Some(room) = agents::bound_room(receiver, &agent).await.map_err(refused)?
+  {
+    return Err(VerbError::Refused(
+      SupervisorRefusal::RoomBound {
+        supervisor: agent,
+        room,
+      }
+      .to_string(),
+    ));
+  }
+
   let handing = handed::hand(receiver, asker, &agent, chat, &handed::asked(asker, act))
     .await
     .map_err(refused)?;
@@ -391,6 +426,10 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
 
   if let Some(refusal) = cut_off::overtaken(&receiver, &asked.asker).await {
+    return answered(json!({ "lines": [], "refusal": refusal }));
+  }
+
+  if let Some(refusal) = held_elsewhere(&receiver, &asked.asker).await {
     return answered(json!({ "lines": [], "refusal": refusal }));
   }
 

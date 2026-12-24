@@ -63,7 +63,7 @@ pub async fn run_folders(receiver: &Receiver, run: RunGround) -> Result<Vec<Stri
 }
 
 /// The three folders of each room's kept files, its pictures and its outbox, in the rooms' order.
-fn room_folders(receiver: &Receiver, rooms: &[i64]) -> Vec<String> {
+pub fn room_folders(receiver: &Receiver, rooms: &[i64]) -> Vec<String> {
   let root = receiver.data_root();
 
   rooms
