@@ -30,6 +30,8 @@ pub struct StandInWeb {
   // The chat services the delegation chain leaves each account a link narrows them for; none for an account whose
   // chain it cannot read.
   pub chat_services: Mutex<BTreeMap<i64, Option<Vec<String>>>>,
+  // How many reads of an account's chat services are still answered; every one where a test set no bound.
+  pub chat_service_reads: Mutex<Option<usize>>,
   // The messenger account each account set on each chat service, by account and service; none for one whose
   // chain it cannot read.
   pub messenger_accounts: Mutex<BTreeMap<(i64, String), Option<ChatMessengerAccount>>>,
@@ -65,6 +67,7 @@ impl StandInWeb {
       companies: Mutex::default(),
       entries: Mutex::default(),
       chat_services: Mutex::default(),
+      chat_service_reads: Mutex::default(),
       messenger_accounts: Mutex::default(),
       linked: Mutex::default(),
       link_heard: tokio::sync::Notify::new(),
@@ -119,6 +122,11 @@ impl StandInWeb {
     let services = services.map(|keys| keys.iter().map(|key| (*key).to_owned()).collect());
 
     self.chat_services.lock().unwrap().insert(account, services);
+  }
+
+  /// The next `count` reads of the chat services left to an account are answered, and none after them.
+  pub fn answering_chat_services(&self, count: usize) {
+    *self.chat_service_reads.lock().unwrap() = Some(count);
   }
 
   /// One entry its entry check lets through from now on.
@@ -447,7 +455,16 @@ impl Web for StandInWeb {
   }
 
   fn chat_services_of(&self, account: i64) -> BoxFuture<'_, Answer<Offered>> {
+    let answered = match self.chat_service_reads.lock().unwrap().as_mut() {
+      Some(0) => false,
+      Some(left) => {
+        *left -= 1;
+        true
+      }
+      None => true,
+    };
     let answer = match self.chat_services.lock().unwrap().get(&account).cloned() {
+      _ if !answered => Err(unanswered("chain/kinds/chat.services/resolve")),
       None => Ok(Offered::Unnarrowed),
       Some(Some(keys)) => Ok(Offered::Keys(keys)),
       Some(None) => Err(unanswered("chain/kinds/chat.services/resolve")),

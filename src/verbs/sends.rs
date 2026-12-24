@@ -416,6 +416,7 @@ impl Sends {
       },
       prefix: request.prefix.clone(),
       standing: vec![Road::Record.key().to_owned()],
+      barred: vec![],
       carried: Carried::Send(request.send.clone()),
     };
 

@@ -863,6 +863,7 @@ async fn a_room_never_added_is_answered_in_the_one_voice_its_service_stands_on_a
     },
     prefix: None,
     standing: vec![Road::Record.key().to_owned()],
+    barred: vec![],
     carried: Carried::words("said by the owner"),
   };
 

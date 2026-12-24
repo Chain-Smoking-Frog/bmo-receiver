@@ -455,6 +455,7 @@ impl Speech {
       }),
       prefix: Some(prefix),
       standing,
+      barred: vec![],
       carried,
     };
 

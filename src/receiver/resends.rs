@@ -489,6 +489,7 @@ async fn tried(receiver: &Receiver, row: &Claimed, now: i64) -> Result<Left, Fau
       name: message.try_get("", "sender_name")?,
     },
     standing: vec![Road::Record.key().to_owned()],
+    barred: vec![],
     carried: kept.carried(&folder),
     prefix: None,
     quoted_passage: message.try_get("", "quoted_passage")?,

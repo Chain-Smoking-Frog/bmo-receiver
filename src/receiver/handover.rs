@@ -436,6 +436,7 @@ impl ChatReceiver for Receiver {
           said_by: said_by(self, said.sender_id).await,
           prefix: None,
           standing: vec![said.via.clone()],
+          barred: vec![],
           carried,
         };
 
@@ -475,6 +476,7 @@ impl ChatReceiver for Receiver {
         said_by: said_by(self, inbound.sender_id).await,
         prefix: None,
         standing: vec![inbound.via.clone()],
+        barred: vec![],
         carried: Carried::Files {
           files: patch.files.iter().map(file_item).collect(),
           caption: String::new(),

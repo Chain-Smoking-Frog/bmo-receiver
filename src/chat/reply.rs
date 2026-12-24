@@ -537,7 +537,7 @@ async fn keep_and_copy(receiver: &Receiver, agent: &str, line: &KeptLine<'_>) ->
 
     if let Some(why) = bars_agent(receiver, agent, &Road::of(&key)).await {
       eprintln!("chat {chat_id}: {agent}'s line was not copied to {key}: {why}");
-      delivery.standing.push(key);
+      delivery.barred.push(key);
     }
   }
 

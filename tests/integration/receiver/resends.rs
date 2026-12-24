@@ -225,6 +225,7 @@ async fn sending_a_message_again_sends_only_the_part_that_did_not_go() {
       name: "owner-a".to_owned(),
     },
     standing: vec!["record".to_owned()],
+    barred: vec![],
     carried: Carried::Files {
       files: files
         .iter()

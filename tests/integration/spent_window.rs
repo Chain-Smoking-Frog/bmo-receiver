@@ -163,6 +163,11 @@ impl Spent {
   }
 
   async fn on(session: StandInSession) -> Self {
+    Self::beside(session, vec![]).await
+  }
+
+  // The same with further chat services standing beside the one that holds the rooms.
+  async fn beside(session: StandInSession, others: Vec<Arc<StandInChat>>) -> Self {
     let scratch = Scratch::new().await;
 
     no_stages(scratch.db()).await;
@@ -170,8 +175,8 @@ impl Spent {
     let data = tempfile::tempdir().unwrap();
 
     let chat = chatting();
-    let standing =
-      unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], with_infrastructure());
+    let chats = [vec![chat.clone()], others].concat();
+    let standing = unrun(scratch.db(), DataRoot::new(data.path()), chats, with_infrastructure());
     let session = Arc::new(session);
 
     standing.agency.registering(vec![registration(AGENT, "Agent A", vec![AGENT], None)]);
@@ -760,6 +765,47 @@ async fn a_lines_copy_goes_to_no_service_the_chain_closes() {
 
     assert_eq!(spent.group_lines().await, ["rest-begins"], "the chain leaves {services:?}");
     assert_eq!(copied, copies, "the chain leaves {services:?}");
+  }
+}
+
+// Two chat services beside the record, one refusing the copy: why it did is kept as it is where the other carries it,
+// though the chain closes that other one or cannot be read for it.
+#[tokio::test]
+async fn why_a_service_refused_a_lines_copy_is_kept_though_another_is_closed() {
+  let everywhere = Some(["road-a", "road-b"].as_slice());
+
+  for (services, chain_reads, copies) in
+    [(everywhere, 2, 1), (Some(["road-a"].as_slice()), 2, 0), (everywhere, 1, 0)]
+  {
+    let beside = Arc::new(StandInChat::new("road-b").holding(&[GROUP]));
+    let spent = Spent::beside(StandInSession::new("session-a", "Here."), vec![beside.clone()]).await;
+
+    spent.with_the_other_agent(owned_by(other(), OTHERS_ACCOUNT)).await;
+    beside.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
+    spent
+      .scratch
+      .run(
+        r#"INSERT INTO "room_providers" ("chat_id", "provider", "place")
+           VALUES ($1, 'record', 0), ($1, 'road-a', 1), ($1, 'road-b', 2)"#,
+        vec![GROUP.into()],
+      )
+      .await;
+    spent.chat.refusing_sends(422, Some(ErrorCode::AccountUnavailable));
+    spent.standing.web.narrowing(OTHERS_ACCOUNT, services);
+    spent.standing.web.answering_chat_services(chain_reads);
+    say_line_as(&spent.standing.receiver, OTHER, GROUP, &FixedLine::RestEnds).await.unwrap();
+
+    let case = format!("the chain leaves {services:?}, read {chain_reads} times");
+
+    assert_eq!(beside.sends_offered.load(Ordering::SeqCst), copies, "{case}");
+    assert_eq!(
+      spent
+        .scratch
+        .texts(r#"SELECT "provider" || '|' || "reason" || '|' || "code" FROM "message_undelivered""#)
+        .await,
+      ["road-a|refused|account-unavailable"],
+      "{case}"
+    );
   }
 }
 

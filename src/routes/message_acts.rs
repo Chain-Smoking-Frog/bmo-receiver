@@ -426,6 +426,7 @@ pub async fn sticker(
       said_by,
       prefix: None,
       standing: vec![Road::Record.key().to_owned()],
+      barred: vec![],
       carried: Carried::Send(ChatSend::Sticker(ChatSticker::Emoji {
         emoji: emoji.clone(),
       })),

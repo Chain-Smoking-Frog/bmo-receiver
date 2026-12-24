@@ -335,7 +335,7 @@ pub enum SaidBy {
 }
 
 /// One kept message on its way to the room's providers: the room, the number it is kept under, the message it
-/// answers, who said it, the providers it already stands on, and what it carries.
+/// answers, who said it, the providers it already stands on, those its speaker is kept from, and what it carries.
 #[derive(Clone, Debug)]
 pub struct Delivery {
   pub chat_id: i64,
@@ -343,6 +343,8 @@ pub struct Delivery {
   pub reply_to: Option<i64>,
   pub said_by: SaidBy,
   pub standing: Vec<String>,
+  /// The providers the delegation chain keeps its speaker from: none is handed it, and it stands on none of them.
+  pub barred: Vec<String>,
   pub carried: Carried,
   /// The speaking agent's name tag with its line break, which its words carry where they go out in the owner's
   /// own account; none for a person's words.
@@ -1272,11 +1274,11 @@ pub async fn carry_act(
   taken
 }
 
-/// A kept message carried to each provider of its room it does not already stand on. The record holds it by being
-/// the archive; each chat service is handed it through its own sends, the way `ways` gives for who said it, each send
-/// tagged and the number its copy went out as kept. A provider that refuses or does not answer is said in the journal
-/// and leaves the message as it was kept; every one that did not take it is answered, and so is a room no road of
-/// which carries words.
+/// A kept message carried to each provider of its room it does not already stand on and is not barred from. The
+/// record holds it by being the archive; each chat service is handed it through its own sends, the way `ways`
+/// gives for who said it, each send tagged and the number its copy went out as kept. A provider that refuses or
+/// does not answer is said in the journal and leaves the message as it was kept; every one that did not take it
+/// is answered, and so is a room no road of which carries words.
 pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery) -> Vec<ActCarriage> {
   let chat_id = delivery.chat_id;
   let listed = match listed(db, roads, chat_id).await {
@@ -1311,7 +1313,7 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
   }
 
   for key in listed.providers {
-    if key == Road::Record.key() || delivery.standing.contains(&key) {
+    if key == Road::Record.key() || delivery.standing.contains(&key) || delivery.barred.contains(&key) {
       continue;
     }
 
