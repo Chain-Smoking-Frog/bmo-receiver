@@ -298,6 +298,23 @@ fn a_deployment_lists_the_installs_keyed_units_in_a_configuration_that_lists_non
   assert_eq!(written["keyed"].clone().try_into::<Vec<String>>().unwrap(), installed_keyed());
 }
 
+#[tokio::test]
+async fn the_agents_the_file_names_for_the_sounds_are_heard_with_them_and_none_where_it_names_none() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let plain = configured(data.path(), "");
+  let named = Config {
+    alert_agents: vec!["agent-a".to_owned()],
+    ..plain.clone()
+  };
+  let heard =
+    |config: &Config, agent: &str| config.receiver(scratch.db().clone(), vec![]).sounds_alerts_for(agent);
+
+  assert!(!heard(&plain, "agent-a"));
+  assert!(heard(&named, "agent-a"));
+  assert!(!heard(&named, "agent-b"));
+}
+
 #[test]
 fn a_deployment_adds_to_a_keyed_list_that_stands_only_the_units_it_lacks() {
   let installed = installed_keyed();

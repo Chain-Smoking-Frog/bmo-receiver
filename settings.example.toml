@@ -16,6 +16,9 @@ language = "en"
 # reload reads their current text from, the folder every unit's deploy root stands in, read for the deployments a
 # relaunched session is told of, and the consumer's name in place of `receiver`.
 infra_room = -1
+# The agents whose voice notes are heard with notification sounds, by their registered names; none where this is left
+# out. The sounds are the `[alerts]` table of each agent's voice in the voice engine.
+alert_agents = []
 brain_root = ".local/share/bmo/data/brain"
 document_tree = ".local/share/bmo-agency/deploy"
 deploy_roots = ".local/share"

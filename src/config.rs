@@ -70,6 +70,10 @@ pub struct Config {
   pub sender_name: String,
   #[serde(default)]
   pub infra_room: Option<i64>,
+  /// The agents whose voice notes are heard with notification sounds, by their registered names
+  /// (docs/voiced-notices.md, 「The sounds in a voice note」): none where the configuration names none.
+  #[serde(default)]
+  pub alert_agents: Vec<String>,
   /// No room is configured as the owner's (docs/boundary-api.md, 「Configuration」): his private room is found as
   /// anyone's is, so a file that still names `owner_room` loads, and the value is read by nothing.
   #[serde(default)]
@@ -375,7 +379,8 @@ impl Config {
   /// held for the reads that open a database by place rather than through the pool.
   pub fn receiver(&self, db: DatabaseConnection, call_names: Vec<String>) -> Receiver {
     let receiver = Receiver::new(db, self.roots(), self.deployment(call_names), self.units())
-      .in_platform_mode(self.platform_mode());
+      .in_platform_mode(self.platform_mode())
+      .sounding_alerts_for(self.alert_agents.clone());
     let place: Arc<str> = self.database.clone().into();
 
     receiver.hold_place(place);

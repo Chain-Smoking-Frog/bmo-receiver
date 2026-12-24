@@ -68,7 +68,8 @@ since it stands among the data root's files the install's rotation reaches.
 The deployment's names are read from the same file: the owner, his sender, whose private room is found as
 anyone's is (`docs/api.md`, 「Private rooms」), no file naming a room as his or as his notices'; `agent`, the registration name of the supervisor
 the default answerer setting is seeded with where the store holds none (`docs/api.md`, 「Supervisors」),
-whose label and call names (`aliases` on `GET /supervisors`) are the words a room calls it by; the infrastructure room, where one is named; the language the rooms are spoken in, which
+whose label and call names (`aliases` on `GET /supervisors`) are the words a room calls it by; the infrastructure room, where one is named; `alert_agents`, the agents whose voice notes are heard with notification
+sounds, none where it names none (`docs/voiced-notices.md`, 「The sounds in a voice note」); the language the rooms are spoken in, which
 a fixed line is rendered in; the brain
 root, where the brain's documents stand; the document tree, where the documents that ship with the agents' code
 stand; the deploy roots, the folder every unit's deploy root stands in as `bmo-<unit>`, the account's
@@ -492,8 +493,9 @@ configuration names: `POST /voiceprints/{key}/learnings` with `talk`, `utterance
 `emotion?`, `plays`, `key?`, `askedBy` and, for words said in a live talk by an agent whose row names `liveVoice`, `service` with the talk's account as `Owner-Key`, a notice round's summary, a line's full reading or an answer said aloud
 (`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and its `spoken`
 only an answer said aloud's, the words its caller wrote and had checked, so the engine converts the words of any
-other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps, and `language` where the agent's
-setting holds the words to one; `POST
+other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps, `language` where the agent's
+setting holds the words to one, and `alerts` where an agent `alert_agents` names says an answer aloud, each a `sound`
+and how many characters of the words said stand before it (`at`); `POST
 /spoken-conversions` with `text`, `spoken` and the same `language`, which the receiver asks when a `speak` call carries `spoken`, and which
 answers 422 `unconverted-run` where the engine's check refuses the words; `GET /briefings` with `chatId`, `messageId` and `kind`, the page a line's full reading is looked up
 in, each briefing's `text` told against the briefing language; `GET /briefings/{briefingId}`, a speech read until it ends; `GET /briefings/{briefingId}/sound`, a done speech's

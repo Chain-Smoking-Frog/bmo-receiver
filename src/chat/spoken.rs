@@ -9,10 +9,11 @@ use receiver_codes::SendRefusal;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::http::PortFailure;
-use receiver_ports::voice::{Briefing, NewBriefing, NewConversion};
+use receiver_ports::voice::{Briefing, BriefingAlert, NewBriefing, NewConversion};
 use room_calls::output_language::{Language, foreign};
-use room_calls::sends::SpeakInput;
+use room_calls::sends::{AlertMark, SpeakInput};
 
+use super::alerts::planned;
 use super::briefing::voice_of;
 use super::output_language::spoken_code;
 use crate::form::{outgoing, strip_prompt_scaffolding};
@@ -26,14 +27,15 @@ const UNCONVERTED_RUN: &str = "unconverted-run";
 
 /// How a round's answer goes out said aloud: the emotion it is said with, where the round named one, the spoken
 /// words the caller wrote after the mechanical conversion, which stood to the engine's check when the call was made,
-/// and where the agent's voice is held to a language, that language and the words said `instead` of written words
-/// that are not in it.
+/// where the agent's voice is held to a language, that language and the words said `instead` of written words that are
+/// not in it, and the notification sounds its agent marked it with.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Spoken {
   pub emotion: Option<String>,
   pub words: Option<String>,
   pub language: Option<Language>,
   pub instead: Option<String>,
+  pub alerts: Vec<AlertMark>,
 }
 
 /// An answer's speech as the engine made it: the briefing that spoke it and its sound.
@@ -131,6 +133,7 @@ pub async fn said_aloud(
     words,
     language,
     instead,
+    alerts: input.alerts.clone(),
   })
 }
 
@@ -171,6 +174,22 @@ async fn live_service(receiver: &Receiver, agent: &str, chat_id: i64) -> Option<
   Some((service, account))
 }
 
+// The sounds the words are heard with, as the engine takes them; a mark let go is told in the journal.
+fn sounded(chat_id: i64, words: &str, marks: &[AlertMark], live: bool) -> Vec<BriefingAlert> {
+  let plan = planned(words, marks, live);
+
+  for mark in &plan.misplaced {
+    eprintln!("chat {chat_id}: a `{}` sound has no sentence to be heard before", mark.sound.name());
+  }
+
+  let sounds = plan.sounds.into_iter().map(|sound| BriefingAlert {
+    sound: sound.alert.name().to_owned(),
+    at: sound.at,
+  });
+
+  sounds.collect()
+}
+
 /// The answer's words handed to the engine as a `speech` of the room in the agent's own voice, which it takes at
 /// once; why not where there is no engine, no voice or it refused. The key names one outgoing line, so only a try
 /// of that line again takes the same speech.
@@ -186,6 +205,14 @@ pub async fn taken(
   let voice = voice_of(receiver, agent).await.ok_or_else(|| format!("{agent} has no voice"))?;
   let service = live_service(receiver, agent, chat_id).await;
   let text = spoken.instead.as_deref().unwrap_or(text);
+  // A registered service's sound is its own, and the engine joins none into it.
+  let alerts = if service.is_none() && receiver.sounds_alerts_for(agent) {
+    let live = receiver.live_talks().account_in(chat_id, agent).is_some();
+
+    sounded(chat_id, spoken.words.as_deref().unwrap_or(text), &spoken.alerts, live)
+  } else {
+    vec![]
+  };
 
   engine
     .brief(&NewBriefing {
@@ -203,6 +230,7 @@ pub async fn taken(
       asked_by: agent.to_owned(),
       service: service.map(|(id, _)| id),
       service_account: service.map(|(_, account)| account),
+      alerts,
     })
     .await
     .map_err(|why| format!("the voice engine did not take the speech: {why}"))

@@ -2,7 +2,7 @@
 //! 「Briefings」).
 
 use receiver_ports::voice::{
-  Briefing, Conversion, HttpVoice, NewBriefing, NewConversion, Print, VoiceEngine,
+  Briefing, BriefingAlert, Conversion, HttpVoice, NewBriefing, NewConversion, Print, VoiceEngine,
 };
 use serde_json::json;
 
@@ -42,6 +42,7 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
       language: None,
       service: None,
       service_account: None,
+      alerts: vec![],
     })
     .await
     .unwrap();
@@ -85,6 +86,16 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
     "the stop names its kind and no room, so it stops that kind in every room"
   );
   assert!(unit.calls().iter().all(|call| call.authorization.as_deref() == Some("Bearer t")));
+}
+
+#[test]
+fn a_briefings_alerts_are_written_as_the_engine_names_them() {
+  let alert = BriefingAlert {
+    sound: "done".to_owned(),
+    at: 21,
+  };
+
+  assert_eq!(serde_json::to_value(alert).unwrap(), json!({ "sound": "done", "at": 21 }));
 }
 
 #[tokio::test]

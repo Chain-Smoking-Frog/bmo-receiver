@@ -25,8 +25,10 @@ use bmo_receiver::roads::providers::{self, SaidBy};
 use bmo_receiver::routes::routes;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
-use receiver_ports::voice::NewBriefing;
-use room_calls::sends::{Act, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput, VoiceInput};
+use receiver_ports::voice::{BriefingAlert, NewBriefing};
+use room_calls::sends::{
+  Act, Alert, AlertMark, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput, VoiceInput,
+};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use tower::ServiceExt;
@@ -360,6 +362,17 @@ impl Owner {
 
   // The owner's chat on the road `chat` stands in for.
   async fn on(chat: StandInChat, session: StandInSession, voice: Option<&str>, chain: &[&str]) -> Self {
+    Owner::sounding(chat, session, voice, chain, &[]).await
+  }
+
+  // The same, the voice notes of `alerted` heard with notification sounds.
+  async fn sounding(
+    chat: StandInChat,
+    session: StandInSession,
+    voice: Option<&str>,
+    chain: &[&str],
+    alerted: &[&str],
+  ) -> Self {
     let scratch = Scratch::new().await;
 
     crate::integration::common::session::set_chain(scratch.db(), chain).await;
@@ -367,7 +380,12 @@ impl Owner {
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(chat);
 
-    let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
+    let mut standing =
+      woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
+
+    standing.receiver = standing
+      .receiver
+      .sounding_alerts_for(alerted.iter().map(|agent| (*agent).to_owned()).collect());
 
     let session = Arc::new(session);
     let receiver = standing.receiver.clone();
@@ -1115,16 +1133,17 @@ fn speeches(owner: &Owner) -> Vec<NewBriefing> {
 
 // An owner on a voice road whose agent's message round stands working, held until `let_go`.
 async fn speaking_round() -> Owner {
-  round_read_on(None).await
+  round_read_on(None, &[]).await
 }
 
-// The same round, read on the road named where one is.
-async fn round_read_on(via: Option<&str>) -> Owner {
-  let owner = Owner::on(
+// The same round, read on the road named where one is, the voice notes of `alerted` heard with notification sounds.
+async fn round_read_on(via: Option<&str>, alerted: &[&str]) -> Owner {
+  let owner = Owner::sounding(
     StandInChat::new("road-a").owners(OWNER).voicing(),
     StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_send(1),
     Some(VOICE),
     &[],
+    alerted,
   )
   .await;
 
@@ -1346,7 +1365,12 @@ async fn speak_is_refused_off_a_voice_road_for_an_unknown_emotion_and_handed_out
 
 // A speaking round, and a room on the record with a chat service beside it that the agent answers.
 async fn record_room() -> Owner {
-  let owner = speaking_round().await;
+  record_room_sounding(&[]).await
+}
+
+// The same, the voice notes of `alerted` heard with notification sounds.
+async fn record_room_sounding(alerted: &[&str]) -> Owner {
+  let owner = round_read_on(None, alerted).await;
   let receiver = owner.standing.receiver.clone();
 
   owner
@@ -1408,7 +1432,7 @@ async fn a_round_read_on_a_chat_service_speaks_into_a_record_room_without_waitin
 // The road of the round's own room is not the road of the room it speaks into.
 #[tokio::test]
 async fn a_line_said_into_another_room_takes_that_rooms_own_road_not_the_rounds() {
-  let owner = round_read_on(Some("record")).await;
+  let owner = round_read_on(Some("record"), &[]).await;
   let db = owner.standing.receiver.db().clone();
 
   owner
@@ -1497,9 +1521,60 @@ async fn in_a_record_room_words_whose_sound_fails_are_left_written_and_carried_s
   owner.session.let_go();
 }
 
+// `speak` marked with a finished opening and a question before the sentence opening on "Shall I".
+fn speak_marked(text: &str, spoken: Option<&str>) -> Act {
+  let mark = |sound, before: Option<&str>| AlertMark {
+    sound,
+    before: before.map(str::to_owned),
+  };
+
+  Act::Speak(SpeakInput {
+    chat: None,
+    via: None,
+    text: text.to_owned(),
+    spoken: spoken.map(str::to_owned),
+    emotion: None,
+    reply_to: None,
+    as_is: vec![],
+    alerts: vec![mark(Alert::Done, None), mark(Alert::Question, Some("Shall I"))],
+  })
+}
+
+#[tokio::test]
+async fn a_named_agents_voice_note_is_asked_with_its_sounds_placed_in_the_words_said_and_no_other_agents() {
+  const WRITTEN: &str = "The PR is merged and every check has passed.";
+  const SPOKEN: &str = "The pee are is merged and every check has passed.";
+  const ASKED: &str = "Shall I put it live now?";
+
+  let (written, spoken) = (format!("{WRITTEN} {ASKED}"), format!("{SPOKEN} {ASKED}"));
+
+  for (alerted, heard) in [(vec!["agent-b"], false), (vec![AGENT], true)] {
+    let owner = round_read_on(None, &alerted).await;
+
+    for act in [speak_marked(&written, None), speak_marked(&written, Some(&spoken))] {
+      let said = sent(&owner, OWNER, act).await;
+
+      assert!(said.get("refusal").is_none(), "{said}");
+    }
+
+    let asked: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
+    let placed = |before: &str| {
+      let alert = |sound: &str, at| BriefingAlert {
+        sound: sound.to_owned(),
+        at,
+      };
+
+      if heard { vec![alert("done", 0), alert("question", before.len() + 1)] } else { vec![] }
+    };
+
+    assert_eq!(asked, [placed(WRITTEN), placed(SPOKEN)]);
+    owner.session.let_go();
+  }
+}
+
 #[tokio::test]
 async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_account() {
-  let owner = record_room().await;
+  let owner = record_room_sounding(&[AGENT]).await;
   let mut live = voiced(Some(VOICE));
 
   live.row.insert("liveVoice".to_owned(), json!(7));
@@ -1519,9 +1594,12 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
   );
   said_into(&owner, "record", "In the talk.").await;
 
-  let asked: Vec<_> = speeches(&owner).iter().map(|one| (one.service, one.service_account)).collect();
+  let speeches = speeches(&owner);
+  let asked: Vec<_> = speeches.iter().map(|one| (one.service, one.service_account)).collect();
+  let sounds: Vec<_> = speeches.iter().map(|one| one.alerts.len()).collect();
 
   assert_eq!(asked, [(None, None), (Some(7), Some(42))]);
+  assert_eq!(sounds, [1, 0], "a registered service's sound has none joined into it");
   owner.session.let_go();
 }
 

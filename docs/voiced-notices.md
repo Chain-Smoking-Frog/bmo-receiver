@@ -380,6 +380,25 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
 - **The voice briefing's switches do not govern it.** Somebody asked for it, so it is said with the whole briefing
   switched off, and it plays by itself whatever the second switch says.
 
+## The sounds in a voice note
+
+An agent `alert_agents` names (`docs/boundary-api.md`, 「Configuration」) has its voice notes heard with short
+notification sounds. They are part of the note's own sound, so they are kept in the room and carried to its chat
+services with it. An agent it does not name is heard as without them, whatever its call marks.
+
+- **The agent marks what its words are.** `speak` takes `alerts`, each a `sound` and, in `before`, the opening words of
+  the sentence it is heard before; one with no such words is the sound the note opens with, `general` where none is
+  named. The sounds, the most urgent first, are `trouble`, `question`, `done` and `general`.
+- **The receiver settles which are heard, and where** (`src/chat/alerts.rs`), by `policy/alerts.toml`: a mark that names
+  no sentence's opening is let go and told in the journal, and so is `general` past the opening; a live talk has no
+  `general`; each sound is heard once, at most `most_sounds` in a note, the most urgent kept; and of two sounds closer
+  than `gap_ms` the more urgent is heard, the time between them judged at `chars_per_second`. Each note is settled
+  alone, whatever was said before it.
+- **The voice engine joins them.** The speech's `alerts` name each sound and how many characters stand before it, in
+  the words said. The engine takes each sound from the `[alerts]` table of the agent's voice, and says the words
+  without one it does not have (its `docs/boundary-api.md`, 「Briefings」).
+- **A speech a registered service says carries none,** and neither do a summary and a full reading.
+
 ## Operating notices per chat
 
 - **Each account's private room holds two notice switches,** each on until it is set off: `restart`, set in the

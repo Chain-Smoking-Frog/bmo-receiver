@@ -10,6 +10,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::http::{Answer, Caller, Peer};
 
+/// A notification sound joined into a line's own sound: the name the voice gives it, and how many characters (Unicode
+/// scalar values) of the words said stand before the ones it is heard before, counted in `spoken` where it is given
+/// and in `text` otherwise.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BriefingAlert {
+  pub sound: String,
+  pub at: usize,
+}
+
 /// A line to speak for a room, as the engine takes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +51,8 @@ pub struct NewBriefing {
   pub service: Option<i64>,
   #[serde(skip)]
   pub service_account: Option<i64>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub alerts: Vec<BriefingAlert>,
 }
 
 /// Who spoke in a recording, as the engine judged it. It names a key and never a person.
