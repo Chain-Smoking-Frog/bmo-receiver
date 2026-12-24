@@ -254,7 +254,8 @@ that session without the room hearing it.
 - **A round does not outlive its run.** Beside a send being carried, the output of its named run is read every
   `stalled_look_seconds`. A round whose run has read as over for `stalled_seconds` and still goes on is cut as a
   lost send is, uncounted, with the session, the run and the time said in the journal and the round log. A read
-  the agency did not answer, and one that finds another run going, say nothing either way.
+  the agency did not answer says nothing either way. A read that finds another run going counts as over, except
+  while the agent's handoff is asked, when the session is lent to the handoff's sends and the round's run waits.
 - **An unanswered read holds no round.** The reads that follow and re-attach to a send, the run's log and open block
   read for its picture, the session's state read and the reads the round ends on are each waited on for the round
   policy's `answer_ms` and then read as no answer: a re-attachment asks again as above, a picture waits for its next

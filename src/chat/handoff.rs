@@ -363,6 +363,13 @@ pub struct Asking {
 }
 
 impl Asking {
+  /// Whether an asking for the agent's handoff holds the line now.
+  pub fn under_way(agent: &str) -> bool {
+    let line = UNDER_WAY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    line.get(agent).is_some_and(|line| line.try_lock().is_err())
+  }
+
   /// The agent's round to ask, once every asking for it ahead of this one has ended; none where an asking ahead
   /// holds the line while its handoff send waits on the agency, since the asking then comes from inside the very
   /// handoff send the one ahead waits on, and waiting in line behind it would never end.

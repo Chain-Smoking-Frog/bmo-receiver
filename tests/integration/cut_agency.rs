@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::handoff::Asking;
 use bmo_receiver::chat::instructions::{Queued, queue};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
@@ -409,6 +410,27 @@ async fn a_round_that_outlives_its_ended_run_is_cut_and_says_why() {
   assert_eq!(cut.standing.heard.events("run-cut").len(), 1);
   assert_eq!(cut.served.sends().len(), 1, "the send goes once");
   held_back.rollback().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_round_whose_session_carries_another_run_is_cut_once_no_handoff_is_asked() {
+  let cut = Cut::stood_with(
+    Duration::from_millis(CHAT_ROUND.attach.answer_ms),
+    (Duration::from_millis(5), Duration::from_millis(100)),
+  )
+  .await;
+  let asked = Asking::begin(&cut.standing.receiver, AGENT).await.expect("no handoff send waits");
+  let id = cut.instruct().await;
+
+  cut.carried(id).await;
+  cut.served.reading_another_run();
+
+  // Many spans pass while the session is lent.
+  tokio::time::sleep(Duration::from_millis(300)).await;
+
+  assert!(cut.standing.heard.events("run-cut").is_empty(), "a lent session's round is not cut");
+  drop(asked);
+  until("the round cut", || cut.standing.heard.events("run-cut").len() == 1).await;
 }
 
 #[tokio::test]

@@ -1252,9 +1252,10 @@ pub async fn pushed(agency: &dyn Agency, session: &str, aside: &dyn Aside) -> Of
 
 impl Carry {
   // The backstop beside a send being carried: answers only once the named run has read as over for the whole of
-  // the stall span with the round still going on, so whatever holds the round is let go. A read the agency did not
-  // answer, or one that finds another run going, says nothing either way.
-  async fn outlived(&self, follower: &Follower) -> Failure {
+  // the stall span with the round still going on, so whatever holds the round is let go. Another run going reads
+  // as over, except while the agent's handoff is asked: the agency then lends the session to the handoff's sends
+  // with the round's run still waiting. A read the agency did not answer says nothing either way.
+  async fn outlived(&self, agent: &str, follower: &Follower) -> Failure {
     let receiver = &self.receiver;
     let agency = receiver.units().agency.clone();
     let (look, span) = receiver.stall_watch();
@@ -1274,8 +1275,9 @@ impl Carry {
 
       match reading(agency.as_ref(), &session, &run, receiver.answer_within()).await {
         Reading::Going => over = None,
-        Reading::Elsewhere | Reading::Unanswered => {}
-        Reading::Over => {
+        Reading::Elsewhere if handoff::Asking::under_way(agent) => over = None,
+        Reading::Unanswered => {}
+        Reading::Over | Reading::Elsewhere => {
           let since = over.get_or_insert_with(|| (run.clone(), Instant::now())).1;
 
           if since.elapsed() >= span {
@@ -1301,7 +1303,7 @@ impl Carrying for Carry {
       tokio::select! {
         biased;
         ended = Box::pin(self.carries(asking, held, follower)) => ended,
-        why = self.outlived(follower) => Err(why),
+        why = self.outlived(&held.lane, follower) => Err(why),
       }
     })
   }
