@@ -1712,23 +1712,34 @@ async fn newer_words_neither_hold_nor_take_back_the_line_of_a_usage_limit() {
   post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
   until("the opening send", || talk.session.working()).await;
 
-  let ready = ready_line_as(&receiver.strictly(), AGENT, ROOM, &FixedLine::RestEnds)
-    .await
-    .unwrap()
-    .unwrap();
+  let ready = async || {
+    ready_line_as(&receiver.strictly(), AGENT, ROOM, &FixedLine::RestEnds)
+      .await
+      .unwrap()
+      .unwrap()
+  };
+  let (before, after) = (ready().await, ready().await);
 
-  talk.part(1, "one thing first").await;
-  ready.say(&receiver).await.unwrap();
-  *talk.front.standing.agency.unread_words.lock().unwrap() = Some(vec![]);
   talk.sends(LIVE, "speak", "the bench is free").await;
+  before.say(&receiver).await.unwrap();
   assert!(talk.aloud("the bench is free").await.is_some());
-  talk.part(2, "no wait").await;
+  talk.part(1, "no wait").await;
+  after.say(&receiver).await.unwrap();
 
   let lifting = FIXED_LINES.sentence("en", "rest-ends").unwrap();
 
   assert_eq!(talk.aloud("the bench is free").await, None);
-  assert!(talk.aloud(lifting).await.is_some());
-  assert_eq!(talk.lines_saying(lifting).await, 1);
+  assert_eq!(
+    talk
+      .scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "messages" WHERE "text" = $1 AND "deleted_at" IS NULL"#,
+        vec![lifting.into()]
+      )
+      .await,
+    2,
+    "the line said before the words and the one said after them both stand"
+  );
 
   talk.session.let_go();
   talk.rests().await;
@@ -1767,7 +1778,18 @@ async fn a_voiced_lifting_held_back_for_newer_words_is_said_once_by_its_round() 
   assert_eq!(talk.aloud("I am back").await, None);
 
   *talk.front.standing.agency.unread_words.lock().unwrap() = Some(vec![]);
-  talk.sends(MAIN, "speak", "I am back").await;
+  // The words may still be on their way into the round, which holds the same call again until they are in.
+  let mut again = talk.asks_to_speak_as(MAIN, "I am back").await;
+
+  for _ in 0..2 {
+    if again["refusal"].is_null() {
+      break;
+    }
+
+    again = talk.asks_to_speak_as(MAIN, "I am back").await;
+  }
+
+  assert!(again["refusal"].is_null(), "{again}");
   talk.session.let_go();
   talk.rests().await;
   talk.pass().await;
