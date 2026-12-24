@@ -17,8 +17,8 @@ use tempfile::tempdir;
 
 use room_calls::line::UNNAMED_ROOM;
 use room_calls::sends::{
-  BriefInput, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput, SpeakInput,
-  StickerInput, TalkReportInput, VoiceClaimInput, VoiceInput,
+  AlertMark, BriefInput, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput,
+  SpeakInput, StickerInput, TalkReportInput, VoiceClaimInput, VoiceInput,
 };
 use send_tool::{ENTRIES, call};
 use tool_call::{Session, differences, input_schema};
@@ -326,6 +326,21 @@ async fn speak_is_asked_for_the_lines_own_room_with_its_emotion() {
       "input": { "chat": ROOM, "text": "the news", "emotion": "calm" },
     }),
   );
+}
+
+// An agent is shown an entry's fields by their own descriptions, and nothing of what `$defs` holds.
+#[test]
+fn speak_s_alerts_field_tells_by_itself_how_a_sound_is_marked() {
+  let schema = schema_of("speak.json");
+  let told = schema["properties"]["alerts"]["description"].as_str().expect("a description");
+
+  for word in ["trouble", "question", "done", "general", "sound", "before"] {
+    assert!(told.contains(&format!("`{word}`")), "{word}: {told}");
+  }
+
+  let example = told.split('`').find(|quoted| quoted.starts_with('{')).expect("a mark as it is written");
+
+  serde_json::from_str::<AlertMark>(example).expect("the example is a mark");
 }
 
 // The manual is read by every agent, and most of them use no notification sounds.

@@ -4,14 +4,12 @@
       "additionalProperties": false,
       "properties": {
         "before": {
-          "description": "Opening words of the sentence it is heard before, from `spoken` where given, else `text`: the first sentence that\nopens so. Left out: the note's opening.",
           "type": [
             "string",
             "null"
           ]
         },
         "sound": {
-          "description": "`trouble`: a serious problem; `question`: an answer is needed; `done`: finished or already fixed; `general`: the\nrest, only at the opening.",
           "enum": [
             "trouble",
             "question",
@@ -73,7 +71,7 @@
       "type": "array"
     },
     "alerts": {
-      "description": "Sounds inside the note, two at most; left out unless your own instructions ask for them.",
+      "description": "Sounds inside the note, two at most; left out unless your own instructions ask for them. Each is\n`{\"sound\": \"question\", \"before\": \"Shall I\"}`. `sound`: `trouble`, a serious problem; `question`, an answer is needed;\n`done`, finished or already fixed; `general`, the rest, only at the opening. `before`: the opening words of the\nsentence it is heard before, from `spoken` where given, else `text`, the first that opens so; left out for the\nnote's opening.",
       "items": {
         "$ref": "#/$defs/AlertMark"
       },

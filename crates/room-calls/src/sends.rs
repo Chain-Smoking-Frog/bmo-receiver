@@ -69,8 +69,8 @@ fn number_schema(_: &mut SchemaGenerator) -> Schema {
   json_schema!({ "type": "string", "pattern": NUMBER })
 }
 
-/// A notification sound heard before an agent's words, the most urgent first: a serious problem, a question that
-/// needs an answer, finished work or a small problem already fixed, and any other line.
+// A notification sound heard before an agent's words, the most urgent first: a serious problem, a question that
+// needs an answer, finished work or a small problem already fixed, and any other line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[schemars(inline)]
@@ -93,15 +93,12 @@ impl Alert {
   }
 }
 
-// A notification sound and the sentence it is heard before; no doc comment, which every agent would read in the schema.
+// A notification sound and the sentence it is heard before. Neither it, its fields nor `Alert` hold a doc comment: an
+// agent is told what they are by the description of `SpeakInput`'s `alerts`, and the schema would say it twice.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AlertMark {
-  /// `trouble`: a serious problem; `question`: an answer is needed; `done`: finished or already fixed; `general`: the
-  /// rest, only at the opening.
   pub sound: Alert,
-  /// Opening words of the sentence it is heard before, from `spoken` where given, else `text`: the first sentence that
-  /// opens so. Left out: the note's opening.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub before: Option<String>,
 }
@@ -337,7 +334,11 @@ pub struct SpeakInput {
   /// original, each written exactly as the words hold it.
   #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
   pub as_is: Vec<String>,
-  /// Sounds inside the note, two at most; left out unless your own instructions ask for them.
+  /// Sounds inside the note, two at most; left out unless your own instructions ask for them. Each is
+  /// `{"sound": "question", "before": "Shall I"}`. `sound`: `trouble`, a serious problem; `question`, an answer is needed;
+  /// `done`, finished or already fixed; `general`, the rest, only at the opening. `before`: the opening words of the
+  /// sentence it is heard before, from `spoken` where given, else `text`, the first that opens so; left out for the
+  /// note's opening.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub alerts: Vec<AlertMark>,
 }
