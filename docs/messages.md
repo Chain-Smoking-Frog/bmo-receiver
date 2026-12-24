@@ -452,14 +452,15 @@ that room's supervisor, whose round there takes them up, or lets them go.
 - **Nor is one past words its round has not read.** A `say`, `speak`, `voice`, `photo` or `file` the round puts
   straight into a room is judged once, right before it goes: where a person said words there that the round's
   program has not read, nothing goes and nothing is recorded, and the call is refused `new-words` with their lines.
-  Unread are the words the receiver still holds or a push is carrying, which are waited for up to `settle_ms`,
-  words that went in while the send waited to be judged, and words pushed in that stand queued in the program, as
-  the agency names them. A live talk's line is pushed to
-  be read at once, so a send that comes after it went in was written past it, and it holds that send only while it
-  still stands queued. Other rooms' words, agents' lines, a live talk's sounds and quiet instructions do not count. A
-  room's sends are held at most `limit` times in a row for new words; words already told hold another call only
-  while they stand unread and for `again_ms`. An agency that does not answer in `ask_ms` names none
-  (`chat-round.toml`, `[unread]`).
+  Words the receiver still holds or a push is carrying are waited for up to `settle_ms`. Unread are the words the
+  receiver held as the send was asked, those that came after it was asked, and words pushed in that stand queued
+  in the program, as the agency names them. A word a push was already carrying as the send was asked holds it only
+  where it stands queued in the same way, save a live talk's line, which holds it: that one is pushed to be read
+  at once, so the send was written without it. A send asked after a live line went in was written past it, and is
+  held by it only while it still stands queued. Other rooms' words, agents' lines, a live talk's sounds and quiet
+  instructions do not count. A room's sends are held at most `limit` times in a row for new words; words already
+  told hold another call only while they stand unread and for `again_ms`. An agency that does not answer in
+  `ask_ms` names none (`chat-round.toml`, `[unread]`).
 - **Every other send is handed over, and nothing reaches the room on that call.** A command at a shell, a job's
   run, a worker, a runner, a unit's own process, a script or a round's tool call that failed over to the shell asks
   the same route, and the receiver queues a quiet instruction marked as words handed to the supervisor and

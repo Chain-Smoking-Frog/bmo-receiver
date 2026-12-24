@@ -17,8 +17,8 @@ fn key(message: &Inbound) -> Key {
 /// What a working round keeps of the words its sends are judged by.
 #[derive(Default)]
 pub(super) struct Unread {
-  // The words a push put into the round, with when each went in, epoch ms.
-  entered: HashMap<Key, (Inbound, i64)>,
+  // The words a push put into the round.
+  entered: HashMap<Key, Inbound>,
   // The words a send that went out counts as read.
   read: HashSet<Key>,
   // The words a push refused, or did not bring in time, which no send waits for again.
@@ -30,10 +30,8 @@ pub(super) struct Unread {
 }
 
 impl Unread {
-  pub(super) fn entered(&mut self, messages: &[Inbound], at: i64) {
-    self
-      .entered
-      .extend(messages.iter().map(|message| (key(message), (message.clone(), at))));
+  pub(super) fn entered(&mut self, messages: &[Inbound]) {
+    self.entered.extend(messages.iter().map(|message| (key(message), message.clone())));
   }
 
   pub(super) fn unwaited(&mut self, messages: &[Inbound]) {
@@ -76,11 +74,11 @@ impl Unread {
   }
 }
 
-// Where a word stood as a send was judged.
+// Where a word stands.
 #[derive(Clone, Copy)]
 enum Place {
-  // In the round, since this moment.
-  Entered(i64),
+  // In the round.
+  Entered,
   // With the push under way.
   Taken,
   // Still with the receiver: gathering, on its way, or waiting in its conversation.
@@ -92,6 +90,20 @@ impl State {
     self.active.get_mut(&round_chat)?.carried.as_mut().map(|carried| &mut carried.unread)
   }
 
+  // Where each word stood as a send was asked. A word a push is carrying is noted even where no send waits for it
+  // any more, so that it does not pass for a new one once it is in.
+  fn places_as_asked(&self, round_chat: i64, room: i64) -> HashMap<Key, Place> {
+    let carried = self.active.get(&round_chat).and_then(|conv| conv.carried.as_ref());
+    let carrying = carried.and_then(|carried| carried.taken.as_ref()).into_iter();
+    let looked = self.unread_candidates(round_chat, room);
+
+    carrying
+      .flat_map(|taken| &taken.messages)
+      .map(|word| (key(word), Place::Taken))
+      .chain(looked.iter().map(|(word, place)| (key(word), *place)))
+      .collect()
+  }
+
   // The words people said in `room` that the round working in `round_chat` may not have read, each once, where it
   // stands now. A round that takes no more pushes is waited on for none.
   fn unread_candidates(&self, round_chat: i64, room: i64) -> Vec<(Inbound, Place)> {
@@ -100,7 +112,7 @@ impl State {
     };
     let unread = &carried.unread;
     let conv = self.active.get(&room);
-    let entered = unread.entered.values().map(|(message, at)| (message, Place::Entered(*at)));
+    let entered = unread.entered.values().map(|message| (message, Place::Entered));
     let taken = carried.taken.iter().flat_map(|taken| &taken.messages).map(|word| (word, Place::Taken));
     let waiting = conv.into_iter().flat_map(|conv| &conv.buffer);
     // A word the conversation has seen and that waits nowhere was read already.
@@ -136,7 +148,7 @@ impl Conversations {
   /// first: a send of the round into the room is held for them. None where it goes, which it also does where what
   /// stands unread cannot be told. Words a push has yet to bring are waited for.
   pub async fn unread_words(&self, round_chat: i64, room: i64) -> Vec<Inbound> {
-    let began = now_ms();
+    let asked = self.state().places_as_asked(round_chat, room);
 
     // Words still being heard in a talk are waited for, and judged as any others once they are handed on.
     if let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) {
@@ -167,7 +179,7 @@ impl Conversations {
 
     let awaited = candidates
       .iter()
-      .filter(|(_, place)| !matches!(place, Place::Entered(_)))
+      .filter(|(_, place)| !matches!(place, Place::Entered))
       .map(|(word, _)| key(word))
       .collect();
 
@@ -182,18 +194,18 @@ impl Conversations {
         return Vec::new();
       };
 
-      for (word, place) in candidates {
+      for (word, _) in candidates {
         if !carried.unread.entered.contains_key(&key(&word)) {
           continue;
         }
 
-        // A word the receiver held as the send was asked, or that went in while it waited to be judged, was not
-        // read when the call was written. One that had gone in before is unread only while the program's queue
-        // holds it: a live talk's line is read at once, the program dropping what it was writing.
-        let stands = match place {
-          Place::Held => true,
-          Place::Taken => live_ids.contains(&word.message_id),
-          Place::Entered(at) => at >= began,
+        // A word the receiver held as the send was asked, or that came after, was not read when the call was
+        // written. One a push was carrying or had put in is unread only while the program's queue holds it, but
+        // for a live talk's line being carried: it is read at once, the program dropping what it was writing.
+        let stands = match asked.get(&key(&word)) {
+          None | Some(Place::Held) => true,
+          Some(Place::Taken) => live_ids.contains(&word.message_id),
+          Some(Place::Entered) => false,
         };
 
         if stands {
@@ -240,7 +252,7 @@ impl Conversations {
         .state()
         .unread_candidates(round_chat, room)
         .iter()
-        .filter(|(_, place)| !matches!(place, Place::Entered(_)))
+        .filter(|(_, place)| !matches!(place, Place::Entered))
         .map(|(word, _)| key(word))
         .collect();
 

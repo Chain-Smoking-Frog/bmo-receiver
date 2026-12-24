@@ -35,6 +35,12 @@ impl News for Heard {
     self.1.lock().unwrap().push(event.clone());
   }
 
+  fn move_round(&self, _id: u64, message_ids: &[i64]) {
+    let event = json!({ "type": "round-moved", "messageIds": message_ids });
+
+    self.1.lock().unwrap().push(event);
+  }
+
   fn tell_present(&self, _key: &str, event: &Value) {
     self.1.lock().unwrap().push(event.clone());
   }
