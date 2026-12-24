@@ -211,13 +211,16 @@ impl Spent {
       .await;
     scratch.message(UNLISTENED, 1, OWNER).await;
 
-    Spent {
+    let mut spent = Spent {
       scratch,
       _data: data,
       standing,
       chat,
       session,
-    }
+    };
+
+    spent.waiting_each_out();
+    spent
   }
 
   // The receiver's own wake and conversations over the rooms, the group naming the other agent beside the default
@@ -1174,8 +1177,35 @@ async fn a_line_that_may_have_arrived_after_the_wait_is_said_once() {
 // between found no room left to tell.
 #[tokio::test]
 async fn a_lifting_that_fails_after_the_wait_is_said_again() {
-  let (mut spent, lifted) = lifting_in_the_group().await;
+  let (spent, lifted) = late_failed_lifting().await;
   let begun = spent.sends_offered();
+
+  // Each pass runs at the moment the line is due, so none outwaits a while for the deployment begun anew.
+  lifts_in_the_group(&spent, lifted + MINUTE).await;
+  spent.pass(lifted + 60 * MINUTE).await;
+
+  assert_eq!(spent.sends_offered() - begun, 1);
+  assert_eq!(spent.group_lines().await, ["rest-begins", "rest-ends"]);
+}
+
+// Its late failure counts among the most a lifting is said in.
+#[tokio::test]
+async fn a_lifting_that_fails_after_the_wait_is_given_up_after_the_policys_sends() {
+  let (spent, lifted) = late_failed_lifting().await;
+  let first = spent.sends_offered();
+
+  spent.chat.failing_sends(usize::MAX);
+
+  for hours in 1..20 {
+    spent.pass(lifted + hours * 60 * MINUTE).await;
+  }
+
+  assert_eq!(spent.sends_offered() - first, REST.say_tries as usize - 1);
+}
+
+// The group's lifting sent once and failed after the pass went on, a pass between having found no room left to tell.
+async fn late_failed_lifting() -> (Spent, i64) {
+  let (mut spent, lifted) = lifting_in_the_group().await;
 
   spent.waiting_a_moment();
 
@@ -1192,11 +1222,8 @@ async fn a_lifting_that_fails_after_the_wait_is_said_again() {
     )])
     .await;
   spent.waiting_each_out();
-  spent.pass(lifted + MINUTE).await;
-  spent.pass(lifted + 60 * MINUTE).await;
 
-  assert_eq!(spent.sends_offered() - begun, 2);
-  assert_eq!(spent.group_lines().await, ["rest-begins", "rest-ends"]);
+  (spent, lifted)
 }
 
 // The lifting due while the limit's line is still on its way cuts that line off and goes out at the next pass, so the
