@@ -144,6 +144,16 @@ fn of_three_sounds_or_more_the_two_most_urgent_are_heard() {
 }
 
 #[test]
+fn an_urgent_sound_too_close_to_a_more_urgent_one_leaves_its_place_to_one_that_is_not() {
+  let words = format!("{NEWS} All broken. {ASKED}");
+
+  assert_eq!(
+    heard(&words, &[opens(Done), before(Trouble, "All broken"), before(Question, ASKED)]),
+    [(Done, words.as_str()), (Trouble, format!("All broken. {ASKED}").as_str())],
+  );
+}
+
+#[test]
 fn a_mark_naming_no_sentence_of_the_words_or_general_past_the_opening_is_let_go() {
   let marks = [
     before(Trouble, "The third disk"),

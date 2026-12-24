@@ -109,35 +109,27 @@ fn said_in(words: &str) -> Duration {
   Duration::from_millis(said * 1000 / ALERTS.chars_per_second)
 }
 
-// The most urgent sounds, as many as one note is heard with.
-fn most_urgent(sounds: Vec<Placed>) -> Vec<Placed> {
-  let kept: BTreeSet<Alert> = sounds
-    .iter()
-    .map(|sound| sound.alert)
-    .collect::<BTreeSet<_>>()
-    .into_iter()
-    .take(ALERTS.most_sounds)
-    .collect();
-
-  sounds.into_iter().filter(|sound| kept.contains(&sound.alert)).collect()
-}
-
-// Of two sounds closer than the gap, the more urgent.
-fn apart(words: &str, sounds: Vec<Placed>) -> Vec<Placed> {
+// The sounds one note is heard with, in order: the most urgent first, each kept that stands the gap away from every one
+// kept before it, as many as a note may have.
+fn chosen(words: &str, mut sounds: Vec<Placed>) -> Vec<Placed> {
   let gap = Duration::from_millis(ALERTS.gap_ms);
   let mut kept: Vec<Placed> = vec![];
 
+  sounds.sort_by_key(|sound| sound.alert);
+
   for sound in sounds {
-    match kept.last_mut() {
-      Some(before) if said_in(&words[before.at..sound.at]) < gap => {
-        if sound.alert < before.alert {
-          *before = sound;
-        }
-      }
-      _ => kept.push(sound),
+    let apart = |other: &Placed| {
+      let between = sound.at.min(other.at)..sound.at.max(other.at);
+
+      said_in(&words[between]) >= gap
+    };
+
+    if kept.len() < ALERTS.most_sounds && kept.iter().all(apart) {
+      kept.push(sound);
     }
   }
 
+  kept.sort_by_key(|sound| sound.at);
   kept
 }
 
@@ -151,7 +143,7 @@ pub fn planned(words: &str, marks: &[AlertMark], live: bool) -> Plan {
   sounds.retain(|sound| !live || words[..sound.at].contains(char::is_alphanumeric));
   sounds.retain(|sound| heard.insert(sound.alert));
 
-  let sounds = apart(words, most_urgent(sounds))
+  let sounds = chosen(words, sounds)
     .into_iter()
     .map(|sound| Sound {
       alert: sound.alert,
