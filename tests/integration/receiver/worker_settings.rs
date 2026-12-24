@@ -175,6 +175,7 @@ async fn a_rooms_answerers_are_read_as_the_wake_judges_them() {
           "on": true,
           "voice": "record",
           "voiceless": null,
+          "ownProgram": false,
         }],
         "more": false,
         "ownerVoice": null,

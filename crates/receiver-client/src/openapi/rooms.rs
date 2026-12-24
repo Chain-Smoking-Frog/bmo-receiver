@@ -1199,6 +1199,22 @@ pub(super) fn add(document: &mut Document) {
   );
   add!(
     document,
+    "PUT",
+    "/rooms/{roomId}/supervisors/{supervisorName}/own-program",
+    "setRoomSupervisorOwnProgram",
+    "Rooms",
+    "Sets whether one supervisor keeps a program of its own in a room, over the room's choice, from its next round there.",
+    vec![
+      path_parameter("roomId"),
+      name_parameter("supervisorName"),
+      parameter("account", "integer", false)
+    ],
+    Some(document.generator.subschema_for::<OwnProgram>()),
+    vec![(200, json_answer::<SupervisorOwnProgram>(&mut document.generator))],
+    vec!["unauthorized", "bad-request", "not-found", "private-room", "upstream-failed", "failed"]
+  );
+  add!(
+    document,
     "GET",
     "/room-moves",
     "listRoomMoves",

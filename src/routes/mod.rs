@@ -482,6 +482,11 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
       "/rooms/{roomId}/supervisors/{supervisorName}/answering",
       put(supervisors::turn_in_room),
     ),
+    (
+      "PUT",
+      "/rooms/{roomId}/supervisors/{supervisorName}/own-program",
+      put(supervisors::keep_own_program),
+    ),
     ("PUT", "/pinned-rooms", put(console::pin)),
     ("POST", "/pinned-rooms", post(console::pin_one)),
     ("DELETE", "/pinned-rooms/{room}", delete(console::unpin)),

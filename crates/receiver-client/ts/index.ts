@@ -24,6 +24,7 @@ export type AccountRoom = Schemas["AccountRoom"];
 export type ServiceKeeping = Schemas["ServiceKeeping"];
 export type RoomKeeping = Schemas["RoomKeeping"];
 export type OwnProgram = Schemas["OwnProgram"];
+export type SupervisorOwnProgram = Schemas["SupervisorOwnProgram"];
 export type Listed = Schemas["Listed"];
 export type AvatarMode = Schemas["AvatarMode"];
 export type RoomBrief = Schemas["RoomBrief"];
@@ -418,6 +419,20 @@ export function receiverClient(options: ReceiverOptions) {
     /** `PUT /rooms/{roomId}/own-program`. */
     async setOwnProgram(roomId: number, body: OwnProgram): Promise<OwnProgram> {
       return answered(await client.PUT("/rooms/{roomId}/own-program", { params: { path: { roomId } }, body }));
+    },
+
+    /** `PUT /rooms/{roomId}/supervisors/{supervisorName}/own-program`. */
+    async setRoomSupervisorOwnProgram(
+      roomId: number,
+      supervisorName: string,
+      body: OwnProgram,
+    ): Promise<SupervisorOwnProgram> {
+      return answered(
+        await client.PUT("/rooms/{roomId}/supervisors/{supervisorName}/own-program", {
+          params: { path: { roomId, supervisorName } },
+          body,
+        }),
+      );
     },
 
     /** `PUT /rooms/{roomId}/listed`. */

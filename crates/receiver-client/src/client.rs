@@ -464,6 +464,18 @@ impl ReceiverClient {
       .await
   }
 
+  /// `PUT /rooms/{roomId}/supervisors/{supervisorName}/own-program`.
+  pub async fn set_supervisor_own_program(
+    &self,
+    room_id: i64,
+    supervisor_name: &str,
+    own: &OwnProgram,
+  ) -> Answer<SupervisorOwnProgram> {
+    let path = ["rooms", &room_id.to_string(), "supervisors", supervisor_name, "own-program"];
+
+    self.answered(self.send(Method::PUT, &path, own)).await
+  }
+
   /// `PUT /rooms/{roomId}/listed`.
   pub async fn set_listed(&self, room_id: i64, listed: &Listed) -> Answer<Listed> {
     self

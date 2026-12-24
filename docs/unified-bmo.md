@@ -455,8 +455,9 @@ at those moments and tells the brain of a fold it asks of the session itself.
 
 ## A room with a program of its own
 
-- **A room may keep a program of its own** (`docs/api.md`, 「Rooms」, `PUT /rooms/{roomId}/own-program`). Every
-  supervisor's rounds in such a room go on a lane of the room's own: a session the agency keeps apart from the
+- **A room may keep a program of its own** (`docs/api.md`, 「Rooms」, `PUT /rooms/{roomId}/own-program`), and each
+  supervisor may choose for itself there (`PUT /rooms/{roomId}/supervisors/{supervisorName}/own-program`), its
+  choice holding over the room's. A supervisor's rounds where it keeps one go on a lane of the room's own: a session the agency keeps apart from the
   supervisor's other sessions, started with the `own-room` scope and the room's id, whose id is
   `<supervisor>@own-<room>`, and a serial lane of its own in the receiver. A round in the room never waits on a round
   of the private chat or of any other room, nor one of theirs on it; the room's own rounds still go one at a time.

@@ -430,7 +430,7 @@ impl Withdrawn {
   }
 }
 
-// The rooms the main lane's supervisor answers, but for those keeping a program of their own, kept for a span
+// The rooms the main lane's supervisor answers, but for those where it keeps a program of its own, kept for a span
 // where every one of them could be judged.
 async fn answered_rooms(receiver: &Receiver, lane: &Lane) -> Vec<i64> {
   let key = lane.key();
@@ -451,13 +451,14 @@ async fn answered_rooms(receiver: &Receiver, lane: &Lane) -> Vec<i64> {
   let mut whole = true;
 
   for room in all {
-    let answered = match crate::roads::own_program::own_program(receiver.db(), room).await {
-      Ok(true) => continue,
-      Ok(false) => wake::agents::answers(receiver, lane.agent(), room, Asked::By("a running loop"))
-        .await
-        .map_err(|why| why.to_string()),
-      Err(why) => Err(why.detail),
-    };
+    let answered =
+      match crate::roads::own_program::supervisor_own_program(receiver.db(), lane.agent(), room).await {
+        Ok(true) => continue,
+        Ok(false) => wake::agents::answers(receiver, lane.agent(), room, Asked::By("a running loop"))
+          .await
+          .map_err(|why| why.to_string()),
+        Err(why) => Err(why.detail),
+      };
 
     match answered {
       Ok(true) => rooms.push(room),

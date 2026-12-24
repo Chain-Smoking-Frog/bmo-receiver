@@ -2072,6 +2072,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/supervisors/{supervisorName}/own-program": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets whether one supervisor keeps a program of its own in a room, over the room's choice, from its next round there. */
+        put: operations["setRoomSupervisorOwnProgram"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/talk-reports": {
         parameters: {
             query?: never;
@@ -2671,6 +2688,8 @@ export interface components {
             listed?: boolean | null;
             /** Format: int64 */
             openedBy?: number | null;
+            /** @description The agents of `supervisors` that keep a program of their own in the room from its start. */
+            ownPrograms?: string[] | null;
             supervisors: string[];
             title: string;
         };
@@ -2717,6 +2736,11 @@ export interface components {
             named: boolean;
             /** @description Whether it answers there, or the room turned it off. */
             on: boolean;
+            /**
+             * @description Whether it keeps a program of its own there: its own choice, else the room's.
+             * @default false
+             */
+            ownProgram: boolean;
             /**
              * @description The account its words go out in there: `own-account`, `owner-account`, or `record` in a room on the record
              *     alone, where they stand under the agent's own number.
@@ -4369,6 +4393,11 @@ export interface components {
             brain: unknown;
             room: components["schemas"]["AddedRoom"];
             supervisor: unknown;
+        };
+        /** @description One supervisor's choice of a program of its own in a room, as it now stands. */
+        SupervisorOwnProgram: {
+            agentName: string;
+            ownProgram: boolean;
         };
         /**
          * @description A supervisor added with a room of the console's own, on its one road: `provider` and `model`, with `effort`,
@@ -9451,6 +9480,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnsweringSet"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    setRoomSupervisorOwnProgram: {
+        parameters: {
+            query?: {
+                account?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnProgram"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupervisorOwnProgram"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, upstream-failed, failed */

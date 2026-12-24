@@ -239,6 +239,10 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
       _ => None,
     };
 
+    let own_program = own_program::supervisor_own_program(receiver.db(), &agent.name, room)
+      .await
+      .map_err(store)?;
+
     listed.push(json!({
       "agentName": agent.name,
       "defaultAnswerer": agent.default_answerer,
@@ -247,6 +251,7 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
       "on": !off.contains(&agent.name),
       "voice": voice,
       "voiceless": voiceless,
+      "ownProgram": own_program,
     }));
   }
 
@@ -682,6 +687,9 @@ struct Adding {
   /// Whether an agent room stands on the console's room list; unnamed, it does.
   #[serde(default)]
   listed: Option<bool>,
+  /// The supervisors of an agent room that keep a program of their own there from its start.
+  #[serde(default)]
+  own_programs: Option<Vec<String>>,
 }
 
 /// What a room to add is chosen as: a room of the account, or a conversation to start.
@@ -784,6 +792,14 @@ pub async fn add_room(State(served): State<Served>, headers: HeaderMap, body: By
       StatusCode::BAD_REQUEST,
       "bad-request",
       "Only an agent room is added with `listed`.",
+    ));
+  }
+
+  if asked.own_programs.is_some() {
+    return Err(refused(
+      StatusCode::BAD_REQUEST,
+      "bad-request",
+      "Only an agent room is added with `ownPrograms`.",
     ));
   }
 
@@ -943,6 +959,12 @@ async fn agent_room(served: Served, asked: Adding) -> Accepted {
     return Err(bad("An agent room names the agents that answer it."));
   }
 
+  let own_programs = asked.own_programs.unwrap_or_default();
+
+  if own_programs.iter().any(|name| !members.contains(name)) {
+    return Err(bad("`ownPrograms` names only agents of `supervisors`."));
+  }
+
   let receiver: Receiver = (*served.receiver).clone();
 
   for name in &members {
@@ -969,6 +991,13 @@ async fn agent_room(served: Served, asked: Adding) -> Accepted {
   )
   .await
   .map_err(store)?;
+
+  // Kept before the room names anyone, so its first round goes on the session chosen.
+  for name in &own_programs {
+    own_program::set_supervisor(receiver.db(), room, name, true, crate::now_ms())
+      .await
+      .map_err(store)?;
+  }
 
   for name in members {
     rows::add_supervisor(receiver.db(), room, &name).await.map_err(store)?;

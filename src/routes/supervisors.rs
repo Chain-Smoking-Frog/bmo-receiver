@@ -26,6 +26,7 @@ use crate::ground;
 use crate::presence::taken;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, agent_pictures, figures, reads, rows};
+use crate::roads::own_program;
 use crate::roads::record::{next_room, next_sender};
 use crate::room_record::{Facing, RoomHolding, Says};
 use crate::routes::writable::{WritableRoom, keyed_account};
@@ -1039,6 +1040,32 @@ pub async fn turn_in_room(
     .map_err(store)?;
 
   answered(json!({ "agentName": supervisor, "on": asked.on }))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OwnProgramChoice {
+  own_program: bool,
+}
+
+/// `PUT /rooms/{roomId}/supervisors/{supervisorName}/own-program`: whether one supervisor keeps a program of its
+/// own in the room, over the room's choice, from its next round there; it need not stand in the room yet
+/// (docs/unified-bmo.md, 「A room with a program of its own」).
+pub async fn keep_own_program(
+  State(served): State<Served>,
+  Path((_, supervisor)): Path<(i64, String)>,
+  writable: WritableRoom,
+) -> Answered {
+  let room = writable.room;
+  let asked = read::<OwnProgramChoice>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  registered(&receiver, &supervisor).await?;
+  own_program::set_supervisor(receiver.db(), room, &supervisor, asked.own_program, crate::now_ms())
+    .await
+    .map_err(store)?;
+
+  answered(json!({ "agentName": supervisor, "ownProgram": asked.own_program }))
 }
 
 // The supervisors the room names: they stay with the removal, and no longer answer in a room that is gone.

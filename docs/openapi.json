@@ -539,6 +539,16 @@
               "null"
             ]
           },
+          "ownPrograms": {
+            "description": "The agents of `supervisors` that keep a program of their own in the room from its start.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "supervisors": {
             "items": {
               "type": "string"
@@ -670,6 +680,11 @@
             "description": "Whether it answers there, or the room turned it off.",
             "type": "boolean"
           },
+          "ownProgram": {
+            "default": false,
+            "description": "Whether it keeps a program of its own there: its own choice, else the room's.",
+            "type": "boolean"
+          },
           "voice": {
             "description": "The account its words go out in there: `own-account`, `owner-account`, or `record` in a room on the record\nalone, where they stand under the agent's own number.",
             "type": "string"
@@ -681,7 +696,8 @@
           "named",
           "byAccount",
           "on",
-          "voice"
+          "voice",
+          "ownProgram"
         ],
         "type": "object"
       },
@@ -4775,6 +4791,22 @@
           "supervisor",
           "brain",
           "room"
+        ],
+        "type": "object"
+      },
+      "SupervisorOwnProgram": {
+        "description": "One supervisor's choice of a program of its own in a room, as it now stands.",
+        "properties": {
+          "agentName": {
+            "type": "string"
+          },
+          "ownProgram": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agentName",
+          "ownProgram"
         ],
         "type": "object"
       },
@@ -13596,6 +13628,82 @@
           }
         },
         "summary": "A supervisor standing in a room turned off there, so it answers nothing in the room, or on again.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "private-room",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/supervisors/{supervisorName}/own-program": {
+      "put": {
+        "operationId": "setRoomSupervisorOwnProgram",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "supervisorName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnProgram"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupervisorOwnProgram"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, private-room, upstream-failed, failed"
+          }
+        },
+        "summary": "Sets whether one supervisor keeps a program of its own in a room, over the room's choice, from its next round there.",
         "tags": [
           "Rooms"
         ],

@@ -1,6 +1,6 @@
 //! A supervisor's lanes (docs/unified-bmo.md, 「A room with a program of its own」, 「The live talk's lane」): its
-//! rounds in every room go on its main lane, but for each room that keeps a program of its own, whose rounds go on
-//! a lane and a session of the room's own, and for the words of a live talk answered apart, which go on the talk's
+//! rounds in every room go on its main lane, but for each room where it keeps a program of its own, whose rounds go
+//! on a lane and a session of the room's own, and for the words of a live talk answered apart, which go on the talk's
 //! own lane. A lane is named by its key, the id the agency gives its session: the supervisor's name for the main
 //! lane, `<supervisor>@own-<room>` for a room's own and `<supervisor>@live-<room>` for a live talk's. What the
 //! receiver keeps of a session is kept under the key, so the main lane's keys are the supervisor's name as they
@@ -22,8 +22,8 @@ enum Held {
   Live(i64),
 }
 
-/// One lane of a supervisor's rounds: its main lane, the lane of one room that keeps a program of its own, or the
-/// lane of one room's live talk answered apart.
+/// One lane of a supervisor's rounds: its main lane, the lane of one room where it keeps a program of its own, or
+/// the lane of one room's live talk answered apart.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Lane {
   agent: String,
@@ -39,7 +39,7 @@ impl Lane {
     }
   }
 
-  /// The lane of a room that keeps a program of its own.
+  /// The lane of a room where the supervisor keeps a program of its own.
   pub fn own(agent: &str, room: i64) -> Self {
     Lane {
       agent: agent.to_owned(),
@@ -91,10 +91,10 @@ impl Lane {
     room_of.then(|| Lane::main(agent))
   }
 
-  /// The lane a supervisor's rounds in a room go on, as the room stands: its own where it keeps a program of its
-  /// own, the main lane otherwise.
+  /// The lane a supervisor's rounds in a room go on, as it stands: the room's own where the supervisor keeps a
+  /// program of its own there, the main lane otherwise.
   pub async fn of_room<C: ConnectionTrait>(db: &C, agent: &str, chat_id: i64) -> Result<Self, Fault> {
-    Ok(match crate::roads::own_program::own_program(db, chat_id).await? {
+    Ok(match crate::roads::own_program::supervisor_own_program(db, agent, chat_id).await? {
       true => Lane::own(agent, chat_id),
       false => Lane::main(agent),
     })

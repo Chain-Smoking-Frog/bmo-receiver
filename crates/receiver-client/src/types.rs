@@ -144,6 +144,9 @@ pub struct AgentRoom {
   /// Whether the room stands on the console's room list; unnamed, it does.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub listed: Option<bool>,
+  /// The agents of `supervisors` that keep a program of their own in the room from its start.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub own_programs: Option<Vec<String>>,
 }
 
 /// The body of `POST /rooms`: a room of a chat service's account, a conversation the service starts, or an agent
@@ -195,6 +198,14 @@ pub struct RoomKeeping {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnProgram {
+  pub own_program: bool,
+}
+
+/// One supervisor's choice of a program of its own in a room, as it now stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SupervisorOwnProgram {
+  pub agent_name: String,
   pub own_program: bool,
 }
 
@@ -265,6 +276,9 @@ pub struct Answerer {
   /// The account its words go out in there: `own-account`, `owner-account`, or `record` in a room on the record
   /// alone, where they stand under the agent's own number.
   pub voice: String,
+  /// Whether it keeps a program of its own there: its own choice, else the room's.
+  #[serde(default)]
+  pub own_program: bool,
 }
 
 /// Why an agent with no account of its own in a room cannot answer it in the owner's account there.
