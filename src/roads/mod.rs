@@ -13,6 +13,7 @@ pub mod held;
 pub mod keeping;
 pub mod listed;
 pub mod own_program;
+pub mod program_room;
 pub mod providers;
 pub mod record;
 

@@ -32,6 +32,7 @@ mod mutes;
 mod notice_switches;
 mod openings;
 mod presence;
+mod program_room;
 mod room_clear;
 mod room_moves;
 mod room_removal;
@@ -315,6 +316,10 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("PUT", "/rooms/{roomId}/holder", put(rooms::set_holder)),
     ("PUT", "/rooms/{roomId}/avatar-mode", put(rooms::set_avatar_mode)),
     ("PUT", "/rooms/{roomId}/brief", put(rooms::set_brief)),
+    ("GET", "/rooms/{roomId}/program-room", get(program_room::linked)),
+    ("PUT", "/rooms/{roomId}/program-room", put(program_room::link)),
+    ("DELETE", "/rooms/{roomId}/program-room", delete(program_room::unlink)),
+    ("GET", "/rooms/{roomId}/program-rooms", get(program_room::linking)),
     ("GET", "/providers/{key}/contacts", get(rooms::contacts)),
     ("GET", "/providers/{key}/people", get(rooms::people)),
     ("GET", "/rooms/{roomId}/providers", get(rooms::room_providers)),

@@ -464,7 +464,9 @@ is: not an agent's words, a federated room's copy or a message a chat service ha
   holder acts for, `receiver/send:*`, `receiver/instruction:*`, `receiver/holder:*`, `receiver/event:*`,
   `receiver/hook:*`, `receiver/mark:*`, `receiver/supervisor:*`, `receiver/health:root`, and for the routes that
   file a person's words and an account's removal `receiver/words:*` and `receiver/removal:*`, which take the console
-  relay's credential or a key holding that. A key the service does not know or does not hold the relation for is
+  relay's credential or a key holding that. Linking a room to another's program takes `receiver/program-room:*`,
+  held by a key alone where permissions are judged: the console relay's credential and the receiver's token are
+  refused it. A key the service does not know or does not hold the relation for is
   refused 403 `forbidden`, a service that does not answer 503 `not-ready`; in standalone mode a key is no
   credential and the call is 401.
 - **A call that names the account it acts for** (`Owner-Key`, `account` or `by`) is also asked whether the unit holds

@@ -153,7 +153,10 @@ async fn kept_clean(receiver: &crate::receiver::Receiver, agent: &str, request: 
     return;
   }
 
-  handoff::keep_clean(receiver, agent, chat_id.filter(|_| !unified)).await;
+  let lane = Lane::of_key(agent);
+  let kept_room = chat_id.map(|room| lane.kept_room(room)).filter(|_| !unified);
+
+  handoff::keep_clean(receiver, agent, kept_room).await;
 }
 
 // The handoff asked in the agent's line: the standing session's file, the one kept where it was asked within the

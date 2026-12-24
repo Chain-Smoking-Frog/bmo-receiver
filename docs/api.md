@@ -147,6 +147,10 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `PUT /providers/{key}/keeping` | `account?`; `keep` | `keep`, as it now stands: the service's choice, or the person's own where `account` names one |
 | `PUT /rooms/{roomId}/keeping` | `keep`, true, false or null to follow its readers' and its service's | `keep`, the room's own choice as it now stands |
 | `PUT /rooms/{roomId}/own-program` | `ownProgram`, true or false | `ownProgram`, as it now stands; `bad-request` (400) for a body without a boolean `ownProgram`, `private-room` (403) in another account's private room |
+| `GET /rooms/{roomId}/program-room` | | `programRoom`, the room whose program the room is linked to, or null, and `shared`, whether its program serves several rooms: it is linked, or rooms are linked to it |
+| `PUT /rooms/{roomId}/program-room` | `programRoom`, the room to link to; `brief`, what the linked room's rounds are told, or none; `by`, an account that governs the room. Under a unit's key holding `receiver/program-room:*`; where permissions are judged the receiver's token and the console relay's credential are refused | `programRoom` and `shared`, as they now stand; `bad-request` (400), `forbidden` (403), `private-room` (403), `not-room-leader` (403), `not-found` (404) for either room the receiver does not hold, `same-room`, `room-held`, `linked-room-archived`, `room-linked` and `program-room-linked` (409) |
+| `DELETE /rooms/{roomId}/program-room` | `by`, an account that governs the room, or no account and `programRoom`, the room it is linked to | `programRoom` and `shared`, as they now stand; `bad-request` (400) for a call naming neither, `private-room` (403), `not-room-leader` (403), `not-found` (404), `program-room-differs` (409) |
+| `GET /rooms/{roomId}/program-rooms` | | a page of the rooms linked to the room's program, each `id` and `title` |
 | `PUT /rooms/{roomId}/avatar-mode` | `by` (an account that governs the room, by the relation store's rules); `avatarMode`, true or false | `avatarMode`, as it now stands, turning it on also making the room listened to and naming a supervisor where none answers; `bad-request` (400) for a body without a boolean `avatarMode`, `not-room-leader` (403) for anyone else, `not-found` (404) for a room the receiver does not hold (`docs/receiver.md`, 「A room's avatar switch」) |
 | `PUT /rooms/{roomId}/listed` | `listed`, true or false | `listed`, as it now stands; `bad-request` (400) for a body without a boolean `listed`, `private-room` (403) in another account's private room |
 | `PUT /rooms/{roomId}/holder` | `holder`, the unit that holds the room; names no account | `holder`, as it now stands; `bad-request` (400) for a blank or missing `holder`, or a call that names an account |
@@ -238,6 +242,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   its rounds in its other rooms, so a round there never waits on a round of another room and none of another room
   waits on it. A change holds from the room's next round and cuts no round running. The service that holds the room
   writes it, as it writes the room's supervisors and its keeping choice.
+- **A room may be linked to another room's program** (`docs/unified-bmo.md`, 「A room linked to another's
+  program」). Every room answer carries it as `programRoom`, null for a room linked to none.
 - **A room may stand off the console's room list.** `PUT /rooms/{roomId}/listed` sets it, true where it was never
   set; a room off the list belongs to another unit's screen, which shows it in a page of its own. Every room answer,
   the room list's among them, still carries the room, with `listed` false, and the console leaves it out.

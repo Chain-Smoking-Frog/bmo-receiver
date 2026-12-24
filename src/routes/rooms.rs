@@ -30,7 +30,7 @@ use crate::listings::Read;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, reads, rows};
 use crate::roads::{Road, providers};
-use crate::roads::{added, avatar, brief, held, keeping, listed, own_program};
+use crate::roads::{added, avatar, brief, held, keeping, listed, own_program, program_room};
 use crate::routes::say::known;
 use crate::routes::writable::{WritableRoom, queried_account};
 
@@ -146,6 +146,7 @@ pub(super) async fn room_view(receiver: &Receiver, room: i64, known: Known) -> R
   let holder = held::holder(db, room).await.map_err(store)?;
   let avatar_mode = receiver.roads().avatar_on(room).await;
   let brief = brief::brief(db, room).await.map_err(store)?;
+  let program_room = program_room::link_of(db, room).await.map_err(store)?.map(|link| link.home);
   let federated = receiver.roads().federated(room).await.map_err(room_unread)?;
   let pair = crate::receiver::wake::agents::kept_pair(receiver, room).await.map_err(room_unread)?;
 
@@ -168,6 +169,7 @@ pub(super) async fn room_view(receiver: &Receiver, room: i64, known: Known) -> R
     "listed": on_list,
     "avatarMode": avatar_mode,
     "brief": brief,
+    "programRoom": program_room,
     "pair": pair,
     "federated": federated,
     "holder": holder,
@@ -1308,6 +1310,7 @@ pub async fn change_room_archive(
   crate::roads::archived::set(receiver.db(), room, &by, changing.archived, crate::now_ms())
     .await
     .map_err(store)?;
+  program_room::forget_linked_sessions(receiver.db(), room).await.map_err(store)?;
 
   answered(archive_view(&receiver, room).await?)
 }

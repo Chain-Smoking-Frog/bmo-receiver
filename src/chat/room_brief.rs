@@ -1,5 +1,6 @@
 //! A room's brief as its session is told of it (docs/bmo-window.md, 「What every round carries」): the
-//! `[room-brief]` line a round opens with where the session does not hold the brief as it stands.
+//! `[room-brief]` line a round opens with where the session does not hold the brief as it stands, the room's own
+//! and its link's while that is in effect.
 
 use sea_orm::ConnectionTrait;
 use serde::{Deserialize, Serialize};
@@ -7,9 +8,11 @@ use serde::{Deserialize, Serialize};
 use super::cache::{Route, reset_reason, waits_for_quiet};
 use super::generation;
 use super::instructions::{self, Notice};
+use super::lane::agent_of;
 use super::output_language::generation_of;
 use crate::receiver::Receiver;
 use crate::roads::brief::brief;
+use crate::roads::program_room;
 use crate::room_record::setting::{ROOM, RoomSetting};
 use crate::store::settings;
 use crate::{Fault, now_ms};
@@ -48,9 +51,14 @@ pub async fn line(
   session: &str,
 ) -> Result<Option<(String, Told)>, Fault> {
   let db = receiver.db();
-  let Some(brief) = brief(db, chat_id).await? else {
+  let linked = program_room::in_effect(db, &agent_of(lane), chat_id).await?.and_then(|link| link.brief);
+  let briefs: Vec<String> = brief(db, chat_id).await?.into_iter().chain(linked).collect();
+
+  if briefs.is_empty() {
     return Ok(None);
-  };
+  }
+
+  let brief = briefs.join("\n");
   let state = receiver.units().agency.state(session).await.unwrap_or_default();
   // A round is composed before its ask releases a generation the agency opened, or replaces the session, so
   // what either will do is read here: the round's own send is then the fresh session's first.

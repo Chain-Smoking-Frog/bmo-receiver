@@ -481,7 +481,7 @@ impl Carry {
         eprintln!("{agent}: no session was started to ask for a handoff: {why}");
 
         if asked.clean {
-          handoff::keep_clean(receiver, agent, (!unified).then_some(chat_id)).await;
+          handoff::keep_clean(receiver, agent, (!unified).then_some(lane.kept_room(chat_id))).await;
         }
 
         told().await;
@@ -509,7 +509,7 @@ impl Carry {
     told().await;
 
     if asked.clean {
-      handoff::keep_clean(receiver, agent, (!unified).then_some(chat_id)).await;
+      handoff::keep_clean(receiver, agent, (!unified).then_some(lane.kept_room(chat_id))).await;
 
       return Ok(None);
     }
@@ -1108,22 +1108,19 @@ impl Carry {
     let fresh = !standing.generation.as_i64().is_some_and(|generation| generation > 0) || released;
     // A fresh session asked to start clean opens on no note at all, whatever was kept or lost
     // (docs/unified-bmo.md, 「Replacing the session」).
-    let clean = handoff::take_clean(receiver, agent, (!unified).then_some(chat_id)).await && fresh;
+    let kept_room = (!unified).then_some(Lane::of_key(agent).kept_room(chat_id));
+    let clean = handoff::take_clean(receiver, agent, kept_room).await && fresh;
     let pending = handoff::take_pending(receiver, agent, fresh && note.is_none() && !clean).await;
     let note = note.or_else(|| pending.as_ref().map(carried_note));
     // A session the agency opened without the handoff it was owed opens on what the receiver keeps of its answers
     // — a room's own session on that room's — or on the word that nothing was recovered (docs/unified-bmo.md,
     // 「Replacing the session」).
     let lost = match &note {
-      None if standing.handoff_lost && !clean => {
-        let room = (!unified).then_some(chat_id);
-
-        Some(if standing.handoff_skipped {
-          handoff::recorded(receiver, agent, room).await
-        } else {
-          handoff::fallback(receiver, agent, room, SessionReason::Asked).await
-        })
-      }
+      None if standing.handoff_lost && !clean => Some(if standing.handoff_skipped {
+        handoff::recorded(receiver, agent, kept_room).await
+      } else {
+        handoff::fallback(receiver, agent, kept_room, SessionReason::Asked).await
+      }),
       _ => None,
     };
     let note = note.or_else(|| lost.as_ref().map(carried_note));

@@ -48,6 +48,7 @@ mod m20261224_000097_instruction_lane;
 mod m20261224_000098_supervisor_programs;
 mod m20261224_000099_briefed_once;
 pub mod m20261224_000100_brain_signals;
+mod m20261225_000101_room_program_links;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -128,6 +129,8 @@ pub const SUPERVISOR_PROGRAMS: &str = m20261224_000098_supervisor_programs::NAME
 pub const BRIEFED_ONCE: &str = m20261224_000099_briefed_once::NAME;
 /// The one that makes the queue of what the brain is told, and the index a kind queued once is found by.
 pub const BRAIN_SIGNALS: &str = m20261224_000100_brain_signals::NAME;
+/// The migration that keeps which rooms are linked to another room's program.
+pub const ROOM_PROGRAM_LINKS: &str = m20261225_000101_room_program_links::NAME;
 /// The migration that keeps what a message that did not go is sent again from.
 pub const RESENDS: &str = m20261222_000093_resends::NAME;
 
@@ -242,6 +245,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261224_000098_supervisor_programs::Migration),
       Box::new(m20261224_000099_briefed_once::Migration),
       Box::new(m20261224_000100_brain_signals::Migration),
+      Box::new(m20261225_000101_room_program_links::Migration),
     ]
   }
 }

@@ -141,6 +141,17 @@ family. No code carries a sentence in a room's language.
 |---|---|---|---|
 | `private-room` | 403 | `room`, `account` | the room is one account's private room, a BMO's own room or a one-to-one the record keeps as the account's and the relation store confirms: any write in it for another account, every route that changes a room, a message in it or what is kept of it judged alike, or for any account where the room is sealed; and a member let in or taken out by any account (`docs/receiver.md`, 「Console rooms and accounts」) |
 
+### ProgramRoomRefusal
+
+| Code | Status | Fields | When |
+|---|---|---|---|
+| `room-held` | 409 |  | a unit holds the room to be linked |
+| `linked-room-archived` | 409 |  | the room to be linked is archived |
+| `room-linked` | 409 |  | the room to be linked is linked to another room |
+| `same-room` | 409 |  | the room is to be linked to itself |
+| `program-room-linked` | 409 |  | the room to link to is itself linked |
+| `program-room-differs` | 409 |  | a link taken away with no account names a room the link does not hold |
+
 ### RoomMembersRefusal
 
 | Code | Status | Fields | When |

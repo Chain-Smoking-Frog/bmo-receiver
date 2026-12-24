@@ -465,6 +465,79 @@ pub(super) fn add(document: &mut Document) {
   );
   add!(
     document,
+    "GET",
+    "/rooms/{roomId}/program-room",
+    "programRoom",
+    "Rooms",
+    "The room a room is linked to, and whether its program serves several rooms.",
+    vec![path_parameter("roomId")],
+    None,
+    vec![(200, json_answer::<ProgramRoom>(&mut document.generator))],
+    vec!["unauthorized", "failed"]
+  );
+  add!(
+    document,
+    "PUT",
+    "/rooms/{roomId}/program-room",
+    "linkProgramRoom",
+    "Rooms",
+    "Links a room to another room's program for an account that governs it, under the key of a unit that holds the relation on links.",
+    vec![path_parameter("roomId")],
+    Some(document.generator.subschema_for::<ProgramRoomLink>()),
+    vec![(200, json_answer::<ProgramRoom>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "not-found",
+      "not-room-leader",
+      "same-room",
+      "room-held",
+      "linked-room-archived",
+      "room-linked",
+      "program-room-linked",
+      "failed"
+    ]
+  );
+  add!(
+    document,
+    "DELETE",
+    "/rooms/{roomId}/program-room",
+    "unlinkProgramRoom",
+    "Rooms",
+    "Takes a room's link away, as an account that governs the room, or naming the room it is linked to.",
+    vec![
+      path_parameter("roomId"),
+      parameter("by", "integer", false),
+      parameter("programRoom", "integer", false)
+    ],
+    None,
+    vec![(200, json_answer::<ProgramRoom>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "bad-request",
+      "private-room",
+      "not-found",
+      "not-room-leader",
+      "program-room-differs",
+      "failed"
+    ]
+  );
+  add!(
+    document,
+    "GET",
+    "/rooms/{roomId}/program-rooms",
+    "linkedProgramRooms",
+    "Rooms",
+    "The rooms linked to a room's program.",
+    vec![path_parameter("roomId")],
+    None,
+    vec![(200, json_answer::<Page<LinkedProgramRoom>>(&mut document.generator))],
+    vec!["unauthorized", "failed"]
+  );
+  add!(
+    document,
     "PUT",
     "/rooms/{roomId}/brief",
     "setRoomBrief",

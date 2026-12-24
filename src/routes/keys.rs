@@ -43,6 +43,8 @@ pub enum Kind {
   Words,
   /// An account's or a unit's removal.
   Removal,
+  /// Linking a room to another room's program.
+  ProgramRoom,
 }
 
 impl Kind {
@@ -61,6 +63,7 @@ impl Kind {
       Self::Supervisor => "receiver/supervisor:*",
       Self::Words => "receiver/words:*",
       Self::Removal => "receiver/removal:*",
+      Self::ProgramRoom => "receiver/program-room:*",
     }
   }
 }
@@ -84,6 +87,7 @@ pub fn kind_of(method: &Method, path: &str) -> Kind {
     ["events"] | ["live"] => Kind::Event,
     ["hooks", ..] | ["warmer", ..] => Kind::Hook,
     ["rooms", _, "read-marks"] | ["read-mark-counts"] => Kind::Mark,
+    ["rooms", _, "program-room"] if *method == Method::PUT => Kind::ProgramRoom,
     ["sends"] | ["talks"] | ["handoffs", ..] | ["handovers", ..] | ["lines", ..] => Kind::Send,
     ["rooms", _, "live-parts", _, "claim"] | ["rooms", _, "talk-reports"] => Kind::Send,
     ["rooms", _, "words" | "word-files" | "live-talks" | "live-parts" | "live-sounds"]

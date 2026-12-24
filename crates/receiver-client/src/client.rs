@@ -516,6 +516,45 @@ impl ReceiverClient {
       .await
   }
 
+  /// `GET /rooms/{roomId}/program-room`.
+  pub async fn program_room(&self, room_id: i64) -> Answer<ProgramRoom> {
+    self
+      .answered(self.request(Method::GET, &["rooms", &room_id.to_string(), "program-room"]))
+      .await
+  }
+
+  /// `PUT /rooms/{roomId}/program-room`, by an account that governs the room.
+  pub async fn link_program_room(&self, room_id: i64, link: &ProgramRoomLink) -> Answer<ProgramRoom> {
+    self
+      .answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "program-room"], link))
+      .await
+  }
+
+  /// `DELETE /rooms/{roomId}/program-room`, as an account that governs the room, or naming the room it is linked
+  /// to.
+  pub async fn unlink_program_room(
+    &self,
+    room_id: i64,
+    by: Option<i64>,
+    program_room: Option<i64>,
+  ) -> Answer<ProgramRoom> {
+    let query = [("by", by), ("programRoom", program_room)];
+    let given: Vec<(&str, i64)> =
+      query.iter().filter_map(|(name, value)| value.map(|value| (*name, value))).collect();
+    let room = room_id.to_string();
+
+    self
+      .answered(self.request(Method::DELETE, &["rooms", &room, "program-room"]).query(&given))
+      .await
+  }
+
+  /// `GET /rooms/{roomId}/program-rooms`: the rooms linked to the room's program.
+  pub async fn linked_program_rooms(&self, room_id: i64) -> Answer<Page<LinkedProgramRoom>> {
+    self
+      .answered(self.request(Method::GET, &["rooms", &room_id.to_string(), "program-rooms"]))
+      .await
+  }
+
   /// `GET /providers/{key}/contacts`: the contacts of the service's own account, or of the account `account_id`
   /// names.
   pub async fn account_contacts(

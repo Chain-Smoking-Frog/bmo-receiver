@@ -28,6 +28,9 @@ export type SupervisorOwnProgram = Schemas["SupervisorOwnProgram"];
 export type Listed = Schemas["Listed"];
 export type AvatarMode = Schemas["AvatarMode"];
 export type RoomBrief = Schemas["RoomBrief"];
+export type ProgramRoom = Schemas["ProgramRoom"];
+export type ProgramRoomLink = Schemas["ProgramRoomLink"];
+export type LinkedProgramRoom = Schemas["LinkedProgramRoom"];
 export type Answerers = Schemas["Answerers"];
 export type OwnerVoice = Schemas["OwnerVoice"];
 export type Message = Schemas["Message"];
@@ -458,6 +461,28 @@ export function receiverClient(options: ReceiverOptions) {
     /** `PUT /rooms/{roomId}/brief`. */
     async setRoomBrief(roomId: number, body: RoomBrief): Promise<RoomBrief> {
       return answered(await client.PUT("/rooms/{roomId}/brief", { params: { path: { roomId } }, body }));
+    },
+
+    /** `GET /rooms/{roomId}/program-room`. */
+    async programRoom(roomId: number): Promise<ProgramRoom> {
+      return answered(await client.GET("/rooms/{roomId}/program-room", { params: { path: { roomId } } }));
+    },
+
+    /** `PUT /rooms/{roomId}/program-room`, by an account that governs the room. */
+    async linkProgramRoom(roomId: number, body: ProgramRoomLink): Promise<ProgramRoom> {
+      return answered(await client.PUT("/rooms/{roomId}/program-room", { params: { path: { roomId } }, body }));
+    },
+
+    /** `DELETE /rooms/{roomId}/program-room`, as an account that governs the room, or naming its linked room. */
+    async unlinkProgramRoom(roomId: number, query: { by?: number; programRoom?: number }): Promise<ProgramRoom> {
+      return answered(
+        await client.DELETE("/rooms/{roomId}/program-room", { params: { path: { roomId }, query } }),
+      );
+    },
+
+    /** `GET /rooms/{roomId}/program-rooms`. */
+    async linkedProgramRooms(roomId: number) {
+      return answered(await client.GET("/rooms/{roomId}/program-rooms", { params: { path: { roomId } } }));
     },
 
     /** `GET /rooms/{roomId}/providers`. */
