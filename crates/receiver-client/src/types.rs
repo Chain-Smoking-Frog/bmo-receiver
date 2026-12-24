@@ -268,6 +268,24 @@ pub struct LinkedProgramRoom {
   pub title: Option<String>,
 }
 
+/// A room an account may link to a program.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkableProgramRoom {
+  pub id: i64,
+  pub title: Option<String>,
+}
+
+/// Whose words the rounds carried in a room hold.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomSpeaking {
+  /// The accounts of the people who spoke.
+  pub accounts: Vec<i64>,
+  /// Whether some word is of a speaker no account is known for.
+  pub unknown: bool,
+}
+
 /// A contact of a provider's account, as the provider answers it, with whether the receiver holds the one-to-one
 /// the account has with it and whether it added that room.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

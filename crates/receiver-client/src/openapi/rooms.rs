@@ -538,6 +538,34 @@ pub(super) fn add(document: &mut Document) {
   );
   add!(
     document,
+    "GET",
+    "/program-rooms",
+    "linkableProgramRooms",
+    "Rooms",
+    "The rooms an account may link to a program.",
+    vec![parameter("by", "integer", true)],
+    None,
+    vec![(200, json_answer::<Page<LinkableProgramRoom>>(&mut document.generator))],
+    vec!["unauthorized", "forbidden", "bad-request", "failed"]
+  );
+  add!(
+    document,
+    "GET",
+    "/rooms/{roomId}/speaking",
+    "roomSpeaking",
+    "Rooms",
+    "Whose words the rounds carried in a room hold, or who said one message of them.",
+    vec![
+      path_parameter("roomId"),
+      parameter("supervisor", "string", false),
+      parameter("message", "integer", false)
+    ],
+    None,
+    vec![(200, json_answer::<RoomSpeaking>(&mut document.generator))],
+    vec!["unauthorized", "bad-request", "failed"]
+  );
+  add!(
+    document,
     "PUT",
     "/rooms/{roomId}/brief",
     "setRoomBrief",

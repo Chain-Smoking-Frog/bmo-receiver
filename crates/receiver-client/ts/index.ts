@@ -31,6 +31,8 @@ export type RoomBrief = Schemas["RoomBrief"];
 export type ProgramRoom = Schemas["ProgramRoom"];
 export type ProgramRoomLink = Schemas["ProgramRoomLink"];
 export type LinkedProgramRoom = Schemas["LinkedProgramRoom"];
+export type LinkableProgramRoom = Schemas["LinkableProgramRoom"];
+export type RoomSpeaking = Schemas["RoomSpeaking"];
 export type Answerers = Schemas["Answerers"];
 export type OwnerVoice = Schemas["OwnerVoice"];
 export type Message = Schemas["Message"];
@@ -478,6 +480,16 @@ export function receiverClient(options: ReceiverOptions) {
       return answered(
         await client.DELETE("/rooms/{roomId}/program-room", { params: { path: { roomId }, query } }),
       );
+    },
+
+    /** `GET /program-rooms`: the rooms the account may link to a program. */
+    async linkableProgramRooms(by: number) {
+      return answered(await client.GET("/program-rooms", { params: { query: { by } } }));
+    },
+
+    /** `GET /rooms/{roomId}/speaking`. */
+    async roomSpeaking(roomId: number, query: { supervisor?: string; message?: number }): Promise<RoomSpeaking> {
+      return answered(await client.GET("/rooms/{roomId}/speaking", { params: { path: { roomId }, query } }));
     },
 
     /** `GET /rooms/{roomId}/program-rooms`. */

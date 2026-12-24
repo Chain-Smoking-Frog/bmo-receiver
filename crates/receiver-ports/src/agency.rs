@@ -678,7 +678,12 @@ pub trait Agency: Send + Sync {
   fn passed_rest(&self) -> BoxFuture<'_, Answer<Passed>>;
 
   /// The session kept for the agent at the scope, started where none is.
-  fn start<'a>(&'a self, agent: &'a str, scope: Scope) -> BoxFuture<'a, Answer<Session>>;
+  fn start<'a>(
+    &'a self,
+    agent: &'a str,
+    scope: Scope,
+    settings_room: Option<i64>,
+  ) -> BoxFuture<'a, Answer<Session>>;
 
   /// One send carried into its session until it ends. A fault of the session's comes back as the agency's
   /// answer, its outcome code the failure's code (`session-busy`, `unknown-session` and the rest).
@@ -807,6 +812,9 @@ struct Start<'a> {
   scope: &'a str,
   #[serde(skip_serializing_if = "Option::is_none")]
   room_id: Option<i64>,
+  /// The room whose settings a live talk reads instead of its own.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  settings_room_id: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -990,7 +998,12 @@ impl Agency for HttpAgency {
     })
   }
 
-  fn start<'a>(&'a self, agent: &'a str, scope: Scope) -> BoxFuture<'a, Answer<Session>> {
+  fn start<'a>(
+    &'a self,
+    agent: &'a str,
+    scope: Scope,
+    settings_room: Option<i64>,
+  ) -> BoxFuture<'a, Answer<Session>> {
     Box::pin(async move {
       let read: SessionMember = self
         .caller
@@ -1000,6 +1013,7 @@ impl Agency for HttpAgency {
             agent_name: agent,
             scope: scope.word(),
             room_id: scope.room(),
+            settings_room_id: settings_room,
           },
         )
         .await?;

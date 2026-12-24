@@ -291,6 +291,17 @@ impl Runner for Taken {
     self.answering.lock().unwrap().clone()
   }
 
+  fn carried_in(&self, _agent: Option<&str>, room: i64) -> Vec<(Answering, Vec<HeardMessage>)> {
+    let heard = self.heard("", None, room);
+
+    self
+      .answering("")
+      .into_iter()
+      .filter(|answering| answering.room == room)
+      .map(|answering| (answering, heard.clone()))
+      .collect()
+  }
+
   fn heard(&self, _agent: &str, _session: Option<&str>, room: i64) -> Vec<HeardMessage> {
     let heard = self.heard.lock().unwrap();
 

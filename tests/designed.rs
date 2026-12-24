@@ -175,6 +175,8 @@ fn a_route_is_judged_by_the_kind_its_path_is_about_and_a_read_asks_for_viewer_an
     ("PUT", "/rooms/7/program-room", Kind::ProgramRoom),
     ("GET", "/rooms/7/program-room", Kind::Room),
     ("DELETE", "/rooms/7/program-room", Kind::Room),
+    ("GET", "/program-rooms", Kind::Room),
+    ("GET", "/rooms/7/speaking", Kind::Room),
   ] {
     let method = Method::from_bytes(method.as_bytes()).unwrap();
 

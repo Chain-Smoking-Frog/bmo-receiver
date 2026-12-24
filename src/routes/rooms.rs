@@ -1311,6 +1311,8 @@ pub async fn change_room_archive(
     .await
     .map_err(store)?;
   program_room::forget_linked_sessions(receiver.db(), room).await.map_err(store)?;
+  let linked = program_room::linked_to(receiver.db(), room).await.map_err(store)?;
+  super::program_room::talks_start_again(&receiver, &linked);
 
   answered(archive_view(&receiver, room).await?)
 }

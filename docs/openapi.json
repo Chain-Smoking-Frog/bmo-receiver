@@ -2056,6 +2056,26 @@
         ],
         "type": "object"
       },
+      "LinkableProgramRoom": {
+        "description": "A room an account may link to a program.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
       "LinkedProgramRoom": {
         "description": "A room linked to a room's program.",
         "properties": {
@@ -2993,6 +3013,25 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/LinkedProgramRoom"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
+      "Page15": {
+        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LinkableProgramRoom"
             },
             "type": "array"
           },
@@ -4535,6 +4574,28 @@
         "required": [
           "text",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "RoomSpeaking": {
+        "description": "Whose words the rounds carried in a room hold.",
+        "properties": {
+          "accounts": {
+            "description": "The accounts of the people who spoke.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "unknown": {
+            "description": "Whether some word is of a speaker no account is known for.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accounts",
+          "unknown"
         ],
         "type": "object"
       },
@@ -7435,6 +7496,53 @@
           "bad-request",
           "private-room",
           "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/program-rooms": {
+      "get": {
+        "operationId": "linkableProgramRooms",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page15"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, failed"
+          }
+        },
+        "summary": "The rooms an account may link to a program.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
           "failed"
         ]
       }
@@ -13555,6 +13663,69 @@
         ],
         "x-codes": [
           "unauthorized",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/speaking": {
+      "get": {
+        "operationId": "roomSpeaking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supervisor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "message",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomSpeaking"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, failed"
+          }
+        },
+        "summary": "Whose words the rounds carried in a room hold, or who said one message of them.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
           "failed"
         ]
       }

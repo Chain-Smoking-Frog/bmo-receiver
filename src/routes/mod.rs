@@ -40,6 +40,7 @@ mod rooms;
 mod say;
 mod sends;
 mod speakers;
+mod speaking;
 mod supervisors;
 mod talks;
 mod voices;
@@ -320,6 +321,8 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("PUT", "/rooms/{roomId}/program-room", put(program_room::link)),
     ("DELETE", "/rooms/{roomId}/program-room", delete(program_room::unlink)),
     ("GET", "/rooms/{roomId}/program-rooms", get(program_room::linking)),
+    ("GET", "/program-rooms", get(program_room::linkable)),
+    ("GET", "/rooms/{roomId}/speaking", get(speaking::speaking)),
     ("GET", "/providers/{key}/contacts", get(rooms::contacts)),
     ("GET", "/providers/{key}/people", get(rooms::people)),
     ("GET", "/rooms/{roomId}/providers", get(rooms::room_providers)),

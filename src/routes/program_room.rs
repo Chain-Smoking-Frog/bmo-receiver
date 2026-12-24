@@ -5,16 +5,18 @@ use axum::{
   extract::{Path, RawQuery, State},
   http::StatusCode,
 };
+use futures_util::stream::{self, StreamExt, TryStreamExt};
 use receiver_codes::ProgramRoomRefusal;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::console::ROOMS_READ_AT_ONCE;
 use super::keys::Kind;
 use super::say::known;
-use super::writable::WritableRoom;
+use super::writable::{WritableRoom, open_to};
 use super::{Answered, Credential, Refusal, Served, answered, code, query, read, refused, store};
 use crate::receiver::{Receiver, reads};
-use crate::roads::{added, archived, held, program_room};
+use crate::roads::{added, archived, held, listed, program_room};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +30,18 @@ struct Linking {
 #[serde(rename_all = "camelCase")]
 struct Unlinking {
   program_room: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct Offering {
+  by: Option<i64>,
+}
+
+// A talk's session is told its settings room as it starts, so one kept from before a link changed starts again.
+pub(super) fn talks_start_again(receiver: &Receiver, rooms: &[i64]) {
+  for room in rooms {
+    receiver.talk_lanes().forget_session(*room);
+  }
 }
 
 // The receiver judges the room linked and takes the caller's word on the other, so only a unit that holds the
@@ -119,6 +133,8 @@ pub async fn link(
     }));
   }
 
+  talks_start_again(&receiver, &[room]);
+
   answered(view(&receiver, room).await?)
 }
 
@@ -150,6 +166,7 @@ pub async fn unlink(State(served): State<Served>, raw: RawQuery, writable: Writa
   }
 
   program_room::unset(receiver.db(), room).await.map_err(store)?;
+  talks_start_again(&receiver, &[room]);
 
   answered(view(&receiver, room).await?)
 }
@@ -171,4 +188,45 @@ pub async fn linking(State(served): State<Served>, Path(room): Path<i64>) -> Ans
   }
 
   answered(json!({ "items": items, "more": false }))
+}
+
+/// `GET /program-rooms?by=`: the rooms the account may link: on the console's room list, neither held, archived nor
+/// linked, open to the account and governed by it.
+pub async fn linkable(State(served): State<Served>, raw: RawQuery) -> Answered {
+  let receiver: Receiver = (*served.receiver).clone();
+  let Some(by) = query::<Offering>(raw)?.by else {
+    return Err(refused(
+      StatusCode::BAD_REQUEST,
+      "bad-request",
+      "by names the account that would link a room",
+    ));
+  };
+  let shown = reads::shown(receiver.db()).await.map_err(store)?;
+  let offered: Vec<Option<Value>> = stream::iter(shown.into_iter().map(|room| offer(&receiver, by, room)))
+    .buffered(ROOMS_READ_AT_ONCE)
+    .try_collect()
+    .await?;
+  let items: Vec<Value> = offered.into_iter().flatten().collect();
+
+  answered(json!({ "items": items, "more": false }))
+}
+
+// The room as it is offered to the account, none where it may not link it. The record is read before the web unit
+// is asked anything.
+async fn offer(receiver: &Receiver, by: i64, room: reads::RoomLine) -> Result<Option<Value>, Refusal> {
+  let db = receiver.db();
+  let id = room.chat_id;
+  let taken = !listed::listed(db, id).await.map_err(store)?
+    || held::holder(db, id).await.map_err(store)?.is_some()
+    || archived::archived(db, id).await.map_err(store)?.is_some()
+    || program_room::link_of(db, id).await.map_err(store)?.is_some();
+
+  if taken
+    || !open_to(receiver, by, id).await?
+    || !super::governs_room(receiver, &by.to_string(), id).await?
+  {
+    return Ok(None);
+  }
+
+  Ok(Some(json!({ "id": id, "title": room.title })))
 }

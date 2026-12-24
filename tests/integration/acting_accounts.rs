@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use receiver_ports::agency::{Agent, TypedLine};
 use receiver_ports::web::{EntryAct, EntryCheck};
 
-use bmo_receiver::chat::conversation::Answering;
+use bmo_receiver::chat::conversation::{Answering, HeardMessage};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, get, stood};
@@ -163,6 +163,54 @@ async fn the_administrator_s_own_supervisor_is_answered_its_own_ground() {
     answer["folders"].as_array().is_some_and(|folders| !folders.is_empty()),
     "a platform administrator's account is answered its own folders as any other's: {answer}"
   );
+}
+
+#[tokio::test]
+async fn a_room_s_rounds_are_answered_with_every_speaker_and_a_named_message_with_its_own() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  front.standing.web.linking(HIS, ACCOUNT.to_string());
+  front.standing.web.linking(THEIRS, "99".to_owned());
+
+  let speaking = async |rounds: Vec<Answering>, query: &str| {
+    front.standing.taken.carrying_each(rounds);
+
+    let (status, answer) = get(&front, &format!("/rooms/{GROUP}/speaking{query}")).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+
+    answer
+  };
+  let said = |accounts: &[i64], unknown: bool| json!({ "accounts": accounts, "unknown": unknown });
+  let group = || Answering::of(GROUP).holding([HIS]);
+  let bystander = || Answering::of(GROUP).holding([THEIRS]);
+  let elsewhere = Answering::of(PRIVATE).holding([UNLINKED]);
+
+  assert_eq!(speaking(vec![], "").await, said(&[], false));
+  assert_eq!(speaking(vec![Answering::of(GROUP)], "").await, said(&[], false), "no person's words");
+  assert_eq!(speaking(vec![group(), bystander(), elsewhere], "").await, said(&[ACCOUNT, 99], false));
+  assert_eq!(speaking(vec![group().holding([UNLINKED])], "").await, said(&[ACCOUNT], true));
+  assert_eq!(speaking(vec![group().brought_in()], "").await, said(&[ACCOUNT], true));
+  assert_eq!(speaking(vec![group().unattributed()], "").await, said(&[ACCOUNT], true));
+
+  let line = |message_id, sender| HeardMessage {
+    room: GROUP,
+    message_id,
+    sender,
+  };
+
+  front
+    .standing
+    .taken
+    .hearing(GROUP, vec![line(5, HIS), line(6, THEIRS), line(7, UNLINKED)]);
+
+  let round = || vec![group().holding([THEIRS, UNLINKED])];
+
+  assert_eq!(speaking(round(), "?message=5").await, said(&[ACCOUNT], false), "a bystander beside it");
+  assert_eq!(speaking(round(), "?message=7").await, said(&[], true));
+  assert_eq!(speaking(round(), "?message=8").await, said(&[], true), "a message no round holds");
 }
 
 #[tokio::test]

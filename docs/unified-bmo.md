@@ -500,3 +500,5 @@ at those moments and tells the brain of a fold it asks of the session itself.
 - **The link's brief rides the room's rounds** beside the room's own while the link is in effect.
 - **The session that answers next reads the room's recent messages** where a link is set or taken away, and where
   the home is archived or opened again.
+- **A live talk answered apart reads the home's settings:** its session's start names the home as `settingsRoomId`
+  while the link is in effect.

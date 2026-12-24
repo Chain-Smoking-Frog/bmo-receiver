@@ -402,6 +402,18 @@ async fn the_messages_a_round_holds_are_kept_until_it_ends() {
   assert_eq!(rounds.heard(OWNER), vec![heard(OWNER, 1, OWNER), heard(GROUP, 2, MEMBER)]);
   assert_eq!(rounds.heard(GROUP), vec![], "the round answers in the owner's room, not the group");
 
+  let carried = |agent, room| bmo_receiver::receiver::Runner::carried_in(&rounds.runner, agent, room);
+  let both = vec![heard(OWNER, 1, OWNER), heard(GROUP, 2, MEMBER)];
+
+  for agent in [None, Some(ADDED)] {
+    let found: Vec<_> = carried(agent, OWNER).into_iter().map(|(_, heard)| heard).collect();
+
+    assert_eq!(found, [both.clone()], "{agent:?}");
+  }
+
+  assert_eq!(carried(Some(AGENT), OWNER), [], "another supervisor carries none");
+  assert_eq!(carried(None, GROUP), []);
+
   rounds.session.let_go();
   rounds.settled().await;
 

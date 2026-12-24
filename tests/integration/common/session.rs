@@ -24,6 +24,8 @@ pub struct StandInSession {
   pub id: String,
   pub answer: String,
   pub starts: Mutex<Vec<Scope>>,
+  /// Each start's scope with the room whose settings it named.
+  pub settings_rooms: Mutex<Vec<(Scope, Option<i64>)>>,
   /// The agent each start named, in order.
   pub started_for: Mutex<Vec<String>>,
   pub sends: Mutex<Vec<SendAsk>>,
@@ -91,6 +93,7 @@ impl StandInSession {
       id: id.to_owned(),
       answer: answer.to_owned(),
       starts: Mutex::default(),
+      settings_rooms: Mutex::default(),
       started_for: Mutex::default(),
       sends: Mutex::default(),
       events: broadcast::channel(64).0,

@@ -21,7 +21,7 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Inbound, Room};
 use bmo_receiver::relations;
-use bmo_receiver::roads::{archived, own_program, program_room};
+use bmo_receiver::roads::{archived, held, listed, own_program, program_room};
 use bmo_receiver::store::settings;
 use receiver_ports::agency::Scope;
 use serde_json::{Value, json};
@@ -732,4 +732,48 @@ async fn a_due_promise_follows_the_link(named: bool) {
   until("its end", || runner.idle() && !session.working()).await;
   assert_eq!(session.rooms()[1], Some(SHARED));
   assert_eq!(session.starts.lock().unwrap().last(), Some(&Scope::Room { room: SHARED }));
+}
+
+#[tokio::test]
+async fn the_rooms_offered_for_a_link_are_those_the_account_may_link() {
+  let scratch = Scratch::new().await;
+  let front = two_agents(&scratch).await;
+  let web = &front.standing.web;
+  let db = scratch.db();
+
+  web.keying(KEY, UNIT);
+  web.granting(UNIT, "viewer", "receiver/room:*");
+  web.granting(UNIT, "act_for", "receiver/user:*");
+  for account in [OWNERS_ACCOUNT, 77] {
+    web.relating(relations::tuple(relations::user(account), relations::OWNER, relations::person(account)));
+  }
+
+  let free = agent_room(&front, "Free").await;
+  let held_room = agent_room(&front, "Held").await;
+  let archived_room = agent_room(&front, "Archived").await;
+  let linked = agent_room(&front, "Linked").await;
+  let unlisted = agent_room(&front, "Unlisted").await;
+  let others = agent_room(&front, "Another account's own").await;
+
+  held::set(db, held_room, "unit-a", 1).await.unwrap();
+  archived::set(db, archived_room, "90", true, 1).await.unwrap();
+  listed::set(db, unlisted, false, 1).await.unwrap();
+  crate::integration::common::kept_private_to(&front.standing.receiver, others, 77).await;
+  assert!(program_room::set(db, linked, free, None, 1).await.unwrap());
+
+  let offered =
+    async |query: String| asked(&front, KEY, "GET", &format!("/program-rooms{query}"), Value::Null).await;
+  let (status, answer) = offered(format!("?by={OWNERS_ACCOUNT}")).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert_eq!(answer, json!({ "items": [{ "id": free, "title": "Free" }], "more": false }));
+  assert_eq!(
+    offered("?by=77".to_owned()).await.1["items"],
+    json!([{ "id": others, "title": "Another account's own" }]),
+    "77 governs its own private room alone"
+  );
+  assert_eq!(
+    refusal(offered(String::new()).await),
+    (StatusCode::BAD_REQUEST, "bad-request".to_owned())
+  );
 }

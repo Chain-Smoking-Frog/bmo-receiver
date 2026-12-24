@@ -49,6 +49,18 @@ pub(super) struct Writer {
   checked: Option<i64>,
 }
 
+/// Whether the account may change the room as far as its privacy goes: a shared room, or the account's own private
+/// one. A store that does not answer refuses.
+pub(super) async fn open_to(receiver: &Receiver, account: i64, room: i64) -> Result<bool, Refusal> {
+  Ok(match accounts::privacy(receiver, room).await.map_err(reached)? {
+    Privacy::Shared => true,
+    Privacy::Of(own) if own == account => {
+      crate::relations::owns_room(receiver, account, room).await.map_err(unit)?
+    }
+    Privacy::Of(_) | Privacy::Sealed => false,
+  })
+}
+
 /// A room a write may change, refused before the handler holds it where it is another account's private room: the
 /// one way a write route on `/rooms/{roomId}` reaches its room.
 pub(super) struct WritableRoom {
@@ -185,18 +197,9 @@ impl Writer {
       keys::acts_for(receiver, key, "editor", account).await?;
     }
 
-    let refusal = || code(&RoomAccountRefusal::PrivateRoom { room, account });
-
-    match accounts::privacy(receiver, room).await.map_err(reached)? {
-      Privacy::Shared => Ok(()),
-      Privacy::Of(own) if own == account => {
-        if crate::relations::owns_room(receiver, account, room).await.map_err(unit)? {
-          Ok(())
-        } else {
-          Err(refusal())
-        }
-      }
-      Privacy::Of(_) | Privacy::Sealed => Err(refusal()),
+    match open_to(receiver, account, room).await? {
+      true => Ok(()),
+      false => Err(code(&RoomAccountRefusal::PrivateRoom { room, account })),
     }
   }
 

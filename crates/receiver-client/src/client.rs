@@ -555,6 +555,32 @@ impl ReceiverClient {
       .await
   }
 
+  /// `GET /program-rooms`: the rooms the account may link to a program.
+  pub async fn linkable_program_rooms(&self, by: i64) -> Answer<Page<LinkableProgramRoom>> {
+    self.answered(self.request(Method::GET, &["program-rooms"]).query(&[("by", by)])).await
+  }
+
+  /// `GET /rooms/{roomId}/speaking`: of every supervisor's rounds there where none is named, and of the one who
+  /// said `message` where it is named.
+  pub async fn room_speaking(
+    &self,
+    room_id: i64,
+    supervisor: Option<&str>,
+    message: Option<i64>,
+  ) -> Answer<RoomSpeaking> {
+    let query = [
+      ("supervisor", supervisor.map(str::to_owned)),
+      ("message", message.map(|message| message.to_string())),
+    ];
+    let given: Vec<(&str, String)> =
+      query.into_iter().filter_map(|(name, value)| value.map(|value| (name, value))).collect();
+    let room = room_id.to_string();
+
+    self
+      .answered(self.request(Method::GET, &["rooms", &room, "speaking"]).query(&given))
+      .await
+  }
+
   /// `GET /providers/{key}/contacts`: the contacts of the service's own account, or of the account `account_id`
   /// names.
   pub async fn account_contacts(
