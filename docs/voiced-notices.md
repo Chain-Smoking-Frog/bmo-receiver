@@ -386,17 +386,30 @@ An agent `alert_agents` names (`docs/boundary-api.md`, 「Configuration」) has 
 notification sounds. They are part of the note's own sound, so they are kept in the room and carried to its chat
 services with it. An agent it does not name is heard as without them, whatever its call marks.
 
-- **The agent marks what its words are.** `speak` takes `alerts`, each a `sound` and, in `before`, the opening words of
-  the sentence it is heard before; one with no such words is the sound the note opens with, `general` where none is
-  named. The sounds, the most urgent first, are `trouble`, `question`, `done` and `general`.
-- **The receiver settles which are heard, and where** (`src/chat/alerts.rs`), by `policy/alerts.toml`: a mark that names
-  no sentence's opening is let go and told in the journal, and so is `general` past the opening; a live talk has no
-  `general`; each sound is heard once, at most `most_sounds` in a note, the most urgent kept; and of two sounds closer
-  than `gap_ms` the more urgent is heard, the time between them judged at `chars_per_second`. Each note is settled
-  alone, whatever was said before it.
+- **The agent marks what its words are,** where its own instructions tell it to. `speak` takes `alerts`, each a `sound`
+  and, in `before`, the opening words of the sentence it is heard before; one with no such words is the sound the note
+  opens with, `general` where none is named. The sounds, the most urgent first, are `trouble`, `question`, `done` and
+  `general`.
+- **A sentence is found by how it opens** (`src/chat/alerts.rs`), in the words said. A dash in `before` matches whatever
+  signs took its place there. A sentence ends on its closing mark or on a tilde with a space after it, and with its
+  line. Where two sentences open on the same words the sound is heard before the first; a longer `before` names the
+  second.
+- **The receiver settles which are heard,** by `policy/alerts.toml`: each sound once, the most urgent first, each kept
+  that stands `gap_ms` away from every one kept before it, until there are `most_sounds`. The time between them is
+  judged at `chars_per_second`, an estimate, so a fast voice brings them closer. Where two more urgent sounds are heard
+  later in the note, or one too close to its opening, it opens on none. Each note is settled alone, whatever was said before it.
+- **A live talk has no sound before its first words,** whichever sound it is and however it was marked; those of later
+  sentences are heard. Every agent's words in a room count as said in a talk while one is held open there, and while
+  one answered by a session of its own waits for its web to come back (`docs/messages.md`, 「The live talk」).
+- **A mark let go is told in the journal alone:** one that names no sentence's opening, and `general` past the note's
+  opening. The note is out by then, and a caller told of it might say it again.
+- **A `speak` handed on carries no `alerts`,** to another supervisor or to a talk's session: who takes it up says it in
+  its own voice, by its own instructions.
 - **The voice engine joins them.** The speech's `alerts` name each sound and how many characters stand before it, in
   the words said. The engine takes each sound from the `[alerts]` table of the agent's voice, and says the words
-  without one it does not have (its `docs/boundary-api.md`, 「Briefings」).
+  without one it does not have (its `docs/boundary-api.md`, 「Briefings」). An engine that does not know `alerts` refuses the
+  speech, and the words go out written.
+- **The seconds a talk's line was heard for before it was cut** count the sounds heard in it.
 - **A speech a registered service says carries none,** and neither do a summary and a full reading.
 
 ## Operating notices per chat

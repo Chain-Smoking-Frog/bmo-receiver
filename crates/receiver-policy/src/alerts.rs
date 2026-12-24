@@ -7,9 +7,9 @@ use serde::Deserialize;
 pub struct Alerts {
   /// The most sounds one voice note is heard with.
   pub most_sounds: usize,
-  /// The least time between two sounds, in milliseconds.
+  /// The least time between two sounds, in milliseconds, as `chars_per_second` judges it.
   pub gap_ms: u64,
-  /// How many letters and digits a voice says in a second.
+  /// How many letters and digits a voice says in a second: an estimate, so a faster voice brings two sounds closer.
   pub chars_per_second: u64,
 }
 

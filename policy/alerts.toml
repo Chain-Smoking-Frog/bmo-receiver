@@ -7,5 +7,6 @@ most_sounds = 2
 gap_ms = 3000
 
 # How many letters and digits a voice says in a second, by which the time between two sounds is judged before the words
-# are spoken: a fast voice's pace, so a doubtful gap counts as too short.
+# are spoken. An estimate, one for every language: English may be said faster, and two sounds then stand closer than
+# gap_ms.
 chars_per_second = 8
