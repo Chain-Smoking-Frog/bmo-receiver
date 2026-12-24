@@ -123,12 +123,13 @@ fn apart(words: &str, sounds: Vec<Placed>) -> Vec<Placed> {
 }
 
 /// The sounds a note is heard with, placed in the `words` said aloud exactly as the voice engine is handed them;
-/// `live` where they are said in a live talk, which leaves `general` out.
+/// `live` where they are said in a live talk, whose first words wait for no sound.
 pub fn planned(words: &str, marks: &[AlertMark], live: bool) -> Plan {
   let (mut sounds, misplaced) = placed(words, marks);
   let mut heard = BTreeSet::new();
 
-  sounds.retain(|sound| !(live && sound.alert == Alert::General));
+  // First, so a sound left out takes no later one's place.
+  sounds.retain(|sound| !live || words[..sound.at].contains(char::is_alphanumeric));
   sounds.retain(|sound| heard.insert(sound.alert));
 
   let sounds = apart(words, most_urgent(sounds))

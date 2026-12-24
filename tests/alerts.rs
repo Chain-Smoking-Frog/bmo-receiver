@@ -26,9 +26,17 @@ fn before(sound: Alert, words: &str) -> AlertMark {
 
 // The sounds of a note outside a live talk, each with the words that follow it.
 fn heard<'a>(words: &'a str, marks: &[AlertMark]) -> Vec<(Alert, &'a str)> {
+  heard_in(words, marks, false)
+}
+
+fn heard_live<'a>(words: &'a str, marks: &[AlertMark]) -> Vec<(Alert, &'a str)> {
+  heard_in(words, marks, true)
+}
+
+fn heard_in<'a>(words: &'a str, marks: &[AlertMark], live: bool) -> Vec<(Alert, &'a str)> {
   let after = |at| words.char_indices().nth(at).map_or("", |(byte, _)| &words[byte..]);
 
-  planned(words, marks, false)
+  planned(words, marks, live)
     .sounds
     .iter()
     .map(|sound| (sound.alert, after(sound.at)))
@@ -130,15 +138,56 @@ fn a_sentence_is_found_where_it_opens_and_its_sound_stands_before_its_own_marks(
 }
 
 #[test]
-fn a_live_talk_leaves_general_out_and_keeps_the_others() {
+fn a_live_talk_has_no_sound_before_its_first_words_and_keeps_those_of_later_sentences() {
+  let words = format!("{NEWS} {ASKED}");
+  let later = [(Question, ASKED)];
+
+  assert_eq!(heard_live(&words, &[before(Question, ASKED)]), later);
+
+  for sound in [Trouble, Question, Done, General] {
+    assert_eq!(heard_live(NEWS, &[opens(sound)]), [], "{sound:?} opens the note");
+  }
+
+  for sound in [Trouble, Done] {
+    for first in [opens(sound), before(sound, NEWS)] {
+      assert_eq!(heard_live(&words, &[first, before(Question, ASKED)]), later);
+    }
+  }
+
+  let signs = format!("***\n{BROKEN} {ASKED}");
+
+  assert_eq!(
+    heard_live(&signs, &[before(Trouble, BROKEN), before(Question, ASKED)]),
+    later,
+    "a line of signs says nothing"
+  );
+}
+
+#[test]
+fn a_sound_a_live_talk_leaves_out_keeps_no_later_one_from_being_heard() {
   let words = format!("{NEWS} {BROKEN}");
 
   assert_eq!(
-    planned(&words, &[before(Trouble, BROKEN)], true).sounds,
-    [Sound {
-      alert: Trouble,
-      at: NEWS.len() + 1,
-    }],
+    heard_live(&words, &[opens(Trouble), before(Trouble, BROKEN)]),
+    [(Trouble, BROKEN)],
+    "the same sound"
+  );
+
+  let words = format!("{NEWS} {FIXED} {ASKED}");
+  let marks = [opens(Trouble), before(Done, FIXED), before(Question, ASKED)];
+
+  assert_eq!(
+    heard_live(&words, &marks),
+    [(Done, format!("{FIXED} {ASKED}").as_str()), (Question, ASKED)],
+    "as many as a note is heard with"
+  );
+
+  let words = format!("All broken. {FIXED}");
+
+  assert_eq!(
+    heard_live(&words, &[opens(Trouble), before(Done, FIXED)]),
+    [(Done, FIXED)],
+    "less than three seconds after it"
   );
 }
 
