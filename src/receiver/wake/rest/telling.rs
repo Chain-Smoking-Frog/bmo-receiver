@@ -66,7 +66,10 @@ pub async fn pass(receiver: &Receiver, now: i64) -> Result<(), NotReceived> {
 
   match published {
     Some(limit) if standing.kind == Some(RestKind::Limit) => {
-      begun(receiver, now, &FixedLine::RestBegins { until: limit.until }, records).await
+      // The published end is that of the last login that closed, the agency's answer the earliest reopening.
+      let until = standing.until.filter(|until| until * 1_000 > now).or(limit.until);
+
+      begun(receiver, now, &FixedLine::RestBegins { until }, records).await
     }
     _ => Ok(()),
   }

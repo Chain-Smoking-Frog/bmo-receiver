@@ -119,8 +119,9 @@ agent that answers the room says the line.
      told nothing; nor are the infrastructure room, a room not listened to, an archived room and a read-only one.
   2. **What counts as a limit.** The agency answers `GET /rest` with `limit` for a refused login too, and
      publishes a `rest.changed` of the kind `limit` only for a usage limit, so the line is said while both
-     stand: the deployment resting for `limit`, and a published limit whose `until` has not passed. Before an
-     agent says it, its own road is read as closed.
+     stand: the deployment resting for `limit`, and a published limit whose `until` has not passed. The end
+     it names is the one `GET /rest` answers, the earliest reopening, or the published one where that has passed or
+     is not known. Before an agent says it, its own road is read as closed.
   3. **Once for one limit.** What was told is kept by room and agent before it is sent (`docs/store.md`, 「The
      settings」), so neither a restart nor a send that may have arrived says it twice. What a send came to is told
      apart as `docs/receiver.md`, 「Sending again」, does. One that certainly did not go is made again after a wait

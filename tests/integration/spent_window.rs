@@ -588,6 +588,34 @@ async fn an_agent_that_answers_the_room_no_more_says_nothing_there() {
   assert_eq!(spent.unanswered().await.len(), 1, "{:?}", spent.unanswered().await);
 }
 
+// The event carries the end of the last login that closed, and the agency's answer the earliest reopening: the line
+// names the answer's, and the event's where the answer's has passed or is not known.
+#[tokio::test]
+async fn the_limits_line_names_the_end_the_agency_answers() {
+  const SOONER: i64 = UNTIL - 3_600;
+
+  for (answered, named) in [(Some(SOONER), SOONER), (Some(NOW / 1_000 - 1), UNTIL), (None, UNTIL)] {
+    let spent = Spent::new().await;
+
+    spent.spends().await;
+    spent.standing.agency.at_rest(Rest {
+      resting: true,
+      until: answered,
+      kind: Some(RestKind::Limit),
+    });
+    spent.pass(NOW).await;
+
+    assert_eq!(
+      spent
+        .scratch
+        .texts(r#"SELECT "line"::json->'fields'->>'until' FROM "messages" WHERE "kind" = 'fixed-line'"#)
+        .await,
+      [named.to_string()],
+      "the agency answers {answered:?}"
+    );
+  }
+}
+
 // The agency answers `limit` for a refused login too and publishes only a limit: with none published, or only one
 // that ended, nobody is told of one.
 #[tokio::test]
