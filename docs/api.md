@@ -688,12 +688,13 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 - **An instruction** is queued for the agent's session in the room, and a `kind` replaces the pending instruction
   of the same kind there. **A job's status notice** — an order under the sort `job` — goes to the supervisor
-  its `agentName` names, the one that ordered the item: in the room it names where that supervisor answers it;
+  its `agentName` names, the one that ordered the item, a name the agency registers no supervisor under read as
+  the default answerer's: in the room it names where that supervisor answers it;
   else in a room the supervisor answers, its owner's private room first, which wakes it there, turned off in
   the item's room or not; else, where it answers no room, to its owner account's private room in that room's voice. It
   never goes to another supervisor because the one named does not answer the room. One that names no
-  `agentName` goes to the room's voice where the room names an answerer, and nowhere otherwise, since it belongs to
-  no account; where no room stands for it, it is refused `private-room-missing`. Every
+  `agentName` goes to the room's voice where the room names an answerer, else to the private room of the default
+  answerer's owner account; where no room stands for it, it is refused `private-room-missing`. Every
   other instruction keeps the room it names, and its voice is the room's answerer or the default answerer. One marked
   `agentOnly` is a record the agent reads and no room hears: a round carrying only such rows sends no room
   message (`docs/bmo-window.md`, 「Quiet instruction」). A `said.fact` is handed as its string, or as its compact JSON

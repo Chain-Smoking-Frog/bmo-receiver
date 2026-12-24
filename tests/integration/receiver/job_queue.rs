@@ -802,3 +802,27 @@ async fn a_job_status_follows_the_supervisor_that_ordered_its_item_and_never_ano
     "the room's voice never takes a notice its orderer is named on"
   );
 }
+
+#[tokio::test]
+async fn a_job_status_naming_no_registered_supervisor_goes_to_the_default_one_and_no_other() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  registered(&scratch, 7).await;
+  answering(&front, &scratch, OWNER, &[AGENT], &[]).await;
+  answering(&front, &scratch, 7, &["agent-b"], &[]).await;
+
+  let (status, queued) = post(
+    &front,
+    "/instructions",
+    json!({ "agentName": "no-such-agent", "room": 7, "said": { "order": "an item ended." }, "sort": "job" }),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::CREATED, "{queued}");
+  assert_eq!(queued_at(&scratch, &queued).await, [format!("{AGENT}|{OWNER}")]);
+  assert_eq!(
+    rows(&scratch, r#"SELECT COUNT(*) FROM "instructions" WHERE "agent" = 'agent-b'"#, vec![]).await,
+    0
+  );
+}
