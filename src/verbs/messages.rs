@@ -247,6 +247,8 @@ pub async fn photo(
   let road = sends.road(chat_id, "album").await?;
   let (items, unlabelled) = picture_items(reach, data_root, chat_id, &pictures, &stores, asking).await?;
 
+  sends.cleared().await?;
+
   let sent = sends
     .send(
       &road,
@@ -425,6 +427,8 @@ pub async fn file(
   if held.is_empty() {
     return Err(VerbError::Refused("a file to send and the room to send it to".to_owned()));
   }
+
+  sends.cleared().await?;
 
   let mut lines: Vec<String> = vec![];
 

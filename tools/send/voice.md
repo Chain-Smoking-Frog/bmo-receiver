@@ -37,6 +37,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 
 | Refusal | What to do |
 |---|---|
+| `nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. |
 | `what goes out here is written in <language> ...` | Write the sentence it names again in that language. A translation that was asked for or a quoted original goes in `asIs`; code and commands go in backticks. |
 | `what is said aloud here is in <language>: give in `transcript` ...` | Give what the sound says in `transcript`, or say the words with `bmo/speak`. |
 | `what is said aloud here is in <language>, and this is not ...` | Say it in that language with `bmo/speak`. A translation that was asked for or a quoted original goes in `asIs`. |

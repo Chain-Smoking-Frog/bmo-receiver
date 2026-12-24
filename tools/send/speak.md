@@ -65,6 +65,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 
 | Refusal | What to do |
 |---|---|
+| `nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `... was reset after this round began ...` | End the round. Make no other call. |
 | `the spoken words hold ...`, `the spoken words do not say the written ...`, `the spoken words leave out the written word ...` | The engine's check refused your `spoken`; the sentence names the first word that failed. Write that word as `converted` gave it or in the language's own letters, and call again. |

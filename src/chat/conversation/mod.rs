@@ -742,6 +742,8 @@ impl Conversations {
       state.active.remove(&chat_id)
     };
 
+    self.0.pushed.notify_waiters();
+
     if let Some(timer) = conv.and_then(|mut conv| conv.timer.take()) {
       timer.abort();
     }

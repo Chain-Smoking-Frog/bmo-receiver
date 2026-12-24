@@ -428,6 +428,15 @@ that room's supervisor, whose round there takes them up, or lets them go.
   room's answer reaches the agent as the room's words. Only another supervisor's room is handed, as below.
 - **Nor is a quiet round.** A round no room's words opened that holds only agent-only rows refuses a send its agent
   asks into that room, `quiet` (`docs/bmo-window.md`, 「Quiet instruction」).
+- **Nor is one past words its round has not read.** A `say`, `speak`, `voice`, `photo` or `file` the round puts
+  straight into a room is judged once, right before it goes: where a person said words there that the round's
+  program has not read, nothing goes and nothing is recorded, and the call is refused `new-words` with their lines.
+  Unread are the words the receiver still holds or a push is carrying, which are waited for up to `settle_ms`,
+  words pushed in that stand queued in the program, as the agency names them, and a live talk's line for `fresh_ms`
+  after it went in. Other rooms' words, agents' lines, a live talk's sounds and quiet instructions do not count. A
+  room's sends are held at most `limit` times in a row for new words; words already told hold another call only
+  while they stand unread and for `again_ms`. An agency that does not answer in `ask_ms` names none
+  (`chat-round.toml`, `[unread]`).
 - **Every other send is handed over, and nothing reaches the room on that call.** A command at a shell, a job's
   run, a worker, a runner, a unit's own process, a script or a round's tool call that failed over to the shell asks
   the same route, and the receiver queues a quiet instruction marked as words handed to the supervisor and
