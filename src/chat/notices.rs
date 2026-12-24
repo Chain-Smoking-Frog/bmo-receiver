@@ -20,6 +20,17 @@ pub struct Voiced {
 /// its row.
 pub async fn queue_notice(receiver: &Receiver, chat_id: i64, notice: &Voiced) -> Result<i64, NotReceived> {
   let voice = voice_of(receiver, chat_id, crate::listings::Asked::Notice).await?;
+
+  queue_notice_as(receiver, &voice, chat_id, notice).await
+}
+
+/// The notice queued for the session of the agent given, as `queue_notice` queues it for the room's voice.
+pub async fn queue_notice_as(
+  receiver: &Receiver,
+  agent: &str,
+  chat_id: i64,
+  notice: &Voiced,
+) -> Result<i64, NotReceived> {
   let queued = Queued {
     kind: notice.kind.as_deref(),
     events: notice.events.clone(),
@@ -29,5 +40,5 @@ pub async fn queue_notice(receiver: &Receiver, chat_id: i64, notice: &Voiced) ->
     ..Queued::default()
   };
 
-  Ok(queue(receiver.db(), voice.as_ref(), chat_id, notice.fact.trim(), &queued).await?)
+  Ok(queue(receiver.db(), agent, chat_id, notice.fact.trim(), &queued).await?)
 }

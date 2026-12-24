@@ -46,6 +46,18 @@ pub async fn forget(db: &impl ConnectionTrait, key: &str) -> Result<(), Fault> {
   Ok(())
 }
 
+/// The key's row gone where it still holds the value given, so one written since it was read stays.
+pub async fn forget_as(db: &impl ConnectionTrait, key: &str, value: &str) -> Result<(), Fault> {
+  run(
+    db,
+    r#"DELETE FROM "settings" WHERE "key" = $1 AND "value" = $2"#,
+    vec![key.into(), value.into()],
+  )
+  .await?;
+
+  Ok(())
+}
+
 /// The value a key held, taken so nothing reads it twice; none where no row held it.
 pub async fn take(db: &impl ConnectionTrait, key: &str) -> Result<Option<String>, Fault> {
   let row =

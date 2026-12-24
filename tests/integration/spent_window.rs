@@ -1,10 +1,13 @@
-//! A spent usage window told in every room the agent answers (docs/voiced-notices.md, 「Rest and a run's fall」):
-//! the line goes into the administrator's private room and into every other room the rest silences, once for the
-//! window spent, with no session opened, no send started and no row queued, and into no room the rest's lines are
-//! kept from. The window opening again is told in the rooms that heard it and still hear such lines, the
-//! administrator's private room hearing it in the agent's voice instead.
+//! A usage limit told in the rooms (docs/voiced-notices.md, 「Rest and a run's fall」): in the administrator's private
+//! room, and in each room where it kept an agent from answering a person, by that agent. A refused login is told
+//! nowhere as a limit. A line is said once however often the limit lifts and falls again, a send that may have
+//! arrived is not made again, one that surely did not is made again after a wait, and nothing else the service does
+//! waits for a send. The lifting is told where the limit was, in the administrator's private room in the agent's
+//! own voice.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use bmo_chat_client::{ChatModeStanding, ChatVoice};
 use bmo_receiver::chat::around::Around;
@@ -12,16 +15,19 @@ use bmo_receiver::chat::reply::{Voiceless, say_line_as};
 use bmo_receiver::chat::restart::{lift_rest_if_due, resume_backlog_since};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::hearing::Hearer;
 use bmo_receiver::receiver::listening::{Standing as Held, listens};
 use bmo_receiver::receiver::speech::NotSaid;
 use bmo_receiver::receiver::wake::Waking;
-use bmo_receiver::receiver::wake::rest::{held_since, tell_spent_rooms};
-use bmo_receiver::receiver::{Context, Deployment, Inbound, Receiver, Room, rows};
+use bmo_receiver::receiver::wake::rest::{RESTING, Rests, held_since, note_held, pass};
+use bmo_receiver::receiver::{Context, Deployment, Inbound, Room, rows};
 use bmo_receiver::roads::archived::{self, archived};
 use bmo_receiver::roads::avatar;
 use bmo_receiver::roads::providers::read_only;
 use receiver_codes::FixedLine;
-use receiver_ports::agency::{Agent, Rest, RestKind};
+use receiver_policy::rest::REST;
+use receiver_ports::agency::{Agent, Event, Rest, RestKind};
+use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{timings, until};
@@ -37,7 +43,7 @@ const OTHERS_ACCOUNT: i64 = 96;
 /// The administrator's private room, where every notice that concerns the deployment as a whole stands.
 const ADMINISTRATOR: i64 = OWNER;
 
-/// A room the agent answers, on the chat road: it hears the line.
+/// A group room, on the chat road.
 const GROUP: i64 = -182;
 
 /// A room added and denied, kept for its record alone, where no agent is woken: it hears nothing.
@@ -62,6 +68,13 @@ const ROOMS: [i64; 6] = [GROUP, RECORD_ONLY, UNLISTENED, ARCHIVED, READ_ONLY, IN
 
 /// The moment the spent window resets, as the agency answers it.
 const UNTIL: i64 = 4_102_444_800;
+
+/// The moment the first pass of a test runs at, in epoch milliseconds, and a minute of its clock.
+const NOW: i64 = 1_800_000_000_000;
+const MINUTE: i64 = 60_000;
+
+/// Longer than anything that waits for no send takes; only a test that fails waits it out.
+const PATIENCE: Duration = Duration::from_secs(20);
 
 // The one chat road the rooms stand on: it holds every room of the test, the owner's private room among them by
 // his own, and reads the read-only room in the owner's own account alone, which is what makes that room read-only
@@ -122,7 +135,7 @@ fn said(chat_id: i64, message_id: i64, text: &str) -> Inbound {
 
 // The record of a room an agent was kept from answering a person in.
 fn held(chat_id: i64, agent: &str) -> String {
-  format!(r#"{chat_id}:{agent}={{"stage":"held"}}"#)
+  format!(r#"{chat_id}:{agent}={{"stage":"held","tries":0}}"#)
 }
 
 /// The receiver over the stand-in units, every room of the test on the chat road, the agency resting for a usage
@@ -248,13 +261,57 @@ impl Spent {
       .await
   }
 
-  // The rest's pass, as its loop runs it on the rest policy's clock.
-  async fn pass(&self) {
-    self.pass_for(&self.standing.receiver).await;
+  // One pass of the telling at the moment given.
+  async fn pass(&self, now: i64) {
+    pass(&self.standing.receiver, now).await.unwrap();
   }
 
-  async fn pass_for(&self, receiver: &Receiver) {
-    lift_rest_if_due(receiver).await.unwrap();
+  // The agency's word of a rest, heard as its stream hands it: it returns once the next word could be handed.
+  async fn hears_of(&self, kind: &str, until: i64) {
+    let event = Event {
+      kind: RESTING.to_owned(),
+      data: json!({ "account": "account-a", "kind": kind, "until": until, "notice": "resting" }),
+      ..Event::default()
+    };
+
+    tokio::time::timeout(PATIENCE, Rests::new(self.standing.receiver.clone()).hear(&event))
+      .await
+      .expect("the next event waits for no send");
+  }
+
+  // The deployment resting for a usage limit, which the agency publishes.
+  async fn spends(&self) {
+    self.rests();
+    self.hears_of("limit", UNTIL).await;
+  }
+
+  // The deployment resting for what the agency answers as a limit, which it does for a refused login too.
+  fn rests(&self) {
+    self.standing.agency.at_rest(Rest {
+      resting: true,
+      until: Some(UNTIL),
+      kind: Some(RestKind::Limit),
+    });
+    self.standing.agency.answering_on_their_roads(vec![]);
+  }
+
+  // A pass run beside the test, for the ones a send holds.
+  fn passing(&self, now: i64) -> tokio::task::JoinHandle<()> {
+    let receiver = self.standing.receiver.clone();
+
+    tokio::spawn(async move { pass(&receiver, now).await.unwrap() })
+  }
+
+  // Every notice waiting for an agent's session, as `room|agent|kind`.
+  async fn notices(&self) -> Vec<String> {
+    self
+      .scratch
+      .texts(r#"SELECT "chat_id" || '|' || "agent" || '|' || "kind" FROM "instructions" ORDER BY "id""#)
+      .await
+  }
+
+  fn sends_offered(&self) -> usize {
+    self.chat.sends_offered.load(Ordering::SeqCst)
   }
 
   // The agency answering again, as the window opens.
@@ -264,6 +321,7 @@ impl Spent {
       until: None,
       kind: None,
     });
+    self.standing.agency.answering_on_their_roads(vec![AGENT.to_owned(), OTHER.to_owned()]);
   }
 
   // The receiver a restart stands up again over the same store, its only memory of what was told.
@@ -283,13 +341,13 @@ impl Spent {
     standing
   }
 
-  // Every fixed line the record holds, as `room|code|text`, in the order they were said.
+  // Every fixed line the record holds, as `room|agent|code`, room by room in the order they were said.
   async fn lines(&self) -> Vec<String> {
     self
       .scratch
       .texts(
-        r#"SELECT "chat_id" || '|' || ("line"::json->>'code') || '|' || "text" FROM "messages"
-           WHERE "kind" = 'fixed-line' ORDER BY "rowid""#,
+        r#"SELECT "chat_id" || '|' || "agent_name" || '|' || ("line"::json->>'code') FROM "messages"
+           WHERE "kind" = 'fixed-line' ORDER BY "chat_id", "rowid""#,
       )
       .await
   }
@@ -338,149 +396,483 @@ impl Spent {
   }
 }
 
-// The line goes into the administrator's private room and into every other room the rest silences, from the code
-// and the language pack's words, and nowhere else; and the whole road asks no model: no session is opened, no send
-// is started, no row is queued and nobody is woken.
+// A line of the administrator's private room and one of the group, as `lines` answers them.
+fn in_private(agent: &str, code: &str) -> String {
+  format!("{ADMINISTRATOR}|{agent}|{code}")
+}
+
+fn in_group(agent: &str, code: &str) -> String {
+  format!("{GROUP}|{agent}|{code}")
+}
+
+// The limit is told in the administrator's private room whether or not anyone spoke there, and in no room where
+// nobody spoke, by asking no model.
 #[tokio::test]
-async fn a_spent_window_is_told_in_every_room_the_agent_answers_with_no_model_asked() {
+async fn a_limit_is_told_the_administrator_and_no_room_nobody_spoke_in() {
   let spent = Spent::new().await;
 
-  spent.pass().await;
+  spent.spends().await;
+  spent.pass(NOW).await;
 
-  assert_eq!(
-    spent.lines().await,
-    [
-      format!("{ADMINISTRATOR}|rest-begins|rest-begins in en"),
-      format!("{GROUP}|rest-begins|rest-begins in en"),
-    ],
-    "the administrator's private room and the room the agent answers, and none of the room kept for its record \
-     alone, the room the receiver does not listen to, the archived room, the read-only room and the \
-     infrastructure room"
-  );
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+  spent.no_model_asked().await;
+}
+
+// A person's words in a room no agent answers leave nobody waiting, so that room is told nothing.
+#[tokio::test]
+async fn a_room_no_agent_answers_is_told_nothing_whoever_speaks_there() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  rows::allow_chat(spent.scratch.db(), UNLISTENED).await.unwrap();
+  spent.spends().await;
+  spent.hears(said(UNLISTENED, 2, "agent-a, are you there")).await;
+  spent.pass(NOW).await;
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+}
+
+// A room that left a person unanswered and may hear no such line by the time it is told: kept for its record
+// alone, archived, read-only, or the infrastructure room.
+#[tokio::test]
+async fn a_room_the_rests_lines_are_kept_from_is_told_nothing() {
+  let spent = Spent::new().await;
+
+  for chat_id in [RECORD_ONLY, UNLISTENED, ARCHIVED, READ_ONLY, INFRASTRUCTURE] {
+    note_held(&spent.standing.receiver, AGENT, chat_id, &[said(chat_id, 2, "are you there")]).await;
+  }
+
+  assert_eq!(spent.unanswered().await.len(), 5);
+  spent.spends().await;
+  spent.pass(NOW).await;
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
   spent.each_untold_room_for_its_own_reason().await;
-  spent.no_model_asked().await;
 }
 
-// The line is said once for one spent window: the pass coming round again, and a restart whose only memory is
-// the store, tell no room a second time, and a room switched off is told nothing at all.
+// Of two agents in a room, the one a person called and the rest kept from answering says so, in its own name.
 #[tokio::test]
-async fn one_spent_window_is_told_once_however_often_the_pass_runs_or_the_service_restarts() {
-  let spent = Spent::new().await;
+async fn the_agent_kept_from_answering_says_so_and_not_the_other() {
+  let mut spent = Spent::new().await;
 
-  rows::set_notice(spent.scratch.db(), GROUP, "rest", false).await.unwrap();
-  spent.pass().await;
+  spent.waking().await;
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  spent.pass(NOW).await;
 
-  assert_eq!(spent.lines().await, [format!("{ADMINISTRATOR}|rest-begins|rest-begins in en")]);
-
-  spent.pass().await;
-
-  let restarted = spent.restarted();
-
-  spent.pass_for(&restarted.receiver).await;
-
-  assert_eq!(
-    spent.lines().await,
-    [format!("{ADMINISTRATOR}|rest-begins|rest-begins in en")],
-    "the administrator's room was told once, and the room switched off not at all"
-  );
-  // The room switched off is marked nothing, so throwing the switch on has the next pass tell it, once.
-  rows::set_notice(spent.scratch.db(), GROUP, "rest", true).await.unwrap();
-  spent.pass().await;
-  spent.pass().await;
-
-  assert_eq!(
-    spent.lines().await,
-    [
-      format!("{ADMINISTRATOR}|rest-begins|rest-begins in en"),
-      format!("{GROUP}|rest-begins|rest-begins in en"),
-    ]
-  );
-  spent.no_model_asked().await;
+  assert_eq!(spent.lines().await, [in_group(OTHER, "rest-begins"), in_private(AGENT, "rest-begins")]);
 }
 
-// The window opening again is told in the rooms that heard it spent and in no other: the fixed line in each of
-// them, and in the administrator's private room the agent's own voice, the one round the lifting costs. A second pass
-// tells nobody again.
+// The agent a person called answers on a road the rest does not close, so the room is told nothing of the one it
+// does.
 #[tokio::test]
-async fn the_window_opening_again_is_told_where_it_was_spent_and_voiced_in_the_administrators_room() {
+async fn a_room_whose_called_agent_answers_is_told_nothing() {
+  let mut spent = Spent::new().await;
+  let runner = spent.waking().await;
+
+  spent.spends().await;
+  spent.standing.agency.answering_on_their_roads(vec![OTHER.to_owned()]);
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  until("the round's end", || runner.idle() && !spent.session.prompts().is_empty()).await;
+  spent.pass(NOW).await;
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+}
+
+// A person's own agent, called by name into a room that does not name it, says that it cannot answer there.
+#[tokio::test]
+async fn an_agent_called_into_a_room_that_does_not_name_it_says_so() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.standing.web.linking(OTHERS_ACCOUNT, OTHERS_ACCOUNT.to_string());
+  spent
+    .scratch
+    .run(r#"DELETE FROM "room_supervisors" WHERE "supervisor" = $1"#, vec![OTHER.into()])
+    .await;
+  spent.spends().await;
+  spent
+    .hears(Inbound {
+      sender_id: Some(OTHERS_ACCOUNT),
+      ..said(GROUP, 1, "agent-b, are you there")
+    })
+    .await;
+  spent.pass(NOW).await;
+
+  assert!(
+    spent.lines().await.contains(&in_group(OTHER, "rest-begins")),
+    "{:?}",
+    spent.lines().await
+  );
+}
+
+// An agent taken out of the room before it was told speaks there no more, and its record goes.
+#[tokio::test]
+async fn an_agent_that_answers_the_room_no_more_says_nothing_there() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  spent
+    .scratch
+    .run(r#"DELETE FROM "room_supervisors" WHERE "supervisor" = $1"#, vec![OTHER.into()])
+    .await;
+  spent.pass(NOW).await;
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+  assert_eq!(spent.unanswered().await.len(), 1, "{:?}", spent.unanswered().await);
+}
+
+// The agency answers `limit` for a refused login too and publishes only a limit: with none published, or only one
+// that ended, nobody is told of one.
+#[tokio::test]
+async fn a_rest_no_standing_limit_was_published_for_is_told_nowhere() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.rests();
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  spent.pass(NOW).await;
+  spent.hears_of("limit", 1_000_000_000).await;
+  spent.pass(NOW + MINUTE).await;
+
+  assert_eq!(spent.lines().await, Vec::<String>::new());
+}
+
+// The administrators unread, no room is told, and all are once they are read.
+#[tokio::test]
+async fn the_limit_waits_while_the_administrators_cannot_be_read() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  *spent.standing.web.down.lock().unwrap() = true;
+
+  assert!(pass(&spent.standing.receiver, NOW).await.is_err());
+  assert_eq!(spent.sends_offered(), 0);
+
+  *spent.standing.web.down.lock().unwrap() = false;
+  spent.pass(NOW + MINUTE).await;
+
+  assert_eq!(spent.lines().await.len(), 2, "{:?}", spent.lines().await);
+}
+
+// A send that broke after the service may have read it is not made again.
+#[tokio::test]
+async fn a_line_that_may_have_arrived_is_said_once() {
   let spent = Spent::new().await;
 
-  spent.pass().await;
-  spent.opens();
-  spent.pass().await;
+  spent.chat.cutting_sends(1);
+  spent.spends().await;
 
-  assert_eq!(
-    spent.lines().await,
-    [
-      format!("{ADMINISTRATOR}|rest-begins|rest-begins in en"),
-      format!("{GROUP}|rest-begins|rest-begins in en"),
-      format!("{GROUP}|rest-ends|rest-ends in en"),
-    ],
-    "the room that heard the limit hears its lifting, and the administrator's room hears no fixed line"
-  );
+  for minutes in 0..30 {
+    spent.pass(NOW + minutes * MINUTE).await;
+  }
+
+  assert_eq!(spent.sends_offered(), 1);
+}
+
+// A send that surely did not arrive is made again after a minute, then after two, and no sooner.
+#[tokio::test]
+async fn a_line_that_did_not_arrive_is_said_again_after_a_wait_that_doubles() {
+  let spent = Spent::new().await;
+
+  spent.chat.failing_sends(2);
+  spent.spends().await;
+
+  for (at, offered) in [
+    (0, 1),
+    (MINUTE - 1, 1),
+    (MINUTE, 2),
+    (3 * MINUTE - 1, 2),
+    (3 * MINUTE, 3),
+    (60 * MINUTE, 3),
+  ] {
+    spent.pass(NOW + at).await;
+    assert_eq!(spent.sends_offered(), offered, "after {at} ms");
+  }
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+}
+
+#[tokio::test]
+async fn a_line_that_never_arrives_is_given_up() {
+  let spent = Spent::new().await;
+
+  spent.chat.failing_sends(usize::MAX);
+  spent.spends().await;
+
+  for hours in 0..20 {
+    spent.pass(NOW + hours * 60 * MINUTE).await;
+  }
+
+  assert_eq!(spent.sends_offered(), REST.say_tries as usize);
+}
+
+// One room's send held on its road keeps the line from no other room.
+#[tokio::test]
+async fn a_room_whose_send_is_held_keeps_the_line_from_no_other() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+
+  let release = spent.chat.hold_next_send();
+  let passing = spent.passing(NOW);
+
+  until("the other room's line", || spent.chat.holding_a_send() && spent.chat.sent().len() == 1).await;
+  release.notify_one();
+  passing.await.unwrap();
+
+  assert_eq!(spent.lines().await.len(), 2);
+}
+
+// While a room's send is held, the agency's next events are heard and the words the rest held are taken up.
+#[tokio::test]
+async fn a_held_send_keeps_neither_an_event_nor_the_held_words_waiting() {
+  let spent = Spent::new().await;
+  let release = spent.chat.hold_next_send();
+
+  spent.hears_of("outage", UNTIL).await;
+  until("the outage's send on its road", || spent.chat.holding_a_send()).await;
+  spent.spends().await;
   assert_eq!(
     spent
       .scratch
-      .texts(r#"SELECT "chat_id" || '|' || "kind" FROM "instructions" ORDER BY "id""#)
+      .texts(r#"SELECT "value"::json->>'until' FROM "settings" WHERE "key" = 'rest_limit'"#)
       .await,
-    [format!("{ADMINISTRATOR}|rest-lifted")],
-    "the administrator's room owes one voiced notice, and no other room owes any"
+    [UNTIL.to_string()]
   );
+  release.notify_one();
+  until("the outage's line", || spent.chat.sent().len() == 1).await;
 
-  spent.pass().await;
+  note_held(&spent.standing.receiver, AGENT, GROUP, &[said(GROUP, 1, "are you there")]).await;
 
-  assert_eq!(spent.lines().await.len(), 3, "nothing is told again once the marks are gone");
+  let release = spent.chat.hold_next_send();
+  let passing = spent.passing(NOW);
+
+  until("the limit's send on its road", || spent.chat.holding_a_send()).await;
+  spent.opens();
+
+  // Any send of its own would be held as well.
+  let own = spent.chat.hold_next_send();
+  let since = tokio::time::timeout(PATIENCE, lift_rest_if_due(&spent.standing.receiver))
+    .await
+    .expect("the held words wait for no send")
+    .unwrap();
+
+  assert!(since.is_some());
+  release.notify_one();
+  own.notify_one();
+  passing.await.unwrap();
+}
+
+// Neither the pass coming round again nor a restart, whose only memory is the store, says a line again.
+#[tokio::test]
+async fn a_restart_says_no_line_again() {
+  let spent = Spent::new().await;
+
+  spent.spends().await;
+  spent.pass(NOW).await;
+  spent.pass(NOW + MINUTE).await;
+
+  let restarted = spent.restarted();
+
+  pass(&restarted.receiver, NOW + 2 * MINUTE).await.unwrap();
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+}
+
+// A room with the rest's switch off hears nothing, and hears the line once the switch is on while the limit stands.
+#[tokio::test]
+async fn a_room_switched_off_is_told_once_it_is_switched_on() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  rows::set_notice(spent.scratch.db(), GROUP, "rest", false).await.unwrap();
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  spent.pass(NOW).await;
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+
+  rows::set_notice(spent.scratch.db(), GROUP, "rest", true).await.unwrap();
+  spent.pass(NOW + MINUTE).await;
+  spent.pass(NOW + 2 * MINUTE).await;
+
+  assert_eq!(spent.lines().await, [in_group(OTHER, "rest-begins"), in_private(AGENT, "rest-begins")]);
+}
+
+// A limit that lifts and falls three times within ten minutes is one limit to the rooms, told as it began and,
+// once the deployment has answered for ten minutes, as it lifted: in the group in the fixed line, in the
+// administrator's private room in the agent's own voice.
+#[tokio::test]
+async fn a_limit_that_lifts_and_falls_again_is_told_once_and_its_lifting_once() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  spent.pass(NOW).await;
+
+  for minutes in [1, 4, 7] {
+    spent.opens();
+    spent.pass(NOW + minutes * MINUTE).await;
+    spent.pass(NOW + (minutes + 2) * MINUTE).await;
+    spent.spends().await;
+    spent.pass(NOW + (minutes + 2) * MINUTE + 1).await;
+  }
+
+  let begun = [in_group(OTHER, "rest-begins"), in_private(AGENT, "rest-begins")];
+
+  assert_eq!(spent.lines().await, begun);
+
+  spent.opens();
+  spent.pass(NOW + 20 * MINUTE).await;
+  spent.pass(NOW + 30 * MINUTE - 1).await;
+  assert_eq!(spent.lines().await, begun);
+  assert!(spent.notices().await.is_empty());
+
+  for minutes in [30, 31, 60] {
+    spent.pass(NOW + minutes * MINUTE).await;
+  }
+
+  let [group, private] = begun;
+
+  assert_eq!(spent.lines().await, [group, in_group(OTHER, "rest-ends"), private]);
+  assert_eq!(spent.notices().await, [format!("{ADMINISTRATOR}|{AGENT}|rest-lifted:{AGENT}")]);
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
+// A room whose words waited and was told nothing of the limit is told nothing of its lifting.
+#[tokio::test]
+async fn a_room_told_of_no_limit_is_told_of_no_lifting() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.rests();
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  spent.opens();
+  spent.pass(NOW).await;
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+  spent.pass(NOW + 10 * MINUTE).await;
+
+  assert_eq!(spent.lines().await, Vec::<String>::new());
+}
+
+// The administrators unread as the limit lifts, their room still hears of it.
+#[tokio::test]
+async fn the_lifting_reaches_the_administrator_while_the_administrators_cannot_be_read() {
+  let spent = Spent::new().await;
+
+  spent.spends().await;
+  spent.pass(NOW).await;
+  spent.opens();
+  spent.standing.web.going_down();
+  spent.pass(NOW + MINUTE).await;
+  spent.pass(NOW + 11 * MINUTE).await;
+
+  assert_eq!(spent.notices().await, [format!("{ADMINISTRATOR}|{AGENT}|rest-lifted:{AGENT}")]);
+}
+
+// The lifting waits for the agent that is to tell it while its own road is still closed.
+#[tokio::test]
+async fn an_agent_whose_road_is_still_closed_tells_the_lifting_once_it_opens() {
+  let spent = Spent::new().await;
+
+  spent.spends().await;
+  spent.pass(NOW).await;
+  spent.opens();
+  spent.standing.agency.answering_on_their_roads(vec![]);
+  spent.pass(NOW + MINUTE).await;
+  spent.pass(NOW + 11 * MINUTE).await;
+  assert!(spent.notices().await.is_empty());
+
+  spent.standing.agency.answering_on_their_roads(vec![AGENT.to_owned()]);
+  spent.pass(NOW + 12 * MINUTE).await;
+
+  assert_eq!(spent.notices().await.len(), 1);
+}
+
+// The group told of the limit, and the deployment answering again for ten minutes at the moment answered.
+async fn lifting_in_the_group() -> (Spent, i64) {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  spent.pass(NOW).await;
+  spent.opens();
+  spent.pass(NOW + MINUTE).await;
+
+  (spent, NOW + 11 * MINUTE)
+}
+
+// A lifting that surely did not arrive is said again after a wait, and one that may have is not.
+#[tokio::test]
+async fn a_lifting_that_did_not_arrive_is_said_again_after_a_wait() {
+  let (spent, lifted) = lifting_in_the_group().await;
+  let begun = spent.sends_offered();
+
+  spent.chat.failing_sends(1);
+
+  for (at, offered) in [(0, 1), (MINUTE - 1, 1), (MINUTE, 2), (60 * MINUTE, 2)] {
+    spent.pass(lifted + at).await;
+    assert_eq!(spent.sends_offered() - begun, offered, "after {at} ms");
+  }
+
+  assert!(spent.lines().await.contains(&in_group(OTHER, "rest-ends")));
+}
+
+#[tokio::test]
+async fn a_lifting_that_may_have_arrived_is_said_once() {
+  let (spent, lifted) = lifting_in_the_group().await;
+  let begun = spent.sends_offered();
+
+  spent.chat.cutting_sends(1);
+  spent.pass(lifted).await;
+  spent.pass(lifted + 60 * MINUTE).await;
+
+  assert_eq!(spent.sends_offered() - begun, 1);
+}
+
+// The limit falling again before the lifting arrived leaves the room as it was told, so nothing is said of either
+// until the lifting that stays.
+#[tokio::test]
+async fn a_limit_that_falls_before_its_lifting_arrived_is_not_told_again() {
+  let (spent, lifted) = lifting_in_the_group().await;
+
+  spent.chat.failing_sends(1);
+  spent.pass(lifted).await;
+  spent.spends().await;
+  spent.pass(lifted + MINUTE).await;
+
   assert_eq!(
-    spent.scratch.count(r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await,
-    1,
-    "and no second notice is queued"
+    spent
+      .lines()
+      .await
+      .iter()
+      .filter(|line| line.starts_with(&GROUP.to_string()))
+      .collect::<Vec<_>>(),
+    [&in_group(OTHER, "rest-begins")]
   );
 }
 
-// The agency's event and the rest's pass come together: each room still hears the line once.
+// A room archived while the limit stood hears no lifting, and none late once it is opened again.
 #[tokio::test]
-async fn an_event_heard_while_the_pass_runs_tells_no_room_twice() {
-  let spent = Spent::new().await;
-
-  let (_, heard) = tokio::join!(spent.pass(), tell_spent_rooms(&spent.standing.receiver));
-
-  heard.unwrap();
-  assert_eq!(
-    spent.lines().await,
-    [
-      format!("{ADMINISTRATOR}|rest-begins|rest-begins in en"),
-      format!("{GROUP}|rest-begins|rest-begins in en"),
-    ]
-  );
-}
-
-// A room that heard the limit and was archived or denied while it stood hears no lifting, and its mark goes with
-// the others, so opening the room again later brings no late line.
-#[tokio::test]
-async fn a_room_archived_or_denied_while_the_window_was_spent_hears_no_lifting() {
-  let spent = Spent::new().await;
+async fn a_room_archived_while_the_limit_stood_hears_no_lifting() {
+  let (spent, lifted) = lifting_in_the_group().await;
   let db = spent.scratch.db();
 
-  rows::allow_chat(db, UNLISTENED).await.unwrap();
-  spent.pass().await;
-  assert_eq!(
-    spent.lines().await.len(),
-    3,
-    "the administrator's room and both rooms listened to are told"
-  );
-
   archived::set(db, GROUP, "owner", true, 1).await.unwrap();
-  rows::deny_chat(db, UNLISTENED).await.unwrap();
-  spent.opens();
-  spent.pass().await;
+  spent.pass(lifted).await;
   archived::set(db, GROUP, "owner", false, 1).await.unwrap();
-  rows::allow_chat(db, UNLISTENED).await.unwrap();
-  spent.pass().await;
+  spent.pass(lifted + MINUTE).await;
 
-  assert!(
-    spent.lines().await.iter().all(|line| line.contains("|rest-begins|")),
-    "no room hears the lifting's line"
-  );
+  assert!(!spent.lines().await.contains(&in_group(OTHER, "rest-ends")));
 }
 
 // A fixed line said as an agent other than the default answerer goes out in that agent's voice behind its name tag,
@@ -654,11 +1046,7 @@ async fn a_working_round() -> Spent {
 
 // The limit reached while the round works, which ends it.
 async fn cut_by_the_limit(spent: &Spent) {
-  spent.standing.agency.at_rest(Rest {
-    resting: true,
-    until: Some(UNTIL),
-    kind: Some(RestKind::Limit),
-  });
+  spent.rests();
   spent.session.let_go();
   until("the round's cut", || !spent.standing.heard.events("run-cut").is_empty()).await;
   assert_eq!(spent.standing.heard.events("run-cut")[0]["cut"], "rest");

@@ -220,9 +220,9 @@ pub fn hearing(standing: &Standing) -> Hearing {
 }
 
 /// The clocks of a running service: the window ends still to come, the open-file watch, the instruction pass over
-/// every agent's rows, the conversations' own clock and the restart; the chat services' profile pictures taken once;
-/// the agency's events, heard for as long as the service runs; and the double's slots the store kept before its
-/// migration, `left`, given back once.
+/// every agent's rows, the conversations' own clock, the telling of the rest's lines and the restart; the chat
+/// services' profile pictures taken once; the agency's events, heard for as long as the service runs; and the
+/// double's slots the store kept before its migration, `left`, given back once.
 pub fn keep(standing: &Standing, left: Vec<crate::chat::double_slots::Held>) {
   let watching = standing.receiver.clone();
   let releasing = standing.receiver.clone();
@@ -261,6 +261,7 @@ pub fn keep(standing: &Standing, left: Vec<crate::chat::double_slots::Held>) {
   standing.pass.clone().keep();
   standing.conversations.clone().keep_clocks();
   standing.runner.keep_watch();
+  crate::receiver::wake::rest::keep(standing.receiver.clone());
   keep_restart(standing.receiver.clone(), standing.runner.clone());
   hearing(standing).keep(standing.receiver.units().agency.clone());
 }

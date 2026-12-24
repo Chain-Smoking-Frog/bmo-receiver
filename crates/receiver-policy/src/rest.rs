@@ -7,6 +7,13 @@ use serde::Deserialize;
 pub struct Rest {
   /// How often a rest past its end is looked for and lifted, in seconds.
   pub lift_check_seconds: u64,
+  /// How long after a line that surely did not reach its room it is said again, in seconds; twice as long each
+  /// time after.
+  pub say_again_seconds: i64,
+  /// In how many sends at most such a line is said.
+  pub say_tries: u32,
+  /// How long the deployment has answered before the rooms told of a usage limit are told it lifted, in seconds.
+  pub lifted_after_seconds: i64,
 }
 
 crate::part!(pub REST: Rest = "rest.toml");

@@ -521,9 +521,8 @@ pub struct Receiver {
   // The rooms this receiver has launched for and the moment the last first launch was given, by which a room's
   // first launch is spaced from another room's (docs/bmo-window.md, 「Quiet instruction」).
   launches: Arc<tokio::sync::Mutex<Launches>>,
-  // Held while the rest's lines are told in the rooms, so the agency's event and the rest's pass, coming together,
-  // tell no room twice.
-  rest_telling: Arc<tokio::sync::Mutex<()>>,
+  // Rung as something is noted that the rest's telling may owe a room a line for.
+  rest_telling: Arc<tokio::sync::Notify>,
   // The agents whose one session is being replaced now, each with the rooms told so during this replacement
   // (docs/unified-bmo.md, 「Replacing the session」).
   replacing: Arc<std::sync::Mutex<std::collections::HashMap<String, std::collections::HashSet<i64>>>>,
@@ -768,8 +767,8 @@ impl Receiver {
     &self.launches
   }
 
-  /// The telling of the rest's lines in the rooms, one at a time.
-  pub fn rest_telling(&self) -> &tokio::sync::Mutex<()> {
+  /// What wakes the telling of the rest's lines in the rooms.
+  pub fn rest_telling(&self) -> &tokio::sync::Notify {
     &self.rest_telling
   }
 
@@ -1245,6 +1244,22 @@ impl Receiver {
     }
 
     rooms
+  }
+
+  /// The same rooms, or why they could not be read: for a reader that must not take administrators it could not read
+  /// for having no room.
+  pub async fn read_administrators_private_rooms(&self) -> Result<Vec<i64>, String> {
+    let mut rooms = Vec::new();
+
+    for account in crate::relations::platform_admins(self).await? {
+      if let Some(room) = crate::accounts::private_room_found(self, account).await?
+        && !rooms.contains(&room)
+      {
+        rooms.push(room);
+      }
+    }
+
+    Ok(rooms)
   }
 
   /// The name the owner goes by in a room: the one the room's own service last showed him by there, never one

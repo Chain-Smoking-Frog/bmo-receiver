@@ -4,3 +4,12 @@
 
 # How often a rest past its end is looked for and lifted, in seconds.
 lift_check_seconds = 30
+
+# A line of the rest's that surely did not reach its room is said again: after this many seconds, twice as long
+# each time after, and in this many sends at most.
+say_again_seconds = 60
+say_tries = 6
+
+# How long the deployment has answered, in seconds, before the rooms told of a usage limit are told it lifted: one
+# that falls again sooner is the same limit to them.
+lifted_after_seconds = 600
