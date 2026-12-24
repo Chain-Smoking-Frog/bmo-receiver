@@ -1798,6 +1798,10 @@ pub struct ActingAccount {
   pub supervisor: Option<String>,
   /// The account it acts as: the named agent's own owner account.
   pub account: i64,
+  /// The one room the agent is held to, for a supervisor of one room, which reads and speaks nowhere else; null
+  /// for any other agent.
+  #[serde(default)]
+  pub room: Option<i64>,
   /// Whether the relation store names the account a platform administrator.
   pub administrator: bool,
   /// Whether the round the named supervisor carries now answers this account's own words and nobody else's, which a

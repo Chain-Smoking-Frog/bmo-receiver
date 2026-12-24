@@ -163,7 +163,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
   assert_eq!(
     unit.took(),
     [
-      call("GET /supervisors", "", None),
+      call("GET /supervisors", "bound=all", None),
       call("GET /roles", "", None),
       call("GET /repositories", "", None),
       call("GET /supervisors/agent-a/road", "", None),

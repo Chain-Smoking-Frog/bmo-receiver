@@ -35,6 +35,9 @@ pub struct Designated {
   pub owner_account: Option<i64>,
   /// The organisation unit it is filed under, where its registration names one (the agency's `ownerUnit`).
   pub owner_unit: Option<i64>,
+  /// The one room a supervisor of one room answers, reads and speaks in (the agency's `boundRoom`); none for any
+  /// other agent.
+  pub bound_room: Option<i64>,
   pub default_answerer: bool,
   /// What its words carry before them in the owner's own account: its own name tag, else the policy's default
   /// made of its label (docs/receiver.md, 「A room's chat providers」).
@@ -178,6 +181,7 @@ impl Designated {
       window_seconds: count(&agent.row, "windowSeconds"),
       owner_account: count(&agent.row, "ownerAccount"),
       owner_unit: count(&agent.row, "ownerUnit"),
+      bound_room: count(&agent.row, "boundRoom"),
       default_answerer: agent.name == default,
       name_tag: text(&agent.row, "nameTag")
         .map(trim)
@@ -215,9 +219,27 @@ impl Designated {
   /// Whether the words call it: its label or one of its call names stands in them as a word, in either case
   /// (docs/wake.md, 「The names and the window」).
   pub fn called_by(&self, text: &str) -> bool {
+    self.called_at(text).is_some()
+  }
+
+  /// Whether it may stand in the room: a supervisor of one room in that room alone, any other agent anywhere.
+  pub fn may_stand_in(&self, room: i64) -> bool {
+    self.bound_room.is_none_or(|own| own == room)
+  }
+
+  /// Where in the words it is first called, and by how long a name; none where the words do not call it.
+  pub fn called_at(&self, text: &str) -> Option<(usize, usize)> {
     let lowered = text.to_lowercase();
 
-    self.call_names.iter().any(|name| names_word(&lowered, &name.to_lowercase()))
+    self
+      .call_names
+      .iter()
+      .filter_map(|name| {
+        let name = name.to_lowercase();
+
+        word_at(&lowered, &name).map(|at| (at, name.len()))
+      })
+      .min_by_key(|(at, length)| (*at, std::cmp::Reverse(*length)))
   }
 
   /// Whether it answers the rooms that name nobody.
@@ -229,11 +251,16 @@ impl Designated {
 /// Whether `name` stands in `text` as a word: no letter right before it, and after it the end of the text, a
 /// character that is no letter, or a Hangul letter, so a Korean particle may follow it.
 pub fn names_word(text: &str, name: &str) -> bool {
+  word_at(text, name).is_some()
+}
+
+// Where `name` first stands in `text` as a word.
+fn word_at(text: &str, name: &str) -> Option<usize> {
   if name.is_empty() {
-    return false;
+    return None;
   }
 
-  text.match_indices(name).any(|(at, _)| {
+  text.match_indices(name).map(|(at, _)| at).find(|&at| {
     let before = text[..at].chars().next_back();
     let after = text[at + name.len()..].chars().next();
 
@@ -314,6 +341,12 @@ pub async fn registered(receiver: &Receiver, name: &str) -> Result<Option<Design
   )
 }
 
+/// The one room the agent is bound to; none for an agent bound to none, and for a name the agency registers no
+/// supervisor under.
+pub async fn bound_room(receiver: &Receiver, name: &str) -> Result<Option<i64>, NotReceived> {
+  Ok(registered(receiver, name).await?.and_then(|agent| agent.bound_room))
+}
+
 /// Every agent the agency registers, awake or not, in its designated form, by name.
 pub async fn listed_designated(receiver: &Receiver) -> Result<Vec<Designated>, NotReceived> {
   Ok(listed(receiver).await?.into_iter().map(|(_, designated, _)| designated).collect())
@@ -352,6 +385,7 @@ pub async fn default_designated(receiver: &Receiver) -> Result<Designated, NotRe
         window_seconds: None,
         owner_account: None,
         owner_unit: None,
+        bound_room: None,
         default_answerer: true,
       }),
   )
@@ -567,7 +601,13 @@ pub async fn named_among(
     .map(|row| row.try_get::<String>("", "supervisor"))
     .collect::<Result<_, _>>()?;
 
-  Ok(awake.iter().filter(|agent| named.contains(&agent.name)).cloned().collect())
+  Ok(
+    awake
+      .iter()
+      .filter(|agent| named.contains(&agent.name) && agent.may_stand_in(chat_id))
+      .cloned()
+      .collect(),
+  )
 }
 
 /// What the chat service under `road` lists of a room's members: the last listing kept in the store answers at
@@ -749,6 +789,7 @@ pub async fn accounted_in(
   Ok(
     awake
       .iter()
+      .filter(|agent| agent.bound_room.is_none())
       .filter(|agent| !service_own.is_some_and(|identity| agent.holds(&service, identity)))
       .filter(|agent| agent.stands_among(&service, &members))
       .cloned()
@@ -881,14 +922,19 @@ async fn one_to_one_user(receiver: &Receiver, room: Room) -> Result<Option<Strin
   Ok(asked("whose user the sender is", receiver.units.web.user_of_sender(person).await).flatten())
 }
 
-/// The awake supervisor whose registration names `user` as its owner; the first by name where more than one
-/// does.
+/// The awake supervisor whose registration names `user` as its owner, a supervisor of one room left out; the
+/// first by name where more than one does.
 pub async fn owned_by(receiver: &Receiver, user: &str) -> Result<Option<Designated>, NotReceived> {
   let Ok(account) = user.trim().parse::<i64>() else {
     return Ok(None);
   };
 
-  Ok(awake(receiver).await?.into_iter().find(|agent| agent.owner_account == Some(account)))
+  Ok(
+    awake(receiver)
+      .await?
+      .into_iter()
+      .find(|agent| agent.owner_account == Some(account) && agent.bound_room.is_none()),
+  )
 }
 
 // The rooms whose private person owned no awake supervisor, so the journal says it once for each.

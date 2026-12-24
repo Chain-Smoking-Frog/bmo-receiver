@@ -19,11 +19,13 @@ const ROOM: i64 = -9_001;
 const OTHER: i64 = 4_200;
 const MEMBER: Actor = Actor {
   account: 7,
+  room: None,
   administrator: false,
   folders: Vec::new(),
 };
 const ADMINISTRATOR: Actor = Actor {
   account: 1,
+  room: None,
   administrator: true,
   folders: Vec::new(),
 };

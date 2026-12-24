@@ -310,6 +310,15 @@
               "null"
             ]
           },
+          "room": {
+            "default": null,
+            "description": "The one room the agent is held to, for a supervisor of one room, which reads and speaks nowhere else; null\nfor any other agent.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "supervisor": {
             "description": "The agent asked for; a call naming none is refused `no-agent`, so an answer always names one.",
             "type": [
@@ -321,6 +330,7 @@
         "required": [
           "supervisor",
           "account",
+          "room",
           "administrator"
         ],
         "type": "object"

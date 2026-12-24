@@ -1194,7 +1194,7 @@ it for every server; the owner cannot be taken out.
 | `GET /supervisors/{supervisorName}/watches` | `chat` (optional), one room's alone | a page of `AnswerWatch` (`id`, `agent`, `chat`, `person`, `asked`, `awaited`, `why`, `then`, `madeAt`): the supervisor's standing answer watches, oldest first |
 | `POST /supervisors/{supervisorName}/watches` | `chat`, `person`, the sender the awaited person's lines stand under, `asked`, `awaited`, `why` and `then`, none blank | 201, the `AnswerWatch`; `not-found` (404) for a room the receiver does not hold (`docs/wake.md`, 「Who reaches the session」) |
 | `DELETE /supervisors/{supervisorName}/watches/{watchId}` | | `closed`, true; `not-found` (404) where the supervisor keeps no watch of that number |
-| `GET /acting-account` | `supervisor`, the agent; `room` (optional), the room the call comes from | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalRound`, whether the round that agent carries now answers that account's own words and nobody else's, and `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
+| `GET /acting-account` | `supervisor`, the agent; `room` (optional), the room the call comes from | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalRound`, whether the round that agent carries now answers that account's own words and nobody else's, false where the room named is not the one a supervisor of one room is held to, `room`, the one room a supervisor of one room is held to and null otherwise, and `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
 | `GET /acting-ground` | `supervisor`, the agent | `supervisor`, `subject`, the relation store's subject the agent's ground is judged as (`user:<account>` or `unit:<unit>`), `account` and `unit`, the one of them it acts as and null for the other, and `folders`, that ground's folders on this machine; `unknown-supervisor` (404), `no-agent` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
@@ -1225,6 +1225,13 @@ it for every server; the owner cannot be taken out.
   the caller sets. A supervisor the agency does not register is
   refused 404 `unknown-supervisor`. The agent verbs act as the account the route answers on every route they ask
   (`docs/verbs.md`).
+- **A supervisor of one room** (the agency's `boundRoom`) is held to that room everywhere the receiver answers for
+  it (`docs/wake.md`, 「A supervisor of one room」). `GET /acting-account` answers its `room`, null or absent for any
+  other agent, `administrator` false whatever its owner is, and in `folders` that room's three alone, which
+  `GET /acting-ground` and the reach of a path answer too. It reads no other room's messages. Seating it in another
+  room or in a new one, a watch on another room, an instruction naming another room and an answer asked back from
+  its room to another are refused `room-bound` (409), and its send to another room answers the same refusal in
+  words. Its removal takes its rows of rooms turned off, windows and watches with it.
 - **The folders that are an account's own ground** (`folders`) are answered for every account, a platform
   administrator's as any other's. They are what the agency answers of the account, its isolation home and the work folder of every
   agent whose owner account it is (its `GET /person-ground/{ownerAccount}`), and beside them the three folders of

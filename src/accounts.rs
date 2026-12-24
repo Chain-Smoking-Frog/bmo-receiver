@@ -541,8 +541,18 @@ pub async fn concerned_rooms(receiver: &Receiver, who: Concerned, what: &str) ->
 }
 
 /// The private room of the account an agent belongs to, the account the agency registers as its owner: none where it
-/// names no account or the account has none (docs/receiver.md, 「Who may do what」).
+/// names no account or the account has none (docs/receiver.md, 「Who may do what」). A supervisor of one room has
+/// none, so nothing of its own is ever told outside that room.
 pub async fn agents_private_room(receiver: &Receiver, agent: &str) -> Option<i64> {
+  match crate::receiver::wake::agents::bound_room(receiver, agent).await {
+    Ok(None) => {}
+    Ok(Some(_)) => return None,
+    Err(why) => {
+      println!("bmo-receiver: whether {agent} is a supervisor of one room was not read: {why}");
+      return None;
+    }
+  }
+
   match concerned_with(receiver, agent).await {
     Concerned::Account(account) => private_room_found(receiver, account).await.unwrap_or_else(|why| {
       println!("bmo-receiver: the private room of {agent}'s owner was not read: {why}");

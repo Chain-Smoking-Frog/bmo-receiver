@@ -11,10 +11,13 @@ use serde_json::json;
 
 use receiver_client::{AnswerWatch, AnswerWatchRequest};
 
+use super::accounts::reached;
 use super::instructions::absent;
+use super::supervisors::seatable;
 use super::{Accepted, Answered, Refusal, Served, answered, query, read, refused, store};
 use crate::answer_watches::{self, Opening, Watch};
 use crate::receiver::rows;
+use crate::receiver::wake::agents;
 
 #[derive(Deserialize, Default)]
 pub struct Listing {
@@ -59,6 +62,10 @@ pub async fn open(State(served): State<Served>, Path(agent): Path<String>, body:
     why: said("why", asked.why)?,
     then: said("then", asked.then)?,
   };
+  let bound = agents::bound_room(&served.receiver, &opening.agent).await.map_err(reached)?;
+
+  seatable(&opening.agent, bound, opening.chat_id)?;
+
   let db = served.receiver.db();
 
   if !rows::is_registered(db, opening.chat_id).await.map_err(store)? {

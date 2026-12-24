@@ -20,6 +20,7 @@ use receiver_codes::{Code, FixedLine};
 use receiver_policy::chat_round::CHAT_ROUND;
 
 use super::rooms::no_private_room;
+use super::supervisors::seatable;
 use super::{Accepted, Answered, Refusal, Served, answered, query, read, refused, store};
 use crate::accounts;
 use crate::chat::instructions::{Cause, Queued, queue, queue_told};
@@ -157,6 +158,14 @@ async fn destination(
     return Ok(Some((said, agent.to_owned())));
   }
 
+  // A supervisor of one room is told of its work in that room alone, which is where the notice stands.
+  if agents::bound_room(receiver, agent).await?.is_some() {
+    return Ok(Some((
+      said,
+      agents::voice_of(receiver, said, crate::listings::Asked::Instruction).await?,
+    )));
+  }
+
   let own = accounts::agents_private_room(receiver, agent).await;
   let mut seen = std::collections::HashSet::from([said]);
   let mut rooms: Vec<i64> = own.into_iter().collect();
@@ -218,12 +227,19 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
   let receiver: Receiver = (*served.receiver).clone();
   // An instruction naming no agent is the default answerer's, the agent that answers every room naming none.
   let queuing = asked.agent_name.clone().unwrap_or_else(|| receiver.default_answerer());
-  let own_room = accounts::agents_or_deployments_private_room(&receiver, &queuing).await;
+  let bound = agents::bound_room(&receiver, &queuing).await.map_err(reached)?;
+  let own_room = match bound {
+    Some(own) => Some(own),
+    None => accounts::agents_or_deployments_private_room(&receiver, &queuing).await,
+  };
   let room_id = match asked.room {
     Some(room) => room,
     None => own_room.ok_or_else(|| no_private_room("the account the queuing agent belongs to"))?,
   };
   let room_id = led(&receiver, room_id).await.map_err(store)?.unwrap_or(room_id);
+
+  seatable(&queuing, bound, room_id)?;
+
   let room = rows::kept_work_room(receiver.db(), room_id, own_room).await.map_err(store)?;
   let told = room.chat_id.ok_or_else(|| {
     no_private_room("the account the queuing agent belongs to, told of a removed room's work,")

@@ -15,11 +15,13 @@ use crate::integration::common::units::{AGENT, OWNER, registration};
 
 const LEADER: Actor = Actor {
   account: 7,
+  room: None,
   administrator: false,
   folders: Vec::new(),
 };
 const STRANGER: Actor = Actor {
   account: 8,
+  room: None,
   administrator: false,
   folders: Vec::new(),
 };

@@ -3,6 +3,7 @@
 //! schema in rooms of their own, reaching the agency's registrations, bmo-job's questions and the web unit's
 //! account model through their stand-ins.
 
+mod bound;
 mod question;
 mod sent_lines;
 
@@ -720,6 +721,7 @@ fn a_send_goes_out_in_the_account_of_the_leader_it_speaks_as_or_of_the_one_leade
     window_seconds: None,
     owner_account: account,
     owner_unit: None,
+    bound_room: None,
     default_answerer: false,
   };
   let two = [named("agent-a", Some(77)), named("agent-b", Some(79)), named("agent-c", None)];
@@ -1225,6 +1227,7 @@ fn a_supervisor_stands_in_a_room_where_one_of_its_accounts_on_that_service_is_a_
     window_seconds: None,
     owner_account: Some(77),
     owner_unit: None,
+    bound_room: None,
     default_answerer: false,
     name_tag: agents::default_name_tag("agent-b"),
     accounts: vec![("telegram".to_owned(), "1234567".to_owned()), ("discord".to_owned(), "99".to_owned())],
