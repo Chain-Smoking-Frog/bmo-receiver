@@ -59,6 +59,20 @@ pub async fn added_by<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<Option
   )
 }
 
+/// The person's account the room was added through; none for a room not added from a chat service, or added
+/// through no account named.
+pub async fn added_through<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<Option<i64>, Fault> {
+  Ok(
+    one(
+      db,
+      r#"SELECT "added_through" FROM "added_rooms" WHERE "chat_id" = $1"#,
+      vec![chat_id.into()],
+    )
+    .await?
+    .and_then(|row| row.try_get::<Option<i64>>("", "added_through").ok().flatten()),
+  )
+}
+
 /// Every room added from a chat service.
 pub async fn every(db: &DatabaseConnection) -> Result<BTreeSet<i64>, Fault> {
   chat_ids(db, r#"SELECT "chat_id" FROM "added_rooms""#, vec![]).await
