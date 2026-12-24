@@ -3,9 +3,11 @@
 //! name: in every administrator's private room it answers, and in each room where it left a person's words
 //! unanswered. The lifting is told where the limit was, once the deployment has answered for the policy's while, so
 //! a limit that lifts and falls again is one limit to the rooms. What was told stands in the store before it is
-//! said, so neither a restart nor a send that broke says a line twice.
+//! said, so neither a restart nor a send that broke says a line twice. Each send writes what it came to as it ends,
+//! however late, and no line goes out while an earlier one of the agent is on its way to the room.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::join_all;
@@ -13,6 +15,8 @@ use receiver_codes::FixedLine;
 use receiver_policy::chat_health::CHAT_HEALTH;
 use receiver_policy::rest::REST;
 use receiver_ports::agency::RestKind;
+use tokio::sync::Notify;
+use tokio::task::AbortHandle;
 
 use super::{HELD_ROOM, HeldRoom, LIMIT, Limit, NOTICE, Stage, ahead, rest, road_answers};
 use crate::chat::notices::{Voiced, queue_notice_as};
@@ -28,6 +32,48 @@ use crate::store::{Fault, settings};
 // The setting the moment the deployment was first read answering again stands under, in epoch milliseconds, while a
 // lifting is still to be told (docs/store.md, 「The settings」).
 const OPEN_SINCE: &str = "rest_open_since";
+
+/// What wakes the rest's telling, and its lines on their way, by room and agent.
+#[derive(Default)]
+pub struct RestTelling {
+  noted: Notify,
+  going: Mutex<HashMap<(i64, String), Going>>,
+}
+
+// A line on its way: the send itself, which may be cut off, and the task that writes what the send came to, which
+// never is.
+struct Going {
+  send: AbortHandle,
+  settling: AbortHandle,
+}
+
+impl RestTelling {
+  /// Something was noted that a room may be owed a line for.
+  pub fn notify_one(&self) {
+    self.noted.notify_one();
+  }
+
+  async fn notified(&self) {
+    self.noted.notified().await;
+  }
+
+  // What `with` makes of the lines still on their way, those that ended let go first.
+  fn going<T>(&self, with: impl FnOnce(&mut HashMap<(i64, String), Going>) -> T) -> T {
+    let mut going = self.going.lock().unwrap_or_else(PoisonError::into_inner);
+
+    going.retain(|_, one| !one.settling.is_finished());
+    with(&mut going)
+  }
+
+  fn any_going(&self) -> bool {
+    self.going(|going| !going.is_empty())
+  }
+
+  // The line of the agent on its way to the room cut off; whether there was one.
+  fn cut(&self, chat_id: i64, agent: &str) -> bool {
+    self.going(|going| going.get(&(chat_id, agent.to_owned())).map(|one| one.send.abort()).is_some())
+  }
+}
 
 /// The telling for as long as the process stands: one pass at a time, as something is noted and on the rest
 /// policy's clock.
@@ -53,11 +99,13 @@ pub async fn pass(receiver: &Receiver, now: i64) -> Result<(), NotReceived> {
   let db = receiver.db();
   // Read before the agency is asked, so what is noted meanwhile is never taken for part of a rest that is over.
   let limit = settings::get(db, LIMIT).await?;
+  // Read before the records, so a line that comes back as owed between the two is not missed.
+  let going = receiver.rest_telling().any_going();
   let records = records(receiver).await?;
   let standing = rest(receiver).await?;
 
   if !standing.resting {
-    return opened(receiver, now, limit, records).await;
+    return opened(receiver, now, limit, records, going).await;
   }
 
   settings::forget(db, OPEN_SINCE).await?;
@@ -72,6 +120,22 @@ pub async fn pass(receiver: &Receiver, now: i64) -> Result<(), NotReceived> {
       begun(receiver, now, &FixedLine::RestBegins { until }, records).await
     }
     _ => Ok(()),
+  }
+}
+
+// Which of the rest's two lines a send says.
+#[derive(Clone, Copy)]
+enum Saying {
+  Limit,
+  Lifting,
+}
+
+impl Saying {
+  fn named(self) -> &'static str {
+    match self {
+      Saying::Limit => "the limit's line",
+      Saying::Lifting => "the lifting",
+    }
   }
 }
 
@@ -129,7 +193,18 @@ impl Told {
     Ok(stands && agents::account_stands(receiver, &self.agent).await)
   }
 
-  // The record after a send that certainly did not go: tried once more after a wait that doubles each time.
+  // The record of a room told of the limit, or being told.
+  fn begun(&self) -> HeldRoom {
+    HeldRoom {
+      stage: Stage::Begun,
+      tries: 0,
+      next_at: None,
+      ..self.record.clone()
+    }
+  }
+
+  // The record after a send that certainly did not go: tried once more after a wait that doubles each time, counted
+  // from the pass at `now` that sent it.
   fn failed(&self, stage: Stage, now: i64) -> HeldRoom {
     HeldRoom {
       stage,
@@ -143,31 +218,91 @@ impl Told {
     self.record.tries < REST.say_tries && self.record.next_at.is_none_or(|next| next <= now)
   }
 
-  // The line said as the agent and what it came to. The send goes on in a task of its own past the policy's wait, so
-  // a service that never answers holds no later line; what it comes to then is not known here, and may be that it went.
-  async fn say(&self, receiver: &Receiver, line: &FixedLine, what: &'static str) -> Outcome {
+  // Whether a line may go out now by the record this pass read. An earlier one still on its way is cut off, and this
+  // one waits for the next pass; a record written since, as a send that ended just now does, is judged at the next too.
+  async fn clear(&self, receiver: &Receiver) -> Result<bool, Fault> {
+    if receiver.rest_telling().cut(self.chat_id, &self.agent) {
+      return Ok(false);
+    }
+
+    Ok(settings::get(receiver.db(), &self.key()).await? == self.stored)
+  }
+
+  // The line said as the agent by the pass at `now`. The send and the writing of what it came to go on in tasks of
+  // their own past the policy's wait, so a service that never answers holds no other line.
+  async fn say(&self, receiver: &Receiver, line: &FixedLine, saying: Saying, now: i64) {
     let (told, line, speaking) = (self.clone(), line.clone(), receiver.clone());
-    let saying = tokio::spawn(async move {
-      match say_line_as(&speaking, &told.agent, told.chat_id, &line).await {
-        Ok(_) => Outcome::Taken,
-        Err(why) => {
+    let send = tokio::spawn(async move { say_line_as(&speaking, &told.agent, told.chat_id, &line).await });
+    let cutting = send.abort_handle();
+    let (told, keeping) = (self.clone(), receiver.clone());
+    let settling = tokio::spawn(async move {
+      let outcome = match send.await {
+        Ok(Ok(_)) => Outcome::Taken,
+        Ok(Err(why)) => {
           let outcome = why.outcome();
 
-          told.unsaid(what, why);
+          told.unsaid(saying.named(), why);
           outcome
         }
+        Err(why) => {
+          told.unsaid(saying.named(), format!("its send broke off, so it counts as told: {why}"));
+          Outcome::Unsure
+        }
+      };
+
+      if let Err(why) = told.settle(&keeping, saying, outcome, now).await {
+        told.unsaid(saying.named(), format!("what its send came to was not kept: {why}"));
       }
     });
 
-    match tokio::time::timeout(receiver.say_rest_within(), saying).await {
-      Ok(Ok(outcome)) => outcome,
-      Ok(Err(why)) => {
-        self.unsaid(what, format!("its send broke off: {why}"));
-        Outcome::Unsure
+    receiver.rest_telling().going(|going| {
+      going.insert(
+        (self.chat_id, self.agent.clone()),
+        Going {
+          send: cutting,
+          settling: settling.abort_handle(),
+        },
+      )
+    });
+
+    if tokio::time::timeout(receiver.say_rest_within(), settling).await.is_err() {
+      self.unsaid(saying.named(), "its send is not answered yet, and is settled as it ends");
+    }
+  }
+
+  // The record a send leaves. The limit's stands as told already, the lifting's is gone already, so only a send that
+  // did not go writes one, and never over a record written meanwhile.
+  async fn settle(
+    &self,
+    receiver: &Receiver,
+    saying: Saying,
+    outcome: Outcome,
+    now: i64,
+  ) -> Result<(), Fault> {
+    let db = receiver.db();
+
+    match (saying, outcome) {
+      (_, Outcome::Taken | Outcome::Unsure) | (Saying::Lifting, Outcome::Refused) => Ok(()),
+      (Saying::Limit, Outcome::Refused | Outcome::Again) => {
+        let owed = match outcome {
+          Outcome::Again => self.failed(Stage::Held, now),
+          // A refused line is not tried again under this limit.
+          _ => HeldRoom {
+            tries: REST.say_tries,
+            ..self.record.clone()
+          },
+        };
+
+        settings::set_as(db, &self.key(), &self.begun().kept(), &owed.kept()).await
       }
-      Err(_) => {
-        self.unsaid(what, "its send is not answered yet, so it counts as told");
-        Outcome::Unsure
+      (Saying::Lifting, Outcome::Again) => {
+        let ending = self.failed(Stage::Ending, now);
+
+        if ending.tries < REST.say_tries {
+          settings::held_or_set(db, &self.key(), &ending.kept()).await?;
+        }
+
+        Ok(())
       }
     }
   }
@@ -249,7 +384,7 @@ async fn begun(
 
     async move {
       if let Err(why) = tell_begun(receiver, now, line, &told).await {
-        told.unsaid("the limit's line", why);
+        told.unsaid(Saying::Limit.named(), why);
       }
     }
   });
@@ -265,17 +400,10 @@ async fn tell_begun(
   line: &FixedLine,
   told: &Told,
 ) -> Result<(), NotReceived> {
-  let begun = HeldRoom {
-    stage: Stage::Begun,
-    tries: 0,
-    next_at: None,
-    ..told.record.clone()
-  };
-
   match told.record.stage {
     Stage::Begun => return Ok(()),
     // The lifting never arrived, so the room still holds that the limit stands.
-    Stage::Ending => return Ok(told.keep(receiver, &begun).await?),
+    Stage::Ending => return Ok(told.keep(receiver, &told.begun()).await?),
     Stage::Held => {}
   }
 
@@ -294,19 +422,14 @@ async fn tell_begun(
     return Ok(());
   }
 
-  told.keep(receiver, &begun).await?;
+  if !told.clear(receiver).await? {
+    return Ok(());
+  }
 
-  let owed = match told.say(receiver, line, "the limit's line").await {
-    Outcome::Taken | Outcome::Unsure => return Ok(()),
-    // A refused line is not tried again under this limit.
-    Outcome::Refused => HeldRoom {
-      tries: REST.say_tries,
-      ..told.record.clone()
-    },
-    Outcome::Again => told.failed(Stage::Held, now),
-  };
+  told.keep(receiver, &told.begun()).await?;
+  told.say(receiver, line, Saying::Limit, now).await;
 
-  Ok(told.keep(receiver, &owed).await?)
+  Ok(())
 }
 
 // The deployment answers. What was held and never told is over at once; a room that was told hears the lifting once
@@ -316,6 +439,7 @@ async fn opened(
   now: i64,
   limit: Option<String>,
   records: Vec<Told>,
+  going: bool,
 ) -> Result<(), NotReceived> {
   let db = receiver.db();
 
@@ -333,7 +457,12 @@ async fn opened(
   }
 
   if told.is_empty() {
-    return Ok(settings::forget(db, OPEN_SINCE).await?);
+    // A lifting on its way may come back as owed, and has waited for the deployment already.
+    if !going {
+      settings::forget(db, OPEN_SINCE).await?;
+    }
+
+    return Ok(());
   }
 
   let since: i64 = settings::held_or_set(db, OPEN_SINCE, &now.to_string())
@@ -347,7 +476,7 @@ async fn opened(
 
   join_all(told.iter().map(|told| async move {
     if let Err(why) = tell_lifted(receiver, now, told).await {
-      told.unsaid("the lifting", why);
+      told.unsaid(Saying::Lifting.named(), why);
     }
   }))
   .await;
@@ -379,18 +508,17 @@ async fn tell_lifted(receiver: &Receiver, now: i64, told: &Told) -> Result<(), N
     return Ok(());
   }
 
+  if !told.clear(receiver).await? {
+    return Ok(());
+  }
+
   if told.record.voiced {
     return voice_lifted(receiver, told).await;
   }
 
   told.forget(receiver).await?;
 
-  let outcome = told.say(receiver, &FixedLine::RestEnds, "the lifting").await;
-  let ending = told.failed(Stage::Ending, now);
-
-  if outcome == Outcome::Again && ending.tries < REST.say_tries {
-    told.keep(receiver, &ending).await?;
-  }
+  told.say(receiver, &FixedLine::RestEnds, Saying::Lifting, now).await;
 
   Ok(())
 }

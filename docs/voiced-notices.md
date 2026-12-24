@@ -126,7 +126,8 @@ agent that answers the room says the line.
   3. **Once for one limit.** What was told is kept by room and agent before it is sent (`docs/store.md`, 「The
      settings」), so neither a restart nor a send that may have arrived says it twice. What a send came to is told
      apart as `docs/receiver.md`, 「Sending again」, does. One that certainly did not go is made again after a wait
-     that doubles, in a bounded number of sends (`policy/rest.toml`); one that is unknown counts as told; a refused
+     that doubles, counted from the send before, in a bounded number of sends (`policy/rest.toml`), however late
+     it failed; where the limit lifted before that, the room hears neither line; one that is unknown counts as told; a refused
      one is not made again under this limit, and its room, told of no limit, is told of no lifting. Right before
      each send the delegation chain is asked whether the agent may use the chat service (`docs/wake.md`, 「Who
      reaches the session」): barred counts as refused, and a chain that cannot be read sends nothing and is asked
@@ -142,8 +143,10 @@ agent that answers the room says the line.
      answered at once and wait for none of this.
   5. **Apart from everything else.** One task tells the limit and its lifting, on the events and the words that wake
      it and every `lift_check_seconds`. The agency's next event and the held words' backlog wait for no send of it.
-     It waits `say_within_seconds` for one line's send: past that the line counts as unknown and so as told, the send
-     goes on by itself, and a line the service takes late is still kept in the record.
+     It waits `say_within_seconds` for one line's send and then goes on: the send goes on by itself, writes what it
+     came to as it ends, and a line the service takes late is still kept in the record. While it is on its way the
+     agent says no other line in that room: the next line due there cuts it off, which counts it as unknown, and goes
+     out at the pass after.
 
   The outage over, the provider answering again and a downgraded answer are voiced. Every line and the lifting's
   notice stand under the `rest` switch of the room each is said in. A supervisor

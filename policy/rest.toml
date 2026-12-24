@@ -10,9 +10,9 @@ lift_check_seconds = 30
 say_again_seconds = 60
 say_tries = 6
 
-# How long the telling waits for one line's send, in seconds: past it the line counts as one that may have arrived,
-# and the send goes on by itself.
-say_within_seconds = 60
+# How long the telling waits for one line's send, in seconds, before it goes on: the send goes on by itself, and what
+# it comes to is written to the room's record as it ends.
+say_within_seconds = 5
 
 # How long the deployment has answered, in seconds, before the rooms told of a usage limit are told it lifted: one
 # that falls again sooner is the same limit to them.

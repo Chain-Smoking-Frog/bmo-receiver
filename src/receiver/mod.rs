@@ -521,8 +521,8 @@ pub struct Receiver {
   // The rooms this receiver has launched for and the moment the last first launch was given, by which a room's
   // first launch is spaced from another room's (docs/bmo-window.md, 「Quiet instruction」).
   launches: Arc<tokio::sync::Mutex<Launches>>,
-  // Rung as something is noted that the rest's telling may owe a room a line for.
-  rest_telling: Arc<tokio::sync::Notify>,
+  // What wakes the rest's telling, and its lines on their way to a room.
+  rest_telling: Arc<wake::rest::RestTelling>,
   // The agents whose one session is being replaced now, each with the rooms told so during this replacement
   // (docs/unified-bmo.md, 「Replacing the session」).
   replacing: Arc<std::sync::Mutex<std::collections::HashMap<String, std::collections::HashSet<i64>>>>,
@@ -770,7 +770,7 @@ impl Receiver {
   }
 
   /// What wakes the telling of the rest's lines in the rooms.
-  pub fn rest_telling(&self) -> &tokio::sync::Notify {
+  pub fn rest_telling(&self) -> &wake::rest::RestTelling {
     &self.rest_telling
   }
 

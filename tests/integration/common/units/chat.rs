@@ -112,10 +112,28 @@ pub struct StandInChat {
   pub file_bytes: Option<u64>,
   numbered: AtomicI64,
   // The next send, held until the test lets it go, and whether one stands held now.
-  held_send: Mutex<Option<Arc<tokio::sync::Notify>>>,
+  // The hold on the next send, and the failure it ends in where it is not taken.
+  held_send: Mutex<Option<(Arc<tokio::sync::Notify>, Option<ClientFailure>)>>,
   holding_send: Mutex<bool>,
   // The receiving side it asks about a room before it answers what it says of that room, where one is given.
   asking_back: Mutex<Option<Arc<dyn ChatReceiver>>>,
+}
+
+// A send standing held, told so until it is let go or its caller drops it.
+struct Holding<'a>(&'a Mutex<bool>);
+
+impl<'a> Holding<'a> {
+  fn of(told: &'a Mutex<bool>) -> Self {
+    *told.lock().unwrap() = true;
+
+    Holding(told)
+  }
+}
+
+impl Drop for Holding<'_> {
+  fn drop(&mut self) {
+    *self.0.lock().unwrap() = false;
+  }
 }
 
 /// How many questions about a room a service asking back asks the receiver at most, so a receiver that asked it
@@ -410,11 +428,42 @@ impl StandInChat {
 
   /// Holds the next send until the handle returned is notified.
   pub fn hold_next_send(&self) -> Arc<tokio::sync::Notify> {
+    self.hold_next_send_to(None)
+  }
+
+  /// Holds the next send as `hold_next_send` does, and fails it then as a service nothing reached.
+  pub fn hold_next_send_to_fail(&self) -> Arc<tokio::sync::Notify> {
+    self.hold_next_send_to(Some(self.unreached()))
+  }
+
+  /// Holds the next send as `hold_next_send` does, and breaks it then after the service may have read it.
+  pub fn hold_next_send_to_break(&self) -> Arc<tokio::sync::Notify> {
+    self.hold_next_send_to(Some(self.broken()))
+  }
+
+  fn hold_next_send_to(&self, failure: Option<ClientFailure>) -> Arc<tokio::sync::Notify> {
     let release = Arc::new(tokio::sync::Notify::new());
 
-    *self.held_send.lock().unwrap() = Some(release.clone());
+    *self.held_send.lock().unwrap() = Some((release.clone(), failure));
 
     release
+  }
+
+  // A send that reached nothing.
+  fn unreached(&self) -> ClientFailure {
+    ClientFailure::Unreachable {
+      url: format!("http://{}.invalid/send", self.key),
+      waited: Duration::ZERO,
+      why: "connection closed before message completed".to_owned(),
+    }
+  }
+
+  // A send that broke after the service may have read it.
+  fn broken(&self) -> ClientFailure {
+    ClientFailure::Transport {
+      url: format!("http://{}.invalid/send", self.key),
+      why: "connection closed before message completed".to_owned(),
+    }
   }
 
   /// Whether a send stands held now.
@@ -625,14 +674,7 @@ impl Chat for StandInChat {
       .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
       .is_ok()
     {
-      let url = format!("http://{}.invalid/send", self.key);
-
-      return Box::pin(async move {
-        Err(ClientFailure::Transport {
-          url,
-          why: "connection closed before message completed".to_owned(),
-        })
-      });
+      return Box::pin(async { Err(self.broken()) });
     }
 
     if self
@@ -640,15 +682,7 @@ impl Chat for StandInChat {
       .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
       .is_ok()
     {
-      let url = format!("http://{}.invalid/send", self.key);
-
-      return Box::pin(async move {
-        Err(ClientFailure::Unreachable {
-          url,
-          waited: Duration::ZERO,
-          why: "connection closed before message completed".to_owned(),
-        })
-      });
+      return Box::pin(async { Err(self.unreached()) });
     }
 
     if let Some((status, code)) = *self.sends_refused.lock().unwrap() {
@@ -675,10 +709,15 @@ impl Chat for StandInChat {
     });
 
     Box::pin(async move {
-      if let Some(release) = held {
-        *self.holding_send.lock().unwrap() = true;
+      if let Some((release, failure)) = held {
+        let holding = Holding::of(&self.holding_send);
+
         release.notified().await;
-        *self.holding_send.lock().unwrap() = false;
+        drop(holding);
+
+        if let Some(failure) = failure {
+          return Err(failure);
+        }
       }
 
       let crossed = crossed(request, &self.streamed).await;

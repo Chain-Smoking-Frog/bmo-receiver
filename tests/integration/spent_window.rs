@@ -275,6 +275,27 @@ impl Spent {
       .await
   }
 
+  // The receiver waiting a moment alone for one line's send.
+  fn waiting_a_moment(&mut self) {
+    self.standing.receiver = self.standing.receiver.clone().saying_rest_within(Duration::from_millis(20));
+  }
+
+  // The receiver waiting for each line's send as long as a test may take.
+  fn waiting_each_out(&mut self) {
+    self.standing.receiver = self.standing.receiver.clone().saying_rest_within(PATIENCE);
+  }
+
+  // The records of the rooms told, read until they are the ones given.
+  async fn comes_to(&self, records: &[String]) {
+    tokio::time::timeout(PATIENCE, async {
+      while self.unanswered().await != records {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+      }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("the records never came to {records:?}"));
+  }
+
   // One pass of the telling at the moment given.
   async fn pass(&self, now: i64) {
     pass(&self.standing.receiver, now).await.unwrap();
@@ -995,7 +1016,7 @@ async fn a_room_whose_send_is_held_keeps_the_line_from_no_other() {
 async fn a_send_never_answered_holds_no_later_pass_and_is_said_once() {
   let mut spent = Spent::new().await;
 
-  spent.standing.receiver = spent.standing.receiver.clone().saying_rest_within(Duration::from_millis(20));
+  spent.waiting_a_moment();
 
   let release = spent.chat.hold_next_send();
 
@@ -1027,7 +1048,7 @@ async fn a_lifting_never_answered_holds_no_later_pass_and_is_said_once() {
   let (mut spent, lifted) = lifting_in_the_group().await;
   let begun = spent.sends_offered();
 
-  spent.standing.receiver = spent.standing.receiver.clone().saying_rest_within(Duration::from_millis(20));
+  spent.waiting_a_moment();
 
   let _held = spent.chat.hold_next_send();
 
@@ -1040,6 +1061,235 @@ async fn a_lifting_never_answered_holds_no_later_pass_and_is_said_once() {
   until("the lifting's send on its road", || spent.chat.holding_a_send()).await;
   assert_eq!(spent.sends_offered() - begun, 1);
   assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
+// The administrator told of the limit, and words held in the group with the group's line not sent yet, a pass waiting
+// a moment alone for a send.
+async fn owing_the_group() -> Spent {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.spends().await;
+  spent.pass(NOW - MINUTE).await;
+  spent.waiting_a_moment();
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+
+  spent
+}
+
+// The records of the administrator's room, told of the limit, and of the group, whose next send stands `at`.
+fn owed_the_group(stage: &str, tries: u32, at: i64) -> [String; 2] {
+  let mut records = [
+    format!(r#"{GROUP}:{OTHER}={{"next_at":{at},"stage":"{stage}","tries":{tries}}}"#),
+    format!(r#"{ADMINISTRATOR}:{AGENT}={{"stage":"begun","tries":0,"voiced":true}}"#),
+  ];
+
+  records.sort_unstable();
+  records
+}
+
+// A limit's line whose send fails for certain only after the pass went on is owed again, and said again when due.
+#[tokio::test]
+async fn a_line_that_fails_after_the_wait_is_said_again() {
+  let mut spent = owing_the_group().await;
+  let release = spent.chat.hold_next_send_to_fail();
+
+  spent.pass(NOW).await;
+  until("the group's send on its road", || spent.chat.holding_a_send()).await;
+  release.notify_one();
+  spent.comes_to(&owed_the_group("held", 1, NOW + MINUTE)).await;
+
+  spent.pass(NOW + MINUTE - 1).await;
+  assert_eq!(spent.sends_offered(), 2, "the administrator's and the group's first");
+  spent.waiting_each_out();
+  spent.pass(NOW + MINUTE).await;
+  spent.pass(NOW + 60 * MINUTE).await;
+
+  assert_eq!(spent.sends_offered(), 3);
+  assert_eq!(spent.group_lines().await, ["rest-begins"]);
+}
+
+// A send that fails after the wait counts among the most a line is said in.
+#[tokio::test]
+async fn a_line_that_fails_after_the_wait_is_given_up_after_the_policys_sends() {
+  let mut spent = owing_the_group().await;
+  let told = spent.sends_offered();
+  let release = spent.chat.hold_next_send_to_fail();
+
+  spent.pass(NOW).await;
+  until("the group's send on its road", || spent.chat.holding_a_send()).await;
+  release.notify_one();
+  spent.comes_to(&owed_the_group("held", 1, NOW + MINUTE)).await;
+  spent.chat.failing_sends(usize::MAX);
+  spent.waiting_each_out();
+
+  for hours in 1..20 {
+    spent.pass(NOW + hours * 60 * MINUTE).await;
+  }
+
+  assert_eq!(spent.sends_offered() - told, REST.say_tries as usize);
+}
+
+// The limit lifting before its late send fails, the room was told nothing, so it hears no lifting either.
+#[tokio::test]
+async fn a_line_that_fails_after_the_limit_lifted_leaves_its_room_with_neither() {
+  let spent = owing_the_group().await;
+  let release = spent.chat.hold_next_send_to_fail();
+
+  spent.pass(NOW).await;
+  until("the group's send on its road", || spent.chat.holding_a_send()).await;
+  spent.opens();
+  spent.pass(NOW + MINUTE).await;
+  release.notify_one();
+  spent.comes_to(&owed_the_group("held", 1, NOW + MINUTE)).await;
+
+  for minutes in 2..30 {
+    spent.pass(NOW + minutes * MINUTE).await;
+  }
+
+  assert_eq!(spent.group_lines().await, Vec::<String>::new());
+  assert_eq!(spent.sends_offered(), 2, "the administrator's line and the group's one send");
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
+// A send that ends after the wait without saying whether it went counts as told.
+#[tokio::test]
+async fn a_line_that_may_have_arrived_after_the_wait_is_said_once() {
+  let spent = owing_the_group().await;
+  let release = spent.chat.hold_next_send_to_break();
+
+  spent.pass(NOW).await;
+  until("the group's send on its road", || spent.chat.holding_a_send()).await;
+  release.notify_one();
+  until("the send broken", || !spent.chat.holding_a_send()).await;
+
+  for minutes in 1..30 {
+    spent.pass(NOW + minutes * MINUTE).await;
+  }
+
+  assert_eq!(spent.sends_offered(), 2);
+}
+
+// A lifting whose send fails for certain only after the pass went on is said again a minute on, however the passes
+// between found no room left to tell.
+#[tokio::test]
+async fn a_lifting_that_fails_after_the_wait_is_said_again() {
+  let (mut spent, lifted) = lifting_in_the_group().await;
+  let begun = spent.sends_offered();
+
+  spent.waiting_a_moment();
+
+  let release = spent.chat.hold_next_send_to_fail();
+
+  spent.pass(lifted).await;
+  until("the lifting's send on its road", || spent.chat.holding_a_send()).await;
+  spent.pass(lifted + MINUTE / 2).await;
+  release.notify_one();
+  spent
+    .comes_to(&[format!(
+      r#"{GROUP}:{OTHER}={{"next_at":{},"stage":"ending","tries":1}}"#,
+      lifted + MINUTE
+    )])
+    .await;
+  spent.waiting_each_out();
+  spent.pass(lifted + MINUTE).await;
+  spent.pass(lifted + 60 * MINUTE).await;
+
+  assert_eq!(spent.sends_offered() - begun, 2);
+  assert_eq!(spent.group_lines().await, ["rest-begins", "rest-ends"]);
+}
+
+// The lifting due while the limit's line is still on its way cuts that line off and goes out at the next pass, so the
+// line never comes after it.
+#[tokio::test]
+async fn a_limits_line_still_on_its_way_is_cut_off_before_its_lifting() {
+  let mut spent = owing_the_group().await;
+  let release = spent.chat.hold_next_send();
+
+  spent.pass(NOW).await;
+  until("the group's send on its road", || spent.chat.holding_a_send()).await;
+  spent.opens();
+  spent.pass(NOW + MINUTE).await;
+  spent.waiting_each_out();
+  spent.pass(NOW + 11 * MINUTE).await;
+  assert_eq!(spent.sends_offered(), 2, "nothing goes out beside it");
+  until("the limit's send cut off", || !spent.chat.holding_a_send()).await;
+  release.notify_one();
+  lifts_in_the_group(&spent, NOW + 12 * MINUTE).await;
+
+  assert_eq!(spent.group_lines().await, ["rest-ends"]);
+  assert_eq!(spent.chat.sent().iter().filter(|sent| sent.room_id == GROUP).count(), 1);
+}
+
+// Passes from the moment given until the group has heard the lifting: the one that cut a send may end before it.
+async fn lifts_in_the_group(spent: &Spent, from: i64) {
+  tokio::time::timeout(PATIENCE, async {
+    while spent.group_lines().await.last().is_none_or(|line| line != "rest-ends") {
+      spent.pass(from).await;
+    }
+  })
+  .await
+  .expect("the group hears the lifting");
+}
+
+// The agent's own voice carries no lifting either while its line of the limit is on its way to the administrator.
+#[tokio::test]
+async fn a_limits_line_still_on_its_way_to_the_administrator_holds_the_voiced_lifting() {
+  let mut spent = Spent::new().await;
+
+  spent.waiting_a_moment();
+  spent.spends().await;
+
+  let _held = spent.chat.hold_next_send();
+
+  spent.pass(NOW).await;
+  until("the administrator's send on its road", || spent.chat.holding_a_send()).await;
+  spent.opens();
+  spent.pass(NOW + MINUTE).await;
+  spent.pass(NOW + 11 * MINUTE).await;
+  assert_eq!(spent.notices().await, Vec::<String>::new());
+
+  tokio::time::timeout(PATIENCE, async {
+    while spent.notices().await.is_empty() {
+      spent.pass(NOW + 12 * MINUTE).await;
+    }
+  })
+  .await
+  .expect("the lifting is voiced once the line is cut off");
+  assert!(!spent.chat.holding_a_send());
+  assert_eq!(spent.sends_offered(), 1);
+}
+
+// A new limit while the lifting of the one before is still on its way cuts that lifting off, and is told.
+#[tokio::test]
+async fn a_lifting_still_on_its_way_is_cut_off_before_a_new_limits_line() {
+  let (mut spent, lifted) = lifting_in_the_group().await;
+  let begun = spent.sends_offered();
+
+  spent.waiting_a_moment();
+
+  let release = spent.chat.hold_next_send();
+
+  spent.pass(lifted).await;
+  until("the lifting's send on its road", || spent.chat.holding_a_send()).await;
+  spent.waiting_each_out();
+  spent.spends().await;
+  spent.hears(said(GROUP, 2, "agent-b, and now")).await;
+  assert_eq!(spent.group_lines().await, ["rest-begins"]);
+
+  tokio::time::timeout(PATIENCE, async {
+    while spent.group_lines().await.len() < 2 {
+      spent.pass(lifted + MINUTE).await;
+    }
+  })
+  .await
+  .expect("the new limit is told");
+  release.notify_one();
+  assert!(!spent.chat.holding_a_send());
+  spent.pass(lifted + 2 * MINUTE).await;
+
+  assert_eq!(spent.group_lines().await, ["rest-begins", "rest-begins"]);
+  assert_eq!(spent.sends_offered() - begun, 3, "the lifting cut off and the new limit in both rooms");
 }
 
 // While a room's send is held, the agency's next events are heard and the words the rest held are taken up.
