@@ -14,6 +14,7 @@ mod answering_rounds;
 mod avatars;
 mod bound_supervisors;
 mod brain_contract;
+mod brain_signals;
 mod briefing;
 mod contracts;
 mod cut_agency;

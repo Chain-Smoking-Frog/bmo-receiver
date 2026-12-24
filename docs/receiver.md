@@ -1327,6 +1327,23 @@ every person and the senders the web unit links to each, and posts one join for 
 owner's own number first among his. A link or a brain made since is covered by the next pass, and a call that fails
 is said in the journal and made again then. With no brain configured nothing is told.
 
+## What the brain is told happened
+
+The brain wakes an agent for a promise that waits on something happening (the brain's `docs/design.md`,
+「Schedules」), and the receiver tells it what happens (`docs/boundary-api.md`, 「The brain」). Each signal is written
+with what it comes from and waits in `brain_signals`, so one that happens while the brain is down is told later:
+
+| Event | Written | Subjects | `agent` |
+|---|---|---|---|
+| `spoken` | with a message's first writing, never when it is read again | `room`, and `person` where the message names a sender | the agent whose words they are |
+| `job-ended` | with an instruction whose events name `job-ended:#<item>`, once for each item and run | `item` | |
+| `use-ended` | with an instruction of the sort `use-ended` | | the agent it is queued for |
+| `deployed` | from the units' deployment records (`docs/boundary-api.md`, 「The deployments」) | `repository`: the deploy root's folder name | |
+
+Every span `policy/brain-signals.toml` sets, the queue is told oldest first and each signal is let go once the brain
+has taken it; the first it does not take ends the pass, it and every later one kept. With no brain configured nothing
+is kept.
+
 ## A room's title
 
 - **A room's title is what its chat service calls the room now,** kept on the receiver's record so every screen,

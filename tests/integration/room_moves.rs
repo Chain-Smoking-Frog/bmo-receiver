@@ -161,6 +161,7 @@ async fn bench() -> Bench {
     INSERT INTO message_reactions (chat_id, message_id, by, emoji, at) VALUES ({OLD}, -1, '55', '👍', 2500);
     INSERT INTO chat_titles (chat_id, title) VALUES ({OLD}, 'Mina at work'), ({NEW}, 'Mina K');
     INSERT INTO added_rooms (chat_id, added_at) VALUES ({OLD}, 900);
+    INSERT INTO brain_signals (id, event, chat_id, at) VALUES ('waiting', 'spoken', {OLD}, 2600);
     INSERT INTO denied_chats (chat_id) VALUES ({NEW});
     INSERT INTO allowed_chats (chat_id) VALUES ({OLD});
     INSERT INTO chat_reads (chat_id, last_read_message_id) VALUES ({OLD}, -980), ({NEW}, 30);

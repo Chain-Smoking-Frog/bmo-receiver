@@ -682,7 +682,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body or query | Answers |
 |---|---|---|
-| `POST /instructions` | `agentName?`, `room?`, `said` (`fact` or `order`), `sort`, `summary?`, `kind?`, `cause?` (`reply` or `housekeeping`), `events?`, `agentOnly?`, `ridesUntil?`, `ridesForGood?`, `via?`, `run?`, `publisher?`, `line?` | 201, `{id}` |
+| `POST /instructions` | `agentName?`, `room?`, `said` (`fact` or `order`), `sort`, `summary?`, `kind?`, `cause?` (`reply` or `housekeeping`), `events?`, `agentOnly?`, `ridesUntil?`, `ridesForGood?`, `via?`, `run?`, `publisher?`, `once?`, `line?` | 201, `{id}` |
 | `GET /instructions/{instructionId}` | | `id`, `state` (`pending`, `handed` or `delivered`); 404 where the row was let go — withdrawn, replaced, or ended without a send carrying it (`docs/bmo-window.md`, 「Quiet instruction」) — though the row stays kept |
 | `DELETE /instructions/{instructionId}` | | 204 |
 
@@ -729,6 +729,10 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 - **An instruction repeated is not queued again** (`docs/bmo-window.md`, 「Quiet instruction」): one whose agent,
   room, publisher, kind, sort, events, run and words are those of a row still waiting, or of a row let go as
   failed within the instruction policy's `repeat_minutes`, writes nothing and is answered 201 with that row's id.
+- **One marked `once`** is queued a single time for its `publisher` and `kind`: any row already written under the
+  two, delivered or let go, is answered 201 with its id, whatever the words, room and agent of the call. It names
+  both, else it is refused 400 `bad-request`, and it keeps its `kind` where it goes to a private room for a removed
+  one.
 - **A withdrawn instruction** that was handed or is gone is no refusal; it is simply no longer pending.
 
 ## The live talk

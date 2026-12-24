@@ -89,6 +89,10 @@ struct Instruction {
   /// The unit that published it, kept with the row and named in every round it rides.
   #[serde(default)]
   publisher: Option<String>,
+  /// Whether its publisher's `kind` is queued once for good: a repeat answers the row first written, delivered or
+  /// not, so it needs both.
+  #[serde(default)]
+  once: bool,
   /// A fixed line the room hears at once as the service's own, as the row is written, for a fact a person must not
   /// wait for a round to hear.
   #[serde(default)]
@@ -224,6 +228,15 @@ async fn unnamed(receiver: &Receiver, said: i64) -> Result<Option<(i64, String)>
 pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Accepted {
   let asked = read::<Instruction>(&body)?;
   let line = asked.line.clone().map(asked_line).transpose()?.flatten();
+  let unnamed = |word: &Option<String>| word.as_deref().is_none_or(|word| word.trim().is_empty());
+
+  if asked.once && (unnamed(&asked.kind) || unnamed(&asked.publisher)) {
+    return Err(refused(
+      StatusCode::BAD_REQUEST,
+      "bad-request",
+      "An instruction queued once names its kind and its publisher.",
+    ));
+  }
   let receiver: Receiver = (*served.receiver).clone();
   // An instruction naming no agent is the default answerer's, the agent that answers every room naming none.
   let queuing = asked.agent_name.clone().unwrap_or_else(|| receiver.default_answerer());
@@ -258,6 +271,7 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
     via: asked.via.as_deref(),
     run_id: asked.run,
     publisher: asked.publisher.as_deref(),
+    once: asked.once,
     lane: Default::default(),
   };
 
@@ -267,7 +281,10 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
     text = format!("{told_here} {text}");
     // The removed room's road is not the private room's, and its kind must not replace a pending row of its own.
     queued.via = None;
-    queued.kind = None;
+    // A kind queued once is told apart by it, and so replaces no other row.
+    if !queued.once {
+      queued.kind = None;
+    }
   }
 
   // A job's status notice follows the supervisor that ordered its item; every other instruction keeps the room it

@@ -1,7 +1,9 @@
 # Reminders and watches
 
-A reminder wakes an agent in its room at a moment; a watch wakes it once a condition holds. Neither the receiver
-nor the brain holds one. Each is a call of the wait tool, `wait`, under `tools/wait/`, that bmo-cli's `bmo use`
+A promise to act at a time or once something happens is a memory with a `schedule` in the agent's brain, which
+keeps it and wakes the agent through `POST /instructions` (the brain's `docs/design.md`, 「Schedules」). The wait tool
+is for the check of a command and for a short wait inside the work under way: a reminder of it wakes an agent in its
+room at a moment, a watch once a check holds, and neither the receiver nor the brain holds one. Each is a call of the wait tool, `wait`, under `tools/wait/`, that bmo-cli's `bmo use`
 runs on its own (bmo-cli's `docs/api.md`, 「The tool verb」): the call waits for its moment or its condition, and
 its end wakes the agent through the receiver with what the call answered and the memory the agent gave it to
 carry. The receiver keeps no reminder table, serves no reminder route, and its send tool holds no reminder entry.

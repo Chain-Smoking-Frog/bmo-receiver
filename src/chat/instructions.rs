@@ -21,10 +21,10 @@ use tokio::sync::Notify;
 use super::conversation::{BoxFuture, Conversations, Lines, unified_session};
 use super::lane::Lane;
 use super::runner::Runner;
-use crate::js;
 use crate::receiver::{Receiver, wake};
 use crate::roads::providers;
 use crate::{Fault, all, now_ms, one, run};
+use crate::{brain_signals, js};
 use receiver_ports::agency::Scope;
 use receiver_ports::gate::SituationEvent;
 
@@ -1191,6 +1191,8 @@ pub struct Queued<'a> {
   pub run_id: Option<i64>,
   /// The unit that published it, kept with the row; where it names none the first word of its kind is kept.
   pub publisher: Option<&'a str>,
+  /// Whether its publisher's kind is written once for good, whatever its words, room and agent.
+  pub once: bool,
   /// The lane it is addressed to.
   pub lane: Addressed,
 }
@@ -1244,6 +1246,27 @@ async fn repeated<C: sea_orm::ConnectionTrait>(
   Ok(row.map(|row| row.try_get::<i64>("", "id")).transpose()?)
 }
 
+// The row a publisher's kind was first queued as, delivered or not. The two are locked until the write ends, so two
+// calls at once write one row.
+async fn told_once<C: sea_orm::ConnectionTrait>(
+  db: &C,
+  kind: Option<&str>,
+  publisher: &str,
+) -> Result<Option<i64>, Fault> {
+  let values = || vec![publisher.into(), kind.into()];
+
+  run(db, r#"SELECT pg_advisory_xact_lock(hashtextextended($1 || ' ' || $2, 0))"#, values()).await?;
+
+  let row = one(
+    db,
+    r#"SELECT "id" FROM "instructions" WHERE "publisher" = $1 AND "kind" = $2 ORDER BY "id" LIMIT 1"#,
+    values(),
+  )
+  .await?;
+
+  Ok(row.map(|row| row.try_get::<i64>("", "id")).transpose()?)
+}
+
 // The cause a row is written with: housekeeping for a row the agent alone reads, else what the producer named.
 fn cause_of(queued: &Queued<'_>) -> Cause {
   if queued.agent_only { Cause::Housekeeping } else { queued.cause }
@@ -1277,7 +1300,12 @@ pub async fn queue_told(
     .map(str::to_owned)
     .unwrap_or_else(|| publisher_of(queued.kind));
 
-  if let Some(id) = repeated(&transaction, agent, chat_id, text, queued, &publisher).await? {
+  let standing = match queued.once {
+    true => told_once(&transaction, queued.kind, &publisher).await?,
+    false => repeated(&transaction, agent, chat_id, text, queued, &publisher).await?,
+  };
+
+  if let Some(id) = standing {
     transaction.commit().await.map_err(Fault::from)?;
 
     return Ok((id, false));
@@ -1329,6 +1357,14 @@ pub async fn queue_told(
     return Err(Fault::new("the instruction was not written"));
   };
   let id = written.try_get::<i64>("", "id")?;
+  let ended: Vec<i64> = queued
+    .events
+    .iter()
+    .filter_map(|event| read_event(event))
+    .filter_map(|event| brain_signals::ended_item(&event.kind, event.item_id))
+    .collect();
+
+  brain_signals::of_instruction(&transaction, id, agent, queued.sort, &ended, queued.run_id).await?;
 
   transaction.commit().await.map_err(Fault::from)?;
 
