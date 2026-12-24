@@ -223,7 +223,13 @@ pub fn shape_line(line: &ShapeLine<'_>) -> String {
       &[("id", &cut.message_id.to_string()), ("seconds", &format!("{:.1}", cut.seconds))],
     )
   });
-  let notes: Vec<String> = cut.into_iter().chain(line.notes.iter().cloned()).collect();
+  let sounds = part.sounds.iter().map(|sound| {
+    fill_marks(
+      &shape.sound_before,
+      &[("names", &sound.names.join(", ")), ("id", &sound.message_id.to_string())],
+    )
+  });
+  let notes: Vec<String> = cut.into_iter().chain(sounds).chain(line.notes.iter().cloned()).collect();
   let time = fill_marks(
     &CHAT_ROUND.line.time,
     &[("at", &written_at(line.sent_at, &CHAT_ROUND.line.live_time_format))],
@@ -300,6 +306,7 @@ impl Reading<'_> {
     let mut heard: Option<(String, String)> = None;
     let sent: Vec<Inbound> = std::iter::once(message).chain(send.rest.iter().copied()).cloned().collect();
     let voices = live::voice_phrases(self.receiver.db(), message.chat_id, &sent).await?;
+    let sounds = live::sound_lines(self.receiver.db(), message.chat_id, &sent).await?;
 
     for one in std::iter::once(message).chain(send.rest.iter().copied()) {
       if let Some(path) = &one.image_path {
@@ -353,7 +360,8 @@ impl Reading<'_> {
         let kind: String = file.try_get("", "kind")?;
 
         // A voice message's sound is its transcript, or the word that none could be made, and has no line of its own.
-        if one.voice_state.is_some() && kind == "audio" {
+        // A live talk's sound is its labels, and has none either.
+        if (one.voice_state.is_some() || sounds.contains(&one.message_id)) && kind == "audio" {
           continue;
         }
 
@@ -396,7 +404,10 @@ impl Reading<'_> {
     };
     let seconds = heard.as_ref().map(|(seconds, _)| seconds.as_str());
     let sender = line_sender(self.receiver, message).await;
-    let part = live::part_of(self.receiver.db(), message.chat_id, message.message_id).await?;
+    let part = match live::line_of(self.receiver.db(), message.chat_id, message.message_id).await? {
+      Some(live::Line::Part(part)) => Some(part),
+      Some(live::Line::Sound(_)) | None => None,
+    };
 
     Ok(shape_line(&ShapeLine {
       sent_at: message.sent_at,

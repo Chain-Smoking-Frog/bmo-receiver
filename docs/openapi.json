@@ -10531,6 +10531,66 @@
         ]
       }
     },
+    "/rooms/{roomId}/live-sounds": {
+      "post": {
+        "operationId": "liveSound",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-route, no-talk, room-archived, private-room, unkept, upstream-failed, failed"
+          }
+        },
+        "summary": "One sound of a live talk that is no speech, as a form of talk, sound (the hearing stream's sound event as JSON) and the sound itself, kept in the room and answered with messageId.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "no-route",
+          "no-talk",
+          "room-archived",
+          "private-room",
+          "unkept",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
     "/rooms/{roomId}/live-talks": {
       "delete": {
         "operationId": "closeLiveTalk",

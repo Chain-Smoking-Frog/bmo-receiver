@@ -9,6 +9,7 @@ use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 
 use super::instructions::{Queued, queue, spoken_by, why};
+use super::live;
 use super::shape::Reading;
 use crate::receiver::{Inbound, Receiver, rows};
 use crate::store::settings;
@@ -144,7 +145,11 @@ pub async fn report(
     lines.retain(|line| !handed_on.contains(&line.message_id));
   }
 
-  let said = lines.iter().any(|line| !own.contains(&line.message_id));
+  // A sound alone opens no round of the working session's.
+  let sounds = live::sound_lines(db, room, &lines).await?;
+  let said = lines
+    .iter()
+    .any(|line| !own.contains(&line.message_id) && !sounds.contains(&line.message_id));
 
   // A row taken back stands for lines already read, so it is written again whatever came since.
   if !said && pending.is_none() && !matches!(sending, Sending::Now(_)) {

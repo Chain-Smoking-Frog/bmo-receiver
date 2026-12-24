@@ -16,6 +16,9 @@ use crate::{Fault, all, one, run};
 /// The kind of a part said in a live talk.
 pub const LIVE: &str = "live";
 
+/// The kind of a sound that is no speech, heard in a live talk.
+pub const SOUND: &str = "live-sound";
+
 // The kind older rows of a live talk were handed on under.
 const LIVE_HANDED: &str = "live-handed";
 
@@ -42,6 +45,50 @@ pub struct Part {
   /// Whether the engine has no more to tell of who said it; a line kept with no word of it is so.
   #[serde(default = "nothing_more")]
   pub settled: bool,
+  /// The talk it was said in.
+  #[serde(default)]
+  pub talk: String,
+  /// The sounds heard before it that woke nobody.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub sounds: Vec<Unheard>,
+}
+
+/// One label of a sound, as the engine tells it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Label {
+  pub name: String,
+  pub code: String,
+  pub score: f64,
+}
+
+/// What is kept of a sound heard in a live talk.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Noise {
+  pub talk: String,
+  pub sounds: Vec<Label>,
+  /// Whether it woke the room as it came; one that did not waits for the talk's next part.
+  pub woke: bool,
+}
+
+impl Noise {
+  pub fn names(&self) -> Vec<String> {
+    self.sounds.iter().map(|label| label.name.clone()).collect()
+  }
+}
+
+/// A sound that waits to be told: its message and the names of its labels.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Unheard {
+  pub message_id: i64,
+  pub names: Vec<String>,
+}
+
+/// A line of the record as a live talk left it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Line {
+  Part(Part),
+  Sound(Noise),
 }
 
 fn nothing_more() -> bool {
@@ -55,41 +102,120 @@ pub async fn keep_part(
   message_id: i64,
   part: &Part,
 ) -> Result<(), Fault> {
-  let part = serde_json::to_string(part).map_err(|why| Fault::new(why.to_string()))?;
+  keep_line(db, chat_id, message_id, LIVE, part).await
+}
+
+/// The line kept as a sound heard in a live talk.
+pub async fn keep_sound(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  noise: &Noise,
+) -> Result<(), Fault> {
+  keep_line(db, chat_id, message_id, SOUND, noise).await
+}
+
+async fn keep_line(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  kind: &str,
+  live: &impl Serialize,
+) -> Result<(), Fault> {
+  let live = serde_json::to_string(live).map_err(|why| Fault::new(why.to_string()))?;
 
   run(
     db,
     r#"UPDATE "messages" SET "kind" = $3, "live" = $4 WHERE "chat_id" = $1 AND "message_id" = $2"#,
-    vec![chat_id.into(), message_id.into(), LIVE.into(), part.into()],
+    vec![chat_id.into(), message_id.into(), kind.into(), live.into()],
   )
   .await
   .map(drop)
 }
 
-/// How a line was said in a live talk, none for a line that is no part of one.
-pub async fn part_of(
+fn read<T: serde::de::DeserializeOwned>(live: &str) -> Result<T, Fault> {
+  serde_json::from_str(live).map_err(|why| Fault::new(why.to_string()))
+}
+
+/// What a live talk left of a line, none for a line that is neither a part nor a sound of one.
+pub async fn line_of(
   db: &DatabaseConnection,
   chat_id: i64,
   message_id: i64,
-) -> Result<Option<Part>, Fault> {
+) -> Result<Option<Line>, Fault> {
   let row = one(
     db,
-    r#"SELECT "live" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 AND "live" IS NOT NULL"#,
+    r#"SELECT "kind", "live" FROM "messages"
+       WHERE "chat_id" = $1 AND "message_id" = $2 AND "live" IS NOT NULL"#,
     vec![chat_id.into(), message_id.into()],
   )
   .await?;
   let Some(row) = row else {
     return Ok(None);
   };
-  let part: String = row.try_get("", "live")?;
+  let kind: Option<String> = row.try_get("", "kind")?;
+  let live: String = row.try_get("", "live")?;
 
-  serde_json::from_str(&part).map(Some).map_err(|why| Fault::new(why.to_string()))
+  Ok(Some(match kind.as_deref() {
+    Some(SOUND) => Line::Sound(read(&live)?),
+    _ => Line::Part(read(&live)?),
+  }))
 }
 
-/// Whether a part of a live talk is among `messages`, whichever rooms they are of; one not read counts as none.
-pub async fn holds_part(db: &DatabaseConnection, messages: &[Inbound]) -> bool {
+/// The room's sounds that woke nobody and came after its last part, oldest first: those of `talk` and after its last
+/// part, where one is named.
+pub async fn held_sounds(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  talk: Option<&str>,
+) -> Result<Vec<Unheard>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "s"."message_id", "s"."live" FROM "messages" "s"
+       WHERE "s"."chat_id" = $1 AND "s"."kind" = $2 AND "s"."deleted_at" IS NULL
+         AND ($4::text IS NULL OR "s"."live"::jsonb ->> 'talk' = $4)
+         AND NOT EXISTS (SELECT 1 FROM "messages" "p"
+           WHERE "p"."chat_id" = "s"."chat_id" AND "p"."kind" = $3
+             AND ($4::text IS NULL OR "p"."live"::jsonb ->> 'talk' = $4)
+             AND ("p"."sent_at", "p"."rowid") > ("s"."sent_at", "s"."rowid"))
+       ORDER BY "s"."sent_at", "s"."rowid""#,
+    vec![chat_id.into(), SOUND.into(), LIVE.into(), talk.map(str::to_owned).into()],
+  )
+  .await?;
+  let mut held = Vec::new();
+
+  for row in &rows {
+    let noise: Noise = read(&row.try_get::<String>("", "live")?)?;
+
+    if !noise.woke {
+      held.push(Unheard {
+        message_id: row.try_get("", "message_id")?,
+        names: noise.names(),
+      });
+    }
+  }
+
+  Ok(held)
+}
+
+/// When the talk's last part was kept, none before its first.
+pub async fn last_said(db: &DatabaseConnection, chat_id: i64, talk: &str) -> Result<Option<i64>, Fault> {
+  let row = one(
+    db,
+    r#"SELECT MAX("sent_at") AS "at" FROM "messages"
+       WHERE "chat_id" = $1 AND "kind" = $2 AND "live"::jsonb ->> 'talk' = $3"#,
+    vec![chat_id.into(), LIVE.into(), talk.into()],
+  )
+  .await?;
+
+  Ok(row.map(|row| row.try_get("", "at")).transpose()?.flatten())
+}
+
+/// Whether a part or a sound of a live talk is among `messages`, whichever rooms they are of; one not read counts as
+/// none.
+pub async fn holds_live(db: &DatabaseConnection, messages: &[Inbound]) -> bool {
   for message in messages {
-    if matches!(part_of(db, message.chat_id, message.message_id).await, Ok(Some(_))) {
+    if matches!(line_of(db, message.chat_id, message.message_id).await, Ok(Some(_))) {
       return true;
     }
   }
@@ -97,21 +223,56 @@ pub async fn holds_part(db: &DatabaseConnection, messages: &[Inbound]) -> bool {
   false
 }
 
-/// The lines among `messages` of one room that were said in a live talk.
+/// The sounds that the parts among `messages` name as heard before them.
+pub async fn told_by(db: &DatabaseConnection, messages: &[Inbound]) -> Result<HashSet<i64>, Fault> {
+  let mut told = HashSet::new();
+
+  for message in messages {
+    if let Some(Line::Part(part)) = line_of(db, message.chat_id, message.message_id).await? {
+      told.extend(part.sounds.iter().map(|sound| sound.message_id));
+    }
+  }
+
+  Ok(told)
+}
+
+/// The lines among `messages` of one room that were said or heard in a live talk.
 pub async fn live_lines(
   db: &DatabaseConnection,
   chat_id: i64,
   messages: &[Inbound],
 ) -> Result<HashSet<i64>, Fault> {
+  lines_of(db, chat_id, messages, &[LIVE, LIVE_HANDED, SOUND]).await
+}
+
+/// The lines among `messages` of one room that are sounds of a live talk.
+pub async fn sound_lines(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  messages: &[Inbound],
+) -> Result<HashSet<i64>, Fault> {
+  lines_of(db, chat_id, messages, &[SOUND]).await
+}
+
+async fn lines_of(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  messages: &[Inbound],
+  kinds: &[&str],
+) -> Result<HashSet<i64>, Fault> {
   let Some(first) = messages.iter().map(|message| message.sent_at).min() else {
     return Ok(HashSet::new());
   };
-  let rows = all(
-    db,
-    r#"SELECT "message_id" FROM "messages" WHERE "chat_id" = $1 AND "sent_at" >= $2 AND "kind" IN ($3, $4)"#,
-    vec![chat_id.into(), first.into(), LIVE.into(), LIVE_HANDED.into()],
-  )
-  .await?;
+  let marks: Vec<String> = (0..kinds.len()).map(|at| format!("${}", at + 3)).collect();
+  let sql = format!(
+    r#"SELECT "message_id" FROM "messages" WHERE "chat_id" = $1 AND "sent_at" >= $2 AND "kind" IN ({})"#,
+    marks.join(", ")
+  );
+  let mut values = vec![chat_id.into(), first.into()];
+
+  values.extend(kinds.iter().map(|&kind| kind.into()));
+
+  let rows = all(db, &sql, values).await?;
 
   rows.iter().map(|row| Ok(row.try_get("", "message_id")?)).collect()
 }

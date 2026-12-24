@@ -147,6 +147,33 @@ impl Talking {
     assert_eq!(status, StatusCode::OK);
   }
 
+  // A sound of the talk.
+  async fn heard(&self, name: &str) {
+    let part = |name: &str, value: &str| {
+      format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+    };
+    let sound = json!({ "sounds": [{ "name": name, "code": "dog", "score": 0.5 }] });
+    let body = format!(
+      "{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"sound.wav\"\r\n\
+       content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",
+      part("talk", &format!("{ROOM}-0")),
+      part("sound", &sound.to_string()),
+    );
+    let request = Request::post(format!("/rooms/{ROOM}/live-sounds"))
+      .header("authorization", format!("Bearer {TOKEN}"))
+      .header("content-type", "multipart/form-data; boundary=line")
+      .body(Body::from(body))
+      .unwrap();
+    let status = self.front.routes.clone().oneshot(request).await.unwrap().status();
+
+    assert_eq!(status, StatusCode::OK);
+  }
+
+  // What was said long enough ago that a sound now is not one he wants heard.
+  async fn a_while_passes(&self) {
+    self.scratch.run(r#"UPDATE "messages" SET "sent_at" = "sent_at" - 60000"#, vec![]).await;
+  }
+
   // A line written in the room.
   async fn written(&self, room: i64, message_id: i64, text: &str) {
     let message = said_in(room, message_id, text);
@@ -1081,4 +1108,45 @@ async fn a_talk_session_opened_anew_is_told_the_room_s_brief_again() {
   talk.rests().await;
 
   assert_eq!(talk.handed("keep the answers on the bench"), [LIVE]);
+}
+
+#[tokio::test]
+async fn a_sound_soon_after_his_words_reaches_the_talk_with_the_exchange_off() {
+  let settings = json!({ "liveAnswer": "separate", "liveExchange": false });
+  let talk = talking(answering(), settings, HELD, HELD).await;
+
+  talk.open().await;
+  talk.part(1, "listen to this").await;
+  talk.reaches("listen to this").await;
+  talk.rests().await;
+  talk.heard("Dog").await;
+  talk.reaches("sound: Dog").await;
+
+  assert_eq!(talk.handed("sound: Dog"), [LIVE]);
+}
+
+#[tokio::test]
+async fn a_sound_nobody_was_woken_for_reaches_the_end_of_the_talk_and_no_backlog() {
+  let talk = talking(answering(), apart(), SOON, HELD).await;
+
+  talk.open().await;
+  talk.part(1, "the first thing").await;
+  talk.part(2, "the second thing").await;
+  talk.reaches("the second thing").await;
+  talk.rests().await;
+  talk.a_while_passes().await;
+  talk.heard("Knock").await;
+
+  let receiver = talk.front.receiver();
+
+  bmo_receiver::chat::restart::resume_backlog(&receiver, &talk.runner).await.unwrap();
+  talk.rests().await;
+  assert!(talk.handed("sound: Knock").is_empty(), "a held sound starts no round");
+
+  talk.close().await;
+
+  let row = talk.row().await;
+
+  assert!(row.contains("Answered."), "{row}");
+  assert!(row.contains("sounds: Knock (message "), "{row}");
 }

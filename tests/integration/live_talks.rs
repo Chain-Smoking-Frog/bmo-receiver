@@ -95,17 +95,31 @@ async fn sent(
   heard: &Value,
   fields: &[(&str, &str)],
 ) -> (StatusCode, Value) {
+  let heard = heard.to_string();
+  let mut all = vec![("part", heard.as_str())];
+
+  all.extend_from_slice(fields);
+  posted(front, room, "live-parts", talk, &all).await
+}
+
+// A recording posted to a talk of the room with these form fields.
+async fn posted(
+  front: &Front,
+  room: i64,
+  route: &str,
+  talk: &str,
+  fields: &[(&str, &str)],
+) -> (StatusCode, Value) {
   let part = |name: &str, value: &str| {
     format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
   };
   let fields: String = fields.iter().map(|(name, value)| part(name, value)).collect();
   let body = format!(
-    "{}{}{fields}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"part.wav\"\r\n\
+    "{}{fields}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"part.wav\"\r\n\
      content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",
     part("talk", talk),
-    part("part", &heard.to_string()),
   );
-  let request = Request::post(format!("/rooms/{room}/live-parts"))
+  let request = Request::post(format!("/rooms/{room}/{route}"))
     .header("authorization", format!("Bearer {TOKEN}"))
     .header("content-type", "multipart/form-data; boundary=line")
     .body(Body::from(body))
@@ -249,6 +263,74 @@ async fn a_part_is_kept_as_said_and_wakes_the_room_and_its_line_says_how_it_was_
     line.ends_with(": and the date\ncut: he spoke over your message 4 after 1.2s of it"),
     "{line}"
   );
+}
+
+// A sound of these names posted to the room's talk, its message's number.
+async fn heard_sound(front: &Front, names: &[&str]) -> i64 {
+  let labels: Vec<Value> =
+    names.iter().map(|name| json!({ "name": name, "code": "dog", "score": 0.5 })).collect();
+  let sound = json!({ "type": "sound", "id": 1, "from": 0, "to": 16_000, "sounds": labels }).to_string();
+  let talk = format!("{ROOM}-0");
+  let (status, answer) = posted(front, ROOM, "live-sounds", &talk, &[("sound", &sound)]).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  answer["messageId"].as_i64().expect("a kept sound")
+}
+
+#[tokio::test]
+async fn a_sound_soon_after_a_part_wakes_the_room_and_is_never_transcribed() {
+  let (scratch, front) = front().await;
+
+  part(&front, ROOM, said("listen to this", None)).await;
+
+  let sound = heard_sound(&front, &["Dog", "Bark"]).await;
+
+  assert_eq!(front.standing.waking.woken().len(), 2);
+  assert!(front.standing.hearing.asked.lock().unwrap().is_empty(), "a sound is not heard as words");
+  assert_eq!(lines(&scratch).await, ["listen to this|live", "sound: Dog, Bark|live-sound"]);
+
+  let line = session_line(&front, sound).await;
+
+  assert!(line.ends_with(": sound: Dog, Bark"), "{line}");
+
+  let (status, message) = get(&front, &format!("/rooms/{ROOM}/messages/{sound}")).await;
+
+  assert_eq!(status, StatusCode::OK, "{message}");
+  assert_eq!(
+    message["sounds"][1],
+    json!({ "name": "Bark", "code": "dog", "score": 0.5 }),
+    "{message}"
+  );
+}
+
+#[tokio::test]
+async fn a_sound_long_after_his_words_wakes_nobody_and_goes_once_under_the_next_part() {
+  let (scratch, front) = front().await;
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+
+  let early = heard_sound(&front, &["Knock"]).await;
+  let first = part(&front, ROOM, said("one", None)).await;
+
+  assert!(
+    session_line(&front, first)
+      .await
+      .contains(&format!("sound heard before it: Knock (message {early})"))
+  );
+  scratch.run(r#"UPDATE "messages" SET "sent_at" = "sent_at" - 60000"#, vec![]).await;
+
+  let late = heard_sound(&front, &["Dog"]).await;
+
+  assert_eq!(front.standing.waking.woken().len(), 1, "neither sound woke the room");
+
+  // The talk opened again by the same name keeps what waits.
+  let next = part(&front, ROOM, said("two", None)).await;
+  let after = part(&front, ROOM, said("three", None)).await;
+  let line = session_line(&front, next).await;
+
+  assert!(line.ends_with(&format!(": two\nsound heard before it: Dog (message {late})")), "{line}");
+  assert!(!line.contains(&format!("(message {early})")), "{line}");
+  assert!(!session_line(&front, after).await.contains("sound heard"));
 }
 
 #[tokio::test]

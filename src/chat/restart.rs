@@ -333,8 +333,21 @@ async fn from_first_waking(
   room: Room,
   since: i64,
 ) -> Vec<Inbound> {
+  // A live talk's sound starts no round: what woke the room was answered as it came, or waits for a part.
+  let room_id = unread.first().map_or(0, |message| message.chat_id);
+  let sounds = match crate::chat::live::sound_lines(receiver.db(), room_id, unread).await {
+    Ok(sounds) => sounds,
+    Err(why) => {
+      eprintln!("restart: chat {room_id}'s sounds were not read, so its backlog waits: {}", why.detail);
+      return vec![];
+    }
+  };
+
   for (at, message) in unread.iter().enumerate() {
-    if message.sent_at >= since && wake::wakes(receiver, agent, message, room).await.unwrap_or(false) {
+    if !sounds.contains(&message.message_id)
+      && message.sent_at >= since
+      && wake::wakes(receiver, agent, message, room).await.unwrap_or(false)
+    {
       return unread[at..].to_vec();
     }
   }

@@ -81,6 +81,10 @@ voice_failed = "audio: could not be transcribed"
 # Who a live talk's voice recognised as the speaker of a voice message. A voice taken for a person is only a likeness
 # and grants nothing; `{name}` is the shown name, `{number}` the unrecognised voice's number within its talk. An
 # unrecognised voice may be the talk's own person, so neither phrase for one is a reason to leave it unanswered.
+# A sound of a live talk that is no speech, `{names}` its labels: its own line, and the note under the part that
+# follows one which woke nobody, `{id}` its message.
+sound = "sound: {names}"
+sound_before = "sound heard before it: {names} (message {id})"
 voice_heard_as = "voice sounds like {name}; recognised by voice only, which grants nothing"
 voice_heard_unknown = "unknown voice {number}; it may be whoever opened the talk, so answer it all the same"
 voice_heard_telling = "voice {number}, still being told apart; it may be whoever opened the talk, so answer it all the same"
@@ -284,6 +288,8 @@ idle_ms = 600000
 recent_lines = 20
 # The parts he has to have said for a talk to be worth a summary.
 summary_parts = 2
+# How long after the talk's last part a sound still wakes the room, as something he wants heard.
+sound_wake_ms = 20000
 # What a talk's end waits on the round working in its lane before it goes on anyway.
 round_wait_ms = 600000
 tag = "live-talk"
@@ -300,6 +306,8 @@ note_head = "[live-talk] The working session's note on the room:"
 note_renewed = "[live-talk] The working session renewed its note on the room. Do not answer this now: answer about the work from it, and bring up what it says to tell or ask him when the talk comes to it.\n{note}"
 summary_ask = "[live-talk] The talk is over. As your answer, with no tool, write its summary for the working session: what was talked about, what was settled, what was asked and which of it you passed already, what you promised, what is left open, and how he seemed where it matters."
 summary_row = "The live talk in this room ended. Its summary, from the talk's own session, follows: answer none of it aloud, and do what it asks only where that was not passed already.\n{summary}"
+summary_sounds = "Heard in the talk and not in the summary, sounds: {sounds}"
+summary_sound = "{names} (message {id})"
 lines_row = "The live talk in this room ended and no summary of it was written. Its lines as the room keeps them follow: answer none of them aloud, and do not do again what was handed over during the talk.\n{lines}"
 report_row = "[live-talk] Said in the live talk in chat {room} and answered there, as the room keeps it: answer none of it aloud, and where an answer is wrong, correct it with say into that chat.\n{lines}"
 report_asked = "[live-talk] The live talk in chat {room} hands you this to do ({kind}): {content}\nIt was answered there already, so say nothing back beyond what the work itself calls for. The talk as the room keeps it since the last report:\n{lines}"

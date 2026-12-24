@@ -187,6 +187,29 @@ pub(super) fn add(document: &mut Document) {
   );
   add!(
     document,
+    "POST",
+    "/rooms/{roomId}/live-sounds",
+    "liveSound",
+    "Sends",
+    "One sound of a live talk that is no speech, as a form of talk, sound (the hearing stream's sound event as JSON) and the sound itself, kept in the room and answered with messageId.",
+    vec![path_parameter("roomId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "no-route",
+      "no-talk",
+      "room-archived",
+      "private-room",
+      "unkept",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
+    document,
     "PUT",
     "/rooms/{roomId}/live-parts/{messageId}/claim",
     "claimLiveVoice",

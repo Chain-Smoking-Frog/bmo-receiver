@@ -16,6 +16,7 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use super::conversation::{BoxFuture, Conversations, Failure, Hooks, Talking, Timings, Touching, Typing};
 use super::lane::Lane;
 use super::talk::{TalkFailure, TalkRequest};
+use super::talk_lane::Word;
 use super::touch::TouchAnswer;
 use crate::Fault;
 use crate::now_ms;
@@ -92,14 +93,19 @@ impl Runner {
   async fn talking(&self, agent: &str, message: &Inbound) -> Option<Conversations> {
     let receiver = &self.0.receiver;
     let room = message.chat_id;
-    let part = super::live::part_of(receiver.db(), room, message.message_id)
+    let line = super::live::line_of(receiver.db(), room, message.message_id)
       .await
       .unwrap_or_else(|why| {
         eprintln!("chat {room}: whether a line was said in a talk was not read: {}", why.detail);
 
         None
       });
-    let taken = receiver.talk_lanes().takes(room, agent, part.is_some())?;
+    let word = match line {
+      Some(super::live::Line::Part(_)) => Word::Said,
+      Some(super::live::Line::Sound(_)) => Word::Heard,
+      None => Word::Written,
+    };
+    let taken = receiver.talk_lanes().takes(room, agent, word)?;
 
     if taken.woke {
       super::talk_lane::reopened(receiver, room).await;

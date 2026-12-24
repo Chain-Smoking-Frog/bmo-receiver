@@ -263,6 +263,15 @@ session says into the room goes out written, `speak` among it.
   numbered afresh whose next voice under a number is already recognised does not show it, so that name is put on the
   unrecognised lines held under the number.
 
+## Sounds
+
+- **A sound that is no speech is a message of its own,** of kind `live-sound`, holding its recording, its labels and
+  the line `sound: {names}`. It is carried to none of the room's other providers and is never transcribed.
+- **It wakes the room only shortly after a part of its talk** (the policy's `sound_wake_ms`), as a sound the speaker
+  wants heard, and then goes to the talk's session as a part does, without counting towards a summary.
+- **Any other sound wakes nobody,** a restart's backlog included. The talk's next part names each under its line; one
+  no part took up is named under the talk's summary, and stands among the lines where there is none.
+
 ## Claiming a voice
 
 A voice print is made from a live talk alone, out of what a person said in it (the voice's

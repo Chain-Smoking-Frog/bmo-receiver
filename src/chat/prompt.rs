@@ -254,9 +254,11 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
     Some(_) => Vec::new(),
     None => archived(receiver, round, standing.as_deref(), reopening, fresh_session).await?,
   };
+  // A sound a part of this round names as heard before it is told under that part alone.
+  let named = super::live::told_by(receiver.db(), round.batch).await?;
   let unread: Vec<Inbound> = read_back
     .into_iter()
-    .filter(|message| !round.pending.contains(&message.message_id))
+    .filter(|message| !round.pending.contains(&message.message_id) && !named.contains(&message.message_id))
     .collect();
   let (archived, _) = carried_unread(unread, CHAT_ROUND.archived_messages as usize);
 

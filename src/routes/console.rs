@@ -19,6 +19,7 @@ use super::rooms::{Known, room_view};
 use super::writable::Writer;
 use super::{Answered, Refusal, Served, answered, query, read, refused, room_unread, store};
 use crate::accounts::{self, Privacy};
+use crate::chat::live;
 use crate::data_root::room_path;
 use crate::receiver::listening::Standing;
 use crate::receiver::reads::PictureWalk;
@@ -595,6 +596,14 @@ async fn message_shape_told(
     None => (pictures.len() > 1).then_some(pictures.len()),
   };
 
+  let sounds = match page.kind.as_deref() == Some(live::SOUND) {
+    true => match live::line_of(receiver.db(), room, page.message_id).await? {
+      Some(live::Line::Sound(noise)) => Some(noise.sounds),
+      _ => None,
+    },
+    false => None,
+  };
+
   Ok(json!({
     "id": page.message_id,
     "room": page.chat_id,
@@ -610,6 +619,7 @@ async fn message_shape_told(
     "voiceState": page.voice_state,
     "heardSpeaker": page.heard_speaker,
     "heardUnknown": page.heard_unknown,
+    "sounds": sounds,
     "fileState": page.file_state,
     "replyToMessageId": page.reply_to_message_id,
     "quotedPassage": page.quoted_passage,

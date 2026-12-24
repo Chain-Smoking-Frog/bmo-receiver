@@ -31,6 +31,8 @@ pub struct LiveLane {
   pub recent_lines: u64,
   /// The parts he has to have said for a talk to be worth a summary.
   pub summary_parts: u32,
+  /// How long after the talk's last part a sound still wakes the room.
+  pub sound_wake_ms: i64,
   /// The publisher the working session's rows of a talk are kept under.
   pub tag: String,
   pub opening: String,
@@ -48,6 +50,10 @@ pub struct LiveLane {
   pub summary_ask: String,
   /// `{summary}` the talk session's words.
   pub summary_row: String,
+  /// The line under a summary for the sounds no part took up, with `{sounds}` each as `summary_sound` words it.
+  pub summary_sounds: String,
+  /// One of them, with `{names}` its labels and `{id}` its message.
+  pub summary_sound: String,
   /// `{lines}` the talk's lines.
   pub lines_row: String,
   pub report_row: String,
@@ -141,6 +147,10 @@ pub struct Shape {
   pub voice_failed: String,
   /// Who a voice message's voice sounded like, with `{name}` the shown name; recognised by voice only.
   pub voice_heard_as: String,
+  /// The line of a live talk's sound, with `{names}` its labels.
+  pub sound: String,
+  /// The note under a part of a sound heard before it, with `{names}` its labels and `{id}` its message.
+  pub sound_before: String,
   /// A voice message's unrecognised voice, with `{number}` its number within the talk.
   pub voice_heard_unknown: String,
   /// A voice message's voice still being told apart, with `{number}` its number within the talk.

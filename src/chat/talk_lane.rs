@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 use super::attach::answered_within;
 use super::instructions::{self, Queued, TalkTakes, queue};
 use super::lane::Lane;
+use super::live;
 use super::shape::Reading;
 use super::talk_report::{self, Sending};
 use super::talk_work;
@@ -117,6 +118,17 @@ pub enum Stood {
   Again(u64, u64),
   /// A talk new to the room, by its number.
   New(u64),
+}
+
+/// What a room's word is to its talk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Word {
+  /// A part the talk's speaker said.
+  Said,
+  /// A sound of the talk that woke the room.
+  Heard,
+  /// A line written in the room.
+  Written,
 }
 
 /// A word the talk's lane took: the talk and the count an idle clock is judged by, and whether it took the room
@@ -290,24 +302,28 @@ impl Lanes {
     (Stood::New(talk), replaced.map(|apart| (apart.agent.clone(), Ending::of(&apart))))
   }
 
-  /// Whether the talk's lane takes a word of the room's for `agent`, a part he said or a line written there; the
-  /// word counted where it does.
-  pub fn takes(&self, room: i64, agent: &str, part: bool) -> Option<Taken> {
+  /// Whether the talk's lane takes a word of the room's for `agent`; the word counted where it does.
+  pub fn takes(&self, room: i64, agent: &str, word: Word) -> Option<Taken> {
     let mut held = self.held();
     let apart = held.rooms.get_mut(&room)?;
     let written = apart.setup.exchange && !apart.resting;
 
-    if apart.agent != agent || apart.fallen || apart.closing || !(part || written) {
+    let of_the_talk = word != Word::Written;
+
+    if apart.agent != agent || apart.fallen || apart.closing || !(of_the_talk || written) {
       return None;
     }
 
-    let woke = part && apart.resting;
+    let woke = of_the_talk && apart.resting;
 
     apart.taken += 1;
 
-    if part {
-      apart.parts += 1;
+    if of_the_talk {
       apart.resting = false;
+    }
+
+    if word == Word::Said {
+      apart.parts += 1;
     }
 
     Some(Taken {
@@ -727,7 +743,28 @@ async fn handed_over(
   let own = rows::agent_message_ids(receiver.db(), room, &said).await?;
   let speakers = talk_report::speakers_of(&said, &own).collect();
   let text = match summary {
-    Some(summary) => fill_marks(&policy().summary_row, &[("summary", &summary)]),
+    // The summary's writer was never told of a sound that woke nobody.
+    Some(summary) => {
+      let mut text = fill_marks(&policy().summary_row, &[("summary", &summary)]);
+      let unheard: Vec<String> = live::held_sounds(receiver.db(), room, None)
+        .await?
+        .into_iter()
+        .filter(|sound| said.iter().any(|line| line.message_id == sound.message_id))
+        .map(|sound| {
+          fill_marks(
+            &policy().summary_sound,
+            &[("names", &sound.names.join(", ")), ("id", &sound.message_id.to_string())],
+          )
+        })
+        .collect();
+
+      if !unheard.is_empty() {
+        text.push('\n');
+        text.push_str(&fill_marks(&policy().summary_sounds, &[("sounds", &unheard.join("; "))]));
+      }
+
+      text
+    }
     None => {
       let lines = Reading { receiver }.lines(&said).await?;
 
@@ -840,7 +877,11 @@ pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
 
     let after = since(receiver, room, left.first).await?;
     let own = rows::agent_message_ids(receiver.db(), room, &after).await?;
-    let said = after.iter().filter(|message| !own.contains(&message.message_id)).count();
+    let sounds = live::sound_lines(receiver.db(), room, &after).await?;
+    let said = after
+      .iter()
+      .filter(|message| !own.contains(&message.message_id) && !sounds.contains(&message.message_id))
+      .count();
 
     instructions::to_the_room(receiver.db(), &left.agent, room).await?;
 

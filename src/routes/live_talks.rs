@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::accounts::speaker;
-use super::say::{carried_after_keeping, files_form, known, locked, sendable};
+use super::say::{FilesForm, carried_after_keeping, files_form, known, locked, sendable};
 use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, read, refused, store};
 use crate::Fault;
@@ -31,6 +31,8 @@ use crate::receiver::wake::agents;
 use crate::receiver::{Context, Inbound, Receiver};
 use crate::roads::providers::Carried;
 use crate::roads::{Road, record};
+use receiver_policy::chat_round::CHAT_ROUND;
+use receiver_policy::fill_marks;
 use receiver_policy::roads::ROADS;
 
 // The samples a second of a talk's sound holds.
@@ -175,6 +177,12 @@ fn only_passing(text: &str, passing: &[String]) -> bool {
   !passing.is_empty() && words(text).iter().all(|word| passing.contains(word))
 }
 
+// A sound as the voice engine's hearing stream tells it.
+#[derive(Deserialize)]
+struct Sounded {
+  sounds: Vec<live::Label>,
+}
+
 // A part as the voice engine's hearing stream tells it.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -204,27 +212,11 @@ fn written<T: serde::de::DeserializeOwned>(field: &str, text: &str) -> Result<T,
 pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
-  let mut writer = writable.writer;
-  let mut form = files_form(writer.form().await?, receiver.data_root()).await?;
-  let talk = form
-    .talk
-    .as_deref()
-    .and_then(|name| receiver.live_talks().named(name))
-    .filter(|talk| talk.room == room)
-    .ok_or_else(|| {
-      refused(StatusCode::NOT_FOUND, "no-talk", "No live talk of that name is held in this room")
-    })?;
-
-  writer.for_account(Some(talk.account))?.room(&receiver, room).await?;
-  sendable(&receiver, room, &form).await?;
-
+  let (mut form, talk) = posted(&receiver, writable).await?;
   let bad = |why: &str| refused(StatusCode::BAD_REQUEST, "bad-request", why);
   let heard: Heard = written("part", form.part.as_deref().ok_or_else(|| bad("part is required"))?)?;
   let cut = form.cut.as_deref().map(|cut| written::<live::Cut>("cut", cut)).transpose()?;
-  let file = match form.take_files().pop() {
-    Some(file) if file.mime().trim().to_ascii_lowercase().starts_with("audio/") => file,
-    _ => return Err(bad("a live part carries one sound file")),
-  };
+  let file = audio_of(&mut form).ok_or_else(|| bad("a live part carries one sound file"))?;
 
   if heard.text.trim().is_empty() || only_passing(&heard.text, &form.passing) {
     return answered(json!({ "messageId": null, "speaker": null, "unknown": null }));
@@ -243,6 +235,150 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
     "speaker": labelled.speaker,
     "unknown": labelled.unknown,
   }))
+}
+
+// The form posted to a talk held in the room, with the talk it names.
+async fn posted(
+  receiver: &Receiver,
+  writable: WritableRoom,
+) -> Result<(FilesForm, Arc<live::Talk>), Refusal> {
+  let room = writable.room;
+  let mut writer = writable.writer;
+  let form = files_form(writer.form().await?, receiver.data_root()).await?;
+  let talk = form
+    .talk
+    .as_deref()
+    .and_then(|name| receiver.live_talks().named(name))
+    .filter(|talk| talk.room == room)
+    .ok_or_else(|| {
+      refused(StatusCode::NOT_FOUND, "no-talk", "No live talk of that name is held in this room")
+    })?;
+
+  writer.for_account(Some(talk.account))?.room(receiver, room).await?;
+  sendable(receiver, room, &form).await?;
+
+  Ok((form, talk))
+}
+
+fn audio_of(form: &mut FilesForm) -> Option<Incoming> {
+  form
+    .take_files()
+    .pop()
+    .filter(|file| file.mime().trim().to_ascii_lowercase().starts_with("audio/"))
+}
+
+/// `POST /rooms/{roomId}/live-sounds`: a form of `talk`, `sound` and the sound itself, answered with `messageId` once
+/// it is in the room. It wakes the room's agents only shortly after a part of the talk.
+pub async fn sound(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let room = writable.room;
+  let receiver: Receiver = (*served.receiver).clone();
+  let (mut form, talk) = posted(&receiver, writable).await?;
+  let bad = |why: &str| refused(StatusCode::BAD_REQUEST, "bad-request", why);
+  let sounded: Sounded = written("sound", form.sound.as_deref().ok_or_else(|| bad("sound is required"))?)?;
+
+  if sounded.sounds.is_empty() {
+    return Err(bad("a live sound carries its labels"));
+  }
+
+  let file = audio_of(&mut form).ok_or_else(|| bad("a live sound carries one sound file"))?;
+
+  // Its own task, so a caller that lets go never leaves a sound kept and not handed on.
+  let name = form.talk.unwrap_or_default();
+  let taken = tokio::spawn(heard(receiver, name, talk, sounded.sounds, file));
+  let message = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
+    eprintln!("chat {room}: a live sound was not kept: {why}");
+    refused(StatusCode::INTERNAL_SERVER_ERROR, "unkept", "The sound was not kept")
+  })?;
+
+  answered(json!({ "messageId": message }))
+}
+
+// The sound kept in the room, in order with the talk's parts, and handed to the room's agents where it wakes them.
+// It is carried to none of the room's other providers.
+async fn heard(
+  receiver: Receiver,
+  name: String,
+  talk: Arc<live::Talk>,
+  sounds: Vec<live::Label>,
+  file: Incoming,
+) -> Result<i64, String> {
+  let _ordered = talk.order.lock().await;
+  let room = talk.room;
+  let said = live::last_said(receiver.db(), room, &name).await.map_err(|why| why.detail)?;
+  let noise = live::Noise {
+    talk: name,
+    sounds,
+    woke: said.is_some_and(|at| now_ms() - at <= CHAT_ROUND.live_lane.sound_wake_ms),
+  };
+  let text = fill_marks(&CHAT_ROUND.shape.sound, &[("names", &noise.names().join(", "))]);
+  let message = Inbound {
+    text,
+    ..spoken_in(&receiver, &talk).await?
+  };
+  let (kept, context) = recorded(&receiver, message, &file).await?;
+  let message = kept.message_id;
+
+  live::keep_sound(receiver.db(), room, message, &noise).await.map_err(|why| why.detail)?;
+  receiver.news().publish(&crate::events::message_changed(room, message));
+
+  if noise.woke
+    && let Err(why) = woken(&receiver, &kept, &context).await
+  {
+    eprintln!("chat {room}: live sound {message} did not wake the room: {why}");
+  }
+
+  Ok(message)
+}
+
+async fn woken(receiver: &Receiver, kept: &Inbound, context: &Context) -> Result<(), String> {
+  let room = receiver.roads().room_facts(kept.chat_id).await?;
+
+  receiver.attachment_woken(kept, context, room).await.map_err(|why| why.to_string())
+}
+
+// A message of the talk's speaker under the room's next number, nothing said in it yet.
+async fn spoken_in(receiver: &Receiver, talk: &live::Talk) -> Result<Inbound, String> {
+  Ok(Inbound {
+    chat_id: talk.room,
+    message_id: record::next_number(receiver.db(), talk.room).await.map_err(|why| why.detail)?,
+    sender_id: Some(talk.sender_id),
+    sender_name: talk.name.clone(),
+    sent_at: now_ms(),
+    text: String::new(),
+    image_path: None,
+    image_state: None,
+    transcript: None,
+    voice_seconds: None,
+    voice_state: None,
+    reply_to_message_id: None,
+    quoted_passage: None,
+    via: Road::Record.key().to_owned(),
+    mode: None,
+    via_reader: None,
+    agents_own: None,
+    reader_account: None,
+    album: None,
+  })
+}
+
+// The message kept in the room with its one recording, waking nobody.
+async fn recorded(
+  receiver: &Receiver,
+  message: Inbound,
+  file: &Incoming,
+) -> Result<(Inbound, Context), String> {
+  let context = Context {
+    carries_file: true,
+    ..Context::default()
+  };
+  let facts = receiver.roads().room_facts(message.chat_id).await?;
+  let kept = receiver
+    .attachment_kept(&message, &context, facts, std::slice::from_ref(file))
+    .await
+    .map_err(|why| why.to_string())?
+    .ok_or("the room keeps no such message")?;
+
+  Ok((kept, context))
 }
 
 // A kept part and who it was labelled as said by.
@@ -265,7 +401,7 @@ async fn taken(
   let _ordered = talk.order.lock().await;
   let file = file.as_kind(ChatFileKind::VoiceNote);
   let started = Instant::now();
-  let (kept, context) = kept(&receiver, &talk, &heard, cut, &file).await?;
+  let (kept, context) = kept(&receiver, &name, &talk, &heard, cut, &file).await?;
   let message = kept.message_id;
   let speaker = heard.speaker.unwrap_or_default();
   let shown = match speaker.key.as_deref() {
@@ -297,13 +433,7 @@ async fn taken(
   }
 
   let kept_ms = started.elapsed().as_millis() as i64;
-  let woken = async {
-    let room = receiver.roads().room_facts(talk.room).await?;
-
-    receiver.attachment_woken(&kept, &context, room).await.map_err(|why| why.to_string())
-  };
-
-  if let Err(why) = woken.await {
+  if let Err(why) = woken(&receiver, &kept, &context).await {
     eprintln!("chat {}: live part {message} did not wake the room: {why}", talk.room);
   }
 
@@ -340,9 +470,10 @@ async fn taken(
   })
 }
 
-// The part kept as the person's voice message with its words on it, waking nobody.
+// The part kept as the person's voice message with its words on it, waking nobody, with the sounds heard before it.
 async fn kept(
   receiver: &Receiver,
+  name: &str,
   talk: &live::Talk,
   heard: &Heard,
   cut: Option<live::Cut>,
@@ -350,41 +481,20 @@ async fn kept(
 ) -> Result<(Inbound, Context), String> {
   let room = talk.room;
   let message = Inbound {
-    chat_id: room,
-    message_id: record::next_number(receiver.db(), room).await.map_err(|why| why.detail)?,
-    sender_id: Some(talk.sender_id),
-    sender_name: talk.name.clone(),
-    sent_at: now_ms(),
     text: ROADS.marks.voice.clone(),
-    image_path: None,
-    image_state: None,
     transcript: Some(heard.text.trim().to_owned()),
     voice_seconds: Some(heard.to.saturating_sub(heard.from) as f64 / SAMPLE_RATE),
     voice_state: Some("heard".to_owned()),
-    reply_to_message_id: None,
-    quoted_passage: None,
-    via: Road::Record.key().to_owned(),
-    mode: None,
-    via_reader: None,
-    agents_own: None,
-    reader_account: None,
-    album: None,
+    ..spoken_in(receiver, talk).await?
   };
-  let context = Context {
-    carries_file: true,
-    ..Context::default()
-  };
-  let facts = receiver.roads().room_facts(room).await?;
-  let kept = receiver
-    .attachment_kept(&message, &context, facts, std::slice::from_ref(file))
-    .await
-    .map_err(|why| why.to_string())?
-    .ok_or("the room keeps no such message")?;
+  let (kept, context) = recorded(receiver, message, file).await?;
   let part = live::Part {
     after_ms: heard.after_ms,
     more: heard.more,
     cut,
     settled: heard.speaker.as_ref().is_none_or(|speaker| speaker.settled),
+    talk: name.to_owned(),
+    sounds: live::held_sounds(receiver.db(), room, Some(name)).await.map_err(|why| why.detail)?,
   };
 
   live::keep_part(receiver.db(), room, kept.message_id, &part)

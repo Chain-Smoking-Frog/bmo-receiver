@@ -141,7 +141,7 @@ impl Follower {
       instruction_ids: &ids,
     })
     .await;
-    let now = crate::chat::live::holds_part(conversations.0.receiver.db(), &messages).await;
+    let now = crate::chat::live::holds_live(conversations.0.receiver.db(), &messages).await;
     let mut state = conversations.state();
     // A cut-off heard while the paragraph was built let go what it carries, so it does not go out.
     let goes = state

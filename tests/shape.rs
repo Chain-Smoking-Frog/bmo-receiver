@@ -2,7 +2,7 @@
 //! message line with the fields it carries, and the words of a line indented so no person's words can open a line
 //! of the system's (docs/messages.md, 「The line grammar」).
 
-use bmo_receiver::chat::live::{Cut, Part};
+use bmo_receiver::chat::live::{Cut, Part, Unheard};
 use bmo_receiver::chat::shape::{ShapeLine, clock, shape_line, time_field};
 
 #[test]
@@ -117,6 +117,7 @@ fn a_live_part_carries_its_marks_in_order_its_time_to_the_second_and_the_cut_und
       seconds: 3.0,
     }),
     settled: true,
+    ..Part::default()
   };
 
   assert_eq!(
@@ -129,4 +130,14 @@ fn a_live_part_carries_its_marks_in_order_its_time_to_the_second_and_the_cut_und
     "[chat:1][voice][user:9][message:2][reply:1][audio:2.1s][live][time:01-01 09:00:00]: hi"
   );
   assert_eq!(line(false, None), "[chat:1][user:9][message:2][reply:1][time:01-01 09:00]: hi");
+
+  let after_sounds = Part {
+    sounds: vec![Unheard {
+      message_id: -3,
+      names: vec!["Dog".to_owned(), "Bark".to_owned()],
+    }],
+    ..Part::default()
+  };
+
+  assert!(line(true, Some(&after_sounds)).ends_with(": hi\nsound heard before it: Dog, Bark (message -3)"));
 }
