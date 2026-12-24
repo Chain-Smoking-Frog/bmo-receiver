@@ -8,9 +8,12 @@ use std::time::Duration;
 
 use receiver_policy::chat_round::{CHAT_ROUND, LiveLane};
 use receiver_policy::fill_marks;
+use receiver_ports::agency::Agent;
+use receiver_ports::http::PortFailure;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::attach::answered_within;
 use super::instructions::{self, Queued, TalkTakes, queue};
 use super::lane::Lane;
 use super::shape::Reading;
@@ -36,7 +39,7 @@ impl Setup {
   /// The supervisor's as the agency answers them, none where its talks go to the working session or the settings
   /// could not be read.
   pub async fn of(receiver: &Receiver, agent: &str) -> Option<Self> {
-    let found = match receiver.units().agency.supervisor(agent).await {
+    let found = match supervisor_read(receiver, agent).await {
       Ok(found) => found?,
       Err(why) => {
         eprintln!("the live talk settings of {agent} could not be read: {why}");
@@ -56,7 +59,7 @@ impl Setup {
 
 /// Whether the supervisor's talks are on, answered apart and told of its working session's work.
 pub async fn told_of_work(receiver: &Receiver, agent: &str) -> bool {
-  match receiver.units().agency.supervisor(agent).await {
+  match supervisor_read(receiver, agent).await {
     Ok(Some(found)) => {
       found.row.get("liveOn").and_then(Value::as_bool) == Some(true)
         && Setup::read(&found.row).is_some_and(|setup| setup.exchange)
@@ -67,6 +70,13 @@ pub async fn told_of_work(receiver: &Receiver, agent: &str) -> bool {
       false
     }
   }
+}
+
+// Bounded, since a round waits on what it says.
+async fn supervisor_read(receiver: &Receiver, agent: &str) -> Result<Option<Agent>, PortFailure> {
+  let agency = receiver.units().agency.clone();
+
+  answered_within(receiver.answer_within(), "the supervisor's settings", agency.supervisor(agent)).await
 }
 
 // One room's talk answered apart.
