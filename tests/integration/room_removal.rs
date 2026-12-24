@@ -578,7 +578,8 @@ async fn a_room_that_speaks_again_afterwards_is_a_new_registration_with_an_empty
 
   for (table, rows) in after {
     match table.as_str() {
-      "messages" | "chat_titles" => assert_eq!(rows, 1, "{table}"),
+      // The new message is also one the brain has yet to be told of.
+      "messages" | "chat_titles" | "brain_signals" => assert_eq!(rows, 1, "{table}"),
       _ => assert_eq!(rows, 0, "{table}"),
     }
   }
