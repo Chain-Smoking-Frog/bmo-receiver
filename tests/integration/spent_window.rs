@@ -307,6 +307,18 @@ impl Spent {
     tokio::spawn(async move { pass(&receiver, now).await.unwrap() })
   }
 
+  // The line of the limit or its lifting that the other agent said in the group, by code, in the order said.
+  async fn group_lines(&self) -> Vec<String> {
+    let group = format!("{GROUP}|{OTHER}|");
+
+    self
+      .lines()
+      .await
+      .iter()
+      .filter_map(|line| line.strip_prefix(&group).map(str::to_owned))
+      .collect()
+  }
+
   // Every notice waiting for an agent's session, as `room|agent|kind`.
   async fn notices(&self) -> Vec<String> {
     self
@@ -605,6 +617,118 @@ async fn the_limit_waits_while_the_administrators_cannot_be_read() {
   spent.pass(NOW + MINUTE).await;
 
   assert_eq!(spent.lines().await.len(), 2, "{:?}", spent.lines().await);
+}
+
+// The chain closing the service to the agent's account after a person's words were held keeps the line from it, for as
+// long as this limit stands, and the lifting with it.
+#[tokio::test]
+async fn a_service_the_chain_closed_after_the_words_were_held_carries_neither_line() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  spent.standing.web.narrowing(OTHERS_ACCOUNT, Some(&["road-b"]));
+  spent.pass(NOW).await;
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+
+  spent.standing.web.narrowing(OTHERS_ACCOUNT, Some(&["road-a"]));
+  spent.pass(NOW + 60 * MINUTE).await;
+  spent.opens();
+  spent.pass(NOW + 61 * MINUTE).await;
+  spent.pass(NOW + 71 * MINUTE).await;
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+  assert!(spent.chat.sent().iter().all(|sent| sent.room_id != GROUP));
+}
+
+// A chain that cannot be read sends nothing, and is asked again after the wait.
+#[tokio::test]
+async fn a_line_whose_chain_cannot_be_read_waits_until_it_is_read() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  spent.standing.web.narrowing(OTHERS_ACCOUNT, None);
+  spent.pass(NOW).await;
+  assert_eq!(spent.group_lines().await, Vec::<String>::new());
+
+  spent.standing.web.narrowing(OTHERS_ACCOUNT, Some(&["road-a"]));
+  spent.pass(NOW + MINUTE - 1).await;
+  assert_eq!(spent.group_lines().await, Vec::<String>::new());
+  spent.pass(NOW + MINUTE).await;
+  assert_eq!(spent.group_lines().await, ["rest-begins"]);
+}
+
+// The administrator's private room is told by an agent the chain judges as any other.
+#[tokio::test]
+async fn an_administrators_private_room_the_chain_closes_to_its_agent_is_told_nothing() {
+  let spent = Spent::new().await;
+
+  spent
+    .standing
+    .agency
+    .registering(vec![owned_by(registration(AGENT, "Agent A", vec![AGENT], None), OTHERS_ACCOUNT)]);
+  spent.standing.web.narrowing(OTHERS_ACCOUNT, Some(&["road-b"]));
+  spent.spends().await;
+  spent.pass(NOW).await;
+  spent.opens();
+  spent.pass(NOW + MINUTE).await;
+  spent.pass(NOW + 11 * MINUTE).await;
+
+  assert_eq!(spent.sends_offered(), 0);
+  assert_eq!(spent.notices().await, Vec::<String>::new());
+}
+
+// Words written on the record pass the chain's judgement of words, and the room's line would still go out on the
+// service the room is answered on.
+#[tokio::test]
+async fn words_written_on_the_record_open_no_closed_service_to_the_line() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.standing.web.narrowing(OTHERS_ACCOUNT, Some(&["road-b"]));
+  spent.spends().await;
+  spent
+    .hears(Inbound {
+      via: "record".into(),
+      mode: None,
+      ..said(GROUP, 1, "agent-b, are you there")
+    })
+    .await;
+  assert_eq!(spent.unanswered().await, [held(GROUP, OTHER)]);
+  spent.pass(NOW).await;
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+}
+
+// A room whose own road is the record keeps the line there, and its copy goes to the room's chat service only where
+// the chain lets the agent's account use it.
+#[tokio::test]
+async fn a_lines_copy_goes_to_no_service_the_chain_closes() {
+  for (services, copies) in [(Some(["road-a"].as_slice()), 1), (Some(["road-b"].as_slice()), 0), (None, 0)]
+  {
+    let spent = Spent::new().await;
+
+    spent.with_the_other_agent(owned_by(other(), OTHERS_ACCOUNT)).await;
+    spent
+      .scratch
+      .run(
+        r#"INSERT INTO "room_providers" ("chat_id", "provider", "place") VALUES ($1, 'record', 0), ($1, 'road-a', 1)"#,
+        vec![GROUP.into()],
+      )
+      .await;
+    spent.standing.web.narrowing(OTHERS_ACCOUNT, services);
+    spent.spends().await;
+    note_held(&spent.standing.receiver, OTHER, GROUP, &[said(GROUP, 1, "are you there")]).await;
+    spent.pass(NOW).await;
+
+    let copied = spent.chat.sent().iter().filter(|sent| sent.room_id == GROUP).count();
+
+    assert_eq!(spent.group_lines().await, ["rest-begins"], "the chain leaves {services:?}");
+    assert_eq!(copied, copies, "the chain leaves {services:?}");
+  }
 }
 
 // A send that broke after the service may have read it is not made again.
@@ -991,6 +1115,33 @@ async fn a_lifting_a_service_was_not_ready_for_is_said_again_after_a_wait() {
   spent.pass(lifted + 3 * MINUTE).await;
 
   assert!(spent.lines().await.contains(&in_group(OTHER, "rest-ends")));
+}
+
+// The chain closing the service while the limit stood keeps the lifting from it for good.
+#[tokio::test]
+async fn a_service_the_chain_closed_while_the_limit_stood_carries_no_lifting() {
+  let (spent, lifted) = lifting_in_the_group().await;
+
+  spent.standing.web.narrowing(OTHERS_ACCOUNT, Some(&["road-b"]));
+  spent.pass(lifted).await;
+  spent.standing.web.narrowing(OTHERS_ACCOUNT, Some(&["road-a"]));
+  spent.pass(lifted + 60 * MINUTE).await;
+
+  assert_eq!(spent.group_lines().await, ["rest-begins"]);
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_lifting_whose_chain_cannot_be_read_waits_until_it_is_read() {
+  let (spent, lifted) = lifting_in_the_group().await;
+
+  spent.standing.web.narrowing(OTHERS_ACCOUNT, None);
+  spent.pass(lifted).await;
+  assert_eq!(spent.group_lines().await, ["rest-begins"]);
+
+  spent.standing.web.narrowing(OTHERS_ACCOUNT, Some(&["road-a"]));
+  spent.pass(lifted + MINUTE).await;
+  assert_eq!(spent.group_lines().await, ["rest-begins", "rest-ends"]);
 }
 
 // The limit falling again before the lifting arrived leaves the room as it was told, so nothing is said of either

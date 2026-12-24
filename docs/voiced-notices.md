@@ -125,13 +125,16 @@ agent that answers the room says the line.
      settings」), so neither a restart nor a send that may have arrived says it twice. What a send came to is told
      apart as `docs/receiver.md`, 「Sending again」, does. One that certainly did not go is made again after a wait
      that doubles, in a bounded number of sends (`policy/rest.toml`); one that is unknown counts as told; a refused
-     one is not made again under this limit, and its room, told of no limit, is told of no lifting.
+     one is not made again under this limit, and its room, told of no limit, is told of no lifting. Right before
+     each send the delegation chain is asked whether the agent may use the chat service (`docs/wake.md`, 「Who
+     reaches the session」): barred counts as refused, and a chain that cannot be read sends nothing and is asked
+     again as a send that did not go. The line's copy goes to each other chat service of the room only where the
+     chain lets the agent use that one, and is not tried again.
   4. **Its lifting.** The rooms told of the limit are told that it lifted once the deployment has answered for
      `lifted_after_seconds`; a limit that falls again sooner is the same one to them. The agent says the fixed line
      `rest-ends`, and in an administrator's private room is given a voiced notice instead, the one round the
-     lifting costs, since a model answers again by then. `rest-ends` is sent again as the limit's line is, only where
-     it certainly did not go. The words the limit held are answered at once and wait for
-     none of this.
+     lifting costs, since a model answers again by then. `rest-ends` is judged by the chain and sent again as the
+     limit's line is. The words the limit held are answered at once and wait for none of this.
   5. **Apart from everything else.** One task tells the limit and its lifting, on the events and the words that wake
      it and every `lift_check_seconds`. The agency's next event and the held words' backlog wait for no send of it.
 

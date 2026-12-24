@@ -1054,7 +1054,9 @@ impl Conversations {
       return Ok(None);
     };
 
-    Ok(crate::receiver::chain::bars_agent(receiver, self.agent(), &road).await)
+    let barred = crate::receiver::chain::bars_agent(receiver, self.agent(), &road).await;
+
+    Ok(barred.map(|why| why.to_string()))
   }
 
   /// Whether the rest closes this agent's own road, in every room alike: no round on it could be taken now.

@@ -511,7 +511,9 @@ async fn weigh(
 /// Why the delegation chain keeps an agent from words a chat service handed over (docs/wake.md, 「Who reaches the
 /// session」).
 async fn barred(receiver: &Receiver, agent: &Designated, inbound: &Inbound) -> Option<String> {
-  super::chain::bars(receiver, agent.owner_account, &Road::of(&inbound.via)).await
+  super::chain::bars(receiver, agent.owner_account, &Road::of(&inbound.via))
+    .await
+    .map(|why| why.to_string())
 }
 
 // Whether a ground holds for a message to wake one agent of its room. One rule for every agent, whoever wrote the

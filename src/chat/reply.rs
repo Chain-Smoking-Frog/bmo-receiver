@@ -19,9 +19,10 @@ use super::spoken::{self, Spoken, Voiced};
 use super::turnover::judge;
 use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::now_ms;
+use crate::receiver::chain::bars_agent;
 use crate::receiver::speech::{KeptLine, NotSaid};
 use crate::receiver::{Receiver, rows};
-use crate::roads::providers::{Carried, Delivery};
+use crate::roads::providers::{self, Carried, Delivery};
 use crate::roads::{Road, added};
 use crate::verbs::sends::{keep_sent_files, kept_words};
 
@@ -432,7 +433,9 @@ async fn voice_gone_out(
 }
 
 /// A fixed line said in a room as one agent's own words, where a line nobody asked for goes there: in the account
-/// the agent speaks in on the room's chat service, behind its name tag, and kept as its line. The number the road
+/// the agent speaks in on the room's chat service, behind its name tag, and kept as its line. The delegation chain is
+/// asked first, for that service and for each other one a copy would go to (docs/wake.md, 「Who reaches the session」),
+/// and nothing goes where it bars the agent or cannot be read. The number the road
 /// gave it, where it gave one; nothing is said where no sentence can be made of the line. An error's
 /// `NotSaid::outcome` tells whether the line certainly did not go, was refused or may have gone: once the road has
 /// carried it, a record that could not keep it is told to the journal alone, so no caller says it a second time.
@@ -447,6 +450,11 @@ pub async fn say_line_as(
     return Ok(None);
   };
   let road = speech.unasked_road(chat_id).await?;
+
+  if let Some(why) = bars_agent(receiver, agent, &road).await {
+    return Err(NotSaid::Barred { chat_id, why });
+  }
+
   let kept = KeptLine {
     chat_id,
     text: &text,
@@ -458,7 +466,7 @@ pub async fn say_line_as(
     files_follow: false,
   };
   let Road::Service(key) = road else {
-    return speech.kept_carrying(&kept, Carried::words(&text)).await.map(Some);
+    return keep_and_copy(receiver, agent, &kept).await.map(Some);
   };
   let send = ChatSend::Text {
     text: text.clone(),
@@ -492,7 +500,7 @@ pub async fn say_line_as(
         ..kept
       };
 
-      if let Err(why) = speech.kept_carrying(&sent, Carried::words(&text)).await {
+      if let Err(why) = keep_and_copy(receiver, agent, &sent).await {
         eprintln!("chat {chat_id}: {agent}'s line said on {key} was not kept: {why}");
       }
     }
@@ -502,6 +510,40 @@ pub async fn say_line_as(
   }
 
   Ok(number)
+}
+
+// An agent's line kept in the room's record, its words copied to the room's other chat services but those the
+// delegation chain keeps the agent from.
+async fn keep_and_copy(receiver: &Receiver, agent: &str, line: &KeptLine<'_>) -> Result<i64, NotSaid> {
+  let speech = receiver.speech();
+  let chat_id = line.chat_id;
+  let mut delivery = speech.kept_uncarried(line, Carried::words(line.text)).await?;
+  let message_id = delivery.message_id;
+  let listed = match providers::listed(receiver.db(), receiver.roads(), chat_id).await {
+    Ok(listed) => listed,
+    Err(why) => {
+      eprintln!(
+        "chat {chat_id}: the room's providers were not read, so {agent}'s line is copied to none: {why}"
+      );
+
+      return Ok(message_id);
+    }
+  };
+
+  for key in listed.providers {
+    if delivery.standing.contains(&key) {
+      continue;
+    }
+
+    if let Some(why) = bars_agent(receiver, agent, &Road::of(&key)).await {
+      eprintln!("chat {chat_id}: {agent}'s line was not copied to {key}: {why}");
+      delivery.standing.push(key);
+    }
+  }
+
+  speech.deliver(&delivery).await;
+
+  Ok(message_id)
 }
 
 /// The sending, as the conversations hold it.

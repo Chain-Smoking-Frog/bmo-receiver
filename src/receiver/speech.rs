@@ -14,6 +14,7 @@ use receiver_ports::web::Render;
 use sea_orm::DatabaseConnection;
 use serde_json::{Map, Value, json};
 
+use super::chain::Barred;
 use super::default_answerer::DefaultAnswerer;
 use super::{Deployment, News, Units, resends};
 use crate::Fault;
@@ -38,6 +39,8 @@ pub enum NotSaid {
     chat_id: i64,
     why: Voiceless,
   },
+  #[error("nothing was said in the room {chat_id}: {why}")]
+  Barred { chat_id: i64, why: Barred },
   #[error("the {road} road is not among the configured chat services")]
   Unlisted { road: String },
   #[error("the {road} road did not carry the line: {why}")]
@@ -76,8 +79,16 @@ impl NotSaid {
     match self {
       Self::Chat { why, .. } => Outcome::of(why),
       Self::Refused { code, .. } => Outcome::of_code(*code),
-      Self::Store(_) => Outcome::Again,
-      Self::NoRoad { .. }
+      Self::Store(_)
+      | Self::Barred {
+        why: Barred::Unread(_),
+        ..
+      } => Outcome::Again,
+      Self::Barred {
+        why: Barred::Narrowed(_),
+        ..
+      }
+      | Self::NoRoad { .. }
       | Self::ReadOnly { .. }
       | Self::Archived { .. }
       | Self::Voiceless { .. }
