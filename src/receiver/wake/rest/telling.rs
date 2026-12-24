@@ -25,6 +25,7 @@ use crate::chat::notices::{Voiced, queue_notice_as};
 use crate::chat::reply::{ReadyLine, ready_line_as};
 use crate::chat::restart::{kick, notice_enabled};
 use crate::listings::Asked;
+use crate::receiver::chain::Barred;
 use crate::receiver::wake::agents::Designated;
 use crate::receiver::wake::{agents, calls, wakes_nobody};
 use crate::receiver::{NotReceived, NotSaid, Receiver, Room};
@@ -385,10 +386,15 @@ impl Told {
   }
 
   // The line made ready to be said as the agent, a refusal within for `say` to settle; an error where what it turns on
-  // could not be read, a chat service that did not answer among it, so the room's record and its count stay.
+  // could not be read, a chat service or a delegation chain that did not answer among it, so the room's record and its
+  // count stay.
   async fn ready(&self, receiver: &Receiver, line: &FixedLine) -> Result<Ready, NotReceived> {
     match ready_line_as(&receiver.strictly(), &self.agent, self.chat_id, line).await {
       Err(NotSaid::Store(why)) => Err(why.into()),
+      Err(NotSaid::Barred {
+        why: Barred::Unread(why),
+        ..
+      }) => Err(why.into()),
       ready => Ok(ready),
     }
   }

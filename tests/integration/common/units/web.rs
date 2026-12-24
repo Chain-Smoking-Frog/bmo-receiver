@@ -32,6 +32,8 @@ pub struct StandInWeb {
   pub chat_services: Mutex<BTreeMap<i64, Option<Vec<String>>>>,
   // How many reads of an account's chat services are still answered; every one where a test set no bound.
   pub chat_service_reads: Mutex<Option<usize>>,
+  // How often the chat services left to an account were asked for.
+  pub chains_asked: std::sync::atomic::AtomicUsize,
   // The messenger account each account set on each chat service, by account and service; none for one whose
   // chain it cannot read.
   pub messenger_accounts: Mutex<BTreeMap<(i64, String), Option<ChatMessengerAccount>>>,
@@ -70,6 +72,7 @@ impl StandInWeb {
       entries: Mutex::default(),
       chat_services: Mutex::default(),
       chat_service_reads: Mutex::default(),
+      chains_asked: std::sync::atomic::AtomicUsize::new(0),
       messenger_accounts: Mutex::default(),
       linked: Mutex::default(),
       link_heard: tokio::sync::Notify::new(),
@@ -465,6 +468,8 @@ impl Web for StandInWeb {
   }
 
   fn chat_services_of(&self, account: i64) -> BoxFuture<'_, Answer<Offered>> {
+    self.chains_asked.fetch_add(1, Ordering::SeqCst);
+
     let answered = match self.chat_service_reads.lock().unwrap().as_mut() {
       Some(0) => false,
       Some(left) => {

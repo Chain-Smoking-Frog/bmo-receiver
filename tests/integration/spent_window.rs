@@ -386,7 +386,7 @@ impl Spent {
       .collect()
   }
 
-  // The limit lifted from `now` on, its lifting due eleven minutes later: that moment.
+  // The limit lifted from `now` on, its lifting due ten minutes later: that moment.
   async fn lifts(&self, now: i64) -> i64 {
     self.opens();
     self.pass(now).await;
@@ -562,6 +562,31 @@ impl Spent {
       .await
       .iter()
       .find_map(|record| record.strip_prefix(&group).map(str::to_owned))
+  }
+
+  // A pass each minute from `at` for forty minutes, the chain of the other agent's account unread, then read again: the
+  // group's record stands as it was throughout, and the chain is asked for the line at growing waits.
+  async fn pass_with_the_chain_unread(&self, at: i64) {
+    let owed = self.record_of_the_group().await;
+    let told = self.group_lines().await;
+    let mut asked_at = vec![];
+
+    self.standing.web.narrowing(OTHERS_ACCOUNT, None);
+
+    for minute in 0..40 {
+      let before = self.standing.web.chains_asked.load(Ordering::SeqCst);
+
+      self.pass(at + minute * MINUTE).await;
+      assert_eq!(self.record_of_the_group().await, owed, "after {minute} minutes");
+
+      if self.standing.web.chains_asked.load(Ordering::SeqCst) > before {
+        asked_at.push(minute);
+      }
+    }
+
+    assert_eq!(asked_at, [0, 1, 3, 7, 15, 31]);
+    assert_eq!(self.group_lines().await, told);
+    self.standing.web.narrowing(OTHERS_ACCOUNT, Some(&["road-a"]));
   }
 
   // The group's line due from `at`, its service silent for longer than the policy tries a send and then falling silent
@@ -973,6 +998,22 @@ async fn a_line_whose_chain_cannot_be_read_waits_until_it_is_read() {
   spent.pass(NOW + MINUTE - 1).await;
   assert_eq!(spent.group_lines().await, Vec::<String>::new());
   spent.pass(NOW + MINUTE).await;
+  assert_eq!(spent.group_lines().await, ["rest-begins"]);
+}
+
+// A chain that cannot be read for longer than the policy tries a send counts no send against the line: the record stays
+// as it was, the chain is asked at growing waits, and the line is said once when it is read.
+#[tokio::test]
+async fn a_line_whose_chain_stays_unread_for_long_is_said_once_it_is_read() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  spent.pass_with_the_chain_unread(NOW).await;
+
+  spent.pass(NOW + 47 * MINUTE).await;
+  spent.pass(NOW + 60 * MINUTE).await;
   assert_eq!(spent.group_lines().await, ["rest-begins"]);
 }
 
@@ -1804,6 +1845,19 @@ async fn a_lifting_whose_chain_cannot_be_read_waits_until_it_is_read() {
   spent.standing.web.narrowing(OTHERS_ACCOUNT, Some(&["road-a"]));
   spent.pass(lifted + MINUTE).await;
   assert_eq!(spent.group_lines().await, ["rest-begins", "rest-ends"]);
+}
+
+// The lifting outlasts a chain that stays unread as the limit's line does.
+#[tokio::test]
+async fn a_lifting_whose_chain_stays_unread_for_long_is_said_once_it_is_read() {
+  let (spent, lifted) = lifting_in_the_group().await;
+
+  spent.pass_with_the_chain_unread(lifted).await;
+
+  spent.pass(lifted + 47 * MINUTE).await;
+  spent.pass(lifted + 60 * MINUTE).await;
+  assert_eq!(spent.group_lines().await, ["rest-begins", "rest-ends"]);
+  assert_eq!(spent.record_of_the_group().await, None);
 }
 
 // An agent taken out of the room while the limit stood tells no lifting there, and its record goes.

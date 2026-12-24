@@ -139,16 +139,17 @@ agent that answers the room says the line.
      they turn on a chat service that does not answer, nothing is sent, no send is counted, and the line waits.
      Right before each send the delegation chain is asked whether the agent may use the chat service
      (`docs/wake.md`, 「Who reaches the session」): barred counts as refused, and a chain that cannot be read sends
-     nothing and is asked again as a send that did not go. The line's copy goes to each other chat service of the
-     room only where the chain lets the agent use that one, and is not tried again. Why a service that was handed
-     the copy did not take it is kept beside a line said on the record, whichever others the chain closed.
+     nothing, counts no send and is asked again at growing spans, as a chat service that does not answer is. The
+     line's copy goes to each other chat service of the room only where the chain lets the agent use that one, and
+     is not tried again. Why a service that was handed the copy did not take it is kept beside a line said on the
+     record, whichever others the chain closed.
   4. **Its lifting.** The rooms told of the limit are told that it lifted once the deployment has answered for
      `lifted_after_seconds`; a limit that falls again sooner is the same one to them. The agent says the fixed line
      `rest-ends`, and in an administrator's private room is given a voiced notice instead, the one round the
      lifting costs, since a model answers again by then. `rest-ends` is judged by the chain and sent again as the
      limit's line is. An agent that answers the room no more, or is registered no more, tells no lifting there and
-     its record goes; where who answers the room, or the line's road, cannot be read, the lifting waits, as the limit's
-     line does, and the room is asked again after `say_again_seconds`, then after twice as long each time up to the
+     its record goes; where who answers the room, the line's road or the chain cannot be read, the lifting waits, as
+     the limit's line does, and the room is asked again after `say_again_seconds`, then after twice as long each time up to the
      longest wait of a line sent again. A voiced notice already queued waits so too: its row is let go for an agent
      that answers the room no more, never for a chat service that does not answer. The words the limit held are
      answered at once and wait for none of this.
