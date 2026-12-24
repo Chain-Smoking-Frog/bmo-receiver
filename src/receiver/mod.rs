@@ -562,6 +562,7 @@ pub struct Receiver {
   re_attach_pace: Duration,
   // How long one call to the agency made while a send is followed is waited on.
   answer_within: Duration,
+  speech_within: Duration,
   // How often a carried send's run is read by the stall watch, and how long it may read as over.
   stall_watch: (Duration, Duration),
   // How long a round waits between two tries to put its message into its room.
@@ -737,6 +738,9 @@ impl Receiver {
       situation_updates: true,
       re_attach_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.pace_ms.max(1)),
       answer_within: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.answer_ms),
+      speech_within: Duration::from_millis(
+        receiver_policy::voice_briefing::VOICE_BRIEFING.speech_within_ms,
+      ),
       stall_watch: (
         Duration::from_secs(
           receiver_policy::chat_round::CHAT_ROUND.conversation.stalled_look_seconds.max(1),
@@ -1014,6 +1018,16 @@ impl Receiver {
   pub fn reopening_after(mut self, pace: Duration) -> Self {
     self.reopen_wait = pace;
     self
+  }
+
+  /// The same receiver, waiting `bound` on a speech before its words go out written rather than the policy's.
+  pub fn speaking_within(mut self, bound: Duration) -> Self {
+    self.speech_within = bound;
+    self
+  }
+
+  pub fn speech_within(&self) -> Duration {
+    self.speech_within
   }
 
   /// The same receiver, holding a talk its web let go for `grace` and one that hears nothing for `idle` rather than

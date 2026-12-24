@@ -17,8 +17,8 @@ fn key(message: &Inbound) -> Key {
 /// What a working round keeps of the words its sends are judged by.
 #[derive(Default)]
 pub(super) struct Unread {
-  // The words a push put into the round, with when each went in, epoch ms.
-  entered: HashMap<Key, (Inbound, i64)>,
+  // The words a push put into the round.
+  entered: HashMap<Key, Inbound>,
   // The words a send that went out counts as read.
   read: HashSet<Key>,
   // The words a push refused, or did not bring in time, which no send waits for again.
@@ -30,10 +30,8 @@ pub(super) struct Unread {
 }
 
 impl Unread {
-  pub(super) fn entered(&mut self, messages: &[Inbound], at: i64) {
-    self
-      .entered
-      .extend(messages.iter().map(|message| (key(message), (message.clone(), at))));
+  pub(super) fn entered(&mut self, messages: &[Inbound]) {
+    self.entered.extend(messages.iter().map(|message| (key(message), message.clone())));
   }
 
   pub(super) fn unwaited(&mut self, messages: &[Inbound]) {
@@ -79,8 +77,8 @@ impl Unread {
 // Where a word stood as a send was judged.
 #[derive(Clone, Copy)]
 enum Place {
-  // In the round, since this moment.
-  Entered(i64),
+  // In the round.
+  Entered,
   // With the push under way.
   Taken,
   // Still with the receiver: gathering, on its way, or waiting in its conversation.
@@ -100,7 +98,7 @@ impl State {
     };
     let unread = &carried.unread;
     let conv = self.active.get(&room);
-    let entered = unread.entered.values().map(|(message, at)| (message, Place::Entered(*at)));
+    let entered = unread.entered.values().map(|message| (message, Place::Entered));
     let taken = carried.taken.iter().flat_map(|taken| &taken.messages).map(|word| (word, Place::Taken));
     let waiting = conv.into_iter().flat_map(|conv| &conv.buffer);
     // A word the conversation has seen and that waits nowhere was read already.
@@ -136,7 +134,11 @@ impl Conversations {
   /// first: a send of the round into the room is held for them. None where it goes, which it also does where what
   /// stands unread cannot be told. Words a push has yet to bring are waited for.
   pub async fn unread_words(&self, round_chat: i64, room: i64) -> Vec<Inbound> {
-    let began = now_ms();
+    // Words still being heard in a talk are waited for, and judged as any others once they are handed on.
+    if let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) {
+      talk.floor.heard_out().await;
+    }
+
     let mut candidates = self.state().unread_candidates(round_chat, room);
     let mut live_ids = HashSet::new();
 
@@ -161,7 +163,7 @@ impl Conversations {
 
     let awaited = candidates
       .iter()
-      .filter(|(_, place)| !matches!(place, Place::Entered(_)))
+      .filter(|(_, place)| !matches!(place, Place::Entered))
       .map(|(word, _)| key(word))
       .collect();
 
@@ -181,13 +183,13 @@ impl Conversations {
           continue;
         }
 
-        let live = live_ids.contains(&word.message_id);
-        // A word the receiver held as the send was asked was not read when the call was written; a live talk's
-        // line is read at once by the program, so its queue does not tell.
+        // A word the receiver held as the send was asked was not read when the call was written. One that had gone
+        // in is unread only while the program's queue holds it: a live talk's line is read at once, the program
+        // dropping what it was writing, so a call that arrives after it went in was written past it.
         let stands = match place {
           Place::Held => true,
-          Place::Taken => live,
-          Place::Entered(at) => live && began - at < CHAT_ROUND.unread.fresh_ms,
+          Place::Taken => live_ids.contains(&word.message_id),
+          Place::Entered => false,
         };
 
         if stands {
@@ -234,7 +236,7 @@ impl Conversations {
         .state()
         .unread_candidates(round_chat, room)
         .iter()
-        .filter(|(_, place)| !matches!(place, Place::Entered(_)))
+        .filter(|(_, place)| !matches!(place, Place::Entered))
         .map(|(word, _)| key(word))
         .collect();
 

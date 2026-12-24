@@ -579,6 +579,46 @@ pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64, spe
   idle_clock(receiver.clone(), room, talk, 0);
 }
 
+/// The lines `lines`, said aloud and not heard before the words of message `message`, taken back: they leave the
+/// room, their speech is stopped and the talk's session is told.
+pub async fn withdraw(receiver: &Receiver, talk: &live::Talk, lines: &[i64], message: i64, words: &str) {
+  let room = talk.room;
+  let taken_back = match crate::receiver::platform::deleted(receiver.db(), room, lines).await {
+    Ok(taken_back) => taken_back,
+    Err(why) => {
+      eprintln!("chat {room}: an answer newer words outdated was not taken back: {}", why.detail);
+
+      return;
+    }
+  };
+
+  if taken_back.is_empty() {
+    return;
+  }
+
+  for line in &taken_back {
+    receiver.news().publish(&crate::events::message_changed(room, *line));
+  }
+
+  if let Some(engine) = receiver.units().voice.clone()
+    && let Err(why) = engine.stop_in(room, crate::chat::spoken::SPEECH).await
+  {
+    eprintln!("chat {room}: the speech of an answer taken back was not stopped: {why}");
+  }
+
+  let lane = Lane::live(&talk.supervisor, room).key();
+  let Some(conversations) = receiver.runner().and_then(|runner| runner.lane(&lane)) else {
+    return;
+  };
+  let named: Vec<String> = taken_back.iter().map(i64::to_string).collect();
+  let told = fill_marks(
+    &policy().withdrawn,
+    &[("lines", &named.join(", ")), ("message", &message.to_string()), ("words", words)],
+  );
+
+  conversations.instruct_now(room, told).await;
+}
+
 /// Nobody has spoken since the part `message`, told with more to come: the talk's session is told to answer it,
 /// once, where its lane takes the talk and the part is still the last word.
 pub async fn rested(

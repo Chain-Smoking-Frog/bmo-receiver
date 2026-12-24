@@ -22,7 +22,7 @@ use crate::Fault;
 use crate::accounts::{self, Privacy};
 use crate::chat::lane::Lane;
 use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
-use crate::chat::{handed, live, talk_lane, talk_times, voices};
+use crate::chat::{handed, live, talk_floor, talk_lane, talk_times, voices};
 use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::files::Handed;
@@ -43,6 +43,9 @@ struct Switched {
   #[serde(default)]
   name: String,
   since: i64,
+  // Whether the listener tells when a line said aloud sounds.
+  #[serde(default, rename = "tellsSounded")]
+  tells_sounded: bool,
 }
 
 /// `POST /rooms/{roomId}/live-talks`: `account`, `name` and `since`, answered with the talk's name, the voices the account
@@ -78,6 +81,7 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
       said_by: speaking.said_by,
       called,
       order: Default::default(),
+      floor: talk_floor::Floor::new(asked.tells_sounded),
     },
   );
 
@@ -272,6 +276,8 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   let file = audio_of(&mut form).ok_or_else(|| bad("a live part carries one sound file"))?;
 
   if heard.text.trim().is_empty() || only_passing(&heard.text, &form.passing) {
+    talk.floor.heard();
+
     return answered(json!({ "messageId": null, "speaker": null, "unknown": null }));
   }
 
@@ -443,6 +449,14 @@ struct Labelled {
 
 // The part kept and handed to the room's agents, the talk's parts one at a time, and the one line it leaves in the
 // log.
+struct HeardOut<'a>(&'a live::Talk);
+
+impl Drop for HeardOut<'_> {
+  fn drop(&mut self) {
+    self.0.floor.heard();
+  }
+}
+
 async fn taken(
   receiver: Receiver,
   name: String,
@@ -453,6 +467,9 @@ async fn taken(
   file: Incoming,
 ) -> Result<Labelled, String> {
   let _ordered = talk.order.lock().await;
+  // Heard out however this ends, the part handed to the room by then where it is kept at all.
+  let _heard = HeardOut(&talk);
+  let spoken_over = cut.as_ref().map(|cut| cut.message_id);
   let file = file.as_kind(ChatFileKind::VoiceNote);
   let started = Instant::now();
   let (kept, context, more) = kept(&receiver, &name, &talk, &heard, span, cut, &file).await?;
@@ -489,6 +506,14 @@ async fn taken(
   let kept_ms = started.elapsed().as_millis() as i64;
   if let Err(why) = woken(&receiver, &kept, &context).await {
     eprintln!("chat {}: live part {message} did not wake the room: {why}", talk.room);
+  }
+
+  talk.floor.came(message, &heard.text);
+
+  let outdated = talk.floor.outdated(spoken_over);
+
+  if !outdated.is_empty() {
+    talk_lane::withdraw(&receiver, &talk, &outdated, message, &heard.text).await;
   }
 
   eprintln!(
@@ -667,6 +692,7 @@ pub async fn sounded(
   };
 
   live::keep_said(receiver.db(), room, message, at, &kept).await.map_err(store)?;
+  talk.floor.sounded(message);
   receiver.news().publish(&crate::events::message_changed(room, message));
 
   answered(json!({ "messageId": message, "sentAt": at, "stages": kept.stages }))
@@ -677,6 +703,31 @@ fn held(receiver: &Receiver, room: i64, name: &str) -> Result<Arc<live::Talk>, R
   receiver.live_talks().named(name).filter(|talk| talk.room == room).ok_or_else(|| {
     refused(StatusCode::NOT_FOUND, "no-talk", "No live talk of that name is held in this room")
   })
+}
+
+#[derive(Deserialize)]
+struct Hearing {
+  talk: String,
+  on: bool,
+}
+
+/// `PUT /rooms/{roomId}/live-hearing`: `talk` and `on`, whether words are being heard that are yet to be told as a
+/// part. A send of the talk's agent into the room waits for them.
+pub async fn hearing(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let asked = read::<Hearing>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let room = writable.room;
+  let talk = held(&receiver, room, &asked.talk)?;
+  let writer = writable.writer;
+
+  writer.for_account(Some(talk.account))?.room(&receiver, room).await?;
+
+  match asked.on {
+    true => talk.floor.hearing(),
+    false => talk.floor.heard(),
+  }
+
+  answered(json!({}))
 }
 
 #[derive(Deserialize)]

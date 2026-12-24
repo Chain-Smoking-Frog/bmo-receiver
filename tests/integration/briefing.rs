@@ -1515,6 +1515,7 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
       said_by: SaidBy::Room,
       called: vec![],
       order: Default::default(),
+      floor: bmo_receiver::chat::talk_floor::Floor::new(false),
     },
   );
   said_into(&owner, "record", "In the talk.").await;

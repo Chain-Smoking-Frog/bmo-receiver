@@ -213,7 +213,7 @@ pub async fn taken(
 pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<Voiced, String> {
   let engine = receiver.units().voice.clone().ok_or_else(|| "no voice engine is named".to_owned())?;
   let every = Duration::from_millis(VOICE_BRIEFING.speech_read_every_ms);
-  let within = Duration::from_millis(VOICE_BRIEFING.speech_within_ms);
+  let within = receiver.speech_within();
   let started = tokio::time::Instant::now();
   let mut standing = taken;
 

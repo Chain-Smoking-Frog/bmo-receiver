@@ -1,6 +1,7 @@
 //! A live voice talk on the record (docs/messages.md, 「The live talk」): the talks held open, and what is kept of
 //! each part said in one.
 
+use super::talk_floor;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -441,6 +442,7 @@ pub struct Talk {
   pub called: Vec<String>,
   /// Held while a part is kept and handed to the room, so a talk's parts go in one at a time.
   pub order: tokio::sync::Mutex<()>,
+  pub floor: talk_floor::Floor,
 }
 
 // Each talk under its name.
@@ -482,13 +484,18 @@ impl Talks {
 
   /// The account of the newest talk held in a room that `supervisor` answers.
   pub fn account_in(&self, room: i64, supervisor: &str) -> Option<i64> {
+    self.talk_in(room, supervisor).map(|talk| talk.account)
+  }
+
+  /// The newest talk held in a room that `supervisor` answers.
+  pub fn talk_in(&self, room: i64, supervisor: &str) -> Option<Arc<Talk>> {
     let held = self.held();
 
     held
       .iter()
       .rev()
       .find(|(_, talk)| talk.room == room && talk.supervisor == supervisor)
-      .map(|(_, talk)| talk.account)
+      .map(|(_, talk)| talk.clone())
   }
 
   /// The talk let go, where it is the account's own; whether that left the room with no talk.

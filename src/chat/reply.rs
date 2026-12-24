@@ -231,6 +231,11 @@ fn add_sound(receiver: &Receiver, taken: Briefing, delivery: Delivery, text: Str
       }
     }
 
+    // A line taken back while its sound was made goes no further.
+    if matches!(rows::is_deleted(receiver.db(), chat_id, message_id).await, Ok(true)) {
+      return;
+    }
+
     receiver.news().publish(&crate::events::message_changed(chat_id, message_id));
     receiver.speech().deliver(&delivery).await;
   });
@@ -394,6 +399,15 @@ async fn carry(
       return Err(unsent);
     }
   };
+
+  // A line said aloud in a talk of the agent's stands unsounded until its listener tells otherwise.
+  if speech.is_some() {
+    let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
+
+    if let Some(talk) = receiver.live_talks().talk_in(chat_id, &agent) {
+      talk.floor.said(kept);
+    }
+  }
 
   // A voice note's sound is kept with the message the room keeps, and its speech is told the line it went out as.
   match (speech, uncarried) {

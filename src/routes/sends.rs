@@ -41,6 +41,7 @@ use crate::chat::quiet_round;
 use crate::chat::relays::{self, Relay};
 use crate::chat::spoken;
 use crate::chat::talk_handdown;
+use crate::chat::talk_lane;
 use crate::form::outgoing;
 use crate::receiver::Receiver;
 use crate::receiver::wake::agents;
@@ -332,6 +333,13 @@ async fn said(receiver: &Receiver, asked: &Asked, silent: bool) -> Result<Vec<St
     other => return Err(format!("{} holds no words to say", other.tool())),
   };
 
+  // What the talk had been told when the answer was taken to be said aloud.
+  let talk = match act {
+    Act::Speak(_) if !silent => receiver.live_talks().talk_in(chat, agent),
+    _ => None,
+  };
+  let parts = talk.as_ref().map(|talk| talk.floor.parts());
+
   unread_there(receiver, asker, chat).await?;
 
   let sent = runner
@@ -349,6 +357,17 @@ async fn said(receiver: &Receiver, asked: &Asked, silent: bool) -> Result<Vec<St
       },
     )
     .await?;
+
+  // Asked once more now its voice is under way: words that came meanwhile outdate it before it sounds.
+  if let Some(talk) = talk
+    && let Some((message, words)) = parts.and_then(|parts| talk.floor.newer_than(parts))
+  {
+    let outdated = talk.floor.outdated(None);
+
+    if !outdated.is_empty() {
+      talk_lane::withdraw(receiver, &talk, &outdated, message, &words).await;
+    }
+  }
 
   lines.push(fill_marks(
     &CHAT_ROUND.said.line,

@@ -221,6 +221,12 @@ talk」).
   that sound: `quietMs`, `hearingMs`, `keptMs`, `enteredMs`, `recallMs`, `thinkingMs`, `speakMs`, `voiceMs`,
   `playMs` and `totalMs`, those known adding up to the total. They are read from the run's `time` lines and its
   `speak` call.
+- **An answer newer words outdate is never heard.** A send of the talk's agent waits, within
+  `live_lane.hearing_wait_ms`, for words told as being heard (`live-hearing`). A line said aloud that has not been
+  told `sounded` when a new part comes is taken back: it leaves the room, its speech is stopped and the talk's
+  session is told with the new words. A `speak` asks once more when its line is under way, for parts that came
+  while its voice was taken in or made. This holds for a talk opened with `tellsSounded`, or once it has told one
+  sounding, and for `live_lane.withdrawn_limit` lines in a row.
 - **A part that is only a name the agent is called by** has no `[more]` where its speaker is not speaking on
   (`speaksOn` false).
 - **A part's line says how it was said:** `[live]`, `[after:<n>s]` the silence since the speaker's part before,
@@ -446,8 +452,9 @@ that room's supervisor, whose round there takes them up, or lets them go.
   straight into a room is judged once, right before it goes: where a person said words there that the round's
   program has not read, nothing goes and nothing is recorded, and the call is refused `new-words` with their lines.
   Unread are the words the receiver still holds or a push is carrying, which are waited for up to `settle_ms`,
-  words pushed in that stand queued in the program, as the agency names them, and a live talk's line for `fresh_ms`
-  after it went in. Other rooms' words, agents' lines, a live talk's sounds and quiet instructions do not count. A
+  and words pushed in that stand queued in the program, as the agency names them. A live talk's line is pushed to
+  be read at once, so a send that comes after it went in was written past it, and it holds that send only while it
+  still stands queued. Other rooms' words, agents' lines, a live talk's sounds and quiet instructions do not count. A
   room's sends are held at most `limit` times in a row for new words; words already told hold another call only
   while they stand unread and for `again_ms`. An agency that does not answer in `ask_ms` names none
   (`chat-round.toml`, `[unread]`).

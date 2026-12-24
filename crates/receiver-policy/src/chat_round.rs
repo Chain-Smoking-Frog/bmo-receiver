@@ -40,6 +40,14 @@ pub struct LiveLane {
   pub opening: String,
   /// What a talk's session is told where nobody has spoken after a part told with more to come.
   pub rested: String,
+  /// How long a send waits for words still being heard in its talk.
+  pub hearing_wait_ms: u64,
+  /// How long a line said aloud and not heard sounding may still be taken back by newer words.
+  pub unsounded_within_ms: u64,
+  /// How many lines in a row newer words take back before one is let stand.
+  pub withdrawn_limit: u32,
+  /// What a talk's session is told of its line taken back.
+  pub withdrawn: String,
   /// How long after a line was said it may still be told as heard.
   pub sounded_within_ms: i64,
   /// `{room}` the chat.
@@ -257,14 +265,12 @@ pub struct Pushing {
 }
 
 /// When a working round's send is held for words its program has not read: the holds in a row for new words, how
-/// long told words hold again, how long a live talk's line counts as unread after it went in, and how long a push
-/// under way and the agency's answer are waited for.
+/// long told words hold again, and how long a push under way and the agency's answer are waited for.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Unread {
   pub limit: u32,
   pub again_ms: i64,
-  pub fresh_ms: i64,
   pub settle_ms: u64,
   pub ask_ms: u64,
 }

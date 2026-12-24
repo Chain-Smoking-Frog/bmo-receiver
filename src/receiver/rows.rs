@@ -433,6 +433,18 @@ pub async fn answered_aloud(db: &DatabaseConnection, chat_id: i64, part: i64) ->
   Ok(found.is_some())
 }
 
+/// Whether the message left the room.
+pub async fn is_deleted(db: &DatabaseConnection, chat_id: i64, message_id: i64) -> Result<bool, Fault> {
+  let found = one(
+    db,
+    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 AND "deleted_at" IS NOT NULL"#,
+    vec![chat_id.into(), message_id.into()],
+  )
+  .await?;
+
+  Ok(found.is_some())
+}
+
 /// Whether the room's record holds the message.
 pub async fn holds_message<C: ConnectionTrait>(
   db: &C,
