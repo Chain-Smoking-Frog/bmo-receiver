@@ -507,6 +507,44 @@ async fn an_agent_called_into_a_room_that_does_not_name_it_says_so() {
   );
 }
 
+// An agent called by name into a room and bound to another before it was told says nothing where it was called, and
+// its record goes.
+#[tokio::test]
+async fn an_agent_bound_to_another_room_after_it_was_called_says_nothing_there() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.standing.web.linking(OTHERS_ACCOUNT, OTHERS_ACCOUNT.to_string());
+  spent
+    .scratch
+    .run(r#"DELETE FROM "room_supervisors" WHERE "supervisor" = $1"#, vec![OTHER.into()])
+    .await;
+  spent.spends().await;
+  spent
+    .hears(Inbound {
+      sender_id: Some(OTHERS_ACCOUNT),
+      ..said(GROUP, 1, "agent-b, are you there")
+    })
+    .await;
+  assert_eq!(spent.unanswered().await.len(), 1, "the call was recorded: {:?}", spent.unanswered().await);
+
+  let mut bound = owned_by(other(), OTHERS_ACCOUNT);
+
+  bound.row.insert("boundRoom".to_owned(), json!(UNLISTENED));
+  spent
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), bound]);
+  spent.pass(NOW).await;
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+  assert!(
+    !spent.unanswered().await.iter().any(|record| record.starts_with(&GROUP.to_string())),
+    "{:?}",
+    spent.unanswered().await
+  );
+}
+
 // An agent taken out of the room before it was told speaks there no more, and its record goes.
 #[tokio::test]
 async fn an_agent_that_answers_the_room_no_more_says_nothing_there() {

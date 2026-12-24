@@ -112,10 +112,12 @@ impl Told {
   }
 
   // Whether the agent still answers in the room: one the room designates, or one a person called into it by name
-  // and the agency still registers, whose account has not left.
+  // and the agency still registers and binds to no other room, whose account has not left.
   async fn answers(&self, receiver: &Receiver) -> Result<bool, NotReceived> {
     let stands = if self.record.called {
-      agents::registered(receiver, &self.agent).await?.is_some()
+      agents::registered(receiver, &self.agent)
+        .await?
+        .is_some_and(|agent| agent.may_stand_in(self.chat_id))
     } else {
       designated(receiver, self.chat_id).await?.contains(&self.agent)
     };
