@@ -308,6 +308,9 @@ opened_by = "[chat:{chat}][user:{user}] opened this talk and speaks in it."
 round_wait_ms = 600000
 tag = "live-talk"
 opening = "[live-talk] A live talk has opened in this room. Say nothing now: answer with the one word ready and wait for what he says."
+rested = "[live-talk] He has stopped and stayed quiet since message {message}, so what he said there is all of it. If it was said to you, answer it now with speak; if it was not, say nothing."
+# How long after a line of the talk was said it may still be told as heard.
+sounded_within_ms = 600000
 own_session = "[live-talk] You are the talk's own session for the live talk in chat {room}: he speaks there by voice and you answer him, while the working session goes on beside you."
 again = "[live-talk] The talk in chat {room} is on again, and you are still its own session."
 exchange_on = "[live-talk] The exchange with the working session is on."

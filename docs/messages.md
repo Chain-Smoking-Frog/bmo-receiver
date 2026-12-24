@@ -214,6 +214,13 @@ talk」).
 - **A part or a sound is timed by its sound:** `sentAt` is when it began, counted back from the request by the
   event's `beganMs` and the caller's `lag`. A part also keeps when its speaker stopped, which the wait for its answer
   and a sound's wake are counted from.
+- **The quiet after a part with `[more]` ends it:** told of it, the receiver has the talk's own session answer the
+  part, read at once, unless a later part or an agent's line stands after it. It does so once for a part.
+- **A line the agent said is timed as it sounds:** told when the listener heard it, the line takes that moment as
+  `sentAt` and the kind `live-said`. The first one that answers a part keeps the stages from the part's end to
+  that sound: `quietMs`, `hearingMs`, `keptMs`, `enteredMs`, `recallMs`, `thinkingMs`, `speakMs`, `voiceMs`,
+  `playMs` and `totalMs`, those known adding up to the total. They are read from the run's `time` lines and its
+  `speak` call.
 - **A part that is only a name the agent is called by** has no `[more]` where its speaker is not speaking on
   (`speaksOn` false).
 - **A part's line says how it was said:** `[live]`, `[after:<n>s]` the silence since the speaker's part before,

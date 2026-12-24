@@ -579,6 +579,39 @@ pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64, spe
   idle_clock(receiver.clone(), room, talk, 0);
 }
 
+/// Nobody has spoken since the part `message`, told with more to come: the talk's session is told to answer it,
+/// once, where its lane takes the talk and the part is still the last word.
+pub async fn rested(
+  receiver: &Receiver,
+  room: i64,
+  agent: &str,
+  talk: &str,
+  message: i64,
+) -> Result<bool, Fault> {
+  let lanes = receiver.talk_lanes();
+  let _routing = lanes.routing().await;
+
+  if !lanes.answers(room) || lanes.beside(room, agent).is_none() {
+    return Ok(false);
+  }
+
+  let Some(conversations) =
+    receiver.runner().and_then(|runner| runner.lane(&Lane::live(agent, room).key()))
+  else {
+    return Ok(false);
+  };
+
+  if !live::rest(receiver.db(), room, talk, message).await? {
+    return Ok(false);
+  }
+
+  let told = fill_marks(&policy().rested, &[("message", &message.to_string())]);
+
+  conversations.instruct_now(room, told).await;
+
+  Ok(true)
+}
+
 /// A stretch of a talk begun again after its end was written down, open once more from where it ended.
 pub async fn reopened(receiver: &Receiver, room: i64) {
   let written = async {

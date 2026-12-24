@@ -16,6 +16,9 @@ use crate::{Fault, all, one, run};
 /// The kind of a part said in a live talk.
 pub const LIVE: &str = "live";
 
+/// The kind of an agent's line once it was heard sounding in a live talk, whose `sent_at` is that moment.
+pub const SAID: &str = "live-said";
+
 /// The kind of a sound that is no speech, heard in a live talk.
 pub const SOUND: &str = "live-sound";
 
@@ -51,6 +54,14 @@ pub struct Part {
   /// When its speaker stopped, in epoch milliseconds; a line kept without it has only when it began.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub ended_at: Option<i64>,
+  /// How long after that the engine told it, and of that how long turning it into words took.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub quiet_ms: Option<i64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub hear_ms: Option<i64>,
+  /// Whether the quiet after it has woken the talk's session.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub rested: bool,
   /// The sounds heard before it that woke nobody.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub sounds: Vec<Unheard>,
@@ -149,8 +160,8 @@ pub async fn line_of(
   let row = one(
     db,
     r#"SELECT "kind", "live" FROM "messages"
-       WHERE "chat_id" = $1 AND "message_id" = $2 AND "live" IS NOT NULL"#,
-    vec![chat_id.into(), message_id.into()],
+       WHERE "chat_id" = $1 AND "message_id" = $2 AND "live" IS NOT NULL AND "kind" IS DISTINCT FROM $3"#,
+    vec![chat_id.into(), message_id.into(), SAID.into()],
   )
   .await?;
   let Some(row) = row else {
@@ -163,6 +174,124 @@ pub async fn line_of(
     Some(SOUND) => Line::Sound(read(&live)?),
     _ => Line::Part(read(&live)?),
   }))
+}
+
+/// A line an agent said, by when it was sent, with what is kept of its sounding once it was heard.
+pub struct SaidLine {
+  pub sent_at: i64,
+  pub kept: Option<String>,
+}
+
+/// The agent's standing line of that number, one of no other kind.
+pub async fn said_line(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  agent: &str,
+) -> Result<Option<SaidLine>, Fault> {
+  let row = one(
+    db,
+    r#"SELECT "sent_at", "live" FROM "messages"
+       WHERE "chat_id" = $1 AND "message_id" = $2 AND "agent_name" = $3 AND "deleted_at" IS NULL
+         AND ("kind" IS NULL OR "kind" = $4)"#,
+    vec![chat_id.into(), message_id.into(), agent.into(), SAID.into()],
+  )
+  .await?;
+
+  row
+    .map(|row| {
+      Ok(SaidLine {
+        sent_at: row.try_get("", "sent_at")?,
+        kept: row.try_get("", "live")?,
+      })
+    })
+    .transpose()
+}
+
+/// The line timed by when it was heard, its place as a read position counts it left where it was written.
+pub async fn keep_said(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  sent_at: i64,
+  kept: &impl Serialize,
+) -> Result<(), Fault> {
+  let kept = serde_json::to_string(kept).map_err(|why| Fault::new(why.to_string()))?;
+
+  run(
+    db,
+    r#"UPDATE "messages" SET "kind" = $3, "live" = $4, "sent_at" = $5 WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![chat_id.into(), message_id.into(), SAID.into(), kept.into(), sent_at.into()],
+  )
+  .await
+  .map(drop)
+}
+
+/// The talk's parts written before the line, the latest written first.
+pub async fn parts_before(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  talk: &str,
+  line: i64,
+) -> Result<Vec<i64>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "p"."message_id" FROM "messages" "p"
+       JOIN "messages" "l" ON "l"."chat_id" = $1 AND "l"."message_id" = $2
+       WHERE "p"."chat_id" = $1 AND "p"."kind" = $3 AND "p"."live"::jsonb ->> 'talk' = $4
+         AND "p"."deleted_at" IS NULL AND "p"."rowid" < "l"."rowid"
+       ORDER BY "p"."rowid" DESC LIMIT 20"#,
+    vec![chat_id.into(), line.into(), LIVE.into(), talk.into()],
+  )
+  .await?;
+
+  rows.iter().map(|row| Ok(row.try_get("", "message_id")?)).collect()
+}
+
+/// The part taken as rested, once: where it is the talk's last, its speaker did not sound finished and no agent
+/// has said anything since.
+pub async fn rest(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  talk: &str,
+  message_id: i64,
+) -> Result<bool, Fault> {
+  let Some(Line::Part(part)) = line_of(db, chat_id, message_id).await? else {
+    return Ok(false);
+  };
+
+  if !part.more || part.rested || part.talk != talk {
+    return Ok(false);
+  }
+
+  let since = one(
+    db,
+    r#"SELECT 1 AS "one" FROM "messages" "s"
+       JOIN "messages" "p" ON "p"."chat_id" = $1 AND "p"."message_id" = $2
+       WHERE "s"."chat_id" = $1 AND "s"."rowid" > "p"."rowid" AND "s"."deleted_at" IS NULL
+         AND "s"."kind" IS DISTINCT FROM 'thinking'
+         AND (("s"."kind" = $3 AND "s"."live"::jsonb ->> 'talk' = $4) OR "s"."agent_name" IS NOT NULL)
+       LIMIT 1"#,
+    vec![chat_id.into(), message_id.into(), LIVE.into(), talk.into()],
+  )
+  .await?;
+
+  if since.is_some() {
+    return Ok(false);
+  }
+
+  keep_part(
+    db,
+    chat_id,
+    message_id,
+    &Part {
+      rested: true,
+      ..part
+    },
+  )
+  .await?;
+
+  Ok(true)
 }
 
 /// The room's sounds that woke nobody and were kept after its last part was, oldest first: those of `talk` and after

@@ -11,7 +11,7 @@ use axum::http::StatusCode;
 use bmo_chat_client::ChatFileKind;
 use receiver_ports::voice::Speaker;
 use room_calls::sends::{Asker, TalkReportKind};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::accounts::speaker;
@@ -22,7 +22,7 @@ use crate::Fault;
 use crate::accounts::{self, Privacy};
 use crate::chat::lane::Lane;
 use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
-use crate::chat::{handed, live, talk_lane, voices};
+use crate::chat::{handed, live, talk_lane, talk_times, voices};
 use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::files::Handed;
@@ -300,14 +300,7 @@ async fn posted(
   let room = writable.room;
   let mut writer = writable.writer;
   let form = files_form(writer.form().await?, receiver.data_root()).await?;
-  let talk = form
-    .talk
-    .as_deref()
-    .and_then(|name| receiver.live_talks().named(name))
-    .filter(|talk| talk.room == room)
-    .ok_or_else(|| {
-      refused(StatusCode::NOT_FOUND, "no-talk", "No live talk of that name is held in this room")
-    })?;
+  let talk = held(receiver, room, form.talk.as_deref().unwrap_or_default())?;
 
   writer.for_account(Some(talk.account))?.room(receiver, room).await?;
   sendable(receiver, room, &form).await?;
@@ -559,6 +552,9 @@ async fn kept(
     settled: heard.speaker.as_ref().is_none_or(|speaker| speaker.settled),
     talk: name.to_owned(),
     ended_at: Some(ended),
+    quiet_ms: heard.quiet_ms.and_then(|quiet| i64::try_from(quiet).ok()),
+    hear_ms: heard.timings["settledMs"].as_i64(),
+    rested: false,
     sounds: live::held_sounds(receiver.db(), room, Some(name)).await.map_err(|why| why.detail)?,
   };
 
@@ -567,6 +563,120 @@ async fn kept(
     .map_err(|why| why.detail)?;
 
   Ok((kept, context, part.more))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Rested {
+  talk: String,
+  message_id: i64,
+}
+
+/// `POST /rooms/{roomId}/live-rests`: `talk` and `messageId`, a part told with more to come after which nobody has
+/// spoken. Answered with `woke`, whether the talk's session was told to answer it.
+pub async fn rest(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let asked = read::<Rested>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let room = writable.room;
+  let talk = held(&receiver, room, &asked.talk)?;
+  let writer = writable.writer;
+
+  writer.for_account(Some(talk.account))?.room(&receiver, room).await?;
+
+  let _ordered = talk.order.lock().await;
+  let woke = talk_lane::rested(&receiver, room, &talk.supervisor, &asked.talk, asked.message_id)
+    .await
+    .map_err(store)?;
+
+  answered(json!({ "woke": woke }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Sounding {
+  talk: String,
+  // How long before this call the line began to sound.
+  #[serde(default)]
+  ago_ms: Option<u64>,
+  // How long the listener held its first sound before playing it.
+  #[serde(default)]
+  play_ms: Option<u64>,
+}
+
+// What is kept of a line heard sounding.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Aloud {
+  spoke_at: i64,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  answers: Option<i64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  stages: Option<talk_times::Stages>,
+}
+
+/// `PUT /rooms/{roomId}/live-lines/{messageId}/sounded`: `talk`, `agoMs?` and `playMs?`, a line of the talk's agent
+/// as it was heard. The line is timed by that moment from here on; answered with `sentAt` and, for the first line
+/// that answers a part, `stages`.
+pub async fn sounded(
+  State(served): State<Served>,
+  Path((_, message)): Path<(i64, i64)>,
+  writable: WritableRoom,
+) -> Answered {
+  let received = now_ms();
+  let asked = read::<Sounding>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let room = writable.room;
+  let talk = held(&receiver, room, &asked.talk)?;
+  let writer = writable.writer;
+
+  writer.for_account(Some(talk.account))?.room(&receiver, room).await?;
+
+  let no_line = || refused(StatusCode::NOT_FOUND, "no-line", "The talk's agent said no such line lately");
+  let _ordered = talk.order.lock().await;
+  let line = live::said_line(receiver.db(), room, message, &talk.supervisor)
+    .await
+    .map_err(store)?
+    .ok_or_else(no_line)?;
+
+  if let Some(kept) = line.kept {
+    let kept: Aloud = serde_json::from_str(&kept).map_err(|why| store(Fault::new(why.to_string())))?;
+
+    return answered(json!({ "messageId": message, "sentAt": line.sent_at, "stages": kept.stages }));
+  }
+
+  if received - line.sent_at > CHAT_ROUND.live_lane.sounded_within_ms {
+    return Err(no_line());
+  }
+
+  let ago = i64::try_from(asked.ago_ms.unwrap_or_default()).unwrap_or(i64::MAX);
+  let at = received.saturating_sub(ago).max(line.sent_at);
+  let play = asked.play_ms.and_then(|play| i64::try_from(play).ok());
+  let sounding = talk_times::Sounding {
+    chat_id: room,
+    talk: &asked.talk,
+    message_id: message,
+    spoke: line.sent_at,
+    sounded: at,
+    play_ms: play,
+  };
+  let (answers, stages) = talk_times::of(&receiver, sounding).await.map_err(store)?;
+  let kept = Aloud {
+    spoke_at: line.sent_at,
+    answers,
+    stages,
+  };
+
+  live::keep_said(receiver.db(), room, message, at, &kept).await.map_err(store)?;
+  receiver.news().publish(&crate::events::message_changed(room, message));
+
+  answered(json!({ "messageId": message, "sentAt": at, "stages": kept.stages }))
+}
+
+// The talk held in the room under the name.
+fn held(receiver: &Receiver, room: i64, name: &str) -> Result<Arc<live::Talk>, Refusal> {
+  receiver.live_talks().named(name).filter(|talk| talk.room == room).ok_or_else(|| {
+    refused(StatusCode::NOT_FOUND, "no-talk", "No live talk of that name is held in this room")
+  })
 }
 
 #[derive(Deserialize)]

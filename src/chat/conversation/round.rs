@@ -226,6 +226,7 @@ impl Conversations {
       let ids = std::mem::take(&mut conv.instruction_ids);
 
       conv.instruction_events.clear();
+      conv.urgent = false;
       record.settling.extend(ids.iter().copied());
       record.took = batch.clone();
       conv.took = Took {

@@ -38,6 +38,10 @@ pub struct LiveLane {
   /// The publisher the working session's rows of a talk are kept under.
   pub tag: String,
   pub opening: String,
+  /// What a talk's session is told where nobody has spoken after a part told with more to come.
+  pub rested: String,
+  /// How long after a line was said it may still be told as heard.
+  pub sounded_within_ms: i64,
   /// `{room}` the chat.
   pub own_session: String,
   pub again: String,

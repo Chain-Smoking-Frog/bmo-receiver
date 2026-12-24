@@ -107,12 +107,12 @@ impl Follower {
     }
     // What the push takes stands with the round until the agency answers, where a cut-off reaches it; the paragraph
     // is built from a copy. The words leave their rooms under the same lock, so a send judged meanwhile finds them.
-    let (messages, instructions, ids) = {
+    let (messages, instructions, ids, urgent) = {
       let mut state = conversations.state();
       let messages = state.meanwhile(chat_id);
-      let (instructions, ids) = state.take_push(chat_id, messages.clone())?;
+      let (instructions, ids, urgent) = state.take_push(chat_id, messages.clone())?;
 
-      (messages, instructions, ids)
+      (messages, instructions, ids, urgent)
     };
 
     // Whose the words the round was given are, whether one came in relayed from another room and whether one stands
@@ -142,7 +142,7 @@ impl Follower {
       instruction_ids: &ids,
     })
     .await;
-    let now = crate::chat::live::holds_live(conversations.0.receiver.db(), &messages).await;
+    let now = urgent || crate::chat::live::holds_live(conversations.0.receiver.db(), &messages).await;
     let mut state = conversations.state();
     // A cut-off heard while the paragraph was built let go what it carries, so it does not go out.
     let goes = state

@@ -98,6 +98,8 @@ struct Conv {
   instruction_ids: Vec<i64>,
   instruction_roads: Vec<String>,
   instruction_events: Vec<SituationEvent>,
+  // Whether an instruction waiting is to be read at once by the send working.
+  urgent: bool,
   seen: HashSet<i64>,
   asked_at: Option<i64>,
   held: Held,
@@ -304,6 +306,7 @@ impl Conv {
       instruction_ids: vec![],
       instruction_roads: vec![],
       instruction_events: vec![],
+      urgent: false,
       seen: HashSet::new(),
       asked_at: None,
       held,
@@ -448,7 +451,7 @@ impl State {
   // instructions where the round takes them, and every room's waiting words, held with the working round until the
   // agency answers. Returns the instructions and row ids taken; none where there is nothing to push, with every word
   // back in its own room.
-  fn take_push(&mut self, working: i64, messages: Vec<Inbound>) -> Option<(Vec<String>, Vec<i64>)> {
+  fn take_push(&mut self, working: i64, messages: Vec<Inbound>) -> Option<(Vec<String>, Vec<i64>, bool)> {
     let takes = self
       .active
       .get(&working)
@@ -461,7 +464,7 @@ impl State {
       return None;
     };
 
-    let (instructions, ids, roads, events) = {
+    let (instructions, ids, roads, events, urgent) = {
       let conv = self.active.get_mut(&working)?;
 
       if takes {
@@ -470,6 +473,7 @@ impl State {
           std::mem::take(&mut conv.instruction_ids),
           std::mem::take(&mut conv.instruction_roads),
           std::mem::take(&mut conv.instruction_events),
+          std::mem::take(&mut conv.urgent),
         )
       } else {
         Default::default()
@@ -488,7 +492,7 @@ impl State {
       return None;
     }
 
-    let built = (instructions.clone(), ids.clone());
+    let built = (instructions.clone(), ids.clone(), urgent);
 
     if self.active.get(&working).and_then(|conv| conv.carried.as_ref()).is_none() {
       self.give_back(working, messages, instructions, ids, roads, events);

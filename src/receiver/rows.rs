@@ -420,6 +420,19 @@ pub async fn mark_of(
   Ok(row.map(|row| row.try_get("", "message_id")).transpose()?)
 }
 
+/// Whether a line of the room heard sounding was kept as the answer to `part`, with the stages of its time.
+pub async fn answered_aloud(db: &DatabaseConnection, chat_id: i64, part: i64) -> Result<bool, Fault> {
+  let found = one(
+    db,
+    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "kind" = $2
+       AND "live"::jsonb ->> 'answers' = $3 AND "live"::jsonb -> 'stages' IS NOT NULL LIMIT 1"#,
+    vec![chat_id.into(), crate::chat::live::SAID.into(), part.to_string().into()],
+  )
+  .await?;
+
+  Ok(found.is_some())
+}
+
 /// Whether the room's record holds the message.
 pub async fn holds_message<C: ConnectionTrait>(
   db: &C,
