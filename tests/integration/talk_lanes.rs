@@ -1613,6 +1613,28 @@ async fn a_talk_s_session_is_heard_with_no_opening_sound_in_the_talk_or_while_a_
 }
 
 #[tokio::test]
+async fn once_no_reconnect_came_a_note_opens_on_its_sound_again_though_the_talk_is_still_winding_down() {
+  let talk = talking(answering().holding_the_first(), speaking(), SOON, HELD).await;
+  let receiver = talk.front.receiver();
+
+  *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+  talk.open().await;
+  until("the opening send", || talk.session.working()).await;
+  talk.close().await;
+  until("the reconnect given up", || receiver.talk_lanes().beside(ROOM, AGENT).is_none()).await;
+  talk.speaks_marked().await;
+
+  assert!(receiver.talk_lanes().stands(ROOM), "the talk's end waits for its round");
+
+  let [question] = question_alone().try_into().unwrap();
+
+  assert_eq!(talk.sounds_asked(), [[("trouble".to_owned(), 0), question]]);
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
 async fn a_line_with_a_sound_in_it_is_taken_back_by_newer_words() {
   let talk = talking_and_telling().await;
   let line = talk.marked_line().await;
