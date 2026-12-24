@@ -151,8 +151,10 @@ agent that answers the room says the line.
      its record goes; where who answers the room, the line's road or the chain cannot be read, the lifting waits, as
      the limit's line does, and the room is asked again after `say_again_seconds`, then after twice as long each time up to the
      longest wait of a line sent again. A voiced notice already queued waits so too: its row is let go for an agent
-     that answers the room no more, never for a chat service that does not answer. The words the limit held are
-     answered at once and wait for none of this.
+     that answers the room no more, never for a chat service that does not answer. One that no round has taken as the
+     next limit is told is withdrawn, so the room hears one lifting, that limit's; where the next limit's line does
+     not go, it is not made again and the lifting is told all the same, since the room still holds that the earlier
+     limit stands. The words the limit held are answered at once and wait for none of this.
   5. **Apart from everything else.** One task tells the limit and its lifting, on the events and the words that wake
      it and every `lift_check_seconds`. The agency's next event and the held words' backlog wait for no send of it.
      It waits `say_within_seconds` for one line's send and then goes on: the send goes on by itself, writes what it

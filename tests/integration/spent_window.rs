@@ -2942,3 +2942,85 @@ async fn a_queued_lifting_goes_where_another_agent_answers_the_room() {
     1
   );
 }
+
+// A new limit told while the lifting of the one before it is still queued, its room's service silent until then: the
+// moment of the pass that told it, `answered` settling how that service takes the line.
+async fn a_new_limit_over_a_queued_lifting(answered: impl FnOnce(&StandInChat)) -> (Spent, i64) {
+  let (spent, lifted) = a_lifting_queued().await;
+  let rooms = Handed::default();
+
+  spent.chat.hush();
+  deliver_pending(&spent.standing.receiver, &rooms, &mut 0, lifted, 0).await.unwrap();
+  assert_eq!(*rooms.0.lock().unwrap(), Vec::<String>::new());
+
+  spent.chat.unhush();
+  answered(&spent.chat);
+  spent.spends().await;
+  spent.pass(lifted + MINUTE).await;
+
+  (spent, lifted + MINUTE)
+}
+
+// The new limit lifting two minutes after it was told: its lifting is handed over once, and only when the deployment
+// has answered for ten minutes.
+async fn lifts_once_after_the_wait(spent: &Spent, told: i64) {
+  let receiver = &spent.standing.receiver;
+  let rooms = Handed::default();
+  let due = spent.lifts(told + 2 * MINUTE).await;
+
+  for now in [told + 2 * MINUTE, due - 1] {
+    spent.pass(now).await;
+    deliver_pending(receiver, &rooms, &mut 0, now, 0).await.unwrap();
+    assert_eq!(*rooms.0.lock().unwrap(), Vec::<String>::new());
+  }
+
+  for now in [due, due + MINUTE, due + 60 * MINUTE] {
+    spent.pass(now).await;
+    deliver_pending(receiver, &rooms, &mut 0, now, 0).await.unwrap();
+    assert_eq!(*rooms.0.lock().unwrap(), [format!("{ADMINISTRATOR}|{OTHER}")]);
+  }
+}
+
+// The lifting of an earlier limit that no round took goes as the next limit is told, so the administrator hears one
+// lifting, after the wait of the limit that lifted last.
+#[tokio::test]
+async fn a_queued_lifting_goes_as_the_next_limit_is_told() {
+  let (spent, told) = a_new_limit_over_a_queued_lifting(|_| {}).await;
+
+  assert_eq!(spent.lines_in(ADMINISTRATOR).await, ["agent-b|rest-begins", "agent-b|rest-begins"]);
+  lifts_once_after_the_wait(&spent, told).await;
+}
+
+// The next limit's line never arriving, the room still holds that the earlier limit stands, so it hears the lifting.
+#[tokio::test]
+async fn a_queued_lifting_is_not_lost_with_the_next_limits_line() {
+  for refused in [false, true] {
+    let (spent, told) = a_new_limit_over_a_queued_lifting(|chat| match refused {
+      true => chat.refusing_sends(500, Some(ErrorCode::Failed)),
+      false => chat.failing_sends(usize::MAX),
+    })
+    .await;
+
+    assert_eq!(spent.lines_in(ADMINISTRATOR).await, ["agent-b|rest-begins"], "refused: {refused}");
+    lifts_once_after_the_wait(&spent, told).await;
+  }
+}
+
+// A lifting a round already took is that round's, whatever limit falls meanwhile.
+#[tokio::test]
+async fn a_lifting_a_round_took_is_left_to_it_by_the_next_limit() {
+  let (spent, lifted) = a_lifting_queued().await;
+
+  deliver_pending(&spent.standing.receiver, &Handed::default(), &mut 0, lifted, 0).await.unwrap();
+  spent.spends().await;
+  spent.pass(lifted + MINUTE).await;
+
+  assert_eq!(spent.lines_in(ADMINISTRATOR).await, ["agent-b|rest-begins", "agent-b|rest-begins"]);
+  assert_eq!(
+    spent
+      .scratch
+      .count(r#"SELECT COUNT(*) FROM "instructions" WHERE "handed_at" IS NOT NULL AND "let_go" IS NULL"#, vec![])
+      .await,
+    1
+  );
+}

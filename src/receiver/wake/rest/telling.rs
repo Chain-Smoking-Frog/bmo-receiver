@@ -21,6 +21,7 @@ use tokio::task::AbortHandle;
 
 use super::{HELD_ROOM, HeldRoom, LIMIT, Limit, NOTICE, Stage, ahead, rest, road_answers};
 use crate::accounts::{self, Privacy};
+use crate::chat::instructions::why;
 use crate::chat::notices::{Voiced, queue_notice_as};
 use crate::chat::reply::{ReadyLine, ready_line_as};
 use crate::chat::restart::{kick, notice_enabled};
@@ -31,6 +32,7 @@ use crate::receiver::wake::{agents, calls, wakes_nobody};
 use crate::receiver::{NotReceived, NotSaid, Receiver, Room};
 use crate::roads::archived;
 use crate::roads::providers::{self, Outcome};
+use crate::run;
 use crate::store::{Fault, settings};
 
 // The setting the moment the deployment was first read answering again stands under, in epoch milliseconds, while a
@@ -209,13 +211,15 @@ pub async fn pass(receiver: &Receiver, now: i64) -> Result<(), NotReceived> {
 #[derive(Clone, Copy)]
 enum Saying {
   Limit,
+  // The limit said to a room that holds an earlier one still stands, its lifting withdrawn before a round took it.
+  LaterLimit,
   Lifting,
 }
 
 impl Saying {
   fn named(self) -> &'static str {
     match self {
-      Saying::Limit => "the limit's line",
+      Saying::Limit | Saying::LaterLimit => "the limit's line",
       Saying::Lifting => "the lifting",
     }
   }
@@ -447,7 +451,8 @@ impl Told {
   }
 
   // The record a send leaves. The limit's stands as told already, the lifting's is gone already, so only a send that
-  // did not go writes one, and never over a record written meanwhile.
+  // did not go writes one, and never over a record written meanwhile. A later limit's stands however its send ended,
+  // since the room is still to hear a lifting.
   async fn settle(
     &self,
     receiver: &Receiver,
@@ -458,7 +463,9 @@ impl Told {
     let db = receiver.db();
 
     match (saying, outcome) {
-      (_, Outcome::Taken | Outcome::Unsure) | (Saying::Lifting, Outcome::Refused) => Ok(()),
+      (_, Outcome::Taken | Outcome::Unsure)
+      | (Saying::LaterLimit, _)
+      | (Saying::Lifting, Outcome::Refused) => Ok(()),
       (Saying::Limit, Outcome::Refused | Outcome::Again) => {
         let owed = match outcome {
           Outcome::Again => self.failed(Stage::Held, now),
@@ -691,8 +698,13 @@ async fn tell_begun(
     return Ok(());
   }
 
+  let saying = match withdraw_lifting(receiver, &told).await? {
+    0 => Saying::Limit,
+    _ => Saying::LaterLimit,
+  };
+
   told.keep(receiver, &told.begun()).await?;
-  told.say(receiver, ready, Saying::Limit, now).await;
+  told.say(receiver, ready, saying, now).await;
 
   Ok(())
 }
@@ -830,4 +842,21 @@ async fn voice_lifted(receiver: &Receiver, told: &Told) -> Result<(), NotReceive
   kick(receiver);
 
   Ok(())
+}
+
+// The voiced lifting of an earlier limit withdrawn where no round has taken it, so the room hears one lifting, once the
+// limit that stands now is over; how many rows went.
+async fn withdraw_lifting(receiver: &Receiver, told: &Told) -> Result<u64, Fault> {
+  run(
+    receiver.db(),
+    r#"UPDATE "instructions" SET "delivered_at" = $3, "let_go" = $4
+       WHERE "chat_id" = $1 AND "kind" = $2 AND "handed_at" IS NULL AND "delivered_at" IS NULL"#,
+    vec![
+      told.chat_id.into(),
+      lifting_kind(&told.agent).into(),
+      crate::now_ms().into(),
+      why::WITHDRAWN.into(),
+    ],
+  )
+  .await
 }
