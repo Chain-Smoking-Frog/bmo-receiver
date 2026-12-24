@@ -175,8 +175,9 @@ async fn record_held(
     return Ok(());
   }
 
-  // An agent a group room does not designate was called into it by name. Nobody is called into a one-to-one, so
-  // there the wake took an agent for one it could not read; that, and a room not read now, the telling settles.
+  // An agent a group room does not designate was called into it by name. Nobody is called into a one-to-one: one
+  // that does not designate the agent was not read as the wake took it. The telling settles that, and a room not read
+  // now.
   let unsettled = HeldRoom {
     unsettled: persons,
     ..HeldRoom::held(false)

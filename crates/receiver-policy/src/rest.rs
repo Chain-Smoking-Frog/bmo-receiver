@@ -8,7 +8,7 @@ pub struct Rest {
   /// How often a rest past its end is looked for and lifted, in seconds.
   pub lift_check_seconds: u64,
   /// How long after a line that surely did not reach its room it is said again, in seconds; twice as long each
-  /// time after.
+  /// time after; a room that could not be read for its line is asked again after the same waits.
   pub say_again_seconds: i64,
   /// In how many sends at most such a line is said.
   pub say_tries: u32,

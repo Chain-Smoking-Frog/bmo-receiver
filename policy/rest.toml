@@ -6,7 +6,8 @@
 lift_check_seconds = 30
 
 # A line of the rest's that surely did not reach its room is said again: after this many seconds, twice as long
-# each time after, and in this many sends at most.
+# each time after, and in this many sends at most. A room that could not be read for its line is asked again after
+# the same waits, and past the longest of them as often as that, without end.
 say_again_seconds = 60
 say_tries = 6
 

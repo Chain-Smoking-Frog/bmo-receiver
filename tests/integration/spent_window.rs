@@ -1760,7 +1760,8 @@ async fn a_private_room_read_again_as_its_words_are_held_is_told_by_its_own_agen
 }
 
 // The other agent recorded in the group for a message of its owner's while the agency lists no agent, the group not
-// naming it, and then the limit told, lifted and told as lifted. The group's lines.
+// naming it, and kept so while who wrote the message cannot be read; then the limit told, lifted and told as lifted.
+// The group's lines.
 async fn recorded_unread_in_the_group(text: &str) -> Vec<String> {
   let spent = Spent::new().await;
   let receiver = &spent.standing.receiver;
@@ -1783,16 +1784,20 @@ async fn recorded_unread_in_the_group(text: &str) -> Vec<String> {
   *spent.standing.agency.unlisted.lock().unwrap() = true;
   receiver.forget_agents();
   note_held(receiver, OTHER, GROUP, &[said(GROUP, 1, text)]).await;
-  assert_eq!(
-    spent.unanswered().await,
-    [format!(r#"{GROUP}:{OTHER}={{"stage":"held","tries":0,"unsettled":[1]}}"#)]
-  );
+
+  let unsettled = [format!(r#"{GROUP}:{OTHER}={{"stage":"held","tries":0,"unsettled":[1]}}"#)];
+
+  assert_eq!(spent.unanswered().await, unsettled);
   *spent.standing.agency.unlisted.lock().unwrap() = false;
   receiver.forget_agents();
+  spent.standing.web.linking_nothing();
   spent.pass(NOW).await;
-  spent.opens();
+  assert_eq!(spent.unanswered().await, unsettled);
+  spent.standing.web.linking_again();
   spent.pass(NOW + MINUTE).await;
-  spent.pass(NOW + 11 * MINUTE).await;
+  spent.opens();
+  spent.pass(NOW + 2 * MINUTE).await;
+  spent.pass(NOW + 12 * MINUTE).await;
   assert_eq!(spent.unanswered().await, Vec::<String>::new());
 
   spent.group_lines().await
