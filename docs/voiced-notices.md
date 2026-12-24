@@ -158,6 +158,10 @@ agent that answers the room says the line.
      came to as it ends, and a line the service takes late is still kept in the record. While it is on its way the
      agent says no other line in that room: the next line due there cuts it off, which counts it as unknown, and goes
      out at the pass after.
+  6. **Beside a live talk.** Newer words neither hold back nor take back the two fixed lines, which are no answer of
+     the talk (`docs/messages.md`, 「The live talk」). The voiced lifting is an answer of its round: said aloud in a
+     talk it may be held or taken back, which its agent is told and answers as it judges, and its row is settled by
+     the round that took it.
 
   The outage over, the provider answering again and a downgraded answer are voiced. Every line and the lifting's
   notice stand under the `rest` switch of the room each is said in. A supervisor
