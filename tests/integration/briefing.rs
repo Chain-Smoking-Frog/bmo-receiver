@@ -1623,6 +1623,43 @@ async fn a_sound_stands_before_the_sentence_its_agent_named_with_dashes_in_the_w
   owner.session.let_go();
 }
 
+#[tokio::test]
+async fn words_with_sounds_a_voice_engine_does_not_know_go_out_once_written() {
+  const WORDS: &str = "The change is merged and every check has passed. Shall I put it live now?";
+
+  // On the chat service's own road, then in a room on the record that carries on to it.
+  for recorded in [false, true] {
+    let owner = record_room_sounding(&[AGENT]).await;
+
+    owner.standing.voice.knowing_no_alerts.store(true, Ordering::SeqCst);
+
+    let act = speak_marked(WORDS, None);
+    let said = if recorded {
+      spoken_into(&owner, "record", act).await
+    } else {
+      sent(&owner, OWNER, act).await
+    };
+
+    assert!(said.get("refusal").is_none(), "{said}");
+    until("the words on the road", || !texts(&owner).is_empty()).await;
+
+    if recorded {
+      let kept = shown(&owner).await;
+
+      assert_eq!(kept.len(), 1, "{kept:#?}");
+      assert_eq!((&kept[0]["text"], &kept[0]["fileState"]), (&json!(WORDS), &Value::Null));
+      assert!(sounds(&owner).await.is_empty());
+    }
+
+    owner.session.let_go();
+    owner.over(1).await;
+
+    assert!(speeches(&owner).is_empty(), "the engine took none");
+    assert_eq!(texts(&owner), [WORDS]);
+    assert!(voice_notes(&owner).is_empty());
+  }
+}
+
 // A live talk of `supervisor`'s held in that room.
 fn talks(owner: &Owner, supervisor: &str) {
   owner.standing.receiver.live_talks().open(
