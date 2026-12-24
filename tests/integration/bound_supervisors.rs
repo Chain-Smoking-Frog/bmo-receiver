@@ -9,6 +9,8 @@ use bmo_receiver::receiver::wake::agents;
 use receiver_ports::agency::Agent;
 use serde_json::{Value, json};
 
+use bmo_receiver::chat::conversation::Answering;
+
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, front_of, get, post, put, remove, stood};
 use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, owned_by, registration, standing};
@@ -137,6 +139,27 @@ async fn it_reads_its_own_room_and_that_rooms_folders_alone() {
   let (status, answer) = get(&front, &format!("/supervisors/{BOUND}/rooms/{OTHER}/messages")).await;
 
   assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+}
+
+#[tokio::test]
+async fn a_call_naming_a_room_not_its_own_is_never_personal() {
+  let scratch = Scratch::new().await;
+  let front = bench(&scratch).await;
+  let sender = 300;
+
+  front.standing.web.linking(sender, OWNERS_ACCOUNT.to_string());
+
+  for (room, personal) in [(OWN, true), (OTHER, false)] {
+    front
+      .standing
+      .taken
+      .carrying(Some(Answering::of(room).holding([sender])));
+
+    let (status, answer) = get(&front, &format!("/acting-account?supervisor={BOUND}&room={room}")).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["personalRound"], json!(personal), "room {room}: {answer}");
+  }
 }
 
 fn say(agent: &str, room: i64) -> Value {
