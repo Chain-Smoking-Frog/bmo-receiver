@@ -93,7 +93,8 @@ agent or a machine goes by are checked by the repository's own test, which reads
 checkout.
 
 The tests that use a database make their own on the PostgreSQL server `BMO_TEST_POSTGRES` names, which the
-testbed's suite sets; with nothing named, the machine's own socket. Each test process migrates one template,
+testbed's suite sets; with nothing named, on the testbed's own test server, and where that server is missing the
+test stops and says why. Each test process migrates one template,
 `receiver_rs_tmpl_<process>`, and hands each test a copy of it, `receiver_rs_copy_<process>_<count>`, dropped
 when the test ends: the role's own sessions on it are ended and the database dropped without forcing, so the
 suite's role needs no right to end another role's process, and a test whose copy is not dropped fails. Before
