@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::chat::instructions::{Addressed, take_back};
 
 /// What a pump's round took out of its conversation and no session has been seen to take.
 #[derive(Default)]
@@ -383,9 +384,9 @@ impl Conversations {
 
         let db = this.0.receiver.db();
 
-        match crate::chat::instructions::take_back(db, this.agent(), room.chat_id, &room.rows, taken_at)
-          .await
-        {
+        let lane = this.live_room().map_or(Addressed::Room, |_| Addressed::Live);
+
+        match take_back(db, this.agent(), lane, room.chat_id, &room.rows, taken_at).await {
           Ok(given) if !given.is_empty() => {
             println!("chat {}: rows {given:?} of the stalled line are pending again", room.chat_id);
 

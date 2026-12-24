@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Conversations;
-use bmo_receiver::chat::instructions::{Queued, queue};
+use bmo_receiver::chat::instructions::{Addressed, Queued, queue, take_back};
 use bmo_receiver::chat::lane::Lane;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
@@ -187,6 +187,24 @@ async fn a_round_standing_with_nothing_waiting_is_taken_up_and_its_carried_row_i
   assert!(waited.is_ok(), "the carried row is not pending again");
   until("the round's end", || room.runner.idle()).await;
   held_back.rollback().await.unwrap();
+}
+
+// A live talk and the room's rounds share the agent and the room, and each may be working while the other stalls.
+#[tokio::test]
+async fn a_stalled_lane_takes_back_no_row_the_other_lane_was_handed() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let own = queue(db, AGENT, OWN, "a check", &Queued::default()).await.unwrap();
+  let live = Queued {
+    lane: Addressed::Live,
+    ..Queued::default()
+  };
+  let talk = queue(db, AGENT, OWN, "said in the talk", &live).await.unwrap();
+
+  db.execute_unprepared(r#"UPDATE "instructions" SET "handed_at" = 1"#).await.unwrap();
+
+  assert_eq!(take_back(db, AGENT, Addressed::Room, OWN, &[], 1).await.unwrap(), [own]);
+  assert_eq!(take_back(db, AGENT, Addressed::Live, OWN, &[], 1).await.unwrap(), [talk]);
 }
 
 #[tokio::test]

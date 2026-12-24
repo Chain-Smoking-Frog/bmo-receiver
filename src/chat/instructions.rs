@@ -1096,23 +1096,24 @@ pub async fn reconcile(db: &DatabaseConnection, rooms: &dyn Rooms) -> Result<Vec
   Ok(given)
 }
 
-/// The rows a stalled conversation of `agent` in the room left handed by `before`, and the rows `held` it was
-/// taken up with, made pending again as `reconcile` does; the rows given back.
+/// The rows of `lane` a stalled conversation of `agent` in the room left handed by `before`, and the rows `held`
+/// it was taken up with, made pending again as `reconcile` does; the rows given back.
 pub async fn take_back(
   db: &DatabaseConnection,
   agent: &str,
+  lane: Addressed,
   chat_id: i64,
   held: &[i64],
   before: i64,
 ) -> Result<Vec<i64>, Fault> {
-  let mut values: Vec<Value> = vec![agent.into(), chat_id.into(), before.into()];
+  let mut values: Vec<Value> = vec![agent.into(), chat_id.into(), before.into(), lane.word().into()];
 
   values.extend(held.iter().map(|id| (*id).into()));
 
   let named = if held.is_empty() {
     String::new()
   } else {
-    format!(r#" OR "id" IN ({})"#, numbered(3, held))
+    format!(r#" OR "id" IN ({})"#, numbered(4, held))
   };
   let rows = all(
     db,
@@ -1120,7 +1121,8 @@ pub async fn take_back(
       r#"UPDATE "instructions" SET "handed_at" = NULL, "session" = NULL, "attempts" = NULL,
            "restarts" = "restarts" + CASE WHEN "attempts" IS NULL THEN 0 ELSE 1 END
          WHERE "delivered_at" IS NULL AND "handed_at" IS NOT NULL
-           AND (("agent" = $1 AND "chat_id" = $2 AND "rides" <> 2 AND "handed_at" <= $3){named})
+           AND (("agent" = $1 AND "chat_id" = $2 AND "rides" <> 2 AND "handed_at" <= $3
+                 AND "lane" IS NOT DISTINCT FROM $4){named})
          RETURNING "id""#
     ),
     values,
