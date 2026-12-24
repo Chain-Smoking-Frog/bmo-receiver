@@ -45,8 +45,8 @@ struct Switched {
   since: i64,
 }
 
-/// `POST /rooms/{roomId}/live-talks`: `account`, `name` and `since`, answered with the talk's name and the voices the
-/// account knows, each as `key` and `name`.
+/// `POST /rooms/{roomId}/live-talks`: `account`, `name` and `since`, answered with the talk's name, the voices the account
+/// knows, each as `key` and `name`, and the `names` its hearing is to be told of.
 pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
@@ -65,6 +65,7 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   let supervisor = talked_to(&receiver, room, account).await?;
   let speaking = speaker(&receiver, account, name).await?;
   let voices = known_voices(&receiver, account).await?;
+  let names = heard_names(&receiver, &supervisor, &voices).await;
   let (talk, emptied) = receiver.live_talks().open(
     asked.since,
     live::Talk {
@@ -85,7 +86,7 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   // Before the talk's name is answered, so its first part already finds the lane that takes it.
   talk_lane::opened(&receiver, room, &supervisor, asked.since).await;
 
-  answered(json!({ "talk": talk, "voices": voices }))
+  answered(json!({ "talk": talk, "voices": voices, "names": names }))
 }
 
 async fn known_voices(receiver: &Receiver, account: i64) -> Result<Vec<Value>, Refusal> {
@@ -98,6 +99,24 @@ async fn known_voices(receiver: &Receiver, account: i64) -> Result<Vec<Value>, R
   }
 
   Ok(known)
+}
+
+// What the agent is called by, then the names of the voices: the hearing keeps the first few. A voice whose person
+// has no shown name carries its key for one, which is nothing to hear.
+async fn heard_names(receiver: &Receiver, agent: &str, voices: &[Value]) -> Vec<String> {
+  let called = match agents::registered(receiver, agent).await {
+    Ok(designated) => designated.map(|designated| designated.call_names).unwrap_or_default(),
+    Err(why) => {
+      eprintln!("what {agent} is called by could not be read, so its talk opens without it: {why}");
+      vec![]
+    }
+  };
+  let spoken = voices
+    .iter()
+    .filter(|voice| voice["name"] != voice["key"])
+    .filter_map(|voice| voice["name"].as_str().map(str::to_owned));
+
+  called.into_iter().chain(spoken).collect()
 }
 
 /// `DELETE /rooms/{roomId}/live-talks`: `account` and `since`, the account's talk switched on then let go.

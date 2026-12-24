@@ -1475,7 +1475,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name and the voices the account knows. */
+        /** A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name, the voices the account knows and the names its hearing is to be told of. */
         post: operations["openLiveTalk"];
         /** The account's live talk switched on at since let go, its body account and since. */
         delete: operations["closeLiveTalk"];

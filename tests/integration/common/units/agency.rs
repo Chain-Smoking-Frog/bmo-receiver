@@ -128,6 +128,8 @@ pub struct StandInAgency {
   pub listed: Mutex<Option<Vec<(Session, SessionState)>>>,
   // Whether it answers nothing of its agents and sessions, as an agency that is down.
   pub down: Mutex<bool>,
+  /// Whether its list of agents goes unanswered while a read of one still answers.
+  pub unlisted: Mutex<bool>,
   // Each session's loaded documents, as the last keep left them.
   pub loads: Mutex<BTreeMap<String, Vec<Load>>>,
   // Every session whose loads it was asked to forget, in order.
@@ -199,6 +201,7 @@ impl StandInAgency {
       attached: Mutex::default(),
       listed: Mutex::default(),
       down: Mutex::default(),
+      unlisted: Mutex::default(),
       loads: Mutex::default(),
       loads_forgotten: Mutex::default(),
       ends: Mutex::default(),
@@ -359,7 +362,7 @@ impl Agency for StandInAgency {
   fn supervisors(&self) -> BoxFuture<'_, Answer<Agents>> {
     self.agents_asked.fetch_add(1, Ordering::SeqCst);
 
-    if self.is_down() {
+    if self.is_down() || *self.unlisted.lock().unwrap() {
       return agency_down("supervisors");
     }
 

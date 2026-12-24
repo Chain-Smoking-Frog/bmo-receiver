@@ -400,6 +400,30 @@ async fn a_recognised_voice_is_learned_at_once_and_an_unknown_one_only_when_clai
   assert_eq!(links(&scratch).await, [format!("{owner}|{owner}|{AGENT}")]);
 }
 
+#[tokio::test]
+async fn a_talk_answers_the_agents_call_names_then_the_known_voices_names() {
+  let (scratch, front) = front().await;
+  let (_, talk) = opened(&front, ROOM).await;
+
+  // The account has no shown name yet, so its own voice gives nothing to hear.
+  assert_eq!(talk["names"], json!(["Agent A", AGENT]));
+
+  another_account(&scratch).await;
+
+  let message = part(&front, ROOM, said("one", Some(speaker(None, Some(1), 1, 1)))).await;
+
+  assert_eq!(claim(&front, message, Some("Jun")).await.0, StatusCode::OK);
+  assert_eq!(opened(&front, ROOM).await.1["names"], json!(["Agent A", AGENT, "Jun"]));
+
+  *front.standing.agency.unlisted.lock().unwrap() = true;
+  front.standing.receiver.forget_agents();
+
+  let (status, talk) = opened(&front, ROOM).await;
+
+  assert_eq!(status, StatusCode::OK, "{talk}");
+  assert_eq!(talk["names"], json!(["Jun"]));
+}
+
 // The room's lines in order, each as the speaker and the unrecognised number it carries.
 async fn labels(scratch: &Scratch) -> Vec<String> {
   scratch
