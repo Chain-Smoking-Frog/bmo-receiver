@@ -93,6 +93,31 @@ static UNSAID: LazyLock<Regex> = LazyLock::new(|| {
   .expect("what the engine does not say")
 });
 
+static LIST_MARK: LazyLock<Regex> = LazyLock::new(|| {
+  Regex::new(&format!(
+    r"^[{SPACE}]*(?:[-*+\x{{2022}}]|[0-9]{{1,3}}[.)])[{SPACE}]+(?:\[[ xX]\][{SPACE}]+)?"
+  ))
+  .expect("a list mark")
+});
+
+static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
+  Regex::new(&format!(
+    r#"\]\([^{SPACE}()]*(?:\([^{SPACE}()]*\)[^{SPACE}()]*)*\)|(?i:https?)://[^{SPACE}<>"'`\p{{Hangul}}]+"#
+  ))
+  .expect("an address")
+});
+
+// Whether the engine says any word of the written words before a sound. It reads them alone, cut off at the sound, and
+// by its own lines and list marks, so what `UNSAID` finds in the whole words does not answer this.
+fn says_words(before: &str) -> bool {
+  before.split(['\n', '\r']).any(|line| {
+    let own = QUOTE.replace(line, "");
+    let item = LIST_MARK.replace(&own, "");
+
+    ADDRESS.replace_all(&item, "").contains(char::is_alphanumeric)
+  })
+}
+
 // What stands before a sentence's first letter: the text's or a line's start or the last sentence's end, then the
 // sentence's own list mark, emphasis or opening quotes, which are captured since the sound is heard before them.
 static SENTENCE_START: LazyLock<Regex> = LazyLock::new(|| {
@@ -203,6 +228,10 @@ fn chosen(words: &str, mut sounds: Vec<Placed>) -> Vec<Placed> {
 /// The sounds a note is heard with, placed in the words said aloud; `live` where they are said in a live talk, whose
 /// first words wait for no sound.
 pub fn planned(words: Words, marks: &[AlertMark], live: bool) -> Plan {
+  let any_said: fn(&str) -> bool = match words {
+    Words::Written(_) => says_words,
+    Words::Spoken(_) => |before| before.contains(char::is_alphanumeric),
+  };
   // The words sentences are found in and those the engine says, which hold every word at the same byte as `words`.
   let (words, found_in, said) = match words {
     Words::Written(words) => {
@@ -219,7 +248,7 @@ pub fn planned(words: Words, marks: &[AlertMark], live: bool) -> Plan {
   let mut heard = BTreeSet::new();
 
   // First, so a sound left out takes no later one's place.
-  sounds.retain(|sound| !live || said[..sound.at].contains(char::is_alphanumeric));
+  sounds.retain(|sound| !live || any_said(&found_in[..sound.at]));
   sounds.retain(|sound| heard.insert(sound.alert));
 
   let sounds = chosen(&said, sounds)

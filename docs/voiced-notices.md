@@ -402,11 +402,13 @@ services with it. An agent it does not name is heard as without them, whatever i
   voice does. Where two more urgent sounds are heard later in the note, or one too close to its opening, it opens on
   none. Each note is settled alone, whatever was said before it.
 - **A live talk has no sound before its first words,** whichever sound it is and however it was marked; those of later
-  sentences are heard. What the voice engine leaves out of the written words, a code block, a link's address or a list
-  mark alone, is no first words. Every agent's words in a room count as said in a talk while one is held open there,
-  and, where the talk's settings have a session of its own answer it, while its web may still come back, even once the
-  working session has the room by then (`docs/unified-bmo.md`, 「A live talk answered apart」). A web gone without
-  ending its talk leaves it held open.
+  sentences are heard. Whether any word comes before a sound is read off the written words before it, by the engine's
+  own rules for lines and list marks: a code block, a link's address or a list mark alone is no first words. A
+  numbered line of signs or emoji alone (`1. 👍`) and an address in a code span count as none either, though the engine
+  says them, so a sound with nothing else before it is left out. Every agent's words in a room count as said in a talk
+  while one is held open there, and, where the talk's settings have a session of its own answer it, while its web may
+  still come back, even once the working session has the room by then (`docs/unified-bmo.md`, 「A live talk answered
+  apart」). A web gone without ending its talk leaves it held open.
 - **A mark let go is told to no caller,** since the note is out by then and might be said again. The journal tells of
   one that names no sentence's opening and of `general` past the note's opening; one left out for the gap, the most a
   note may have, a sound named twice or a live talk's first words is told nowhere.

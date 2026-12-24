@@ -1,6 +1,7 @@
 //! The notification sounds a voice note is heard with (`src/chat/alerts.rs`): a test to each rule.
 
 use bmo_receiver::chat::alerts::{Sound, Words, planned};
+use bmo_receiver::js::is_space;
 use room_calls::sends::Alert::{self, Done, General, Question, Trouble};
 use room_calls::sends::AlertMark;
 
@@ -316,6 +317,32 @@ fn a_link_that_says_nothing_and_a_list_mark_alone_are_no_words_before_a_sound() 
   let linked = format!("[The page](https://example.com/page) is up. {ASKED}");
 
   assert_eq!(heard_live(&linked, &[before(Question, "Shall I")]), [(Question, ASKED)]);
+}
+
+#[test]
+fn a_list_mark_alone_is_no_words_before_a_sound_whatever_space_or_line_end_stands_by_it() {
+  let rare = ('\0'..=char::MAX)
+    .filter(|&character| is_space(character) && !matches!(character, '\n' | '\r' | ' ' | '\t'));
+  let mut unsaid: Vec<_> = rare
+    .flat_map(|space| ["1.", "1)", "- [x]"].map(|mark| format!("{mark}{space}\n")))
+    .collect();
+
+  unsaid.extend(["1.\u{feff} ", "![](https://example.com/a.png)\r1. "].map(str::to_owned));
+
+  for unsaid in unsaid {
+    let words = format!("{unsaid}{ASKED}");
+
+    assert_eq!(heard_live(&words, &[before(Question, "Shall I")]), [], "{unsaid:?}");
+  }
+}
+
+#[test]
+fn a_mark_the_engine_says_is_words_before_a_sound() {
+  for said in ["[x] \n", "# 1. \n", "- 1. \n"] {
+    let words = format!("{said}{ASKED}");
+
+    assert_eq!(heard_live(&words, &[before(Question, "Shall I")]), [(Question, ASKED)], "{said:?}");
+  }
 }
 
 #[test]
