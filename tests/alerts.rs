@@ -1,6 +1,6 @@
 //! The notification sounds a voice note is heard with (`src/chat/alerts.rs`): a test to each rule.
 
-use bmo_receiver::chat::alerts::{Sound, planned};
+use bmo_receiver::chat::alerts::{Sound, Words, planned};
 use room_calls::sends::Alert::{self, Done, General, Question, Trouble};
 use room_calls::sends::AlertMark;
 
@@ -26,15 +26,16 @@ fn before(sound: Alert, words: &str) -> AlertMark {
 
 // The sounds of a note outside a live talk, each with the words that follow it.
 fn heard<'a>(words: &'a str, marks: &[AlertMark]) -> Vec<(Alert, &'a str)> {
-  heard_in(words, marks, false)
+  heard_in(Words::Written(words), marks, false)
 }
 
 fn heard_live<'a>(words: &'a str, marks: &[AlertMark]) -> Vec<(Alert, &'a str)> {
-  heard_in(words, marks, true)
+  heard_in(Words::Written(words), marks, true)
 }
 
-fn heard_in<'a>(words: &'a str, marks: &[AlertMark], live: bool) -> Vec<(Alert, &'a str)> {
-  let after = |at| words.char_indices().nth(at).map_or("", |(byte, _)| &words[byte..]);
+fn heard_in<'a>(words: Words<'a>, marks: &[AlertMark], live: bool) -> Vec<(Alert, &'a str)> {
+  let (Words::Written(text) | Words::Spoken(text)) = words;
+  let after = |at| text.char_indices().nth(at).map_or("", |(byte, _)| &text[byte..]);
 
   planned(words, marks, live)
     .sounds
@@ -74,7 +75,7 @@ fn a_place_is_counted_in_characters_of_the_words_after_a_full_stop_or_a_tilde() 
     let words = format!("{first} {second}");
 
     assert_eq!(
-      planned(&words, &[opens(Done), before(Question, opening)], false).sounds,
+      planned(Words::Written(&words), &[opens(Done), before(Question, opening)], false).sounds,
       [
         Sound { alert: Done, at: 0 },
         Sound {
@@ -162,7 +163,7 @@ fn a_mark_naming_no_sentence_of_the_words_or_general_past_the_opening_is_let_go(
     before(General, FIXED),
   ];
   let words = format!("{NEWS} {FIXED}");
-  let plan = planned(&words, &marks, false);
+  let plan = planned(Words::Written(&words), &marks, false);
 
   assert_eq!(
     plan.sounds,
@@ -219,6 +220,68 @@ fn a_live_talk_has_no_sound_before_its_first_words_and_keeps_those_of_later_sent
     heard_live(&signs, &[before(Trouble, BROKEN), before(Question, ASKED)]),
     later,
     "a line of signs says nothing"
+  );
+}
+
+// The voice engine says no word of a code block in the written words.
+#[test]
+fn a_code_block_is_no_words_before_a_sound() {
+  const CODE: &str = "git merge --no-ff the-branch-with-the-new-disk";
+  let asked = [before(Question, "Shall I")];
+
+  for block in [
+    format!("```sh\n{CODE}\n```\n"),
+    format!("  ~~~~\n{CODE}\n```\n~~~\n{CODE}\n~~~~\n\n"),
+    format!("> ```\n> {CODE}\n> ```\n"),
+    format!("```\r\n{CODE}\r\n```\r\n"),
+    format!("```\n{ASKED}\n```\n"),
+  ] {
+    let words = format!("{block}{ASKED} {NEWS}");
+    let question = format!("{ASKED} {NEWS}");
+
+    assert_eq!(heard_live(&words, &asked), [], "{block}");
+    assert_eq!(
+      heard(&words, &asked),
+      [(Question, question.as_str())],
+      "no second sound at the opening: {block}"
+    );
+
+    let later = format!("{NEWS}\n{block}{ASKED}");
+
+    assert_eq!(heard_live(&later, &asked), [(Question, ASKED)], "{block}");
+  }
+
+  let unclosed = format!("{NEWS}\n```\n{ASKED}");
+
+  assert_eq!(heard(&unclosed, &asked), [(General, unclosed.as_str())]);
+}
+
+#[test]
+fn a_link_that_says_nothing_and_a_list_mark_alone_are_no_words_before_a_sound() {
+  for unsaid in [
+    "![](https://example.com/a/picture/of/the/new/disk.png)\n",
+    "[\u{1f44d}](https://example.com/a/page/of/the/new/disk) ",
+    "[***](docs/the-new-disk-and-how-it-is-mounted.md)\n",
+    "1. \n",
+    "- [x] \n",
+  ] {
+    let words = format!("{unsaid}{ASKED}");
+
+    assert_eq!(heard_live(&words, &[before(Question, "Shall I")]), [], "{unsaid}");
+  }
+
+  let linked = format!("[The page](https://example.com/page) is up. {ASKED}");
+
+  assert_eq!(heard_live(&linked, &[before(Question, "Shall I")]), [(Question, ASKED)]);
+}
+
+#[test]
+fn spoken_words_are_said_as_they_stand_a_code_block_s_with_them() {
+  let words = format!("```\nThe nightly backup ran to its end.\n```\n{ASKED}");
+
+  assert_eq!(
+    heard_in(Words::Spoken(&words), &[before(Question, "Shall I")], true),
+    [(Question, ASKED)]
   );
 }
 

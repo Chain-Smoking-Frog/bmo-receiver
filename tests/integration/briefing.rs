@@ -1767,6 +1767,32 @@ async fn while_a_talk_s_reconnect_is_awaited_no_words_are_heard_after_an_opening
   }
 }
 
+// The voice engine says none of the written words' code block, and the spoken words as they stand.
+#[tokio::test]
+async fn a_question_after_a_code_block_alone_has_no_sound_in_a_live_talk_but_after_the_words_said_for_it() {
+  const BLOCK: &str = "```sh\ngit merge --no-ff the-branch-of-the-change\n```\n";
+  const SAID: &str = "The change is merged and every check has passed.";
+  const ASKED: &str = "Shall I put it live now?";
+
+  let owner = record_room_sounding(&[AGENT]).await;
+  let (written, spoken) = (format!("{BLOCK}{ASKED}"), format!("{SAID} {ASKED}"));
+
+  talks(&owner, AGENT);
+
+  for spoken in [None, Some(spoken.as_str())] {
+    spoken_into(&owner, "record", speak_marked(&written, spoken)).await;
+  }
+
+  let heard: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
+  let question = BriefingAlert {
+    sound: "question".to_owned(),
+    at: SAID.len() + 1,
+  };
+
+  assert_eq!(heard, [vec![], vec![question]]);
+  owner.session.let_go();
+}
+
 #[tokio::test]
 async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_account() {
   let owner = record_room_sounding(&[AGENT]).await;

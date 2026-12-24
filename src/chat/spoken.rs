@@ -13,7 +13,7 @@ use receiver_ports::voice::{Briefing, BriefingAlert, NewBriefing, NewConversion}
 use room_calls::output_language::{Language, foreign};
 use room_calls::sends::{AlertMark, SpeakInput};
 
-use super::alerts::planned;
+use super::alerts::{Words, planned};
 use super::briefing::voice_of;
 use super::output_language::spoken_code;
 use crate::form::{outgoing, strip_prompt_scaffolding};
@@ -181,7 +181,7 @@ fn said_live(receiver: &Receiver, chat_id: i64) -> bool {
 }
 
 // The sounds the words are heard with, as the engine takes them; a mark let go is told in the journal.
-fn sounded(chat_id: i64, words: &str, marks: &[AlertMark], live: bool) -> Vec<BriefingAlert> {
+fn sounded(chat_id: i64, words: Words, marks: &[AlertMark], live: bool) -> Vec<BriefingAlert> {
   let plan = planned(words, marks, live);
 
   for mark in &plan.misplaced {
@@ -213,12 +213,9 @@ pub async fn taken(
   let text = spoken.instead.as_deref().unwrap_or(text);
   // A registered service's sound is its own, and the engine joins none into it.
   let alerts = if service.is_none() && receiver.sounds_alerts_for(agent) {
-    sounded(
-      chat_id,
-      spoken.words.as_deref().unwrap_or(text),
-      &spoken.alerts,
-      said_live(receiver, chat_id),
-    )
+    let words = spoken.words.as_deref().map_or(Words::Written(text), Words::Spoken);
+
+    sounded(chat_id, words, &spoken.alerts, said_live(receiver, chat_id))
   } else {
     vec![]
   };

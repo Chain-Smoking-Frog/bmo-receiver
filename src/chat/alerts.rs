@@ -1,13 +1,16 @@
 //! The notification sounds a voice note is heard with: settled for the whole note, from the marks its agent put in it,
 //! before its words are handed to the voice engine, by the numbers of `policy/alerts.toml`.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 use std::time::Duration;
 
 use receiver_policy::alerts::ALERTS;
-use regex::Regex;
+use regex::{Captures, Regex};
 use room_calls::sends::{Alert, AlertMark};
+
+use crate::js::{self, SPACE};
 
 /// A sound and how many characters (Unicode scalar values) of the words stand before the sentence it is heard before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,11 +27,71 @@ pub struct Plan {
   pub misplaced: Vec<AlertMark>,
 }
 
+/// A note's words exactly as the voice engine is handed them.
+#[derive(Clone, Copy, Debug)]
+pub enum Words<'a> {
+  /// The written words, of which the engine says no code block.
+  Written(&'a str),
+  /// The spoken words the call carries, said as they stand.
+  Spoken(&'a str),
+}
+
 // A sound and where in the words it is heard, in bytes.
 struct Placed {
   alert: Alert,
   at: usize,
 }
+
+static QUOTE: LazyLock<Regex> =
+  LazyLock::new(|| Regex::new(&format!("^[{SPACE}]*(?:>[{SPACE}]?)+")).expect("a quote"));
+
+static FENCE: LazyLock<Regex> =
+  LazyLock::new(|| Regex::new(&format!("^[{SPACE}]*(`{{3,}}|~{{3,}})")).expect("a code block's fence"));
+
+// The written words with every character of a code block a space, so each other word keeps its place. A block is what
+// the engine's own reader takes for one and not what markdown does, so no markdown library finds it: it opens on a
+// line's three or more backticks or tildes and ends with the next line opening on as many, else with the words.
+fn without_code(words: &str) -> String {
+  let mut said = String::with_capacity(words.len());
+  let mut opened = None;
+
+  for line in words.split_inclusive(['\n', '\r']) {
+    let own = QUOTE.replace(line, "");
+    let fence = FENCE.captures(&own).map(|fence| fence[1].to_owned());
+
+    let code = match &opened {
+      Some(marks) => {
+        if js::trim(&own).starts_with(marks) {
+          opened = None;
+        }
+
+        true
+      }
+      None => {
+        opened = fence;
+        opened.is_some()
+      }
+    };
+
+    if code {
+      said.extend(line.bytes().map(|byte| if byte == b'\n' { '\n' } else { ' ' }));
+    } else {
+      said.push_str(line);
+    }
+  }
+
+  said
+}
+
+// What else of the written words holds letters the engine does not say: a link's address, a web address, and a line's
+// list mark with no words after it.
+static UNSAID: LazyLock<Regex> = LazyLock::new(|| {
+  Regex::new(concat!(
+    r"(?m)^[^\p{L}\p{N}\n]*(?:[0-9]{1,3}[.)][ \t]+)?(?:\[[xX]\][ \t]+)?(?:\]\(\S*\)|[^\p{L}\p{N}\n])*$",
+    r"|\]\(\S*\)|(?i:https?)://\S+",
+  ))
+  .expect("what the engine does not say")
+});
 
 // What stands before a sentence's first letter: the text's or a line's start or the last sentence's end, then the
 // sentence's own list mark, emphasis or opening quotes, which are captured since the sound is heard before them.
@@ -133,17 +196,29 @@ fn chosen(words: &str, mut sounds: Vec<Placed>) -> Vec<Placed> {
   kept
 }
 
-/// The sounds a note is heard with, placed in the `words` said aloud exactly as the voice engine is handed them;
-/// `live` where they are said in a live talk, whose first words wait for no sound.
-pub fn planned(words: &str, marks: &[AlertMark], live: bool) -> Plan {
-  let (mut sounds, misplaced) = placed(words, marks);
+/// The sounds a note is heard with, placed in the words said aloud; `live` where they are said in a live talk, whose
+/// first words wait for no sound.
+pub fn planned(words: Words, marks: &[AlertMark], live: bool) -> Plan {
+  // The words sentences are found in and those the engine says, which hold every word at the same byte as `words`.
+  let (words, found_in, said) = match words {
+    Words::Written(words) => {
+      let found_in = without_code(words);
+      let said = UNSAID
+        .replace_all(&found_in, |unsaid: &Captures| " ".repeat(unsaid[0].len()))
+        .into_owned();
+
+      (words, Cow::Owned(found_in), Cow::Owned(said))
+    }
+    Words::Spoken(words) => (words, Cow::Borrowed(words), Cow::Borrowed(words)),
+  };
+  let (mut sounds, misplaced) = placed(&found_in, marks);
   let mut heard = BTreeSet::new();
 
   // First, so a sound left out takes no later one's place.
-  sounds.retain(|sound| !live || words[..sound.at].contains(char::is_alphanumeric));
+  sounds.retain(|sound| !live || said[..sound.at].contains(char::is_alphanumeric));
   sounds.retain(|sound| heard.insert(sound.alert));
 
-  let sounds = chosen(words, sounds)
+  let sounds = chosen(&said, sounds)
     .into_iter()
     .map(|sound| Sound {
       alert: sound.alert,
