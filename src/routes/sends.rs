@@ -9,7 +9,10 @@
 //! through the round's own gates, and every other send is handed to the room's supervisor as an order, whose round
 //! there takes it up in its own round, and nothing goes out on that call. A send an agent asks into a room its
 //! quiet round works in is refused before any of these, which no room's words opened and which holds only
-//! agent-only rows.
+//! agent-only rows. A send the round puts straight into a room, words or a picture or a file, is held while words
+//! a person said there are unread by the round's program, refused with their lines.
+
+use std::sync::Arc;
 
 use axum::{
   body::Bytes,
@@ -33,6 +36,7 @@ use crate::chat::cut_off;
 use crate::chat::handed;
 use crate::chat::output_language::{self, OutputLanguages};
 use crate::chat::owner_order;
+use crate::chat::prompt;
 use crate::chat::quiet_round;
 use crate::chat::relays::{self, Relay};
 use crate::chat::spoken;
@@ -53,6 +57,42 @@ async fn asking(receiver: &Receiver, asker: &Asker, named: Option<i64>) -> Askin
   } else {
     Asking::Round
   }
+}
+
+// Holds a send of the asker's round into `chat` while words a person said there are unread by its program: the
+// refusal, those words in the lines a push shows them as.
+async fn unread_there(receiver: &Receiver, asker: &Asker, chat: i64) -> Result<(), String> {
+  let agent = asker.agent_name.as_deref().map(str::trim).filter(|agent| !agent.is_empty());
+  let (Some(runner), Some(agent), Some(round_chat)) = (receiver.runner(), agent, handed::round_room(asker))
+  else {
+    return Ok(());
+  };
+  let words = runner.unread_words(agent, asker.session.as_deref(), round_chat, chat).await;
+
+  if words.is_empty() {
+    return Ok(());
+  }
+
+  let (lines, _) = prompt::lines_in_order(receiver, &words, &[], &[]).await.map_err(|why| why.detail)?;
+
+  Err(
+    SendRefusal::NewWords {
+      room: chat,
+      words: lines.join("\n"),
+    }
+    .to_string(),
+  )
+}
+
+// The sends of a picture or a file that holds no words, held as words are.
+fn held_for_unread(sends: Sends, receiver: &Receiver, asker: &Asker, chat: i64) -> Sends {
+  let (receiver, asker) = (receiver.clone(), asker.clone());
+
+  sends.held_by(Arc::new(move || {
+    let (receiver, asker) = (receiver.clone(), asker.clone());
+
+    Box::pin(async move { unread_there(&receiver, &asker, chat).await })
+  }))
 }
 
 // One send that holds no words carried as its asker, answering the lines it said, or those lines with the refusal
@@ -77,6 +117,8 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
 
       let asking = asking(receiver, asker, input.owner_message).await;
 
+      let sends = held_for_unread(sends, receiver, asker, chat);
+
       messages::photo(&reach, &sends, receiver.data_root(), chat, &pictures, input.reply_to, asking).await
     }
     Act::File(input) => {
@@ -92,6 +134,8 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
       let reach = reach(receiver, asker).await?;
 
       let asking = asking(receiver, asker, input.owner_message).await;
+
+      let sends = held_for_unread(sends, receiver, asker, chat);
 
       messages::file(&reach, &sends, receiver.data_root(), chat, &files, input.reply_to, asking).await
     }
@@ -287,6 +331,9 @@ async fn said(receiver: &Receiver, asked: &Asked, silent: bool) -> Result<Vec<St
     Act::Brief(_) => return Err("a briefing is made by its own act".to_owned()),
     other => return Err(format!("{} holds no words to say", other.tool())),
   };
+
+  unread_there(receiver, asker, chat).await?;
+
   let sent = runner
     .say(
       agent,

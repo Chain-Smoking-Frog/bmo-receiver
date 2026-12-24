@@ -318,6 +318,21 @@ impl crate::receiver::Runner for Runner {
     }
   }
 
+  fn unread_words<'a>(
+    &'a self,
+    agent: &'a str,
+    session: Option<&'a str>,
+    round_chat: i64,
+    chat_id: i64,
+  ) -> BoxFuture<'a, Vec<Inbound>> {
+    Box::pin(async move {
+      match self.asking(agent, session, round_chat) {
+        Some(asking) => asking.unread_words(round_chat, chat_id).await,
+        None => Vec::new(),
+      }
+    })
+  }
+
   fn say<'a>(
     &'a self,
     agent: &'a str,

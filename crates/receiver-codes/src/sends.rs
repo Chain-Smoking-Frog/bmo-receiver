@@ -63,6 +63,14 @@ pub enum SendRefusal {
      put no words in the room"
   )]
   Quiet { agent: String, room: i64 },
+  /// The agent's round asked a send into a room where a person said words its program has not read; `words` are
+  /// their lines.
+  #[error(
+    "nothing was sent into the room {room}: these words came there that you had not read:\n{words}\nThey may \
+     show once more as new messages. Answer them together with what you were saying, once; where they have nothing \
+     to do with it, make the same call again unchanged"
+  )]
+  NewWords { room: i64, words: String },
   /// `speak` named an emotion outside the set an answer is said with.
   #[error("{emotion} is not an emotion an answer is said with; name one of {emotions}, or none")]
   SpeakEmotion { emotion: String, emotions: String },
@@ -131,6 +139,7 @@ impl SendRefusal {
       | Self::Unnumbered { .. }
       | Self::ArchivedRoom { .. }
       | Self::Quiet { .. }
+      | Self::NewWords { .. }
       | Self::SpeakVoiceless { .. }
       | Self::SpeakNoEngine
       | Self::BriefVoiceless { .. }

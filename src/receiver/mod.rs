@@ -431,6 +431,19 @@ pub trait Runner: Send + Sync {
     false
   }
 
+  /// The words people said in `chat_id` that the program of the agent's round working in `round_chat` has not
+  /// read, oldest first, which a send of the round into the room is held for; none where it may go, and none where
+  /// no conversations stand.
+  fn unread_words<'a>(
+    &'a self,
+    _agent: &'a str,
+    _session: Option<&'a str>,
+    _round_chat: i64,
+    _chat_id: i64,
+  ) -> BoxFuture<'a, Vec<Inbound>> {
+    Box::pin(async { Vec::new() })
+  }
+
   /// The agent's own round puts words into a room it answers: the room's gates, the send on the road the round
   /// answers on, and everything that follows the room's answer going out (docs/messages.md, 「What an agent can
   /// send back」). `round_chat` is the room the asking round works in and `chat_id` the room the words go into; the

@@ -422,6 +422,9 @@ read from the brain itself.
     into it is refused (「Quiet instruction」); from then on the agent's `say` calls are answered, and what the send
     took is settled as a round's is. A send of a room whose round is
     already pushing into a run opens nothing of its own (`docs/instruction.md`, 「What came in meanwhile」).
+  - **Put in is not read.** A program queues what was pushed and reads it between tool calls, so a word that went
+    in can still be unread while a call of the round runs; the round's sends into its room are judged on that
+    (`docs/messages.md`, 「Words handed to the room's supervisor」).
   - **Only while the send works.** Words and quiet instructions are pushed as they arrive, and the round looks at
     its working send every `look_ms` (`chat-round.toml`, `[pushing]`) besides, offering again what the send did not
     take. A push awaiting its answer stops neither the send's events nor the look, and the round settles only once

@@ -107,6 +107,7 @@ impl Rested {
       queue: Duration::from_millis(1),
       window: Some(Duration::from_secs(60)),
       look: Duration::from_millis(5),
+      ..Timings::of_policy()
     };
     let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings, AGENT);
     let mut supervisor = registration(SUPERVISOR, "Agent B", vec![SUPERVISOR], None);

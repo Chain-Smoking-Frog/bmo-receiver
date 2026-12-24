@@ -7,6 +7,10 @@
 //! goes through bmo-chat-client to the chat service the room's road names, or is kept in the room's own record
 //! where the road is that one.
 
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
 use bmo_chat_client::{
   AlbumItem, ChatCapability, ChatSend, ChatSendRequest, ChatSent, ChatSticker, ChatVoice, ClientFailure,
   FileBody, MessageFile, MissedPicture,
@@ -75,7 +79,11 @@ pub struct Sends {
   receiver: Receiver,
   round_agent: Option<String>,
   via: Option<String>,
+  held: Option<Held>,
 }
+
+/// What is asked right before a send goes, answering why it is held where it is.
+pub type Held = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Result<(), String>> + Send>> + Send + Sync>;
 
 impl Sends {
   pub fn new(receiver: Receiver, round_agent: Option<String>, via: Option<String>) -> Self {
@@ -83,6 +91,24 @@ impl Sends {
       receiver,
       round_agent,
       via,
+      held: None,
+    }
+  }
+
+  /// The same sends, which `held` is asked before anything of them goes.
+  pub fn held_by(self, held: Held) -> Self {
+    Self {
+      held: Some(held),
+      ..self
+    }
+  }
+
+  /// Asked right before a send goes, once all of it is made ready: the refusal of what holds it, where something
+  /// does.
+  pub async fn cleared(&self) -> Result<(), VerbError> {
+    match &self.held {
+      Some(held) => held().await.map_err(VerbError::Refused),
+      None => Ok(()),
     }
   }
 

@@ -171,6 +171,18 @@ rest = "the usage rest, which has now lifted"
 [pushing]
 look_ms = 1000
 
+# A send of a working round into a room is held, and told the new words, where its program has not read words a
+# person said there: at most `limit` times in a row for new words; words already told hold it again only while they
+# still stand unread and for `again_ms` since they were first told. A live talk's line counts as unread for
+# `fresh_ms` after it went in. `settle_ms` is how long a push under way is waited for, and `ask_ms` how long the
+# agency is waited on for what stands unread; one that does not answer names nothing.
+[unread]
+limit = 2
+again_ms = 10000
+fresh_ms = 800
+settle_ms = 5000
+ask_ms = 1000
+
 # How a send cut from the round that follows it is re-attached to (docs/bmo-window.md, 「Quiet instruction」): how
 # long the round waits between two tries while the agency answers nothing, in milliseconds, and how long it keeps
 # trying before it fails, uncounted, in milliseconds; and how long one call to the agency made while a send is
