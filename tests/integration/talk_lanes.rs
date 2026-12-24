@@ -916,7 +916,8 @@ async fn a_send_of_the_talk_s_session_carries_the_working_state_where_it_changed
 #[tokio::test]
 async fn with_no_exchange_nothing_is_queued_and_the_working_session_s_speech_goes_out_written() {
   let settings = json!({ "liveAnswer": "separate", "liveExchange": false });
-  let talk = talking(answering(), settings, SOON, HELD).await;
+  // The working session's round stays open until its `speak` has arrived.
+  let talk = talking(answering().holding_sends(&[3]), settings, SOON, HELD).await;
 
   talk.open().await;
   talk.reaches(OPENS).await;
@@ -928,6 +929,7 @@ async fn with_no_exchange_nothing_is_queued_and_the_working_session_s_speech_goe
   talk.written(ROOM, 2, "typed work").await;
   until("the working session's send", || !talk.handed("typed work").is_empty()).await;
   talk.sends(MAIN, "speak", "the result is in").await;
+  talk.session.let_go();
   talk.rests().await;
 
   assert_eq!(talk.lines_saying("the result is in").await, 1);
