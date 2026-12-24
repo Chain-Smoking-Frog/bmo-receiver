@@ -149,8 +149,8 @@ agent that answers the room says the line.
      lifting costs, since a model answers again by then. `rest-ends` is judged by the chain and sent again as the
      limit's line is. An agent that answers the room no more, or is registered no more, tells no lifting there and
      its record goes; where who answers the room, the line's road or the chain cannot be read, the lifting waits, as
-     the limit's line does, and the room is asked again after `say_again_seconds`, then after twice as long each time up to the
-     longest wait of a line sent again. A voiced notice already queued waits so too: its row is let go for an agent
+     the limit's line does, and the room is asked again after `say_again_seconds`, then after twice as long each time
+     up to the longest wait of a line sent again. A voiced notice already queued waits so too: its row is let go for an agent
      that answers the room no more, never for a chat service that does not answer. One that no round has taken as the
      next limit is told is withdrawn, so the room hears one lifting, that limit's; where the next limit's line does
      not go, it is not made again and the lifting is told all the same, since the room still holds that the earlier
