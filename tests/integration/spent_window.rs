@@ -1187,6 +1187,35 @@ async fn an_agent_registered_no_longer_tells_no_lifting_and_leaves_no_record() {
   );
 }
 
+// In an administrator's private room an agent the agency registers no longer is given no notice to voice either.
+#[tokio::test]
+async fn an_administrators_agent_registered_no_longer_is_given_no_lifting_to_voice() {
+  let spent = Spent::new().await;
+
+  spent.with_the_other_agent(owned_by(other(), OTHERS_ACCOUNT)).await;
+  spent
+    .scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+      vec![ADMINISTRATOR.into(), OTHER.into()],
+    )
+    .await;
+  spent.spends().await;
+  spent.pass(NOW).await;
+  assert_eq!(spent.lines().await, [in_private(OTHER, "rest-begins")]);
+
+  spent
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
+  spent.opens();
+  spent.pass(NOW + MINUTE).await;
+  spent.pass(NOW + 11 * MINUTE).await;
+
+  assert_eq!(spent.notices().await, Vec::<String>::new());
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
 // Whose private room it is unread, whether its agent left is not known: the record stays, and the lifting is told once
 // it is read.
 #[tokio::test]
