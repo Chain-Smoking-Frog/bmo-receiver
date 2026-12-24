@@ -33,7 +33,8 @@ fn a_call_is_read_with_its_record_and_another_protocol_or_shape_is_refused() {
     handed.asked,
     Asked::Call {
       entry: "bmo/say".into(),
-      arguments: json!({ "text": "hello" })
+      arguments: json!({ "text": "hello" }),
+      first_asked_at: None
     }
   );
   assert_eq!(handed.session.data_root.to_str(), Some("/data"));

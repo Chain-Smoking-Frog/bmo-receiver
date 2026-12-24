@@ -43,6 +43,7 @@ fn every_manual_the_manifest_names_stands_beside_it() {
     assert!(folder().join(manual).is_file(), "{manual}");
     assert_eq!(entry["unbounded"].as_bool(), Some(true), "{manual}");
     assert_eq!(entry["ends_at_stop"].as_bool(), Some(true), "a wait never holds the tool host's stop");
+    assert_eq!(entry["hints"]["idempotent"].as_bool(), Some(true), "the host takes a wait up again");
   }
 }
 
@@ -87,12 +88,27 @@ async fn a_wait_answers_its_note_once_its_seconds_have_passed() {
 }
 
 #[tokio::test]
+async fn a_wait_taken_up_again_counts_its_seconds_from_when_it_was_first_asked() {
+  let request = json!({
+    "protocol": 1,
+    "kind": "call",
+    "entry": "bmo/wait",
+    "arguments": { "seconds": 5, "note": "late" },
+    "first_asked_at": 1_000_000,
+    "session": {},
+  });
+  let said = answered(answer(read_handed(request.to_string().as_bytes()).unwrap()).await.unwrap());
+
+  assert_eq!(said.plain(), "late\nwaited until 1970-01-01T00:16:45Z");
+}
+
+#[tokio::test]
 async fn a_moment_already_past_is_answered_at_once_and_a_moment_that_does_not_read_is_refused() {
-  let said = call("wait", json!({ "until": "2000-01-01T00:00:00Z", "note": "late" })).await;
+  let said = call("wait", json!({ "until": "2000-01-01T00:00:00Z", "note": "late" }), None).await;
 
   assert_eq!(said.plain(), "late\nwaited until 2000-01-01T00:00:00Z");
 
-  let refused = call("wait", json!({ "until": "soon", "note": "n" })).await;
+  let refused = call("wait", json!({ "until": "soon", "note": "n" }), None).await;
 
   assert!(refused.is_error);
   assert!(refused.plain().starts_with("until is not a date"), "{}", refused.plain());
@@ -103,7 +119,7 @@ async fn a_watch_answers_once_its_check_exits_zero_with_what_it_wrote() {
   let scratch = tempdir().unwrap();
   let flag = scratch.path().join("flag");
   let check = format!("if [ -e {0} ]; then echo found; exit 0; fi; touch {0}; exit 1", flag.display());
-  let said = call("wait", json!({ "check": check, "every": 1, "note": "it is there" })).await;
+  let said = call("wait", json!({ "check": check, "every": 1, "note": "it is there" }), None).await;
 
   assert!(!said.is_error, "{}", said.plain());
   assert_eq!(said.plain(), "it is there\nthe check held on run 2; it wrote:\nfound");
@@ -112,7 +128,7 @@ async fn a_watch_answers_once_its_check_exits_zero_with_what_it_wrote() {
 #[tokio::test]
 async fn a_check_run_longer_than_its_every_is_waited_on_to_its_end() {
   let started = Instant::now();
-  let said = call("wait", json!({ "check": "sleep 1.2; echo done", "every": 1, "note": "n" })).await;
+  let said = call("wait", json!({ "check": "sleep 1.2; echo done", "every": 1, "note": "n" }), None).await;
 
   assert!(started.elapsed() >= Duration::from_millis(1200));
   assert!(!said.is_error, "{}", said.plain());
@@ -121,7 +137,7 @@ async fn a_check_run_longer_than_its_every_is_waited_on_to_its_end() {
 
 #[tokio::test]
 async fn a_watch_takes_no_span_to_lapse_in() {
-  let refused = call("wait", json!({ "check": "true", "within": 1, "note": "n" })).await;
+  let refused = call("wait", json!({ "check": "true", "within": 1, "note": "n" }), None).await;
 
   assert!(refused.is_error);
   assert!(refused.plain().contains("within"), "{}", refused.plain());
@@ -129,7 +145,7 @@ async fn a_watch_takes_no_span_to_lapse_in() {
 
 #[tokio::test]
 async fn a_watch_with_no_check_and_an_unknown_entry_are_refused() {
-  let refused = call("wait", json!({ "check": "  ", "note": "n" })).await;
+  let refused = call("wait", json!({ "check": "  ", "note": "n" }), None).await;
 
   assert!(refused.is_error);
   assert_eq!(refused.plain(), "check names no command");
@@ -142,7 +158,7 @@ async fn a_watch_with_no_check_and_an_unknown_entry_are_refused() {
 
 #[tokio::test]
 async fn a_wait_given_a_check_and_a_moment_is_refused() {
-  let refused = call("wait", json!({ "check": "true", "seconds": 1, "note": "n" })).await;
+  let refused = call("wait", json!({ "check": "true", "seconds": 1, "note": "n" }), None).await;
 
   assert!(refused.is_error);
   assert_eq!(refused.plain(), "give check or seconds or until, not both");

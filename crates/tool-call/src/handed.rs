@@ -23,6 +23,9 @@ pub enum Asked {
     entry: String,
     #[serde(default)]
     arguments: Value,
+    /// When the call was first asked, in epoch milliseconds: named only where the host takes a call up again.
+    #[serde(default)]
+    first_asked_at: Option<u64>,
   },
   /// The resources it serves, answered `{"resources": [...]}`.
   ResourcesList,
@@ -79,6 +82,7 @@ where
     Asked::Call {
       entry: asked,
       arguments,
+      ..
     } => match entries.iter().find(|entry| entry.full_name() == asked) {
       Some(entry) => call(handed.session, entry.name.to_owned(), arguments).await,
       None => Answer::failure(format!("this executable holds no entry {asked}")),

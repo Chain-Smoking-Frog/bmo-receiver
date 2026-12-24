@@ -8,8 +8,10 @@ Name the room the wake is for with `--room <room>` and yourself with `--agent <n
 from a shell that carries no round room, is kept with no room: its wake goes to the private room of your agent's owner account, and the
 console cannot show it under the room it was for.
 
-A deployment of the tool host ends every wait as it restarts, and you are woken with the failure saying the host
-stopped: set the same reminder or watch again.
+A wait the tool host keeps goes on across the host's restart, so do not set it again: `seconds` count from when
+you first asked, a moment that passed meanwhile is answered right after the restart, and a watch runs its check at
+once and counts its runs from 1 again. Where the session that asked has expired by then, the wait is cancelled and
+you are woken saying so.
 
 ## Arguments
 

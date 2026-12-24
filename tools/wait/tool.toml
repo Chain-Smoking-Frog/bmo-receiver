@@ -19,10 +19,10 @@ name = "wait"
 description = "Wait some seconds or until a moment, or run a shell check until it exits 0, then answer with the note."
 manual = "wait.md"
 input = "wait.json"
-hints = { open_world = true }
+hints = { idempotent = true, open_world = true }
 capabilities = ["room.tools"]
 unbounded = true
 # A wait is no work a restart would cut, so a call of it never holds the tool host's stop or a deployment's quiet:
-# it is ended as the stop begins, its wake says the host stopped, and the agent sets it again (docs/reminders.md,
-# 「A wait the tool host's restart ends」).
+# it is ended as the stop begins, and the host's next start takes it up again, as it does a call whose entry is
+# `idempotent` too (docs/reminders.md, 「A wait across the tool host's restart」).
 ends_at_stop = true

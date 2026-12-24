@@ -4,7 +4,7 @@
 //! wakes the agent with the answer once the call ends.
 
 use std::process::Stdio;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use schemars::JsonSchema;
@@ -12,10 +12,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::process::Command;
 
-use tool_call::{Answer, Entry, Handed, answer_calls, input_schema};
+use tool_call::{Answer, Asked, Entry, Handed, answer_calls, input_schema};
 
-// A watch runs a command of the caller's, which may reach anything.
-const REACHES_OUT: &[(&str, bool)] = &[("open_world", true)];
+// A watch runs a command of the caller's, which may reach anything. A call has no effect of its own, so the
+// host may run it again after its restart.
+const HINTS: &[(&str, bool)] = &[("idempotent", true), ("open_world", true)];
 
 /// The seconds from one of a watch's checks ending to the next one starting, where the call names none.
 pub const EVERY: u64 = 60;
@@ -52,7 +53,7 @@ pub const ENTRIES: &[Entry] = &[Entry::bound(
   "Wait some seconds or until a moment, or run a shell check until it exits 0, then answer with the note.",
   "wait.json",
   input_schema::<WaitInput>,
-  REACHES_OUT,
+  HINTS,
 )];
 
 // A moment as the answer names it, in UTC to the second.
@@ -77,9 +78,11 @@ pub fn wait_end(input: &WaitInput, now: SystemTime) -> Result<SystemTime, String
   }
 }
 
-/// A wait: the clock read again at most every half minute until the end has come, then the note.
-pub async fn wait(input: WaitInput) -> Answer {
-  let end = match wait_end(&input, SystemTime::now()) {
+/// A wait: the clock read again at most every half minute until the end has come, then the note. Its seconds
+/// count from `first_asked_at`, in epoch milliseconds, where the call is taken up again, and from now otherwise.
+pub async fn wait(input: WaitInput, first_asked_at: Option<u64>) -> Answer {
+  let asked = first_asked_at.map_or_else(SystemTime::now, |at| UNIX_EPOCH + Duration::from_millis(at));
+  let end = match wait_end(&input, asked) {
     Ok(end) => end,
     Err(why) => return Answer::refusal(why),
   };
@@ -171,7 +174,7 @@ pub async fn watch(input: WaitInput) -> Answer {
 
 /// One call of an entry, by its name, with its arguments: a wait, which runs a check until it holds where the
 /// call names one and otherwise waits for its moment.
-pub async fn call(name: &str, arguments: Value) -> Answer {
+pub async fn call(name: &str, arguments: Value, first_asked_at: Option<u64>) -> Answer {
   let asked = async {
     Ok::<Answer, Answer>(match name {
       "wait" => {
@@ -181,7 +184,7 @@ pub async fn call(name: &str, arguments: Value) -> Answer {
           (true, None, None) => watch(input).await,
           (true, _, _) => Answer::refusal("give check or seconds or until, not both"),
           (false, _, _) if input.every.is_some() => Answer::refusal("every goes with check"),
-          (false, _, _) => wait(input).await,
+          (false, _, _) => wait(input, first_asked_at).await,
         }
       }
       other => Answer::failure(format!("this executable holds no entry {other}")),
@@ -194,5 +197,13 @@ pub async fn call(name: &str, arguments: Value) -> Answer {
 /// One request answered: a call of an entry by its full name, resource requests answered as a tool that serves
 /// none, and any other kind refused.
 pub async fn answer(handed: Handed) -> Result<Value, String> {
-  answer_calls(handed, ENTRIES, |_, name, arguments| async move { call(&name, arguments).await }).await
+  let first_asked_at = match &handed.asked {
+    Asked::Call { first_asked_at, .. } => *first_asked_at,
+    _ => None,
+  };
+
+  answer_calls(handed, ENTRIES, |_, name, arguments| async move {
+    call(&name, arguments, first_asked_at).await
+  })
+  .await
 }

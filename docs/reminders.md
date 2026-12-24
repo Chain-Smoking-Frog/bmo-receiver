@@ -46,14 +46,16 @@ send tool's (`docs/chat-mcp.md`). A session reaches it through the toolbook and 
 - **Cancelling one** is stopping its unit, `bmo-use-<id>` as `bmo use --async` answered it; the stop is that
   unit's end, and its last word wakes the agent with the failure, so the agent learns the wait is gone.
 
-## A wait the tool host's restart ends
+## A wait across the tool host's restart
 
 - **A call of the wait never holds the tool host's stop.** Its entry is `ends_at_stop` (the pocket unit's
   `docs/api.md`, 「The manifest」): a deployment of the tool host waits for no wait to end before its flip, and the
-  stop ends every call of it as it begins, each answering as failed because the host stopped.
-- **That end wakes the agent like any other,** so the agent reads that the host stopped and sets the reminder or
-  the watch again from its note and its memory, for the moment or the check it had; a moment past by then is
-  answered at once.
+  stop ends every call of it as it begins.
+- **A call the tool host keeps is taken up again at its next start,** its entry being `idempotent` too: the stop
+  wakes nobody, and the call runs again from its record under the same id, handed `first_asked_at`.
+- **`seconds` count from the first asking,** and a moment past by then is answered at once. A watch runs its check
+  at once and counts its runs from 1 again.
+- **A call whose session has expired by then is cancelled,** and the agent is woken with that.
 
 ## Its end wakes the agent in its room
 
