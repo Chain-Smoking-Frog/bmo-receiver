@@ -495,6 +495,8 @@ at those moments and tells the brain of a fold it asks of the session itself.
   still names the room it is in, so the answer goes out there. No link of the home's is followed.
 - **A link is in effect** while the home is not archived and names the supervisor, or names none. Otherwise the
   room has the lane it would have unlinked. Removing the home's registration removes the link and leaves the room.
+- **A room naming nobody takes what is queued for it** while its link is in effect, the default answerer taking it
+  where it serves the home.
 - **The link's brief rides the room's rounds** beside the room's own while the link is in effect.
 - **The session that answers next reads the room's recent messages** where a link is set or taken away, and where
   the home is archived or opened again.

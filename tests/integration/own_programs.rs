@@ -653,6 +653,16 @@ async fn a_link_is_made_and_taken_away_through_the_routes_by_who_may() {
 // An instruction for a linked room, as the brain queues one when a promise is due, goes to the lane that answers it.
 #[tokio::test]
 async fn a_due_promise_of_a_linked_room_wakes_its_home_s_session_once_and_its_own_after_unlinking() {
+  a_due_promise_follows_the_link(true).await;
+}
+
+// A chat service's group room naming nobody takes nothing queued but while it is linked.
+#[tokio::test]
+async fn a_due_promise_of_a_linked_group_naming_nobody_goes_while_it_is_linked_alone() {
+  a_due_promise_follows_the_link(false).await;
+}
+
+async fn a_due_promise_follows_the_link(named: bool) {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
@@ -671,10 +681,11 @@ async fn a_due_promise_of_a_linked_room_wakes_its_home_s_session_once_and_its_ow
   assert!(program_room::set(receiver.db(), SHARED, OWN, None, 1).await.unwrap());
   receiver.launches().lock().await.rooms.extend([OWN, SHARED]);
 
-  // A chat service's group room naming nobody takes no instruction, linked or not.
-  bmo_receiver::receiver::rows::add_supervisor(receiver.db(), SHARED, AGENT)
-    .await
-    .unwrap();
+  if named {
+    bmo_receiver::receiver::rows::add_supervisor(receiver.db(), SHARED, AGENT)
+      .await
+      .unwrap();
+  }
 
   let due = async |kind: &'static str| {
     let queued = Queued {
@@ -710,6 +721,13 @@ async fn a_due_promise_of_a_linked_room_wakes_its_home_s_session_once_and_its_ow
 
   program_room::unset(receiver.db(), SHARED).await.unwrap();
   due("schedule:2").await;
+
+  if !named {
+    assert_eq!(session.rooms().len(), 1, "unlinked, the room's promise is let go");
+
+    return;
+  }
+
   until("the next promise's send", || session.rooms().len() == 2).await;
   until("its end", || runner.idle() && !session.working()).await;
   assert_eq!(session.rooms()[1], Some(SHARED));

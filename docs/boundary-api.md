@@ -50,7 +50,7 @@ leaves the unit no socket folder to enter, the address is all it answers.
 
 The console relay's own credential stands under `[console]` as `token`: a token apart from the receiver's own,
 which the web unit's console holds as the receiver's token in its own settings and no other unit or shell is
-given. It reaches every route, and beside a key holding `receiver/words:*` it alone reaches the routes that file a
+given. It reaches every route but the one that links a room to another's program, and beside a key holding `receiver/words:*` it alone reaches the routes that file a
 person's words (`docs/receiver.md`, 「Who may call the receiver」); a configuration without it, or naming the receiver's own token there,
 refuses those routes to every caller under a token. It stands in the configuration file and never in `env/receiver.env`, the file the send tool and every
 shell read the receiver's own token from.
