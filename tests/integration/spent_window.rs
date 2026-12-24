@@ -2991,12 +2991,13 @@ async fn a_queued_lifting_goes_as_the_next_limit_is_told() {
   lifts_once_after_the_wait(&spent, told).await;
 }
 
-// The next limit's line never arriving, the room still holds that the earlier limit stands, so it hears the lifting.
+// The next limit's line refused or never arriving, the room still holds that the earlier limit stands, so it hears
+// the lifting.
 #[tokio::test]
 async fn a_queued_lifting_is_not_lost_with_the_next_limits_line() {
   for refused in [false, true] {
     let (spent, told) = a_new_limit_over_a_queued_lifting(|chat| match refused {
-      true => chat.refusing_sends(500, Some(ErrorCode::Failed)),
+      true => chat.refusing_sends(422, Some(ErrorCode::AccountUnavailable)),
       false => chat.failing_sends(usize::MAX),
     })
     .await;
