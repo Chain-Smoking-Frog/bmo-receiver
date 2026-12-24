@@ -3011,7 +3011,9 @@ async fn a_queued_lifting_is_not_lost_with_the_next_limits_line() {
 async fn a_lifting_a_round_took_is_left_to_it_by_the_next_limit() {
   let (spent, lifted) = a_lifting_queued().await;
 
-  deliver_pending(&spent.standing.receiver, &Handed::default(), &mut 0, lifted, 0).await.unwrap();
+  deliver_pending(&spent.standing.receiver, &Handed::default(), &mut 0, lifted, 0)
+    .await
+    .unwrap();
   spent.spends().await;
   spent.pass(lifted + MINUTE).await;
 
@@ -3019,7 +3021,10 @@ async fn a_lifting_a_round_took_is_left_to_it_by_the_next_limit() {
   assert_eq!(
     spent
       .scratch
-      .count(r#"SELECT COUNT(*) FROM "instructions" WHERE "handed_at" IS NOT NULL AND "let_go" IS NULL"#, vec![])
+      .count(
+        r#"SELECT COUNT(*) FROM "instructions" WHERE "handed_at" IS NOT NULL AND "let_go" IS NULL"#,
+        vec![]
+      )
       .await,
     1
   );
