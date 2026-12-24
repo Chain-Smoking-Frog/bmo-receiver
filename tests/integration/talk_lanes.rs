@@ -14,14 +14,18 @@ use tower::ServiceExt;
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Saying;
 use bmo_receiver::chat::instructions::{self, Addressed, Queued};
+use bmo_receiver::chat::reply::ready_line_as;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::talk_floor::Floor;
 use bmo_receiver::chat::{room_brief, situation, talk_handdown, talk_lane};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
+use bmo_receiver::receiver::wake::rest::lifting_kind;
 use bmo_receiver::receiver::{Room, Runner as _, rows};
 use bmo_receiver::roads::brief;
 use bmo_receiver::roads::providers;
+use receiver_codes::FixedLine;
+use receiver_policy::fixed_lines::FIXED_LINES;
 use receiver_ports::agency::Said;
 use receiver_ports::agency::Scope;
 
@@ -263,7 +267,13 @@ impl Talking {
 
   // What the talk's session is answered for a `speak`, taken or refused.
   async fn asks_to_speak(&self, text: &str) -> Value {
-    let asker = json!({ "room": ROOM, "agentName": AGENT, "session": LIVE, "by": format!("chat:{ROOM}") });
+    self.asks_to_speak_as(LIVE, text).await
+  }
+
+  // The same for the named session.
+  async fn asks_to_speak_as(&self, session: &str, text: &str) -> Value {
+    let asker =
+      json!({ "room": ROOM, "agentName": AGENT, "session": session, "by": format!("chat:{ROOM}") });
     let body = json!({ "asker": asker, "tool": "speak", "input": { "text": text } });
     let (status, answer) = post(&self.front, "/sends", body).await;
 
@@ -1689,4 +1699,88 @@ async fn a_send_waiting_on_words_being_heard_is_refused_with_them() {
 
   talk.session.let_go();
   talk.rests().await;
+}
+
+// The line of a usage limit's lifting is no answer of the talk: newer words that come before it goes hold it back
+// no more than those after it take it back with the unsounded answer beside it.
+#[tokio::test]
+async fn newer_words_neither_hold_nor_take_back_the_line_of_a_usage_limit() {
+  let talk = talking_on_record().await;
+  let receiver = talk.front.receiver();
+  let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0, "tellsSounded": true });
+
+  post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
+  until("the opening send", || talk.session.working()).await;
+
+  let ready = ready_line_as(&receiver.strictly(), AGENT, ROOM, &FixedLine::RestEnds)
+    .await
+    .unwrap()
+    .unwrap();
+
+  talk.part(1, "one thing first").await;
+  ready.say(&receiver).await.unwrap();
+  *talk.front.standing.agency.unread_words.lock().unwrap() = Some(vec![]);
+  talk.sends(LIVE, "speak", "the bench is free").await;
+  assert!(talk.aloud("the bench is free").await.is_some());
+  talk.part(2, "no wait").await;
+
+  let lifting = FIXED_LINES.sentence("en", "rest-ends").unwrap();
+
+  assert_eq!(talk.aloud("the bench is free").await, None);
+  assert!(talk.aloud(lifting).await.is_some());
+  assert_eq!(talk.lines_saying(lifting).await, 1);
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+// The lifting an agent voices is an answer like any other: held back for newer words, it is refused to the agent, whose
+// round goes on, and its row is settled once by that round, so it is said once.
+#[tokio::test]
+async fn a_voiced_lifting_held_back_for_newer_words_is_said_once_by_its_round() {
+  let settings = json!({ "liveAnswer": "working", "voice": "tester" });
+  let talk = talking(answering().holding_the_first(), settings, HELD, HELD).await;
+  let kind = lifting_kind(AGENT);
+  let row = Queued {
+    kind: Some(&kind),
+    sort: Some("notice"),
+    ..Queued::default()
+  };
+
+  *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+  talk.open().await;
+  instructions::queue(talk.scratch.db(), AGENT, ROOM, "the limit has lifted", &row)
+    .await
+    .unwrap();
+  talk.pass().await;
+  until("the lifting's round", || talk.session.working()).await;
+
+  let voice = talk.front.standing.voice.clone();
+  let taking = voice.taking.write().await;
+  let (answer, ()) = tokio::join!(talk.asks_to_speak_as(MAIN, "I am back"), async {
+    until("the speech handed over", || voice.handed.load(Ordering::SeqCst) == 1).await;
+    talk.part(1, "are you there").await;
+    drop(taking);
+  });
+
+  assert!(answer["refusal"].as_str().unwrap_or_default().contains("are you there"), "{answer}");
+  assert_eq!(talk.aloud("I am back").await, None);
+
+  *talk.front.standing.agency.unread_words.lock().unwrap() = Some(vec![]);
+  talk.sends(MAIN, "speak", "I am back").await;
+  talk.session.let_go();
+  talk.rests().await;
+  talk.pass().await;
+  talk.rests().await;
+
+  // Kept as a voice note, its mark before its words.
+  assert_eq!(
+    talk
+      .scratch
+      .count(r#"SELECT COUNT(*) FROM "messages" WHERE "text" LIKE '%I am back'"#, vec![])
+      .await,
+    1
+  );
+  assert_eq!(talk.handed("the limit has lifted"), [MAIN]);
+  assert!(talk.riding().await.is_empty());
 }
