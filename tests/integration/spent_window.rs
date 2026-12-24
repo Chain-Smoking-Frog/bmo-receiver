@@ -1759,10 +1759,10 @@ async fn a_private_room_read_again_as_its_words_are_held_is_told_by_its_own_agen
   assert_eq!(told, [in_persons(OTHER, "rest-begins")]);
 }
 
-// The other agent recorded in the group for a message of its owner's while the agency lists no agent, the group not
-// naming it, and kept so while who wrote the message cannot be read; then the limit told, lifted and told as lifted.
+// The other agent recorded in the group for each of these messages of its owner's while the agency lists no agent, the group not
+// naming it, and kept so while who wrote them cannot be read; then the limit told, lifted and told as lifted.
 // The group's lines.
-async fn recorded_unread_in_the_group(text: &str) -> Vec<String> {
+async fn recorded_unread_in_the_group(texts: &[&str]) -> Vec<String> {
   let spent = Spent::new().await;
   let receiver = &spent.standing.receiver;
 
@@ -1772,20 +1772,27 @@ async fn recorded_unread_in_the_group(text: &str) -> Vec<String> {
     .scratch
     .run(r#"DELETE FROM "room_supervisors" WHERE "supervisor" = $1"#, vec![OTHER.into()])
     .await;
-  spent
-    .scratch
-    .run(
-      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
-         VALUES ($1, 1, $2, 'tester', 1000, $3, 'road-a')"#,
-      vec![GROUP.into(), OTHERS_ACCOUNT.into(), text.into()],
-    )
-    .await;
   spent.spends().await;
   *spent.standing.agency.unlisted.lock().unwrap() = true;
   receiver.forget_agents();
-  note_held(receiver, OTHER, GROUP, &[said(GROUP, 1, text)]).await;
 
-  let unsettled = [format!(r#"{GROUP}:{OTHER}={{"stage":"held","tries":0,"unsettled":[1]}}"#)];
+  for (number, text) in (1..).zip(texts) {
+    spent
+      .scratch
+      .run(
+        r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+           VALUES ($1, $2, $3, 'tester', 1000, $4, 'road-a')"#,
+        vec![GROUP.into(), number.into(), OTHERS_ACCOUNT.into(), (*text).into()],
+      )
+      .await;
+    note_held(receiver, OTHER, GROUP, &[said(GROUP, number, text)]).await;
+  }
+
+  let numbers: Vec<usize> = (1..=texts.len()).collect();
+  let unsettled = [format!(
+    r#"{GROUP}:{OTHER}={{"stage":"held","tries":0,"unsettled":{}}}"#,
+    json!(numbers)
+  )];
 
   assert_eq!(spent.unanswered().await, unsettled);
   *spent.standing.agency.unlisted.lock().unwrap() = false;
@@ -1806,13 +1813,21 @@ async fn recorded_unread_in_the_group(text: &str) -> Vec<String> {
 // An agent the group names no more, whom the words held did not call, says nothing there.
 #[tokio::test]
 async fn an_agent_recorded_unread_that_the_group_neither_names_nor_called_says_nothing() {
-  assert_eq!(recorded_unread_in_the_group("are you there").await, Vec::<String>::new());
+  assert_eq!(recorded_unread_in_the_group(&["are you there"]).await, Vec::<String>::new());
 }
 
 #[tokio::test]
 async fn an_agent_recorded_unread_whom_the_words_called_tells_both_lines() {
   assert_eq!(
-    recorded_unread_in_the_group("agent-b, are you there").await,
+    recorded_unread_in_the_group(&["agent-b, are you there"]).await,
+    ["rest-begins", "rest-ends"]
+  );
+}
+
+#[tokio::test]
+async fn an_agent_recorded_unread_whom_later_words_called_tells_both_lines() {
+  assert_eq!(
+    recorded_unread_in_the_group(&["are you there", "agent-b, are you there"]).await,
     ["rest-begins", "rest-ends"]
   );
 }

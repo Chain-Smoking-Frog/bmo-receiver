@@ -39,16 +39,17 @@ pub async fn held_or_set(db: &impl ConnectionTrait, key: &str, value: &str) -> R
   Ok(row.try_get("", "value")?)
 }
 
-/// The key set to the value where it still holds the one given, so one written since it was read stays.
-pub async fn set_as(db: &impl ConnectionTrait, key: &str, held: &str, value: &str) -> Result<(), Fault> {
-  run(
+/// The key set to the value where it still holds the one given, so one written since it was read stays; whether it
+/// was set.
+pub async fn set_as(db: &impl ConnectionTrait, key: &str, held: &str, value: &str) -> Result<bool, Fault> {
+  let set = run(
     db,
     r#"UPDATE "settings" SET "value" = $3 WHERE "key" = $1 AND "value" = $2"#,
     vec![key.into(), held.into(), value.into()],
   )
   .await?;
 
-  Ok(())
+  Ok(set > 0)
 }
 
 /// The key's row gone, where there was one.

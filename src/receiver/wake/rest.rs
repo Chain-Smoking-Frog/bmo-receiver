@@ -115,6 +115,22 @@ impl HeldRoom {
     }
   }
 
+  // The stored record with these messages added, any of which may have called the agent; none where whether it
+  // answers the room is settled, or the record holds them all.
+  fn unsettled_with(stored: &str, persons: &[i64]) -> Option<Self> {
+    let mut record: HeldRoom = serde_json::from_str(stored).ok()?;
+    let more: Vec<i64> =
+      persons.iter().copied().filter(|number| !record.unsettled.contains(number)).collect();
+
+    if record.unsettled.is_empty() || more.is_empty() {
+      return None;
+    }
+
+    record.unsettled.extend(more);
+
+    Some(record)
+  }
+
   // The record as the store keeps it.
   fn kept(&self) -> String {
     serde_json::json!(self).to_string()
@@ -133,8 +149,8 @@ pub async fn note_held(receiver: &Receiver, agent: &str, chat_id: i64, messages:
 }
 
 /// A room recorded as one where the rest kept an agent from answering, where a person's words are among those it
-/// left unanswered; an agent's lines alone record nothing, and a record that stands is left as it is. A new record
-/// wakes the telling.
+/// left unanswered; an agent's lines alone record nothing. A record that stands takes the words in where whether
+/// the agent answers the room is not settled yet, and is left as it is otherwise. A record written wakes the telling.
 pub async fn note_unanswered(receiver: &Receiver, agent: &str, chat_id: i64, messages: &[Inbound]) {
   let db = receiver.db();
   let agents = match rows::agent_message_ids(db, chat_id, messages).await {
@@ -171,8 +187,16 @@ async fn record_held(
   let db = receiver.db();
   let key = HELD_ROOM.key(chat_id, &[agent]);
 
-  if settings::get(db, &key).await?.is_some() {
-    return Ok(());
+  while let Some(stored) = settings::get(db, &key).await? {
+    let Some(more) = HeldRoom::unsettled_with(&stored, &persons) else {
+      return Ok(());
+    };
+
+    if settings::set_as(db, &key, &stored, &more.kept()).await? {
+      receiver.rest_telling().notify_one();
+
+      return Ok(());
+    }
   }
 
   // An agent a group room does not designate was called into it by name. Nobody is called into a one-to-one: one

@@ -292,7 +292,11 @@ impl Told {
       receiver.rest_telling().notify_one();
     }
 
-    self.forget(receiver).await
+    // One that took more words since it was read is judged by them at the next pass.
+    match &self.stored {
+      Some(stored) => settings::forget_as(receiver.db(), &self.key(), stored).await,
+      None => Ok(()),
+    }
   }
 
   // Whether the agent still answers in the room: one the room designates, or one a person called into it by name
@@ -409,7 +413,9 @@ impl Told {
           },
         };
 
-        settings::set_as(db, &self.key(), &self.begun().kept(), &owed.kept()).await
+        settings::set_as(db, &self.key(), &self.begun().kept(), &owed.kept()).await?;
+
+        Ok(())
       }
       (Saying::Lifting, Outcome::Again) => {
         let ending = self.failed(Stage::Ending, now);
