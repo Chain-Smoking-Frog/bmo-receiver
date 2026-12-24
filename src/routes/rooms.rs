@@ -101,16 +101,15 @@ pub async fn room(State(served): State<Served>, Path(room): Path<i64>) -> Answer
 async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let db = receiver.db();
   let listened = receiver.listens(room).await.map_err(store)?;
-  let shown = reads::shown(db).await.map_err(store)?;
-  let line = shown.iter().find(|line| line.chat_id == room);
+  let line = reads::line(db, room).await.map_err(store)?;
   let pinned = crate::receiver::pinned::pinned(db).await.map_err(store)?;
   let supervisors = crate::receiver::figures::answerers(db, room).await.map_err(store)?;
   let added = added::is_added(db, room).await.map_err(store)?;
   let privacy = accounts::privacy(receiver, room).await.map_err(reached)?;
   let known = Known {
-    title: line.and_then(|line| line.title.clone()),
-    message_count: line.map_or(0, |line| line.message_count),
-    last_message_at: line.and_then(|line| line.last_message_at),
+    title: line.title,
+    message_count: line.message_count,
+    last_message_at: line.last_message_at,
     pinned: pinned.contains(&room),
     supervisors,
     listened,

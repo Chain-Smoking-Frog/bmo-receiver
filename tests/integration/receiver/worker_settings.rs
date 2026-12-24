@@ -81,6 +81,39 @@ async fn a_room_reads_as_the_deployment_sees_it() {
 }
 
 #[tokio::test]
+async fn a_room_names_each_of_its_senders_once_and_nobody_elses() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  scratch.message(7, 1, OWNER).await;
+  scratch.message(7, 2, -5).await;
+  scratch.message(7, 3, -5).await;
+  scratch.message(7, 4, 900).await;
+  scratch.message(7, 5, 900).await;
+  scratch.message(8, 6, 901).await;
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_name", "sent_at", "text", "via")
+         VALUES (7, 7, 'Someone', 7000, 'words', 'telegram')"#,
+      vec![],
+    )
+    .await;
+
+  let (_, room) = get(&front, "/rooms/7").await;
+  let mut senders: Vec<i64> = room["senders"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|sender| sender.as_i64().unwrap())
+    .collect();
+  senders.sort_unstable();
+  let mut expected = vec![-5, 900, OWNER];
+  expected.sort_unstable();
+
+  assert_eq!(senders, expected);
+}
+
+#[tokio::test]
 async fn a_room_is_listened_while_the_owner_allows_it_and_his_private_room_always_is() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;

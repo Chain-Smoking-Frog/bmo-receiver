@@ -4,12 +4,13 @@
 //! chat is read as any room is. Every room read says whose private room it is, and no account pins or unpins
 //! another account's private room.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
   extract::{Path, RawQuery, State},
   http::StatusCode,
 };
+use futures_util::stream::{self, StreamExt, TryStreamExt};
 use sea_orm::DatabaseConnection;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -38,6 +39,9 @@ const DAY_LOOK: i64 = 50;
 // The opening a client sent for a person rather than words the person typed: it is left out of every page, and
 // nothing is removed — the record keeps the row.
 const OPENING: &str = "/start";
+
+// How many rooms of the list are read at once; the rest of the database pool stays for other requests.
+const ROOMS_READ_AT_ONCE: usize = 6;
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -151,41 +155,62 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     .chain(shown.iter().filter(|room| !standing.contains(&room.chat_id)))
     .cloned()
     .collect();
-  let added = crate::roads::added::every(db).await.map_err(store)?;
-  let listen_list = rows::listen_list(db).await.map_err(store)?;
-  let denied = rows::denied(db).await.map_err(store)?;
-  let private = private_rooms(&receiver).await.map_err(store)?;
-  let mut items: Vec<Value> = vec![];
-
-  for room in listed {
-    // The room's facts are read before its title, since an answer asked afresh carries the title its service
-    // gives it now (docs/receiver.md, 「A room's title」).
-    receiver.roads().room_facts(room.chat_id).await.map_err(room_unread)?;
-    let privacy = private.get(&room.chat_id).copied().unwrap_or(Privacy::Shared);
-    let title = reads::title(db, room.chat_id).await.map_err(store)?;
-    let supervisors = crate::receiver::figures::answerers(db, room.chat_id).await.map_err(store)?;
-    let standing = Standing {
-      allowed: listen_list.contains(&room.chat_id),
-      denied: denied.contains(&room.chat_id),
-      added: added.contains(&room.chat_id),
-      supervised: !supervisors.is_empty(),
-      pinned: pinned.contains(&room.chat_id),
-    };
-    let known = Known {
-      title,
-      message_count: room.message_count,
-      last_message_at: room.last_message_at,
-      pinned: standing.pinned,
-      supervisors,
-      listened: standing.listened(),
-      added: standing.added,
-      privacy,
-    };
-
-    items.push(room_view(&receiver, room.chat_id, known).await?);
-  }
+  let facts = ListFacts {
+    added: crate::roads::added::every(db).await.map_err(store)?,
+    listen_list: rows::listen_list(db).await.map_err(store)?,
+    denied: rows::denied(db).await.map_err(store)?,
+    pinned,
+    private: private_rooms(&receiver).await.map_err(store)?,
+  };
+  let items: Vec<Value> = stream::iter(listed.into_iter().map(|room| listed_room(&receiver, &facts, room)))
+    .buffered(ROOMS_READ_AT_ONCE)
+    .try_collect()
+    .await?;
 
   answered(json!({ "items": items, "more": false }))
+}
+
+// What the room list reads once for all its rooms.
+struct ListFacts {
+  added: BTreeSet<i64>,
+  listen_list: BTreeSet<i64>,
+  denied: BTreeSet<i64>,
+  pinned: Vec<i64>,
+  private: BTreeMap<i64, Privacy>,
+}
+
+async fn listed_room(
+  receiver: &Receiver,
+  facts: &ListFacts,
+  room: reads::RoomLine,
+) -> Result<Value, Refusal> {
+  let db = receiver.db();
+
+  // The room's facts are read before its title, since an answer asked afresh carries the title its service
+  // gives it now (docs/receiver.md, 「A room's title」).
+  receiver.roads().room_facts(room.chat_id).await.map_err(room_unread)?;
+  let privacy = facts.private.get(&room.chat_id).copied().unwrap_or(Privacy::Shared);
+  let title = reads::title(db, room.chat_id).await.map_err(store)?;
+  let supervisors = crate::receiver::figures::answerers(db, room.chat_id).await.map_err(store)?;
+  let standing = Standing {
+    allowed: facts.listen_list.contains(&room.chat_id),
+    denied: facts.denied.contains(&room.chat_id),
+    added: facts.added.contains(&room.chat_id),
+    supervised: !supervisors.is_empty(),
+    pinned: facts.pinned.contains(&room.chat_id),
+  };
+  let known = Known {
+    title,
+    message_count: room.message_count,
+    last_message_at: room.last_message_at,
+    pinned: standing.pinned,
+    supervisors,
+    listened: standing.listened(),
+    added: standing.added,
+    privacy,
+  };
+
+  room_view(receiver, room.chat_id, known).await
 }
 
 // Every private room as the record keeps it, asking no other unit.

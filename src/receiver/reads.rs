@@ -437,15 +437,16 @@ pub async fn rooms(db: &DatabaseConnection) -> Result<Vec<i64>, Fault> {
 pub async fn shown(db: &DatabaseConnection) -> Result<Vec<RoomLine>, Fault> {
   let rows = all(
     db,
-    r#"SELECT "chat_id", "title", "message_count", "last_message_at" FROM (
-           SELECT c."chat_id" AS "chat_id", t."title" AS "title",
-             COALESCE(s."message_count", 0) AS "message_count", s."last_message_at" AS "last_message_at"
-           FROM (SELECT "chat_id" FROM "chat_titles" "c" UNION SELECT "chat_id" FROM "messages" "m"
-                 UNION SELECT "chat_id" FROM "added_rooms" "a") "c"
-           LEFT JOIN "chat_titles" "t" ON "t"."chat_id" = "c"."chat_id"
-           LEFT JOIN (SELECT "chat_id", COUNT(*) AS "message_count", MAX("sent_at") AS "last_message_at"
-                      FROM "messages" GROUP BY "chat_id") "s" ON "s"."chat_id" = "c"."chat_id"
-         ) "l" ORDER BY "l"."last_message_at" IS NULL, "l"."last_message_at" DESC"#,
+    r#"WITH "s" AS MATERIALIZED (
+           SELECT "chat_id", COUNT(*) AS "message_count", MAX("sent_at") AS "last_message_at"
+           FROM "messages" GROUP BY "chat_id")
+         SELECT "c"."chat_id" AS "chat_id", "t"."title" AS "title",
+           COALESCE("s"."message_count", 0) AS "message_count", "s"."last_message_at" AS "last_message_at"
+         FROM (SELECT "chat_id" FROM "chat_titles" UNION SELECT "chat_id" FROM "s"
+               UNION SELECT "chat_id" FROM "added_rooms") "c"
+         LEFT JOIN "chat_titles" "t" ON "t"."chat_id" = "c"."chat_id"
+         LEFT JOIN "s" ON "s"."chat_id" = "c"."chat_id"
+         ORDER BY "s"."last_message_at" IS NULL, "s"."last_message_at" DESC"#,
     vec![],
   )
   .await?;
@@ -471,6 +472,26 @@ pub struct RoomLine {
   pub title: Option<String>,
   pub message_count: i64,
   pub last_message_at: Option<i64>,
+}
+
+/// One room's line, read from that room's rows alone; a room the record holds nothing of reads as empty.
+pub async fn line(db: &DatabaseConnection, chat_id: i64) -> Result<RoomLine, Fault> {
+  let row = one(
+    db,
+    r#"SELECT (SELECT "title" FROM "chat_titles" WHERE "chat_id" = $1) AS "title",
+           COUNT(*) AS "message_count", MAX("sent_at") AS "last_message_at"
+         FROM "messages" WHERE "chat_id" = $1"#,
+    vec![chat_id.into()],
+  )
+  .await?;
+  let row = row.ok_or_else(|| DbErr::RecordNotFound("an aggregate answered no row".into()))?;
+
+  Ok(RoomLine {
+    chat_id,
+    title: row.try_get::<Option<String>>("", "title")?,
+    message_count: row.try_get::<i64>("", "message_count")?,
+    last_message_at: row.try_get::<Option<i64>>("", "last_message_at")?,
+  })
 }
 
 /// Whether the record holds a title or a message for the room.
@@ -1110,8 +1131,15 @@ pub async fn rooms_spoken_in(db: &DatabaseConnection, people: &[i64]) -> Result<
 pub async fn senders(db: &DatabaseConnection, chat_id: i64) -> Result<Vec<i64>, Fault> {
   let rows = all(
     db,
-    r#"SELECT DISTINCT "sender_id" FROM "messages" "m"
-       WHERE "m"."chat_id" = $1 AND "sender_id" IS NOT NULL"#,
+    r#"WITH RECURSIVE "s" AS (
+           (SELECT "sender_id" FROM "messages" WHERE "chat_id" = $1 AND "sender_id" IS NOT NULL
+              ORDER BY "sender_id" LIMIT 1)
+           UNION ALL
+           SELECT (SELECT "m"."sender_id" FROM "messages" "m"
+                     WHERE "m"."chat_id" = $1 AND "m"."sender_id" > "s"."sender_id"
+                     ORDER BY "m"."sender_id" LIMIT 1)
+           FROM "s" WHERE "s"."sender_id" IS NOT NULL)
+         SELECT "sender_id" FROM "s" WHERE "sender_id" IS NOT NULL"#,
     vec![chat_id.into()],
   )
   .await?;
