@@ -69,6 +69,43 @@ fn number_schema(_: &mut SchemaGenerator) -> Schema {
   json_schema!({ "type": "string", "pattern": NUMBER })
 }
 
+/// A notification sound heard before an agent's words, the most urgent first: a serious problem, a question that
+/// needs an answer, finished work or a small problem already fixed, and any other line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+pub enum Alert {
+  Trouble,
+  Question,
+  Done,
+  General,
+}
+
+impl Alert {
+  /// The name every unit the sound passes through knows it by.
+  pub fn name(self) -> &'static str {
+    match self {
+      Self::Trouble => "trouble",
+      Self::Question => "question",
+      Self::Done => "done",
+      Self::General => "general",
+    }
+  }
+}
+
+/// Where a voice note's words are heard after a notification sound.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AlertMark {
+  /// The sound: `trouble`, a serious problem; `question`, an answer is needed; `done`, finished work or a small
+  /// problem already fixed; `general`, any other line, at its opening alone.
+  pub sound: Alert,
+  /// The opening words of the sentence it is heard before, exactly as the words said aloud hold them (`spoken`
+  /// where given, else `text`); left out, it is the sound the note opens with, `general` where no mark names one.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub before: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SayInput {
@@ -300,6 +337,9 @@ pub struct SpeakInput {
   /// original, each written exactly as the words hold it.
   #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
   pub as_is: Vec<String>,
+  /// The notification sounds heard inside the voice note, before the sentences they are marked on.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub alerts: Vec<AlertMark>,
 }
 
 /// What a briefing is for: `summary` of a notice turn's line, or `full` reading of a line.

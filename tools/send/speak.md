@@ -12,6 +12,18 @@ at once, in the room `chat` names.
   could not read (see "How the voice reads `text`"); default: none, said as the conversion made them.
 - `emotion`: the one emotion the words are said with, of the set the voice lists; default: none, said plainly. Pass
   it only when the person asks for a feeling.
+- `alerts`: the notification sounds heard inside the voice note, a list of `{"sound", "before"}`; default: none, and
+  the note opens on `general`. They change nothing where no sounds are set up for your voice.
+  - `sound` says what the words are:
+    - `trouble`: a serious problem.
+    - `question`: you need an answer from the person. Never for a question that needs none.
+    - `done`: finished work, or a small problem you already fixed.
+    - `general`: anything else: work begun, progress, a problem you will fix and report on again. Only for the opening.
+  - Without `before` it is the sound the whole note opens with: `done` for a report of finished work, `trouble` for
+    one of a serious problem.
+  - With `before` it is heard in front of the one sentence where the subject changes. `before` is that sentence's
+    opening words, exactly as `spoken` holds them, or `text` where there is no `spoken`. Mark no other sentence.
+  - One note is heard with two sounds at most, the most urgent; a mark whose sentence is not found is left out.
 - `asIs`: phrases of the words that stay in the language they are in, a translation that was asked for or a quoted
   original, each written exactly as the words hold it; default: none.
 - `chat` (required): the room, by chat id, this round's own included.

@@ -3,6 +3,7 @@
 
 use serde::de::DeserializeOwned;
 
+pub mod alerts;
 pub mod answer_reading;
 pub mod chat_health;
 pub mod chat_round;

@@ -1,0 +1,11 @@
+# Which notification sounds a voice note is heard with, and where (src/chat/alerts.rs).
+
+# The most sounds one voice note is heard with; of more, the most urgent are kept.
+most_sounds = 2
+
+# The least time between two sounds, in milliseconds; of two closer ones the more urgent is heard.
+gap_ms = 3000
+
+# How many letters and digits a voice says in a second, by which the time between two sounds is judged before the words
+# are spoken: a fast voice's pace, so a doubtful gap counts as too short.
+chars_per_second = 8

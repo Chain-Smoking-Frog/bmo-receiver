@@ -1,4 +1,33 @@
 {
+  "$defs": {
+    "AlertMark": {
+      "additionalProperties": false,
+      "description": "Where a voice note's words are heard after a notification sound.",
+      "properties": {
+        "before": {
+          "description": "The opening words of the sentence it is heard before, exactly as the words said aloud hold them (`spoken`\nwhere given, else `text`); left out, it is the sound the note opens with, `general` where no mark names one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sound": {
+          "description": "The sound: `trouble`, a serious problem; `question`, an answer is needed; `done`, finished work or a small\nproblem already fixed; `general`, any other line, at its opening alone.",
+          "enum": [
+            "trouble",
+            "question",
+            "done",
+            "general"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "sound"
+      ],
+      "type": "object"
+    }
+  },
   "description": "The agent's own words said aloud as a voice note in its own voice: the words it says, the emotion it says them\nwith, the room it says them in, and the message it answers where it names one.",
   "additionalProperties": false,
   "properties": {
@@ -41,6 +70,13 @@
       "description": "Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted\noriginal, each written exactly as the words hold it.",
       "items": {
         "type": "string"
+      },
+      "type": "array"
+    },
+    "alerts": {
+      "description": "The notification sounds heard inside the voice note, before the sentences they are marked on.",
+      "items": {
+        "$ref": "#/$defs/AlertMark"
       },
       "type": "array"
     }

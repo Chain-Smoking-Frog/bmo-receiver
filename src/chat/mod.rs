@@ -2,6 +2,7 @@
 //! queue, rounds, window and waits, the round's send on the agent's session with the words pushed into it, the
 //! answer sent on the road the round answers on, and the instruction pass over every agent's rows.
 
+pub mod alerts;
 pub mod answer_watch;
 pub mod around;
 pub mod ask;

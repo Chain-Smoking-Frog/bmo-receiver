@@ -1065,6 +1065,7 @@ fn speak(text: &str, emotion: Option<&str>) -> Act {
     emotion: emotion.map(str::to_owned),
     reply_to: None,
     as_is: vec![],
+    alerts: vec![],
   })
 }
 
@@ -1077,6 +1078,7 @@ fn speak_as(text: &str, spoken: &str) -> Act {
     emotion: None,
     reply_to: None,
     as_is: vec![],
+    alerts: vec![],
   })
 }
 
@@ -1575,6 +1577,7 @@ async fn words_said_aloud_in_another_language_than_the_voice_s_are_said_only_as_
     emotion: None,
     reply_to: None,
     as_is: vec![foreign.clone()],
+    alerts: vec![],
   });
 
   for act in [speak_as(&foreign, &spoken), kept] {

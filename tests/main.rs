@@ -3,6 +3,7 @@
 //! module shares the process; a test that sets what stands for the whole of it runs alone in a process of its own
 //! (`integration::common::alone`).
 
+mod alerts;
 mod archived;
 mod ask;
 mod backlog;
