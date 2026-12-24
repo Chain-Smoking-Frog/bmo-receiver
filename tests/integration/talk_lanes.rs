@@ -1237,3 +1237,17 @@ async fn a_part_filed_after_a_line_of_a_later_time_still_reaches_the_talk() {
 
   assert_eq!(talk.handed("words begun before that line"), [LIVE]);
 }
+
+#[tokio::test]
+async fn a_full_talk_session_is_started_again_before_its_next_send() {
+  let talk = talking(answering().full(false), apart(), HELD, HELD).await;
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  talk.part(1, "a word said aloud").await;
+  talk.reaches("a word said aloud").await;
+  talk.rests().await;
+
+  assert_eq!(talk_starts(&talk), 2);
+}

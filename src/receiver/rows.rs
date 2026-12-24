@@ -547,10 +547,11 @@ pub async fn messages_after(
   let rows = all(
     db,
     &format!(
-      r#"SELECT * FROM "messages" "m" WHERE "chat_id" = $1 AND {SPOKEN} AND (
-           EXISTS (SELECT 1 FROM "messages" "c" WHERE "c"."chat_id" = $1 AND "c"."message_id" = $2 AND {})
-           OR (NOT EXISTS (SELECT 1 FROM "messages" "c" WHERE "c"."chat_id" = $1 AND "c"."message_id" = $2) AND "message_id" > $2)
-         ) ORDER BY "sent_at", "rowid""#,
+      r#"SELECT "m".* FROM "messages" "m"
+         LEFT JOIN "messages" "c" ON "c"."chat_id" = $1 AND "c"."message_id" = $2
+         WHERE "m"."chat_id" = $1 AND "m".{SPOKEN}
+           AND CASE WHEN "c"."message_id" IS NULL THEN "m"."message_id" > $2 ELSE {} END
+         ORDER BY "m"."sent_at", "m"."rowid""#,
       stands_after("m", "c")
     ),
     vec![chat_id.into(), after.into()],

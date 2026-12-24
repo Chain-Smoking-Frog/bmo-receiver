@@ -447,7 +447,7 @@ at those moments and tells the brain of a fold it asks of the session itself.
   and the room's id, whose id and lane key are `<supervisor>@live-<room>`, beside the lane the room's rounds go on
   otherwise, the working lane. The agency keeps the session past the talk and resumes it or opens it anew.
 - **The talk's session is started as the talk opens** and its sends go on what that start answered. It is started
-  again after a rest, after a failed round, and where a send is refused because the session is not ready, which is
+  again after a rest, after a failed round, once it is full, and where a send is refused because the session is not ready, which is
   then sent once more. The running jobs a send tells are those last read, the list read again behind it.
 - **The talk's words go to the talk's lane,** typed words among them where the exchange is on; job notices, other
   rooms' words and, with the exchange off, typed words stay on the working lane.

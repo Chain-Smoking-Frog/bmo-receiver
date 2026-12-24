@@ -505,9 +505,14 @@ impl Conversations {
 
     log.end(self.agent(), now_ms() - began, &reads, held.session.as_deref()).await;
 
-    // A talk's session is never folded: its next start opens another once it is full.
-    if !talking {
-      self.maybe_fold(chat_id, held.session.as_deref(), ratio, fold_at, folds_itself).await;
+    // A talk's session is never folded: its next start opens another once it is full, so a full one is started
+    // again before its next send.
+    match self.live_room() {
+      Some(room) if crate::chat::fold::past_fold(held.session.as_deref(), ratio, fold_at) => {
+        receiver.talk_lanes().forget_session(room);
+      }
+      Some(_) => {}
+      None => self.maybe_fold(chat_id, held.session.as_deref(), ratio, fold_at, folds_itself).await,
     }
 
     self.pump_pending(chat_id);

@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use bmo_receiver::chat::live;
+use bmo_receiver::chat::talk_report::{self, Sending};
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::rows;
 use room_calls::sends::Asker;
@@ -794,4 +795,55 @@ async fn a_bare_call_followed_by_quiet_is_kept_as_finished() {
 
     assert_eq!(!line.contains("[more]"), finished, "{text} {speaks_on:?}: {line}");
   }
+}
+
+#[tokio::test]
+async fn words_filed_after_the_answer_wait_for_the_report_their_own_answer_is_in() {
+  let (scratch, front) = front().await;
+  let receiver = front.receiver();
+  let start = now_ms();
+  let line = async |id: i64, at: i64, words: &str, agent: Option<&str>, live: Option<&str>| {
+    scratch
+      .run(
+        r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "agent_name", "kind", "live")
+           VALUES ($1, $2, 1, 'Someone', $3, $4, $5, $6, $7)"#,
+        vec![
+          ROOM.into(),
+          id.into(),
+          (start + at).into(),
+          words.into(),
+          agent.into(),
+          live.map(|_| "live").into(),
+          live.into(),
+        ],
+      )
+      .await;
+  };
+  let gathered = async || {
+    talk_report::report(&receiver, ROOM, AGENT, Sending::Gather).await.unwrap();
+
+    scratch
+      .texts(r#"SELECT "text" FROM "instructions" WHERE "delivered_at" IS NULL"#)
+      .await
+      .join("\n")
+  };
+  let part = r#"{"more":false,"cut":null,"afterMs":null}"#;
+
+  line(1, 0, "the first question", None, None).await;
+  line(2, 100, "the first answer", Some(AGENT), None).await;
+  line(3, 101, "words not answered yet", None, Some(part)).await;
+  line(4, 99, "words told late", None, Some(part)).await;
+
+  let first = gathered().await;
+
+  assert!(first.contains("the first answer"), "{first}");
+  assert!(!first.contains("not answered yet") && !first.contains("told late"), "{first}");
+  scratch.run(r#"UPDATE "instructions" SET "delivered_at" = 1"#, vec![]).await;
+  line(5, 200, "the second answer", Some(AGENT), None).await;
+
+  let second = gathered().await;
+
+  assert_eq!(second.matches("words not answered yet").count(), 1, "{second}");
+  assert_eq!(second.matches("words told late").count(), 1, "{second}");
+  assert!(!second.contains("the first question"), "{second}");
 }
