@@ -2056,6 +2056,46 @@
         ],
         "type": "object"
       },
+      "LinkableProgramRoom": {
+        "description": "A room an account may link to a program.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "LinkedProgramRoom": {
+        "description": "A room linked to a room's program.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
       "Listed": {
         "description": "Whether a room stands on the console's room list.",
         "properties": {
@@ -2967,6 +3007,44 @@
         ],
         "type": "object"
       },
+      "Page14": {
+        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedProgramRoom"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
+      "Page15": {
+        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LinkableProgramRoom"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
       "Page2": {
         "description": "A page of a collection: its members, and whether anything stands past the last of them.",
         "properties": {
@@ -3373,6 +3451,54 @@
         "required": [
           "account",
           "room"
+        ],
+        "type": "object"
+      },
+      "ProgramRoom": {
+        "description": "A room's link to another room's program.",
+        "properties": {
+          "programRoom": {
+            "description": "The room it is linked to, null where it is linked to none.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "shared": {
+            "description": "Whether its program serves several rooms: it is linked, or rooms are linked to it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "programRoom",
+          "shared"
+        ],
+        "type": "object"
+      },
+      "ProgramRoomLink": {
+        "description": "A link to make: the room to link to, the brief the linked room's rounds carry, and the account that links.",
+        "properties": {
+          "brief": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "programRoom": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "programRoom",
+          "brief",
+          "by"
         ],
         "type": "object"
       },
@@ -3811,6 +3937,15 @@
               "null"
             ]
           },
+          "programRoom": {
+            "default": null,
+            "description": "The room whose program the room is linked to; null where it is linked to none.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "registered": {
             "type": "boolean"
           },
@@ -3867,6 +4002,7 @@
           "listed",
           "avatarMode",
           "brief",
+          "programRoom",
           "pair",
           "federated",
           "holder"
@@ -4438,6 +4574,33 @@
         "required": [
           "text",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "RoomSpeaking": {
+        "description": "Whose words the rounds carried in a room hold.",
+        "properties": {
+          "accounts": {
+            "description": "The accounts of the people who spoke.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "carried": {
+            "description": "Whether any round is carried in the room.",
+            "type": "boolean"
+          },
+          "unknown": {
+            "description": "Whether some word is of a speaker no account is known for.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accounts",
+          "unknown",
+          "carried"
         ],
         "type": "object"
       },
@@ -7338,6 +7501,53 @@
           "bad-request",
           "private-room",
           "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/program-rooms": {
+      "get": {
+        "operationId": "linkableProgramRooms",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page15"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, failed"
+          }
+        },
+        "summary": "The rooms an account may link to a program.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
           "failed"
         ]
       }
@@ -12747,6 +12957,227 @@
         ]
       }
     },
+    "/rooms/{roomId}/program-room": {
+      "delete": {
+        "operationId": "unlinkProgramRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "programRoom",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRoom"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, private-room, not-found, not-room-leader, program-room-differs, failed"
+          }
+        },
+        "summary": "Takes a room's link away, as an account that governs the room, or naming the room it is linked to.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "private-room",
+          "not-found",
+          "not-room-leader",
+          "program-room-differs",
+          "failed"
+        ]
+      },
+      "get": {
+        "operationId": "programRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRoom"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, failed"
+          }
+        },
+        "summary": "The room a room is linked to, and whether its program serves several rooms.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "failed"
+        ]
+      },
+      "put": {
+        "operationId": "linkProgramRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgramRoomLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRoom"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, not-found, not-room-leader, same-room, room-held, linked-room-archived, room-linked, program-room-linked, failed"
+          }
+        },
+        "summary": "Links a room to another room's program for an account that governs it, under the key of a unit that holds the relation on links.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "not-found",
+          "not-room-leader",
+          "same-room",
+          "room-held",
+          "linked-room-archived",
+          "room-linked",
+          "program-room-linked",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/program-rooms": {
+      "get": {
+        "operationId": "linkedProgramRooms",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page14"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, failed"
+          }
+        },
+        "summary": "The rooms linked to a room's program.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "failed"
+        ]
+      }
+    },
     "/rooms/{roomId}/providers": {
       "get": {
         "operationId": "roomProviders",
@@ -13237,6 +13668,69 @@
         ],
         "x-codes": [
           "unauthorized",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/speaking": {
+      "get": {
+        "operationId": "roomSpeaking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supervisor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "message",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomSpeaking"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, failed"
+          }
+        },
+        "summary": "Whose words the rounds carried in a room hold, or who said one message of them.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
           "failed"
         ]
       }

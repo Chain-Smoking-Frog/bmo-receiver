@@ -147,7 +147,12 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `PUT /providers/{key}/keeping` | `account?`; `keep` | `keep`, as it now stands: the service's choice, or the person's own where `account` names one |
 | `PUT /rooms/{roomId}/keeping` | `keep`, true, false or null to follow its readers' and its service's | `keep`, the room's own choice as it now stands |
 | `PUT /rooms/{roomId}/own-program` | `ownProgram`, true or false | `ownProgram`, as it now stands; `bad-request` (400) for a body without a boolean `ownProgram`, `private-room` (403) in another account's private room |
-| `PUT /rooms/{roomId}/avatar-mode` | `by` (an account that governs the room, by the relation store's rules); `avatarMode`, true or false | `avatarMode`, as it now stands; `bad-request` (400) for a body without a boolean `avatarMode`, `not-room-leader` (403) for anyone else, `not-found` (404) for a room the receiver does not hold (`docs/receiver.md`, 「A room's avatar switch」) |
+| `GET /rooms/{roomId}/program-room` | | `programRoom`, the room whose program the room is linked to, or null, and `shared`, whether its program serves several rooms: it is linked, or rooms are linked to it |
+| `PUT /rooms/{roomId}/program-room` | `programRoom`, the room to link to; `brief`, what the linked room's rounds are told, or none; `by`, an account that governs the room. Under a unit's key holding `receiver/program-room:*`; where permissions are judged the receiver's token and the console relay's credential are refused | `programRoom` and `shared`, as they now stand; `bad-request` (400), `forbidden` (403), `private-room` (403), `not-room-leader` (403), `not-found` (404) for either room the receiver does not hold, `same-room`, `room-held`, `linked-room-archived`, `room-linked` and `program-room-linked` (409) |
+| `DELETE /rooms/{roomId}/program-room` | `by`, an account that governs the room, or no account and `programRoom`, the room it is linked to | `programRoom` and `shared`, as they now stand; `bad-request` (400) for a call naming neither, `private-room` (403), `not-room-leader` (403), `not-found` (404), `program-room-differs` (409) |
+| `GET /rooms/{roomId}/program-rooms` | | a page of the rooms linked to the room's program, each `id` and `title` |
+| `GET /program-rooms` | `by`, the account that would link a room | a page of the rooms it may link, each `id` and `title`: on the console's room list, neither held, archived nor linked, open to the account and governed by it; `bad-request` (400) for no `by`, or an `Owner-Key` naming another account |
+| `PUT /rooms/{roomId}/avatar-mode` | `by` (an account that governs the room, by the relation store's rules); `avatarMode`, true or false | `avatarMode`, as it now stands, turning it on also making the room listened to and naming a supervisor where none answers; `bad-request` (400) for a body without a boolean `avatarMode`, `not-room-leader` (403) for anyone else, `not-found` (404) for a room the receiver does not hold (`docs/receiver.md`, 「A room's avatar switch」) |
 | `PUT /rooms/{roomId}/listed` | `listed`, true or false | `listed`, as it now stands; `bad-request` (400) for a body without a boolean `listed`, `private-room` (403) in another account's private room |
 | `PUT /rooms/{roomId}/holder` | `holder`, the unit that holds the room; names no account | `holder`, as it now stands; `bad-request` (400) for a blank or missing `holder`, or a call that names an account |
 | `PUT /rooms/{roomId}/brief` | `brief`, the room's brief, or null to take it away | `brief`, as it now stands, null where the room has none; `bad-request` (400) for a `brief` that is neither text nor null, `private-room` (403) in another account's private room |
@@ -238,6 +243,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   its rounds in its other rooms, so a round there never waits on a round of another room and none of another room
   waits on it. A change holds from the room's next round and cuts no round running. The service that holds the room
   writes it, as it writes the room's supervisors and its keeping choice.
+- **A room may be linked to another room's program** (`docs/unified-bmo.md`, 「A room linked to another's
+  program」). Every room answer carries it as `programRoom`, null for a room linked to none.
 - **A room may stand off the console's room list.** `PUT /rooms/{roomId}/listed` sets it, true where it was never
   set; a room off the list belongs to another unit's screen, which shows it in a page of its own. Every room answer,
   the room list's among them, still carries the room, with `listed` false, and the console leaves it out.
@@ -688,12 +695,13 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 - **An instruction** is queued for the agent's session in the room, and a `kind` replaces the pending instruction
   of the same kind there. **A job's status notice** — an order under the sort `job` — goes to the supervisor
-  its `agentName` names, the one that ordered the item: in the room it names where that supervisor answers it;
+  its `agentName` names, the one that ordered the item, a name the agency registers no supervisor under read as
+  the default answerer's: in the room it names where that supervisor answers it;
   else in a room the supervisor answers, its owner's private room first, which wakes it there, turned off in
   the item's room or not; else, where it answers no room, to its owner account's private room in that room's voice. It
   never goes to another supervisor because the one named does not answer the room. One that names no
-  `agentName` goes to the room's voice where the room names an answerer, and nowhere otherwise, since it belongs to
-  no account; where no room stands for it, it is refused `private-room-missing`. Every
+  `agentName` goes to the room's voice where the room names an answerer, else to the private room of the default
+  answerer's owner account; where no room stands for it, it is refused `private-room-missing`. Every
   other instruction keeps the room it names, and its voice is the room's answerer or the default answerer. One marked
   `agentOnly` is a record the agent reads and no room hears: a round carrying only such rows sends no room
   message (`docs/bmo-window.md`, 「Quiet instruction」). A `said.fact` is handed as its string, or as its compact JSON
@@ -1202,6 +1210,7 @@ it for every server; the owner cannot be taken out.
 | `POST /supervisors/{supervisorName}/watches` | `chat`, `person`, the sender the awaited person's lines stand under, `asked`, `awaited`, `why` and `then`, none blank | 201, the `AnswerWatch`; `not-found` (404) for a room the receiver does not hold (`docs/wake.md`, 「Who reaches the session」) |
 | `DELETE /supervisors/{supervisorName}/watches/{watchId}` | | `closed`, true; `not-found` (404) where the supervisor keeps no watch of that number |
 | `GET /acting-account` | `supervisor`, the agent; `room` (optional), the room the call comes from | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalRound`, whether the round that agent carries now answers that account's own words and nobody else's, false where the room named is not the one a supervisor of one room is held to, `room`, the one room a supervisor of one room is held to and absent otherwise, and `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
+| `GET /rooms/{roomId}/speaking` | `supervisor` (optional), one supervisor's rounds alone; `message` (optional), a message the rounds hold | `accounts`, the accounts of the people whose words the rounds carried in the room hold, or of who said the message, and `unknown`, whether some word is brought in from elsewhere, has no sender or is of a speaker linked to no account, or the message is held by no round, and `carried`, whether any round is carried there |
 | `GET /acting-ground` | `supervisor`, the agent | `supervisor`, `subject`, the relation store's subject the agent's ground is judged as (`user:<account>` or `unit:<unit>`), `account` and `unit`, the one of them it acts as and null for the other, and `folders`, that ground's folders on this machine; `unknown-supervisor` (404), `no-agent` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 

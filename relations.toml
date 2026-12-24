@@ -473,6 +473,18 @@ object = "receiver/instruction:*"
 why = "The project unit posts its notices into rooms."
 
 [[relation]]
+subject = "service:project"
+relation = "editor"
+object = "receiver/program-room:*"
+why = "The project unit links a room to its project's room, having judged the person on the project."
+
+[[relation]]
+subject = "service:project"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The project unit reads whether a supervisor's round answers its own person alone, before that round links a room."
+
+[[relation]]
 subject = "service:voc"
 relation = "editor"
 object = "receiver/instruction:*"

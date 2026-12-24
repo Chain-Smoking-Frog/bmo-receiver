@@ -95,6 +95,7 @@ fn every_kind_of_object_a_route_is_about_is_held_by_a_line_and_the_console_holds
     Kind::Supervisor,
     Kind::Words,
     Kind::Removal,
+    Kind::ProgramRoom,
   ] {
     assert!(held(kind.object(), "viewer"), "no line gives {}", kind.object());
   }
@@ -115,6 +116,7 @@ fn every_kind_of_object_a_route_is_about_is_held_by_a_line_and_the_console_holds
             "supervisor",
             "words",
             "removal",
+            "program-room",
           ]
           .iter()
           .any(|kind| line.object == format!("receiver/{kind}:*")),
@@ -170,6 +172,11 @@ fn a_route_is_judged_by_the_kind_its_path_is_about_and_a_read_asks_for_viewer_an
     ("GET", "/accounts/5/removal", Kind::Removal),
     ("DELETE", "/accounts/5", Kind::Removal),
     ("DELETE", "/org-units/3", Kind::Removal),
+    ("PUT", "/rooms/7/program-room", Kind::ProgramRoom),
+    ("GET", "/rooms/7/program-room", Kind::Room),
+    ("DELETE", "/rooms/7/program-room", Kind::Room),
+    ("GET", "/program-rooms", Kind::Room),
+    ("GET", "/rooms/7/speaking", Kind::Room),
   ] {
     let method = Method::from_bytes(method.as_bytes()).unwrap();
 
@@ -218,6 +225,7 @@ fn every_call_a_unit_makes_is_held_by_a_line_of_its_own() {
     ("kakaotalk", Method::GET, "/accounts/7/private-room"),
     ("kakaotalk", Method::POST, "/instructions"),
     ("pocket", Method::POST, "/instructions"),
+    ("project", Method::GET, "/acting-account"),
     ("testbed", Method::POST, "/instructions"),
   ] {
     let object = kind_of(&method, path).object();

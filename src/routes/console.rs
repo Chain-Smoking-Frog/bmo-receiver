@@ -41,7 +41,7 @@ const DAY_LOOK: i64 = 50;
 const OPENING: &str = "/start";
 
 // How many rooms of the list are read at once; the rest of the database pool stays for other requests.
-const ROOMS_READ_AT_ONCE: usize = 6;
+pub(super) const ROOMS_READ_AT_ONCE: usize = 6;
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]

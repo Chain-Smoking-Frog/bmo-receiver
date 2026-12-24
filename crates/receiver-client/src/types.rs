@@ -82,6 +82,9 @@ pub struct Room {
   /// The room's brief, null where it has none.
   #[serde(default)]
   pub brief: Option<String>,
+  /// The room whose program the room is linked to; null where it is linked to none.
+  #[serde(default)]
+  pub program_room: Option<i64>,
   /// The two people the room's last kept member list holds, where it holds exactly two, each with a sender
   /// number; null for a room of any other count or whose members were never kept. It is read off the store alone,
   /// so it names who a one-to-one is between and never asks the chat service.
@@ -235,6 +238,54 @@ pub struct AvatarMode {
 #[serde(rename_all = "camelCase")]
 pub struct RoomBrief {
   pub brief: Option<String>,
+}
+
+/// A room's link to another room's program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgramRoom {
+  /// The room it is linked to, null where it is linked to none.
+  pub program_room: Option<i64>,
+  /// Whether its program serves several rooms: it is linked, or rooms are linked to it.
+  pub shared: bool,
+}
+
+/// A link to make: the room to link to, the brief the linked room's rounds carry, and the account that links.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgramRoomLink {
+  pub program_room: i64,
+  #[serde(default)]
+  pub brief: Option<String>,
+  pub by: i64,
+}
+
+/// A room linked to a room's program.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedProgramRoom {
+  pub id: i64,
+  pub title: Option<String>,
+}
+
+/// A room an account may link to a program.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkableProgramRoom {
+  pub id: i64,
+  pub title: Option<String>,
+}
+
+/// Whose words the rounds carried in a room hold.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomSpeaking {
+  /// The accounts of the people who spoke.
+  pub accounts: Vec<i64>,
+  /// Whether some word is of a speaker no account is known for.
+  pub unknown: bool,
+  /// Whether any round is carried in the room.
+  pub carried: bool,
 }
 
 /// A contact of a provider's account, as the provider answers it, with whether the receiver holds the one-to-one

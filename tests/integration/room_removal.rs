@@ -16,6 +16,7 @@ use tempfile::tempdir;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::events::Events;
 use bmo_receiver::receiver::{Context, Deployment, Inbound, Room};
+use bmo_receiver::roads::program_room;
 use bmo_receiver::room_record::chat_tables;
 use bmo_receiver::routes::routes;
 use receiver_ports::holders::Holding;
@@ -803,4 +804,19 @@ async fn a_removed_room_a_road_answers_for_afresh_is_not_titled_and_can_be_added
   let (status, again) = added_room(&front, adding).await;
 
   assert_eq!(status, StatusCode::CREATED, "{again}");
+}
+
+#[tokio::test]
+async fn removing_a_room_leaves_the_rooms_linked_to_its_program_standing_and_unlinked() {
+  let (scratch, front, _news) = bench().await;
+
+  fill(&scratch, front.data.path(), ROOM).await;
+  fill(&scratch, front.data.path(), OTHER).await;
+  assert!(program_room::set(scratch.db(), OTHER, ROOM, None, 1).await.unwrap());
+
+  let (status, taken) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}")).await;
+
+  assert_eq!(status, StatusCode::OK, "{taken}");
+  assert_eq!(program_room::link_of(scratch.db(), OTHER).await.unwrap(), None);
+  assert_eq!(get(&front, &format!("/rooms/{OTHER}")).await.0, StatusCode::OK);
 }

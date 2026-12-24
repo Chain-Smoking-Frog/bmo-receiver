@@ -788,7 +788,7 @@ async fn deliverable(receiver: &Receiver, row: &Row) -> Result<bool, Fault> {
     }
   }
 
-  if !wake::agents::answers(receiver, &row.agent, row.chat_id, crate::listings::Asked::Instruction)
+  if !wake::agents::takes(receiver, &row.agent, row.chat_id, crate::listings::Asked::Instruction)
     .await
     .unwrap_or(false)
   {

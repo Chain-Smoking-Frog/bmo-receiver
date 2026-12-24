@@ -72,6 +72,7 @@ async fn bmo_jobs_calls_answer_as_its_document_states_them() {
       "personAndSupervisor",
       "pinned",
       "privateOf",
+      "programRoom",
       "registered",
       "sealed",
       "senders",

@@ -18,7 +18,7 @@ use receiver_ports::http::PortFailure;
 use sqlx::{AnyConnection, Connection};
 
 use crate::receiver::Receiver;
-use crate::roads::held;
+use crate::roads::{held, program_room};
 use crate::room_record::forget::forget;
 use crate::room_record::{
   Act, Counted, Facing, Held, count, files, folders, record, refusals, take, warnings,
@@ -245,10 +245,14 @@ pub(super) async fn carry(receiver: &Receiver, room: i64, by: &str) -> Result<Ca
   let agency = receiver.units().agency.forget_room(room, false).await;
   forget(receiver, room).await;
 
+  // Read while the links stand: the removal takes them, and their rooms' talks start again without them.
+  let linked = program_room::linked_to(receiver.db(), room).await.map_err(store)?;
+
   let mut archive = open(receiver).await?;
   let taken = async { take(&mut archive, &record, room).await }.await;
   let _ = archive.close().await;
   let counted = taken.map_err(failed)?;
+  super::program_room::talks_start_again(receiver, &linked);
 
   let mut left: Vec<RemovalLeft> = vec![];
   let mut removed_pictures: Vec<String> = vec![];

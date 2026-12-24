@@ -35,8 +35,10 @@ use super::lane::{Lane, agent_of};
 use super::loops;
 use super::progress::RunProgress;
 use super::round_log::Before;
+use crate::Fault;
 use crate::now_ms;
 use crate::receiver::Receiver;
+use crate::roads::program_room;
 use crate::room_record::RoomForget;
 use crate::rounds;
 use crate::run_lines::thinking_of;
@@ -127,7 +129,15 @@ pub async fn replace_owed(receiver: &Receiver, agent: &str, behind: Option<i64>)
     return false;
   };
   let scope = lane.scope(unified_session(receiver, agent).await, chat_id);
-  let old = match agency.start(lane.agent(), scope).await {
+  let home = match settings_room(receiver, agent).await {
+    Ok(home) => home,
+    Err(why) => {
+      eprintln!("{agent}: the replacement owed ({reason}) waits, the room's link unread: {}", why.detail);
+
+      return false;
+    }
+  };
+  let old = match agency.start(lane.agent(), scope, home).await {
     Ok(standing) => standing.id,
     Err(why) => {
       eprintln!("{agent}: the session owing a replacement ({reason}) was not reached: {why}");
@@ -209,7 +219,7 @@ pub async fn replace_owed(receiver: &Receiver, agent: &str, behind: Option<i64>)
   handoff::keep_pending(receiver, agent, &note).await;
 
   // The fresh session stands ready for the next round, so no question waits for its start.
-  if let Err(why) = agency.start(lane.agent(), scope).await {
+  if let Err(why) = agency.start(lane.agent(), scope, home).await {
     eprintln!("{agent}: the fresh session was not started after the replacement ({reason}): {why}");
   }
 
@@ -283,7 +293,7 @@ pub async fn started(
   lane: &str,
   agent: &str,
   scope: Scope,
-) -> Result<Session, PortFailure> {
+) -> Result<Session, Failure> {
   let talk = Lane::of_key(lane).live_room();
   let lanes = receiver.talk_lanes();
 
@@ -291,13 +301,23 @@ pub async fn started(
     return Ok(kept);
   }
 
-  let started = receiver.units().agency.start(agent, scope).await?;
+  let home = settings_room(receiver, lane).await.map_err(|why| Failure::Failed(why.detail))?;
+  let started = receiver.units().agency.start(agent, scope, home).await.map_err(fault_of)?;
 
   if let Some(room) = talk {
     lanes.keep_session(room, agent, &started);
   }
 
   Ok(started)
+}
+
+/// The room whose settings the lane's session reads instead of its own, which every start of the session names: a
+/// talk in a linked room reads those of the room it is linked to.
+pub async fn settings_room(receiver: &Receiver, lane: &str) -> Result<Option<i64>, Fault> {
+  let lane = Lane::of_key(lane);
+  let Some(room) = lane.live_room() else { return Ok(None) };
+
+  Ok(program_room::in_effect(receiver.db(), lane.agent(), room).await?.map(|link| link.home))
 }
 
 // Whether a send was refused because its session is not ready to take one: gone, or never made ready.
@@ -381,6 +401,8 @@ impl Carry {
     let agency = receiver.units().agency.clone();
     let db = receiver.db();
 
+    let home = settings_room(receiver, agent).await.map_err(|why| Failure::Failed(why.detail))?;
+
     // The session about to end writes the situation notes it owes before it is asked for its handoff.
     receiver.replacing_begins(agent);
     owed_notes(receiver, agent, old).await;
@@ -405,7 +427,7 @@ impl Carry {
       Some(handed) => Note::Handed(handed),
       None => handoff::fallback(receiver, agent, None, reason).await,
     };
-    let again = agency.start(&agent_of(agent), scope).await;
+    let again = agency.start(&agent_of(agent), scope, home).await;
 
     receiver.replacing_ends(agent);
 
@@ -475,13 +497,14 @@ impl Carry {
         .await;
       }
     };
-    let standing = match agency.start(lane.agent(), scope).await {
+    let home = settings_room(receiver, agent).await.map_err(|why| Failure::Failed(why.detail))?;
+    let standing = match agency.start(lane.agent(), scope, home).await {
       Ok(standing) => standing,
       Err(why) if matches!(why.status(), Some(404 | 422)) => {
         eprintln!("{agent}: no session was started to ask for a handoff: {why}");
 
         if asked.clean {
-          handoff::keep_clean(receiver, agent, (!unified).then_some(chat_id)).await;
+          handoff::keep_clean(receiver, agent, (!unified).then_some(lane.kept_room(chat_id))).await;
         }
 
         told().await;
@@ -509,7 +532,7 @@ impl Carry {
     told().await;
 
     if asked.clean {
-      handoff::keep_clean(receiver, agent, (!unified).then_some(chat_id)).await;
+      handoff::keep_clean(receiver, agent, (!unified).then_some(lane.kept_room(chat_id))).await;
 
       return Ok(None);
     }
@@ -569,7 +592,7 @@ impl Carry {
 
     let unified = unified_session(receiver, agent).await;
     let scope = scope_of(agent, unified, chat_id);
-    let started = started(receiver, agent, &agent_of(agent), scope).await.map_err(fault_of)?;
+    let started = started(receiver, agent, &agent_of(agent), scope).await?;
     let started_id = started.id.to_owned();
 
     // A session the agency has just started is not opened until its first round, so a state it answers
@@ -1108,22 +1131,19 @@ impl Carry {
     let fresh = !standing.generation.as_i64().is_some_and(|generation| generation > 0) || released;
     // A fresh session asked to start clean opens on no note at all, whatever was kept or lost
     // (docs/unified-bmo.md, 「Replacing the session」).
-    let clean = handoff::take_clean(receiver, agent, (!unified).then_some(chat_id)).await && fresh;
+    let kept_room = (!unified).then_some(Lane::of_key(agent).kept_room(chat_id));
+    let clean = handoff::take_clean(receiver, agent, kept_room).await && fresh;
     let pending = handoff::take_pending(receiver, agent, fresh && note.is_none() && !clean).await;
     let note = note.or_else(|| pending.as_ref().map(carried_note));
     // A session the agency opened without the handoff it was owed opens on what the receiver keeps of its answers
     // — a room's own session on that room's — or on the word that nothing was recovered (docs/unified-bmo.md,
     // 「Replacing the session」).
     let lost = match &note {
-      None if standing.handoff_lost && !clean => {
-        let room = (!unified).then_some(chat_id);
-
-        Some(if standing.handoff_skipped {
-          handoff::recorded(receiver, agent, room).await
-        } else {
-          handoff::fallback(receiver, agent, room, SessionReason::Asked).await
-        })
-      }
+      None if standing.handoff_lost && !clean => Some(if standing.handoff_skipped {
+        handoff::recorded(receiver, agent, kept_room).await
+      } else {
+        handoff::fallback(receiver, agent, kept_room, SessionReason::Asked).await
+      }),
       _ => None,
     };
     let note = note.or_else(|| lost.as_ref().map(carried_note));

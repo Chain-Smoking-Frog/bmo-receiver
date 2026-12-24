@@ -90,8 +90,9 @@ flowchart TD
   asker was taken off the room or rests is queued for the agent that speaks for the room (`docs/api.md`,
   「Instructions」), so the result is told in the room's own voice. A job's status notice is the exception: it
   follows the supervisor that ordered its item to a room that supervisor answers, else to its owner account's
-  private room (`docs/api.md`, 「Instructions」). A row whose agent stops answering after it was queued is let go by the pass, as every row no send
-  could take.
+  private room; a name no supervisor is registered under is read as the default answerer's (`docs/api.md`,
+  「Instructions」). A row whose agent stops answering after it was queued is let go by the pass, as every row no
+  send could take.
 
 ## The one hard rule
 
@@ -463,7 +464,9 @@ is: not an agent's words, a federated room's copy or a message a chat service ha
   holder acts for, `receiver/send:*`, `receiver/instruction:*`, `receiver/holder:*`, `receiver/event:*`,
   `receiver/hook:*`, `receiver/mark:*`, `receiver/supervisor:*`, `receiver/health:root`, and for the routes that
   file a person's words and an account's removal `receiver/words:*` and `receiver/removal:*`, which take the console
-  relay's credential or a key holding that. A key the service does not know or does not hold the relation for is
+  relay's credential or a key holding that. Linking a room to another's program takes `receiver/program-room:*`,
+  held by a key alone where permissions are judged: the console relay's credential and the receiver's token are
+  refused it. A key the service does not know or does not hold the relation for is
   refused 403 `forbidden`, a service that does not answer 503 `not-ready`; in standalone mode a key is no
   credential and the call is 401.
 - **A call that names the account it acts for** (`Owner-Key`, `account` or `by`) is also asked whether the unit holds
@@ -520,6 +523,10 @@ is: not an agent's words, a federated room's copy or a message a chat service ha
   the avatar voice (`human-avatar`). It is a fact of the room the receiver keeps, set in the console by whoever
   governs the room (「Who governs a room」) with `PUT /rooms/{roomId}/avatar-mode` (`docs/api.md`, 「Rooms」), and
   every room answer carries it as `avatarMode`.
+- **Turning it on for a room on a chat service that takes the owner's account there makes the room listened to,**
+  and a room with no supervisor, named or standing by its account, is named one owned by the account the room was
+  added through, else by the account turning it on; the default answerer first where it is that account's, and
+  none where the account owns none.
 - **A room starts with it off,** every room added or first read included, until someone turns it on.
 - **Where it is off, nothing speaks in a person's account there.** An agent that would speak in its owner's
   account, or in the service's voice where the service reads the room through a person's account, has no voice in

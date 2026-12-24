@@ -68,7 +68,7 @@ async fn opening_round(
     return Ok(true);
   }
 
-  if !unified_session(receiver, round.agent).await {
+  if !unified_session(receiver, round.agent).await && !linked(round) {
     return Ok(false);
   }
 
@@ -98,6 +98,11 @@ async fn opening_round(
   )
 }
 
+// Whether the round's lane is another room's own, its session serving several rooms whatever the supervisor's scope.
+fn linked(round: &Round<'_>) -> bool {
+  Lane::of_key(round.lane).own_room().is_some_and(|room| room != round.chat_id)
+}
+
 // What the session missed, the agent's own lines left out of every round's (docs/bmo-window.md, 「What every round
 // carries」): everything since the agent last answered on a round that opens or returns, and on an ordinary round
 // the messages after the read marker no round handed it; the batch's own messages are shown a few lines further
@@ -123,13 +128,13 @@ async fn archived(
     };
   }
 
-  let unified = unified_session(receiver, round.agent).await;
+  let many_rooms = unified_session(receiver, round.agent).await || linked(round);
   let seen = match standing {
-    Some(session) if unified => rows::session_saw(db, session, round.chat_id).await?,
+    Some(session) if many_rooms => rows::session_saw(db, session, round.chat_id).await?,
     _ => false,
   };
   let context = match last_read {
-    Some(last) if !fresh && !(unified && !seen) => {
+    Some(last) if !fresh && !(many_rooms && !seen) => {
       rows::messages_after(db, round.chat_id, last, "").await?
     }
     _ => rows::recent_messages(db, round.chat_id, CHAT_ROUND.recent_messages, "").await?,

@@ -9,14 +9,16 @@ use bmo_chat_client::{ChatModeStanding, ChatVoice};
 use bmo_receiver::chat::reply::{OutgoingReply, Speaking, Voiceless, send_reply, speaking};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::listings::Asked;
+use bmo_receiver::receiver::figures::answerers;
+use bmo_receiver::receiver::listening::listens;
 use bmo_receiver::receiver::{Context, Inbound, Room, rows};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::voices;
-use crate::integration::common::queue::{added_room_by, get, post, put, stood_on};
+use crate::integration::common::queue::{Front, added_room_by, get, post, put, stood_on, stood_waking};
 use crate::integration::common::units::{
-  OWNER, OWNERS_ACCOUNT, StandInChat, owned_by, registration, standing, woken,
+  AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, owned_by, registration, standing, woken,
 };
 
 // A room the service reads through a person's account alone, and one it reads with an account of its own.
@@ -309,4 +311,103 @@ async fn the_answerers_say_the_switch_when_it_is_what_keeps_the_owners_account_f
 
   assert_eq!(on["ownerVoice"], json!(null), "{on}");
   assert_eq!(on["items"][0]["voice"], "owner-account", "{on}");
+}
+
+// The account a room is added through, other than the administrator who adds it and turns its switch on.
+const THROUGH: i64 = 91;
+
+async fn added_through_and_switched_on(front: &Front) {
+  front.standing.web.admin(ADMIN.to_owned());
+
+  let body = json!({ "provider": "road-a", "roomId": ROOM, "accountId": THROUGH });
+  let (status, added) = added_room_by(front, ADMIN.parse().unwrap(), body).await;
+
+  assert_eq!(status, StatusCode::CREATED, "{added}");
+  rows::deny_chat(front.receiver().db(), ROOM).await.unwrap();
+  assert!(!listens(front.receiver().db(), ROOM).await.unwrap());
+
+  let path = format!("/rooms/{ROOM}/avatar-mode?by={ADMIN}");
+  let (status, set) = put(front, &path, json!({ "avatarMode": true })).await;
+
+  assert_eq!((status, set), (StatusCode::OK, json!({ "avatarMode": true })));
+}
+
+#[tokio::test]
+async fn turning_the_switch_on_names_the_adding_accounts_supervisor_and_a_call_by_name_reaches_it() {
+  let scratch = Scratch::new().await;
+  let front = stood_waking(&scratch, vec![room_agent_road()]).await;
+
+  front.standing.agency.registering(vec![
+    owned_by(registration("agent-b", "Agent B", vec!["bee"], None), ADMIN.parse().unwrap()),
+    owned_by(registration("agent-d", "Agent D", vec!["dee"], None), THROUGH),
+  ]);
+  added_through_and_switched_on(&front).await;
+
+  let db = scratch.db();
+
+  assert_eq!(answerers(db, ROOM).await.unwrap(), ["agent-d"]);
+  assert!(listens(db, ROOM).await.unwrap());
+
+  let room = Room {
+    identity: Some(7),
+    private_to: None,
+    sealed: false,
+  };
+
+  front
+    .receiver()
+    .message(&inbound(ROOM, 1, "dee, look"), &Context::default(), room)
+    .await
+    .unwrap();
+
+  let handed: Vec<String> = front.standing.taken.handed().into_iter().map(|round| round.agent).collect();
+
+  assert_eq!(handed, ["agent-d"]);
+}
+
+#[tokio::test]
+async fn turning_the_switch_on_leaves_the_supervisors_a_room_already_names() {
+  let scratch = Scratch::new().await;
+  let front = stood_on(&scratch, OWNER, vec![room_agent_road()]).await;
+
+  front.standing.agency.registering(vec![
+    owned_by(registration("agent-b", "Agent B", vec!["bee"], None), 88),
+    owned_by(registration("agent-d", "Agent D", vec!["dee"], None), THROUGH),
+  ]);
+  rows::add_supervisor(scratch.db(), ROOM, "agent-b").await.unwrap();
+  added_through_and_switched_on(&front).await;
+
+  assert_eq!(answerers(scratch.db(), ROOM).await.unwrap(), ["agent-b"]);
+  assert!(listens(scratch.db(), ROOM).await.unwrap());
+}
+
+#[tokio::test]
+async fn turning_the_switch_on_never_names_another_accounts_default_answerer() {
+  let scratch = Scratch::new().await;
+  let front = stood_on(&scratch, OWNER, vec![room_agent_road()]).await;
+
+  front
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![AGENT], None)]);
+  added_through_and_switched_on(&front).await;
+
+  assert!(answerers(scratch.db(), ROOM).await.unwrap().is_empty());
+  assert!(listens(scratch.db(), ROOM).await.unwrap());
+}
+
+#[tokio::test]
+async fn turning_the_switch_on_names_nobody_where_the_service_takes_no_owners_account() {
+  let scratch = Scratch::new().await;
+  let road = Arc::new(StandInChat::new("road-a").holding(&[ROOM]).agent_in(ROOM, 6_161));
+  let front = stood_on(&scratch, OWNER, vec![road]).await;
+
+  front
+    .standing
+    .agency
+    .registering(vec![owned_by(registration("agent-d", "Agent D", vec!["dee"], None), THROUGH)]);
+  added_through_and_switched_on(&front).await;
+
+  assert!(answerers(scratch.db(), ROOM).await.unwrap().is_empty());
+  assert!(!listens(scratch.db(), ROOM).await.unwrap());
 }

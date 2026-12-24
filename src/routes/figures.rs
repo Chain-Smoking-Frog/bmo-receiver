@@ -10,10 +10,15 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::{BTreeSet, HashMap};
+
+use sea_orm::DatabaseConnection;
 
 use receiver_ports::agency::{Agent, Scope, Session, SessionState};
 
 use super::{Answered, Served, answered, refused, store};
+use crate::Fault;
+use crate::chat::lane::Lane;
 use crate::receiver::figures::{self, Filed};
 use crate::receiver::{Receiver, reads};
 
@@ -29,15 +34,22 @@ pub struct Zoned {
   zone: Option<String>,
 }
 
-// The session an agent keeps for a room: its session of the room's own program where the room keeps one, its
+// The session an agent keeps for a room: its session of the lane's own room where the room's rounds go on one, its
 // session of the room's own scope, or its session across rooms where the record says that has been given the room.
-fn kept_for<'a>(sessions: &'a [Session], agent: &str, chat: i64, given: &[String]) -> Option<&'a Session> {
+fn kept_for<'a>(
+  sessions: &'a [Session],
+  agent: &str,
+  chat: i64,
+  own_rooms: &HashMap<String, i64>,
+  given: &[String],
+) -> Option<&'a Session> {
   let own = |session: &&Session| session.agent == agent;
+  let own_room = own_rooms.get(agent).copied().unwrap_or(chat);
 
   sessions
     .iter()
     .filter(own)
-    .find(|session| session.scope == Scope::OwnRoom { room: chat })
+    .find(|session| session.scope == Scope::OwnRoom { room: own_room })
     .or_else(|| sessions.iter().filter(own).find(|session| session.scope == Scope::Room { room: chat }))
     .or_else(|| {
       sessions
@@ -47,11 +59,37 @@ fn kept_for<'a>(sessions: &'a [Session], agent: &str, chat: i64, given: &[String
     })
 }
 
+// The own room of each agent's lane for the room, where the lane has one.
+async fn lane_rooms(
+  db: &DatabaseConnection,
+  answerers: &[String],
+  sessions: &[Session],
+  chat: i64,
+) -> Result<HashMap<String, i64>, Fault> {
+  let agents: BTreeSet<&String> =
+    answerers.iter().chain(sessions.iter().map(|session| &session.agent)).collect();
+  let mut rooms = HashMap::new();
+
+  for agent in agents {
+    if let Some(room) = Lane::of_room(db, agent, chat).await?.own_room() {
+      rooms.insert(agent.clone(), room);
+    }
+  }
+
+  Ok(rooms)
+}
+
 // The room's agents: those answering in it, then every agent keeping a session for it, each once.
-fn room_agents(answerers: Vec<String>, sessions: &[Session], chat: i64, given: &[String]) -> Vec<String> {
+fn room_agents(
+  answerers: Vec<String>,
+  sessions: &[Session],
+  chat: i64,
+  own_rooms: &HashMap<String, i64>,
+  given: &[String],
+) -> Vec<String> {
   let keeping = sessions
     .iter()
-    .filter(|session| kept_for(sessions, &session.agent, chat, given).is_some());
+    .filter(|session| kept_for(sessions, &session.agent, chat, own_rooms, given).is_some());
   let mut agents: Vec<String> = vec![];
 
   for agent in answerers.into_iter().chain(keeping.map(|session| session.agent.clone())) {
@@ -87,7 +125,8 @@ pub async fn figures(State(served): State<Served>, Path(chat): Path<i64>, query:
   let sessions: Vec<Session> = agency.sessions().await.unwrap_or_default();
   let given = figures::sessions_given(db, chat).await.map_err(store)?;
   let answerers = figures::answerers(db, chat).await.map_err(store)?;
-  let agents = room_agents(answerers, &sessions, chat, &given);
+  let own_rooms = lane_rooms(db, &answerers, &sessions, chat).await.map_err(store)?;
+  let agents = room_agents(answerers, &sessions, chat, &own_rooms, &given);
   let deployment = receiver.deployment();
 
   // Every agent's words, the listed and the room's own, are an agent's and not a person's.
@@ -108,7 +147,7 @@ pub async fn figures(State(served): State<Served>, Path(chat): Path<i64>, query:
       numbers: reads::agent_numbers(db, std::slice::from_ref(agent)).await.map_err(store)?,
     };
     let (messages, last_answer_at) = figures::filed(db, chat, &own).await.map_err(store)?;
-    let session = kept_for(&sessions, agent, chat, &given);
+    let session = kept_for(&sessions, agent, chat, &own_rooms, &given);
     let state: Option<SessionState> = match session {
       Some(session) => agency.state(&session.id).await.ok(),
       None => None,

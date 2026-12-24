@@ -304,6 +304,19 @@ impl crate::receiver::Runner for Runner {
       .unwrap_or_default()
   }
 
+  fn carried_in(
+    &self,
+    agent: Option<&str>,
+    room: i64,
+  ) -> Vec<(super::conversation::Answering, Vec<super::conversation::HeardMessage>)> {
+    self
+      .every()
+      .into_iter()
+      .filter(|conversations| agent.is_none_or(|agent| conversations.agent() == agent))
+      .filter_map(|conversations| conversations.carried_in(room))
+      .collect()
+  }
+
   fn room_lane_answering(&self, agent: &str) -> bool {
     self.lanes(agent).iter().any(|conversations| {
       (conversations.own_room().is_some() || conversations.live_room().is_some())

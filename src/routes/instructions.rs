@@ -144,7 +144,8 @@ enum Effect {
 }
 
 // Where a job's status notice goes (docs/api.md, 「Instructions」). One that names the supervisor that ordered the
-// item goes to that supervisor: in the room it names where the supervisor answers it, else in a room the
+// item goes to that supervisor, a name the agency registers no supervisor under read as the default answerer: in
+// the room it names where the supervisor answers it, else in a room the
 // supervisor answers, its owner account's private room first, else, where it answers none, to its owner account's
 // private room in that room's voice; it never goes to another supervisor for the room alone. One that names no
 // supervisor is the room's voice's where the room names an answerer, else the default answerer's owner account's
@@ -154,9 +155,10 @@ async fn destination(
   said: i64,
   asked: Option<&str>,
 ) -> Result<Option<(i64, String)>, NotReceived> {
-  let Some(agent) = asked else {
+  let Some(named) = asked else {
     return unnamed(receiver, said).await;
   };
+  let agent = &orderer(receiver, said, named).await?;
 
   if agents::answers(receiver, agent, said, crate::listings::Asked::Instruction).await? {
     return Ok(Some((said, agent.to_owned())));
@@ -183,15 +185,43 @@ async fn destination(
     return Ok(Some((room, agent.to_owned())));
   }
 
-  println!(
-    "bmo-receiver: {agent}, which ordered the item of a status notice for chat {said}, answers no room, so its owner's private room is told"
-  );
-
   let Some(own) = own else {
+    println!(
+      "bmo-receiver: {agent}, to be told of a job's status in chat {said}, answers no room and its owner keeps no \
+       private room, so the notice has nowhere to go"
+    );
     return Ok(None);
   };
 
+  println!(
+    "bmo-receiver: {agent}, to be told of a job's status in chat {said}, answers no room, so its owner's private \
+     room is told"
+  );
+
   Ok(Some((own, agents::voice_of(receiver, own, crate::listings::Asked::Instruction).await?)))
+}
+
+// The supervisor a status notice naming one is for: that one, else the default answerer where the agency registers
+// none under the name. The listing is asked afresh before a name is called unknown, so one just made is known.
+async fn orderer(receiver: &Receiver, said: i64, named: &str) -> Result<String, NotReceived> {
+  if agents::registered(receiver, named).await?.is_some() {
+    return Ok(named.to_owned());
+  }
+
+  receiver.forget_agents();
+
+  if agents::registered(receiver, named).await?.is_some() {
+    return Ok(named.to_owned());
+  }
+
+  let default = receiver.default_answerer();
+
+  println!(
+    "bmo-receiver: a job's status notice for chat {said} names {named}, which is no supervisor, so it is \
+     {default}'s"
+  );
+
+  Ok(default)
 }
 
 // Where a job's status notice that names no supervisor goes: the room's voice where the room names an answerer,
@@ -217,9 +247,10 @@ async fn unnamed(receiver: &Receiver, said: i64) -> Result<Option<(i64, String)>
 }
 
 /// The instruction queued, answered with its id. A job's status notice goes to the supervisor it names, in the
-/// room it names or another the supervisor answers, else to its owner account's private room; one naming none goes
-/// to the room's voice; refused `private-room-missing` where no room stands for it. Every other instruction keeps
-/// the room it names; one that names none goes to the private room of the account the agent queuing it belongs to,
+/// room it names or another the supervisor answers, else to its owner account's private room, a name no supervisor
+/// is registered under read as the default answerer's; one naming none goes to the room's voice, else to the private
+/// room of the default answerer's owner account; refused `private-room-missing` where no room stands for it. Every
+/// other instruction keeps the room it names; one that names none goes to the private room of the account the agent queuing it belongs to,
 /// the default answerer's where it names none or the agency names it no owner, refused `private-room-missing` where
 /// that account has none. One for a room whose
 /// registration is gone goes to that same account's private room, opening with the room's number
