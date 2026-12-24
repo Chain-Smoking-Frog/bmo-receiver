@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::talk_report::{self, Sending};
+use crate::receiver::wake::rest;
 
 impl Conversations {
   // The deadline the window stands until.
@@ -508,21 +509,21 @@ impl Conversations {
     }
 
     if self.silenced(chat_id).await {
-      let (message, held, earliest) = {
+      let (message, held) = {
         let mut state = self.state();
         let Some(conv) = state.active.get_mut(&chat_id) else {
           return;
         };
 
         conv.in_flight = false;
-        (conv.held.last_consumed_id, conv.words_held(), conv.earliest_held())
+        (conv.held.last_consumed_id, conv.buffer.clone())
       };
 
       // The words it held go with it unanswered, said once (docs/wake.md, 「Who reaches the session」), and stay
       // unread for the backlog that serves them as the rest lifts.
-      if let Some(earliest) = earliest {
-        crate::receiver::wake::rest::note_held(&self.0.receiver, earliest).await;
-      }
+      rest::note_held(&self.0.receiver, self.agent(), chat_id, &held).await;
+
+      let held: Vec<i64> = held.iter().map(|message| message.message_id).collect();
 
       unanswered(chat_id, &held, &format!("{}'s road is closed by the rest", self.agent()));
       self.close(chat_id).await;
@@ -624,6 +625,24 @@ impl Conversations {
         && let Some(pass) = self.0.receiver.pass()
       {
         pass.hold(self.agent());
+      }
+
+      // The words a round the rest cut leaves unread stand unanswered in the room, unless the round spoke there.
+      if matches!(
+        &failure,
+        Failure::Cut {
+          by: CutBy::Rest,
+          ..
+        }
+      ) {
+        let left = {
+          let state = self.state();
+          let spoke = state.active.get(&chat_id).is_some_and(|conv| conv.said);
+
+          state.given_back.get(&chat_id).filter(|_| !spoke).map(|back| back.words.clone())
+        };
+
+        rest::note_unanswered(&self.0.receiver, self.agent(), chat_id, &left.unwrap_or_default()).await;
       }
 
       self.fail_round(chat_id, failure).await;

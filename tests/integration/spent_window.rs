@@ -6,21 +6,33 @@
 
 use std::sync::Arc;
 
-use bmo_chat_client::ChatVoice;
-use bmo_receiver::chat::restart::lift_rest_if_due;
+use bmo_chat_client::{ChatModeStanding, ChatVoice};
+use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::reply::{Voiceless, say_line_as};
+use bmo_receiver::chat::restart::{lift_rest_if_due, resume_backlog_since};
+use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::listening::{Standing as Held, listens};
-use bmo_receiver::receiver::wake::rest::tell_spent_rooms;
-use bmo_receiver::receiver::{Deployment, Receiver, rows};
+use bmo_receiver::receiver::speech::NotSaid;
+use bmo_receiver::receiver::wake::Waking;
+use bmo_receiver::receiver::wake::rest::{held_since, tell_spent_rooms};
+use bmo_receiver::receiver::{Context, Deployment, Inbound, Receiver, Room, rows};
 use bmo_receiver::roads::archived::{self, archived};
+use bmo_receiver::roads::avatar;
 use bmo_receiver::roads::providers::read_only;
-use receiver_ports::agency::{Rest, RestKind};
+use receiver_codes::FixedLine;
+use receiver_ports::agency::{Agent, Rest, RestKind};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::session::{StandInSession, no_stages};
+use crate::integration::common::helpers::{timings, until};
+use crate::integration::common::session::{StandInSession, agent_says, no_stages};
 use crate::integration::common::units::{
-  AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun,
+  ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, owned_by, registration, unrun,
 };
+
+/// An agent that is not the default answerer, and the account of the person who owns it.
+const OTHER: &str = "agent-b";
+const OTHERS_ACCOUNT: i64 = 96;
 
 /// The administrator's private room, where every notice that concerns the deployment as a whole stands.
 const ADMINISTRATOR: i64 = OWNER;
@@ -71,25 +83,74 @@ fn with_infrastructure() -> Deployment {
   }
 }
 
+fn other() -> Agent {
+  registration(OTHER, "Agent B", vec![OTHER], None)
+}
+
+fn room_of(chat_id: i64) -> Room {
+  Room {
+    identity: None,
+    private_to: (chat_id == ADMINISTRATOR).then_some(OWNER),
+    sealed: false,
+  }
+}
+
+// A person's words as the chat road hands them.
+fn said(chat_id: i64, message_id: i64, text: &str) -> Inbound {
+  Inbound {
+    chat_id,
+    message_id,
+    sender_id: Some(OWNER),
+    sender_name: "tester".into(),
+    sent_at: (1_760_000_000 + message_id) * 1_000,
+    text: text.into(),
+    image_path: None,
+    image_state: None,
+    transcript: None,
+    voice_seconds: None,
+    voice_state: None,
+    reply_to_message_id: None,
+    quoted_passage: None,
+    via: "road-a".into(),
+    mode: Some("bot-account".into()),
+    via_reader: None,
+    agents_own: None,
+    reader_account: None,
+    album: None,
+  }
+}
+
+// The record of a room an agent was kept from answering a person in.
+fn held(chat_id: i64, agent: &str) -> String {
+  format!(r#"{chat_id}:{agent}={{"stage":"held"}}"#)
+}
+
 /// The receiver over the stand-in units, every room of the test on the chat road, the agency resting for a usage
 /// limit and no road of the agent's answering through it.
 struct Spent {
   scratch: Scratch,
   _data: tempfile::TempDir,
   standing: Standing,
+  chat: Arc<StandInChat>,
   session: Arc<StandInSession>,
 }
 
 impl Spent {
   async fn new() -> Self {
+    Self::on(StandInSession::new("session-a", "Here.")).await
+  }
+
+  async fn on(session: StandInSession) -> Self {
     let scratch = Scratch::new().await;
 
     no_stages(scratch.db()).await;
 
     let data = tempfile::tempdir().unwrap();
 
-    let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![chatting()], with_infrastructure());
-    let session = Arc::new(StandInSession::new("session-a", "Here."));
+    let chat = chatting();
+    let standing =
+      unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], with_infrastructure());
+    let session = Arc::new(session);
 
     standing.agency.registering(vec![registration(AGENT, "Agent A", vec![AGENT], None)]);
     standing.agency.carrying_on(session.clone());
@@ -127,8 +188,64 @@ impl Spent {
       scratch,
       _data: data,
       standing,
+      chat,
       session,
     }
+  }
+
+  // The receiver's own wake and conversations over the rooms, the group naming the other agent beside the default
+  // answerer.
+  async fn waking(&mut self) -> Runner {
+    self.standing.receiver = self.standing.receiver.clone().with_wake(Arc::new(Waking));
+
+    let receiver = self.standing.receiver.clone();
+    let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
+
+    receiver.hold_runner(Arc::new(runner.clone()));
+    // Each room's first launch is paced behind the last on the real clock; these rooms count as launched.
+    receiver.launches().lock().await.rooms.extend([ADMINISTRATOR, GROUP]);
+    self.with_the_other_agent(owned_by(other(), OTHERS_ACCOUNT)).await;
+
+    runner
+  }
+
+  // The other agent registered as given and named beside the default answerer in the group, and the voice of the
+  // person who owns an agent taken in both rooms.
+  async fn with_the_other_agent(&self, other: Agent) {
+    self.chat.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
+
+    for chat_id in [ADMINISTRATOR, GROUP] {
+      avatar::set(self.scratch.db(), chat_id, true, 0).await.unwrap();
+    }
+
+    self
+      .standing
+      .agency
+      .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), other]);
+    self
+      .scratch
+      .run(
+        r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2), ($1, $3)"#,
+        vec![GROUP.into(), AGENT.into(), OTHER.into()],
+      )
+      .await;
+  }
+
+  async fn hears(&self, message: Inbound) {
+    let room = room_of(message.chat_id);
+
+    self.standing.receiver.message(&message, &Context::default(), room).await.unwrap();
+  }
+
+  // Every room and agent recorded as kept from answering, as `room:agent=record`.
+  async fn unanswered(&self) -> Vec<String> {
+    self
+      .scratch
+      .texts(
+        r#"SELECT substr("key", 11) || '=' || "value" FROM "settings"
+           WHERE "key" LIKE 'rest\_room:%' ESCAPE '\' ORDER BY "key""#,
+      )
+      .await
   }
 
   // The rest's pass, as its loop runs it on the rest policy's clock.
@@ -364,4 +481,206 @@ async fn a_room_archived_or_denied_while_the_window_was_spent_hears_no_lifting()
     spent.lines().await.iter().all(|line| line.contains("|rest-begins|")),
     "no room hears the lifting's line"
   );
+}
+
+// A fixed line said as an agent other than the default answerer goes out in that agent's voice behind its name tag,
+// and the room keeps it as that agent's.
+#[tokio::test]
+async fn a_line_said_as_an_agent_goes_out_and_is_kept_as_that_agents() {
+  let spent = Spent::new().await;
+
+  spent.with_the_other_agent(owned_by(other(), OTHERS_ACCOUNT)).await;
+
+  let number = say_line_as(&spent.standing.receiver, OTHER, GROUP, &FixedLine::RestEnds).await.unwrap();
+  let sent = spent.chat.sent();
+
+  assert_eq!(sent.len(), 1, "{sent:?}");
+  assert_eq!(
+    (sent[0].mode, sent[0].account_id),
+    (Some(ChatVoice::HumanAvatar), Some(OTHERS_ACCOUNT)),
+    "the line goes in the account the agent speaks in"
+  );
+  assert!(
+    sent[0].prefix.as_deref().is_some_and(|tag| tag.contains("Agent B")),
+    "{:?}",
+    sent[0].prefix
+  );
+  assert_eq!(
+    spent
+      .scratch
+      .texts(
+        r#"SELECT "message_id" || '|' || "agent_name" || '|' || ("line"::json->>'code') || '|' || "text"
+           FROM "messages" WHERE "kind" = 'fixed-line'"#
+      )
+      .await,
+    [format!("{}|{OTHER}|rest-ends|rest-ends in en", number.unwrap())]
+  );
+}
+
+// An agent with no voice in the room says nothing there, in nobody else's account either.
+#[tokio::test]
+async fn a_line_said_as_an_agent_with_no_voice_in_the_room_is_not_said() {
+  let spent = Spent::new().await;
+
+  spent.with_the_other_agent(other()).await;
+
+  let refused = say_line_as(&spent.standing.receiver, OTHER, GROUP, &FixedLine::RestEnds).await;
+
+  assert!(
+    matches!(
+      refused,
+      Err(NotSaid::Voiceless {
+        why: Voiceless::NoOwner,
+        ..
+      })
+    ),
+    "{refused:?}"
+  );
+  assert!(spent.chat.sent().is_empty());
+  assert!(spent.lines().await.is_empty());
+}
+
+// A line the road carried and the record could not keep was said: an error would have its caller say it again.
+#[tokio::test]
+async fn a_line_carried_and_not_kept_reads_as_said() {
+  let spent = Spent::new().await;
+
+  spent.with_the_other_agent(owned_by(other(), OTHERS_ACCOUNT)).await;
+
+  let release = spent.chat.hold_next_send();
+  let receiver = spent.standing.receiver.clone();
+  let saying =
+    tokio::spawn(async move { say_line_as(&receiver, OTHER, GROUP, &FixedLine::RestEnds).await });
+
+  until("the send on its road", || spent.chat.holding_a_send()).await;
+  spent.scratch.run(r#"ALTER TABLE "messages" RENAME TO "messages_away""#, vec![]).await;
+  release.notify_one();
+
+  let said = saying.await.unwrap();
+
+  assert!(matches!(said, Ok(Some(_))), "{said:?}");
+  assert_eq!(spent.chat.sent().len(), 1);
+}
+
+// The words that woke an agent whose road the rest closes record that room and that agent, and no other agent of
+// the room.
+#[tokio::test]
+async fn a_persons_words_the_rest_holds_from_an_agent_record_that_room_and_agent() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+
+  assert_eq!(spent.unanswered().await, [held(GROUP, OTHER)]);
+  assert_eq!(held_since(&spent.standing.receiver).await.unwrap(), Some(said(GROUP, 1, "").sent_at));
+}
+
+// Another agent's words that call one the rest closes hold the backlog's moment, and record no room: no person
+// waits there.
+#[tokio::test]
+async fn an_agents_words_the_rest_holds_from_another_record_no_room() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent
+    .scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name")
+         VALUES ($1, 1, 7, 'Agent A', 1760000001000, 'agent-b, take this over', 'road-a', $2)"#,
+      vec![GROUP.into(), AGENT.into()],
+    )
+    .await;
+  spent.standing.receiver.filed(GROUP, 1, "road-a", room_of(GROUP)).await.unwrap();
+
+  assert_eq!(
+    held_since(&spent.standing.receiver).await.unwrap(),
+    Some(1_760_000_001_000),
+    "the words reached the rest's gate"
+  );
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
+// A conversation the rest silences before its round records its room for the words it held, and not for a quiet
+// instruction alone.
+#[tokio::test]
+async fn a_conversation_the_rest_silences_records_its_room_for_words_and_not_for_an_instruction() {
+  let mut spent = Spent::new().await;
+  let runner = spent.waking().await;
+  let conversations = runner.of(AGENT);
+
+  conversations
+    .instruct(ADMINISTRATOR, "a quiet check".to_owned(), None, None, vec![])
+    .await;
+  until("the instruction's conversation closed", || runner.idle()).await;
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+
+  conversations.wake(vec![said(GROUP, 1, "agent-a, are you there")], room_of(GROUP)).await;
+  until("the words' conversation closed", || runner.idle()).await;
+  assert_eq!(spent.unanswered().await, [held(GROUP, AGENT)]);
+}
+
+// Words that came while the receiver was down, under a rest that still stands as it starts, record their room.
+#[tokio::test]
+async fn words_a_restart_finds_unread_while_the_rest_stands_record_their_room() {
+  let mut spent = Spent::new().await;
+  let runner = spent.waking().await;
+
+  spent
+    .scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES ($1, 2, $2, 'tester', 1760000002000, 'agent-b, are you there', 'road-a')"#,
+      vec![GROUP.into(), OWNER.into()],
+    )
+    .await;
+  rows::set_last_read(spent.scratch.db(), GROUP, 1).await.unwrap();
+  resume_backlog_since(&spent.standing.receiver, &runner, 0).await.unwrap();
+
+  assert_eq!(spent.unanswered().await, [held(GROUP, OTHER)]);
+}
+
+// The round of a person's words, begun before the limit and working still.
+async fn a_working_round() -> Spent {
+  let session = StandInSession::new("session-a", "Here.").holding_the_first().failing("are you there");
+  let mut spent = Spent::on(session).await;
+
+  spent.waking().await;
+  spent.opens();
+  spent.hears(said(ADMINISTRATOR, 1, "are you there")).await;
+  until("the round's send", || spent.session.working()).await;
+
+  spent
+}
+
+// The limit reached while the round works, which ends it.
+async fn cut_by_the_limit(spent: &Spent) {
+  spent.standing.agency.at_rest(Rest {
+    resting: true,
+    until: Some(UNTIL),
+    kind: Some(RestKind::Limit),
+  });
+  spent.session.let_go();
+  until("the round's cut", || !spent.standing.heard.events("run-cut").is_empty()).await;
+  assert_eq!(spent.standing.heard.events("run-cut")[0]["cut"], "rest");
+}
+
+#[tokio::test]
+async fn a_round_the_limit_cut_before_it_spoke_records_its_room_and_holds_no_backlog_moment() {
+  let spent = a_working_round().await;
+
+  cut_by_the_limit(&spent).await;
+
+  assert_eq!(spent.unanswered().await, [held(ADMINISTRATOR, AGENT)]);
+  assert_eq!(held_since(&spent.standing.receiver).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_round_the_limit_cut_after_it_spoke_records_no_room() {
+  let spent = a_working_round().await;
+
+  agent_says(&spent.standing.receiver, AGENT, ADMINISTRATOR, "road-a", "Here.").await;
+  cut_by_the_limit(&spent).await;
+
+  assert_eq!(spent.chat.sent().len(), 1, "the round answered in the room");
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
 }

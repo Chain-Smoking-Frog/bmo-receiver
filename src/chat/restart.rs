@@ -466,6 +466,7 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
       let conversations = runner.in_room(agent, chat_id).await;
 
       if conversations.silenced(chat_id).await {
+        rest::note_held(receiver, agent, chat_id, &words).await;
         resting.push(agent);
         continue;
       }

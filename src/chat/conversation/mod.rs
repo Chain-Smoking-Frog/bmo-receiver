@@ -250,16 +250,6 @@ impl Conv {
     self.in_flight || self.quiet.is_some()
   }
 
-  // When the earliest of the words it holds, those queued, was sent, in epoch milliseconds.
-  fn earliest_held(&self) -> Option<i64> {
-    self.buffer.iter().map(|message| message.sent_at).min()
-  }
-
-  // The numbers of the room's words it holds and no round has answered.
-  fn words_held(&self) -> Vec<i64> {
-    self.buffer.iter().map(|message| message.message_id).collect()
-  }
-
   // Words a push took that the round did not, back at the front of what waits, in the order they came.
   fn give_back(
     &mut self,

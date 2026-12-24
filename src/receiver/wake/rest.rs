@@ -12,14 +12,14 @@ use std::collections::BTreeMap;
 use futures_util::future::BoxFuture;
 use receiver_codes::FixedLine;
 use receiver_ports::agency::{Event, Rest, RestKind};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::accounts::{Concerned, concerned_rooms};
 use crate::chat::restart::notice_enabled;
 use crate::hearing::Hearer;
 use crate::listings::Asked;
 use crate::receiver::wake::agents;
-use crate::receiver::{NotReceived, NotSaid, Receiver, listening};
+use crate::receiver::{Inbound, NotReceived, NotSaid, Receiver, listening, rows};
 use crate::roads::{archived, providers};
 use crate::room_record::setting::{ROOM, RoomSetting};
 use crate::store::{Fault, settings};
@@ -46,9 +46,67 @@ crate::room_setting!(TOLD);
 /// The switch, read in each room a line is said in, that the rest's line and its lifting stand under.
 pub const NOTICE: &str = "rest";
 
-/// A word the rest held back, sent at `sent_at` in epoch milliseconds: the earliest such moment is kept, so the
-/// backlog that serves the held words as the rest lifts reaches back to it.
-pub async fn note_held(receiver: &Receiver, sent_at: i64) {
+/// What the store keeps of one agent the rest kept from answering a person in one room, under the room and the
+/// agent (docs/store.md, 「The settings」). A room's removal takes its records, by this declaration beside them.
+pub static HELD_ROOM: RoomSetting = RoomSetting {
+  prefix: "rest_room:",
+  parts: &[ROOM, "agent"],
+  why: "the agents the rest kept from answering a room",
+};
+
+crate::room_setting!(HELD_ROOM);
+
+/// How far the telling of one held room stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stage {
+  /// A person's words went unanswered there, and the room was told nothing yet.
+  Held,
+}
+
+/// The record `HELD_ROOM` keeps, as JSON.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldRoom {
+  pub stage: Stage,
+}
+
+/// Words of one room the rest held back from an agent: the earliest moment one was sent is kept, so the backlog
+/// that serves the held words as the rest lifts reaches back to it, and the room is recorded as `note_unanswered`
+/// records it.
+pub async fn note_held(receiver: &Receiver, agent: &str, chat_id: i64, messages: &[Inbound]) {
+  if let Some(earliest) = messages.iter().map(|message| message.sent_at).min() {
+    keep_held_since(receiver, earliest).await;
+  }
+
+  note_unanswered(receiver, agent, chat_id, messages).await;
+}
+
+/// A room recorded as one where the rest kept an agent from answering, where a person's words are among those it
+/// left unanswered; an agent's lines alone record nothing, and a record that stands is left as it is.
+pub async fn note_unanswered(receiver: &Receiver, agent: &str, chat_id: i64, messages: &[Inbound]) {
+  let db = receiver.db();
+  let agents = match rows::agent_message_ids(db, chat_id, messages).await {
+    Ok(agents) => agents,
+    Err(why) => {
+      eprintln!(
+        "chat {chat_id}: whose words the rest held from {agent} was not read, so none is noted: {why}"
+      );
+      return;
+    }
+  };
+
+  if messages.iter().all(|message| agents.contains(&message.message_id)) {
+    return;
+  }
+
+  let held = serde_json::json!(HeldRoom { stage: Stage::Held }).to_string();
+
+  if let Err(why) = settings::held_or_set(db, &HELD_ROOM.key(chat_id, &[agent]), &held).await {
+    eprintln!("chat {chat_id}: that the rest kept {agent} from answering was not kept: {why}");
+  }
+}
+
+async fn keep_held_since(receiver: &Receiver, sent_at: i64) {
   let db = receiver.db();
   let kept = settings::get(db, HELD_SINCE)
     .await

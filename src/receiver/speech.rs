@@ -17,6 +17,7 @@ use serde_json::{Map, Value, json};
 use super::default_answerer::DefaultAnswerer;
 use super::{Deployment, News, Units, resends};
 use crate::Fault;
+use crate::chat::reply::{Voiceless, voiceless};
 use crate::data_root::DataRoot;
 use crate::roads::providers::{self, Carried, Delivery, SaidBy};
 use crate::roads::{Road, added, record};
@@ -30,6 +31,12 @@ pub enum NotSaid {
   ReadOnly { chat_id: i64 },
   #[error("the room {chat_id} is archived and locked, so nothing was kept there")]
   Archived { chat_id: i64 },
+  #[error("{}", voiceless(.agent, *.chat_id, *.why))]
+  Voiceless {
+    agent: String,
+    chat_id: i64,
+    why: Voiceless,
+  },
   #[error("the {road} road is not among the configured chat services")]
   Unlisted { road: String },
   #[error("the {road} road did not carry the line: {why}")]
@@ -181,16 +188,18 @@ impl Speech {
       .map_err(NotSaid::from)
   }
 
-  // A fixed line's sentence in the rooms' language, and the line it was said from as the record keeps it.
-  async fn sentence(&self, line: &FixedLine) -> Option<(String, Value)> {
+  /// A fixed line's sentence in the rooms' language, and the line it was said from as the record keeps it; none
+  /// where no sentence can be made of it.
+  pub async fn sentence(&self, line: &FixedLine) -> Option<(String, Value)> {
     let (code, fields) = code_and_fields(line)?;
     let text = self.rendered_code(&code, fields.clone()).await?;
 
     Some((text, json!({ "code": code, "fields": fields })))
   }
 
-  // A line in a room as `say` says it, kept as the fixed line `line` names where it names one.
-  async fn said_as(&self, chat_id: i64, text: &str, line: Option<&Value>) -> Result<Option<i64>, NotSaid> {
+  /// The road a line nobody asked for goes on in a room, or why nothing is said there: a read-only room, an
+  /// archived one, or one no road holds.
+  pub async fn unasked_road(&self, chat_id: i64) -> Result<Road, NotSaid> {
     if providers::read_only(&self.db, &self.units.roads, chat_id).await? {
       return Err(NotSaid::ReadOnly { chat_id });
     }
@@ -199,8 +208,12 @@ impl Speech {
       return Err(NotSaid::ReadOnly { chat_id });
     }
 
-    let road = self.units.roads.unasked(chat_id).await?.ok_or(NotSaid::NoRoad { chat_id })?;
-    match road {
+    self.units.roads.unasked(chat_id).await?.ok_or(NotSaid::NoRoad { chat_id })
+  }
+
+  // A line in a room as `say` says it, kept as the fixed line `line` names where it names one.
+  async fn said_as(&self, chat_id: i64, text: &str, line: Option<&Value>) -> Result<Option<i64>, NotSaid> {
+    match self.unasked_road(chat_id).await? {
       Road::Record | Road::Federation => self.kept_as(chat_id, text, None, line).await.map(Some),
       Road::Service(key) => self.sent(&key, chat_id, text, line).await,
     }

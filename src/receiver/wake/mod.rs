@@ -556,7 +556,7 @@ pub async fn hand(
   if rest_gated
     && asked("whether the agent's road answers", road_answers(receiver, agent).await) != Some(true)
   {
-    rest::note_held(receiver, inbound.sent_at).await;
+    rest::note_held(receiver, agent, inbound.chat_id, std::slice::from_ref(inbound)).await;
 
     return Err("its road is closed by the rest");
   }
