@@ -22,12 +22,11 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::wake::rest::lifting_kind;
 use bmo_receiver::receiver::{Room, Runner as _, rows};
-use bmo_receiver::roads::brief;
 use bmo_receiver::roads::providers;
+use bmo_receiver::roads::{archived, brief, program_room};
 use receiver_codes::FixedLine;
 use receiver_policy::fixed_lines::FIXED_LINES;
-use receiver_ports::agency::Said;
-use receiver_ports::agency::Scope;
+use receiver_ports::agency::{Said, Scope};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{said_in, timings, until};
@@ -1152,6 +1151,49 @@ async fn a_talk_session_opened_anew_is_told_the_room_s_brief_again() {
   talk.rests().await;
 
   assert_eq!(talk.handed("keep the answers on the bench"), [LIVE]);
+}
+
+#[tokio::test]
+async fn a_talk_in_a_linked_room_names_the_room_whose_settings_it_reads() {
+  let talk = talking(answering(), apart(), HELD, HELD).await;
+  let db = talk.scratch.db();
+  let named = || {
+    let starts = talk.session.settings_rooms.lock().unwrap();
+
+    starts
+      .iter()
+      .rev()
+      .find(|(scope, _)| *scope == Scope::LiveTalk { room: ROOM })
+      .unwrap()
+      .1
+  };
+  let say = async |id, words: &str| {
+    talk.part(id, words).await;
+    talk.reaches(words).await;
+    talk.rests().await;
+  };
+
+  assert!(program_room::set(db, ROOM, WORK, None, 1).await.unwrap());
+  talk.open().await;
+  say(1, "while it is linked").await;
+  assert_eq!(named(), Some(WORK));
+
+  // The route that takes the link away has the talk's kept session started again.
+  let unlink = Request::delete(format!("/rooms/{ROOM}/program-room?programRoom={WORK}"))
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .body(Body::empty())
+    .unwrap();
+  let status = talk.front.routes.clone().oneshot(unlink).await.unwrap().status();
+
+  assert_eq!(status, StatusCode::OK);
+  say(2, "once it is unlinked").await;
+  assert_eq!(named(), None);
+
+  assert!(program_room::set(db, ROOM, WORK, None, 3).await.unwrap());
+  archived::set(db, WORK, "90", true, 4).await.unwrap();
+  talk.front.receiver().talk_lanes().forget_session(ROOM);
+  say(3, "while the other room is archived").await;
+  assert_eq!(named(), None);
 }
 
 #[tokio::test]

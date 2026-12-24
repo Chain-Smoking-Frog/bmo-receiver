@@ -522,7 +522,12 @@ impl Agency for StandInAgency {
     Box::pin(async move { Ok(Passed { kind }) })
   }
 
-  fn start<'a>(&'a self, agent: &'a str, scope: Scope) -> BoxFuture<'a, Answer<Session>> {
+  fn start<'a>(
+    &'a self,
+    agent: &'a str,
+    scope: Scope,
+    settings_room: Option<i64>,
+  ) -> BoxFuture<'a, Answer<Session>> {
     if *self.none_standing.lock().unwrap() {
       return Box::pin(async {
         Err(PortFailure::Answered {
@@ -536,6 +541,8 @@ impl Agency for StandInAgency {
     let Some(session) = self.standing_session() else {
       return not_asked_agency("a session");
     };
+
+    session.settings_rooms.lock().unwrap().push((scope, settings_room));
 
     Box::pin(async move { session.start(agent, scope).await })
   }

@@ -9,10 +9,10 @@ use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 use receiver_codes::draws::{DrawAsked, DrawLine, DrawResult};
 use receiver_codes::{
   AvatarRefusal, Code, FederationRefusal, FileFillRefusal, FileUnsent, FixedLine, HandoverCause,
-  HealthFact, MessageActRefusal, OwnerSendRefusal, Refused, RemovalLeft, RoomAccountRefusal,
-  RoomAdditionRefusal, RoomMembersRefusal, RoomReadRefusal, RoomRemovalRefusal, RoomRemovalWarning,
-  RoundOpening, RunTitle, SendRefusal, SessionReason, SettingFact, SkipReason, SupervisorFact,
-  SupervisorRefusal, TalkRefusal, VoiceFact, VoiceRefusal,
+  HealthFact, MessageActRefusal, OwnerSendRefusal, ProgramRoomRefusal, Refused, RemovalLeft,
+  RoomAccountRefusal, RoomAdditionRefusal, RoomMembersRefusal, RoomReadRefusal, RoomRemovalRefusal,
+  RoomRemovalWarning, RoundOpening, RunTitle, SendRefusal, SessionReason, SettingFact, SkipReason,
+  SupervisorFact, SupervisorRefusal, TalkRefusal, VoiceFact, VoiceRefusal,
 };
 use serde_json::json;
 use strum::VariantNames;
@@ -40,6 +40,7 @@ fn enums() -> Vec<(&'static str, Names, &'static [&'static str])> {
     ("RoomRemovalRefusal", Codes, RoomRemovalRefusal::VARIANTS),
     ("SendRefusal", Codes, SendRefusal::VARIANTS),
     ("RoomAccountRefusal", Codes, RoomAccountRefusal::VARIANTS),
+    ("ProgramRoomRefusal", Codes, ProgramRoomRefusal::VARIANTS),
     ("RoomAdditionRefusal", Codes, RoomAdditionRefusal::VARIANTS),
     ("RoomMembersRefusal", Codes, RoomMembersRefusal::VARIANTS),
     ("RoomReadRefusal", Codes, RoomReadRefusal::VARIANTS),

@@ -8,8 +8,9 @@ use bmo_receiver::store::migration::{
   INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED, LISTINGS, LIVE_PARTS,
   MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE, MESSAGE_READER, Migrator, NO_ROOM_TONES,
   PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE, RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS,
-  ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED,
-  SUPERVISOR_PROGRAMS, UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES, UNLISTED_ROOMS, VOICE_LINKS, migrate,
+  ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAM_LINKS, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF,
+  SESSION_NOTES_DROPPED, SUPERVISOR_PROGRAMS, UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES, UNLISTED_ROOMS,
+  VOICE_LINKS, migrate,
 };
 use bmo_receiver::store::{all, one, pool, settings};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
@@ -28,7 +29,7 @@ const INDEXES: &str = "SELECT indexname::text FROM pg_indexes
   ORDER BY indexname";
 
 // Every table of the schema, the migrator's own record among them.
-const MADE: [&str; 73] = [
+const MADE: [&str; 74] = [
   "account_keeping",
   "added_rooms",
   "agent_avatar_sets",
@@ -89,6 +90,7 @@ const MADE: [&str; 73] = [
   "room_move_rows",
   "room_moves",
   "room_own_programs",
+  "room_program_links",
   "room_providers",
   "room_situations",
   "room_supervisor_programs",
@@ -352,7 +354,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 41] = [
+const VERSIONS: [&str; 42] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -394,6 +396,7 @@ const VERSIONS: [&str; 41] = [
   SUPERVISOR_PROGRAMS,
   BRIEFED_ONCE,
   BRAIN_SIGNALS,
+  ROOM_PROGRAM_LINKS,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -442,7 +445,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 40);
+  assert_eq!(migrate(db).await.unwrap(), 41);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -505,6 +508,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/instruction_lane.sql"),
     include_str!("../../src/store/migration/supervisor_programs.sql"),
     include_str!("../../src/store/migration/brain_signals.sql"),
+    include_str!("../../src/store/migration/room_program_links.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }
@@ -540,6 +544,7 @@ async fn the_tables_carry_their_indexes_and_an_instruction_names_its_agent() {
       "room_deliveries_message",
       "room_grants_account",
       "room_move_rows_by_room",
+      "room_program_links_home",
       "run_records_run",
       "say_relays_asker",
       "say_relays_chat",

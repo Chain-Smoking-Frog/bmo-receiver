@@ -92,10 +92,14 @@ impl Lane {
   }
 
   /// The lane a supervisor's rounds in a room go on, as it stands: the room's own where the supervisor keeps a
-  /// program of its own there, the main lane otherwise.
+  /// program of its own there, the main lane otherwise. A room with a link in effect has its home's lane, and no
+  /// link of the home's is followed.
   pub async fn of_room<C: ConnectionTrait>(db: &C, agent: &str, chat_id: i64) -> Result<Self, Fault> {
-    Ok(match crate::roads::own_program::supervisor_own_program(db, agent, chat_id).await? {
-      true => Lane::own(agent, chat_id),
+    let link = crate::roads::program_room::in_effect(db, agent, chat_id).await?;
+    let room = link.map_or(chat_id, |link| link.home);
+
+    Ok(match crate::roads::own_program::supervisor_own_program(db, agent, room).await? {
+      true => Lane::own(agent, room),
       false => Lane::main(agent),
     })
   }
@@ -133,6 +137,12 @@ impl Lane {
   /// The one room the lane's rounds answer, none for the main lane.
   pub fn room(&self) -> Option<i64> {
     self.own_room().or(self.live_room())
+  }
+
+  /// The room a mark of the lane's session is kept under where the supervisor keeps a session by room: the lane's
+  /// one room, whichever room the round is in, else that room.
+  pub fn kept_room(&self, chat_id: i64) -> i64 {
+    self.room().unwrap_or(chat_id)
   }
 
   /// The scope the lane's session is started at: an own room's or a live talk's for their lanes, whatever the

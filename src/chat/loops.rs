@@ -19,6 +19,7 @@ use crate::kept::Kept;
 use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::{News, Receiver, reads, wake};
+use crate::roads::program_room;
 
 /// What a room may hear of a lane at work: the room it works in and what it does there, or only that it is busy.
 pub enum Seen {
@@ -319,7 +320,7 @@ pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Loo
     tokio::spawn(judge(receiver.clone(), lane.clone(), began, vec![chat_id]));
   }
 
-  if fresh && lane.room().is_none() {
+  if fresh && lane.live_room().is_none() {
     tokio::spawn(tell_answered(receiver.clone(), lane.clone(), send));
   }
 
@@ -430,8 +431,8 @@ impl Withdrawn {
   }
 }
 
-// The rooms the main lane's supervisor answers, but for those where it keeps a program of its own, kept for a span
-// where every one of them could be judged.
+// The rooms whose rounds go on the lane and that its supervisor answers, kept for a span where every one of them
+// could be judged. An own lane has other rooms than its own only where rooms are linked to it.
 async fn answered_rooms(receiver: &Receiver, lane: &Lane) -> Vec<i64> {
   let key = lane.key();
 
@@ -439,7 +440,17 @@ async fn answered_rooms(receiver: &Receiver, lane: &Lane) -> Vec<i64> {
     return rooms;
   }
 
-  let all = match reads::rooms(receiver.db()).await {
+  let all = match lane.own_room() {
+    Some(home) => program_room::linked_to(receiver.db(), home).await.map(|mut rooms| {
+      if !rooms.is_empty() {
+        rooms.push(home);
+      }
+
+      rooms
+    }),
+    None => reads::rooms(receiver.db()).await,
+  };
+  let all = match all {
     Ok(all) => all,
     Err(why) => {
       eprintln!("{key}: the rooms to tell of its loop were not read: {}", why.detail);
@@ -451,14 +462,13 @@ async fn answered_rooms(receiver: &Receiver, lane: &Lane) -> Vec<i64> {
   let mut whole = true;
 
   for room in all {
-    let answered =
-      match crate::roads::own_program::supervisor_own_program(receiver.db(), lane.agent(), room).await {
-        Ok(true) => continue,
-        Ok(false) => wake::agents::answers(receiver, lane.agent(), room, Asked::By("a running loop"))
-          .await
-          .map_err(|why| why.to_string()),
-        Err(why) => Err(why.detail),
-      };
+    let answered = match Lane::of_room(receiver.db(), lane.agent(), room).await {
+      Ok(on) if on != *lane => continue,
+      Ok(_) => wake::agents::takes(receiver, lane.agent(), room, Asked::By("a running loop"))
+        .await
+        .map_err(|why| why.to_string()),
+      Err(why) => Err(why.detail),
+    };
 
     match answered {
       Ok(true) => rooms.push(room),

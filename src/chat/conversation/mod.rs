@@ -1072,6 +1072,14 @@ impl Conversations {
     }
   }
 
+  /// The round carried now where it answers in `room`, with the people's messages it holds, read at one moment.
+  pub fn carried_in(&self, room: i64) -> Option<(Answering, Vec<HeardMessage>)> {
+    let state = self.state();
+    let answering = state.answering.as_ref().filter(|answering| answering.room == room)?;
+
+    Some((answering.clone(), state.heard.clone()))
+  }
+
   /// The round the agent carries now, where one stands: whose words it answers, and in which room.
   pub fn answering(&self) -> Option<Answering> {
     self.state().answering.clone()

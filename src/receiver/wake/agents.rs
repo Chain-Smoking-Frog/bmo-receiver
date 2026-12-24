@@ -1118,6 +1118,29 @@ pub async fn answers(
   Ok(named.iter().any(|one| one.name == agent))
 }
 
+/// Whether the agent takes what is queued for a room: it answers the room, or it is the default answerer of a room
+/// that names nobody and is linked to a program it serves.
+pub async fn takes(
+  receiver: &Receiver,
+  agent: &str,
+  chat_id: i64,
+  asked: Asked,
+) -> Result<bool, NotReceived> {
+  if answers(receiver, agent, chat_id, asked).await? {
+    return Ok(true);
+  }
+
+  let link = crate::roads::program_room::in_effect(receiver.db(), agent, chat_id)
+    .await
+    .map_err(NotReceived::Store)?;
+
+  if link.is_none() || !named_designated(receiver, chat_id, asked).await?.is_empty() {
+    return Ok(false);
+  }
+
+  Ok(default_designated(receiver).await?.name == agent)
+}
+
 // Whether a room naming nobody is a chat service's group room, which nobody answers then.
 async fn unanswered_group(receiver: &Receiver, chat_id: i64) -> Result<bool, NotReceived> {
   let room = receiver.roads().room_facts(chat_id).await?;

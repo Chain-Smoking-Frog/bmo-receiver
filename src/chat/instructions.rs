@@ -800,7 +800,7 @@ async fn deliverable(receiver: &Receiver, row: &Row, now_ms: i64) -> Result<bool
       None => return Ok(false),
     }
   } else {
-    wake::agents::answers(receiver, &row.agent, row.chat_id, crate::listings::Asked::Instruction)
+    wake::agents::takes(receiver, &row.agent, row.chat_id, crate::listings::Asked::Instruction)
       .await
       .unwrap_or(false)
   };

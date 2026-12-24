@@ -101,9 +101,10 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
   assert_eq!(agency.repositories().await.unwrap()[0].name, "repo-a");
   assert!(agency.road_answers("agent-a").await.unwrap());
 
-  let started = agency.start("agent-a", Scope::Room { room: -7 }).await.unwrap();
+  let started = agency.start("agent-a", Scope::Room { room: -7 }, None).await.unwrap();
 
   assert_eq!(started.scope, Scope::Room { room: -7 });
+  agency.start("agent-a", Scope::LiveTalk { room: -7 }, Some(-8)).await.unwrap();
 
   let send = SendAsk {
     session: started.id.clone(),
@@ -171,6 +172,11 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
         "POST /sessions",
         "",
         Some(json!({ "agentName": "agent-a", "scope": "room", "roomId": -7 }))
+      ),
+      call(
+        "POST /sessions",
+        "",
+        Some(json!({ "agentName": "agent-a", "scope": "live-talk", "roomId": -7, "settingsRoomId": -8 }))
       ),
       call(
         "POST /sessions/agent-a@-7/messages",

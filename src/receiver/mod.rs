@@ -418,6 +418,16 @@ pub trait Runner: Send + Sync {
     Vec::new()
   }
 
+  /// Each round being carried in `room`, of the named agent's or of every agent's where none is named: whose words
+  /// it answers and the people's messages it holds.
+  fn carried_in(
+    &self,
+    _agent: Option<&str>,
+    _room: i64,
+  ) -> Vec<(crate::chat::conversation::Answering, Vec<crate::chat::conversation::HeardMessage>)> {
+    Vec::new()
+  }
+
   /// Whether a lane of a room's own program carries a round of the agent now: a program apart from the one in its
   /// head pane, which a tool may be called from at the same time.
   fn room_lane_answering(&self, _agent: &str) -> bool {

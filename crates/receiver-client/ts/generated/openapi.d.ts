@@ -689,6 +689,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/program-rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rooms an account may link to a program. */
+        get: operations["linkableProgramRooms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/promise-readings": {
         parameters: {
             query?: never;
@@ -1881,6 +1898,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/program-room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The room a room is linked to, and whether its program serves several rooms. */
+        get: operations["programRoom"];
+        /** Links a room to another room's program for an account that governs it, under the key of a unit that holds the relation on links. */
+        put: operations["linkProgramRoom"];
+        post?: never;
+        /** Takes a room's link away, as an account that governs the room, or naming the room it is linked to. */
+        delete: operations["unlinkProgramRoom"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rooms/{roomId}/program-rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rooms linked to a room's program. */
+        get: operations["linkedProgramRooms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/providers": {
         parameters: {
             query?: never;
@@ -1978,6 +2031,23 @@ export interface paths {
         };
         /** A room's situation note as it stands, with when it last changed. */
         get: operations["situation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rooms/{roomId}/speaking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whose words the rounds carried in a room hold, or who said one message of them. */
+        get: operations["roomSpeaking"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3287,6 +3357,18 @@ export interface components {
             briefingId: number | null;
             state: string;
         };
+        /** @description A room an account may link to a program. */
+        LinkableProgramRoom: {
+            /** Format: int64 */
+            id: number;
+            title: string | null;
+        };
+        /** @description A room linked to a room's program. */
+        LinkedProgramRoom: {
+            /** Format: int64 */
+            id: number;
+            title: string | null;
+        };
         /** @description Whether a room stands on the console's room list. */
         Listed: {
             listed: boolean;
@@ -3670,6 +3752,16 @@ export interface components {
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
+        Page14: {
+            items: components["schemas"]["LinkedProgramRoom"][];
+            more: boolean;
+        };
+        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
+        Page15: {
+            items: components["schemas"]["LinkableProgramRoom"][];
+            more: boolean;
+        };
+        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page2: {
             items: components["schemas"]["RoomAnswerers"][];
             more: boolean;
@@ -3804,6 +3896,25 @@ export interface components {
             account: number | null;
             /** Format: int64 */
             room: number;
+        };
+        /** @description A room's link to another room's program. */
+        ProgramRoom: {
+            /**
+             * Format: int64
+             * @description The room it is linked to, null where it is linked to none.
+             */
+            programRoom: number | null;
+            /** @description Whether its program serves several rooms: it is linked, or rooms are linked to it. */
+            shared: boolean;
+        };
+        /** @description A link to make: the room to link to, the brief the linked room's rounds carry, and the account that links. */
+        ProgramRoomLink: {
+            /** @default null */
+            brief: string | null;
+            /** Format: int64 */
+            by: number;
+            /** Format: int64 */
+            programRoom: number;
         };
         /** @description The body `POST /promise-readings` takes. */
         PromiseAsk: {
@@ -4035,6 +4146,12 @@ export interface components {
              *     every other room, a group room every other member has left among them.
              */
             privateOf: number | null;
+            /**
+             * Format: int64
+             * @description The room whose program the room is linked to; null where it is linked to none.
+             * @default null
+             */
+            programRoom: number | null;
             registered: boolean;
             /** @description Whether the room is a private room whose account is not known yet, so no account writes in it. */
             sealed: boolean;
@@ -4274,6 +4391,15 @@ export interface components {
             text: string | null;
             /** Format: int64 */
             updatedAt: number | null;
+        };
+        /** @description Whose words the rounds carried in a room hold. */
+        RoomSpeaking: {
+            /** @description The accounts of the people who spoke. */
+            accounts: number[];
+            /** @description Whether any round is carried in the room. */
+            carried: boolean;
+            /** @description Whether some word is of a speaker no account is known for. */
+            unknown: boolean;
         };
         /** @description One supervisor a room is to name, beside those it names already. */
         RoomSupervisor: {
@@ -5966,6 +6092,37 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    linkableProgramRooms: {
+        parameters: {
+            query: {
+                by: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page15"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -8984,6 +9141,137 @@ export interface operations {
             };
         };
     };
+    programRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRoom"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    linkProgramRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgramRoomLink"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRoom"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, private-room, not-found, not-room-leader, same-room, room-held, linked-room-archived, room-linked, program-room-linked, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    unlinkProgramRoom: {
+        parameters: {
+            query?: {
+                by?: number;
+                programRoom?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRoom"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, private-room, not-found, not-room-leader, program-room-differs, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    linkedProgramRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page14"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
     roomProviders: {
         parameters: {
             query?: never;
@@ -9272,6 +9560,40 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    roomSpeaking: {
+        parameters: {
+            query?: {
+                supervisor?: string;
+                message?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomSpeaking"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
