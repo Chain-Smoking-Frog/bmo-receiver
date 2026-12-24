@@ -107,6 +107,8 @@ pub struct Line {
   pub utc_offset_minutes: i64,
   /// How the time is written, as a chrono format string, and the bracketed field it stands in, `{at}` the time.
   pub time_format: String,
+  /// How the end a sentence names is written where it falls in another year than the one it is said in.
+  pub dated_time_format: String,
   pub time: String,
   /// How the time of a part said in a live talk is written.
   pub live_time_format: String,

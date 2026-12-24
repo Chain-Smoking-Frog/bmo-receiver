@@ -49,6 +49,8 @@ span = "#{first}–#{last}"
 [line]
 utc_offset_minutes = 540
 time_format = "%m-%d %H:%M"
+# The time a sentence names where it falls in another year than the one it is said in.
+dated_time_format = "%Y-%m-%d %H:%M"
 time = "[time:{at}]"
 # The time of a part said in a live talk, to the second.
 live_time_format = "%m-%d %H:%M:%S"

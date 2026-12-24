@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use crate::js;
-use chrono::DateTime;
+use chrono::{DateTime, Datelike, Utc};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_policy::roads::ROADS;
@@ -19,11 +19,16 @@ use crate::receiver::{Inbound, Receiver, files, rows};
 use crate::store::settings::get;
 use crate::{all, one};
 
+// An instant at the policy's fixed offset from UTC; none for one no calendar holds.
+fn shifted(milliseconds: i64) -> Option<DateTime<Utc>> {
+  DateTime::from_timestamp_millis(
+    milliseconds.saturating_add(CHAT_ROUND.line.utc_offset_minutes.saturating_mul(60_000)),
+  )
+}
+
 // An instant in `format`, at the policy's fixed offset from UTC.
 fn written_at(milliseconds: i64, format: &str) -> String {
-  let shifted = milliseconds.saturating_add(CHAT_ROUND.line.utc_offset_minutes.saturating_mul(60_000));
-
-  DateTime::from_timestamp_millis(shifted).unwrap_or_default().format(format).to_string()
+  shifted(milliseconds).unwrap_or_default().format(format).to_string()
 }
 
 /// An instant as a line writes one: the month and day, the hour and minute, at the policy's fixed offset from UTC.
@@ -31,12 +36,19 @@ pub fn clock(milliseconds: i64) -> String {
   written_at(milliseconds, &CHAT_ROUND.line.time_format)
 }
 
-/// The same instant with the time zone it is written in, for a reader who may live in another.
-pub fn zoned_clock(milliseconds: i64) -> String {
+/// An instant with the time zone it is written in, for a reader who may live in another, and with its year where that
+/// is not the year `now` falls in there; none for an instant no calendar holds.
+pub fn zoned_clock(milliseconds: i64, now: i64) -> Option<String> {
+  let at = shifted(milliseconds)?;
+  let format = if shifted(now).is_some_and(|now| now.year() == at.year()) {
+    &CHAT_ROUND.line.time_format
+  } else {
+    &CHAT_ROUND.line.dated_time_format
+  };
   let minutes = CHAT_ROUND.line.utc_offset_minutes;
   let (sign, minutes) = (if minutes < 0 { '-' } else { '+' }, minutes.abs());
 
-  format!("{} (UTC{sign}{:02}:{:02})", clock(milliseconds), minutes / 60, minutes % 60)
+  Some(format!("{} (UTC{sign}{:02}:{:02})", at.format(format), minutes / 60, minutes % 60))
 }
 
 /// The time field a line carries at the end of its head.

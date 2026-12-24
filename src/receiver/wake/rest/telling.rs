@@ -14,7 +14,7 @@ use receiver_policy::chat_health::CHAT_HEALTH;
 use receiver_policy::rest::REST;
 use receiver_ports::agency::RestKind;
 
-use super::{HELD_ROOM, HeldRoom, LIMIT, Limit, NOTICE, Stage, rest, road_answers};
+use super::{HELD_ROOM, HeldRoom, LIMIT, Limit, NOTICE, Stage, ahead, rest, road_answers};
 use crate::chat::notices::{Voiced, queue_notice_as};
 use crate::chat::reply::say_line_as;
 use crate::chat::restart::{kick, notice_enabled};
@@ -67,7 +67,7 @@ pub async fn pass(receiver: &Receiver, now: i64) -> Result<(), NotReceived> {
   match published {
     Some(limit) if standing.kind == Some(RestKind::Limit) => {
       // The published end is that of the last login that closed, the agency's answer the earliest reopening.
-      let until = standing.until.filter(|until| until * 1_000 > now).or(limit.until);
+      let until = standing.until.filter(|until| ahead(*until, now)).or(limit.until);
 
       begun(receiver, now, &FixedLine::RestBegins { until }, records).await
     }

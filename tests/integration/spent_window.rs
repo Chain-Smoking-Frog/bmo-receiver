@@ -621,6 +621,44 @@ async fn the_limits_line_names_the_end_the_agency_answers() {
   }
 }
 
+// The limit told with the end the event carries and the one the agency answers: the end the line names, and its words.
+async fn told_with_ends(published: i64, answered: i64) -> Vec<String> {
+  let spent = Spent::new().await;
+
+  spent.rests();
+  spent.hears_of("limit", published).await;
+  spent.standing.agency.at_rest(Rest {
+    resting: true,
+    until: Some(answered),
+    kind: Some(RestKind::Limit),
+  });
+  spent.pass(NOW).await;
+  spent.pass(NOW + MINUTE).await;
+  assert_eq!(spent.sends_offered(), 1);
+
+  spent
+    .scratch
+    .texts(
+      r#"SELECT ("line"::json->'fields'->>'until') || '|' || "text" FROM "messages" WHERE "kind" = 'fixed-line'"#,
+    )
+    .await
+}
+
+// An end no calendar holds stops nothing: the limit is told once, with no moment named where that end is the line's.
+#[tokio::test]
+async fn an_end_past_every_calendar_in_the_event_is_told_once() {
+  let told = told_with_ends(i64::MAX, 1).await;
+
+  assert_eq!(told, [format!("{}|{}", i64::MAX, FIXED_LINES.sentence("en", "rest-begins").unwrap())]);
+}
+
+#[tokio::test]
+async fn an_end_past_every_calendar_in_the_agencys_answer_is_told_once() {
+  let told = told_with_ends(UNTIL, i64::MAX).await;
+
+  assert_eq!(told, [format!("{}|{}", i64::MAX, FIXED_LINES.sentence("en", "rest-begins").unwrap())]);
+}
+
 // The agency answers `limit` for a refused login too and publishes only a limit: with none published, or only one
 // that ended, nobody is told of one.
 #[tokio::test]

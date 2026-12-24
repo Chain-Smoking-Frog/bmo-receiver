@@ -46,8 +46,13 @@ impl Limit {
 
   // Whether it has not ended at `now`, in epoch milliseconds.
   fn stands(&self, now: i64) -> bool {
-    self.until.is_none_or(|until| until * 1_000 > now)
+    self.until.is_none_or(|until| ahead(until, now))
   }
+}
+
+// Whether `until`, in epoch seconds, is still to come at `now`, in epoch milliseconds, however large the end is.
+fn ahead(until: i64, now: i64) -> bool {
+  until.saturating_mul(1_000) > now
 }
 
 /// The switch, read in each room a line is said in, that the rest's line and its lifting stand under.

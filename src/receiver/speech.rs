@@ -262,7 +262,7 @@ impl Speech {
   /// A line's words where its code and fields are the caller's, as `rendered` words them.
   pub async fn rendered_code(&self, code: &str, mut fields: Map<String, Value>) -> Option<String> {
     if FIXED_LINES.is_own(code) {
-      if let Some(said) = own(&self.deployment.language, code, &fields) {
+      if let Some(said) = own(&self.deployment.language, code, &fields, crate::now_ms()) {
         return Some(said);
       }
 
@@ -643,19 +643,21 @@ fn code_and_fields(line: &FixedLine) -> Option<(String, Map<String, Value>)> {
   Some((code, fields))
 }
 
-/// The receiver's own sentence for a code it says itself, the moment its `until` names written with its time zone;
-/// none for any other code, and in a language the policy holds no sentence for.
-pub fn own(language: &str, code: &str, fields: &Map<String, Value>) -> Option<String> {
+/// The receiver's own sentence for a code it says itself, the moment its `until` names written with its time zone,
+/// and its year where `now`, in epoch milliseconds, falls in another; an `until` no calendar holds is left unnamed.
+/// None for any other code, and in a language the policy holds no sentence for.
+pub fn own(language: &str, code: &str, fields: &Map<String, Value>, now: i64) -> Option<String> {
   if !FIXED_LINES.is_own(code) {
     return None;
   }
 
-  let until = fields.get("until").and_then(Value::as_i64);
+  let until = fields
+    .get("until")
+    .and_then(Value::as_i64)
+    .and_then(|until| zoned_clock(until.saturating_mul(1_000), now));
 
   match until.zip(FIXED_LINES.timed(language, code)) {
-    Some((until, sentence)) => {
-      Some(fill_marks(sentence, &[("until", &zoned_clock(until.saturating_mul(1_000)))]))
-    }
+    Some((until, sentence)) => Some(fill_marks(sentence, &[("until", &until)])),
     None => FIXED_LINES.sentence(language, code).map(str::to_owned),
   }
 }
