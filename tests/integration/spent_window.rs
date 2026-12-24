@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use bmo_chat_client::{ChatModeStanding, ChatVoice};
+use bmo_chat_client::{ChatModeStanding, ChatVoice, ErrorCode};
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::reply::{Voiceless, say_line_as};
 use bmo_receiver::chat::restart::{lift_rest_if_due, resume_backlog_since};
@@ -73,6 +73,10 @@ const UNTIL: i64 = 4_102_444_800;
 /// The moment the first pass of a test runs at, in epoch milliseconds, and a minute of its clock.
 const NOW: i64 = 1_800_000_000_000;
 const MINUTE: i64 = 60_000;
+
+/// The answers that leave unknown whether a send went.
+const UNKNOWN: [(u16, Option<ErrorCode>); 3] =
+  [(500, Some(ErrorCode::Failed)), (502, Some(ErrorCode::UpstreamFailed)), (502, None)];
 
 /// Longer than anything that waits for no send takes; only a test that fails waits it out.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -526,7 +530,12 @@ async fn an_agent_bound_to_another_room_after_it_was_called_says_nothing_there()
       ..said(GROUP, 1, "agent-b, are you there")
     })
     .await;
-  assert_eq!(spent.unanswered().await.len(), 1, "the call was recorded: {:?}", spent.unanswered().await);
+  assert_eq!(
+    spent.unanswered().await.len(),
+    1,
+    "the call was recorded: {:?}",
+    spent.unanswered().await
+  );
 
   let mut bound = owned_by(other(), OTHERS_ACCOUNT);
 
@@ -632,6 +641,77 @@ async fn a_line_that_did_not_arrive_is_said_again_after_a_wait_that_doubles() {
     spent.pass(NOW + at).await;
     assert_eq!(spent.sends_offered(), offered, "after {at} ms");
   }
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+}
+
+// The limit told in the group and to the administrator while every send is answered with the refusal given, for half
+// an hour; then sends taken again and the limit lifted. What the two records held before it lifted.
+async fn told_while_refused(status: u16, code: Option<ErrorCode>) -> (Spent, Vec<String>) {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.chat.refusing_sends(status, code);
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+
+  for minutes in 0..30 {
+    spent.pass(NOW + minutes * MINUTE).await;
+  }
+
+  assert_eq!(spent.sends_offered(), 2, "one send a room, answered {status} {code:?}");
+
+  let records = spent.unanswered().await;
+
+  spent.chat.taking_sends_again();
+  spent.opens();
+  spent.pass(NOW + 30 * MINUTE).await;
+  spent.pass(NOW + 40 * MINUTE).await;
+
+  (spent, records)
+}
+
+// A send the service answered without saying whether it went counts as told: it is not made again, and the lifting is
+// told.
+#[tokio::test]
+async fn a_line_answered_with_an_unknown_result_is_said_once_and_its_lifting_told() {
+  for (status, code) in UNKNOWN {
+    let (spent, records) = told_while_refused(status, code).await;
+
+    assert_eq!(records.len(), 2);
+    assert!(records.iter().all(|record| record.contains(r#""stage":"begun""#)), "{records:?}");
+    assert_eq!(spent.lines().await, [in_group(OTHER, "rest-ends")]);
+    assert_eq!(spent.notices().await, [format!("{ADMINISTRATOR}|{AGENT}|rest-lifted:{AGENT}")]);
+  }
+}
+
+// A refused line is not said again under the limit, and the room that heard of none hears of no lifting.
+#[tokio::test]
+async fn a_refused_line_is_not_said_again_and_its_room_hears_no_lifting() {
+  let (spent, records) = told_while_refused(422, Some(ErrorCode::AccountUnavailable)).await;
+
+  assert_eq!(records.len(), 2);
+  assert!(records.iter().all(|record| record.contains(r#""stage":"held""#)), "{records:?}");
+  assert_eq!(spent.lines().await, Vec::<String>::new());
+  assert_eq!(spent.notices().await, Vec::<String>::new());
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
+// A service not ready yet took nothing, so the line is said again after the wait.
+#[tokio::test]
+async fn a_line_a_service_was_not_ready_for_is_said_again_after_a_wait() {
+  let spent = Spent::new().await;
+
+  spent.chat.refusing_sends(503, Some(ErrorCode::NotReady));
+  spent.spends().await;
+
+  for (at, offered) in [(0, 1), (MINUTE - 1, 1), (MINUTE, 2)] {
+    spent.pass(NOW + at).await;
+    assert_eq!(spent.sends_offered(), offered, "after {at} ms");
+  }
+
+  spent.chat.taking_sends_again();
+  spent.pass(NOW + 3 * MINUTE).await;
 
   assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
 }
@@ -876,6 +956,41 @@ async fn a_lifting_that_may_have_arrived_is_said_once() {
   spent.pass(lifted + 60 * MINUTE).await;
 
   assert_eq!(spent.sends_offered() - begun, 1);
+}
+
+// A lifting the service refused, or answered without saying whether it went, is not said again.
+#[tokio::test]
+async fn a_lifting_refused_or_of_unknown_result_is_said_once() {
+  for (status, code) in UNKNOWN.into_iter().chain([(422, Some(ErrorCode::AccountUnavailable))]) {
+    let (spent, lifted) = lifting_in_the_group().await;
+    let begun = spent.sends_offered();
+
+    spent.chat.refusing_sends(status, code);
+    spent.pass(lifted).await;
+    spent.pass(lifted + 60 * MINUTE).await;
+
+    assert_eq!(spent.sends_offered() - begun, 1, "answered {status} {code:?}");
+    assert_eq!(spent.unanswered().await, Vec::<String>::new());
+  }
+}
+
+// A lifting the service was not ready for is said again after the wait.
+#[tokio::test]
+async fn a_lifting_a_service_was_not_ready_for_is_said_again_after_a_wait() {
+  let (spent, lifted) = lifting_in_the_group().await;
+  let begun = spent.sends_offered();
+
+  spent.chat.refusing_sends(503, Some(ErrorCode::NotReady));
+
+  for (at, offered) in [(0, 1), (MINUTE - 1, 1), (MINUTE, 2)] {
+    spent.pass(lifted + at).await;
+    assert_eq!(spent.sends_offered() - begun, offered, "after {at} ms");
+  }
+
+  spent.chat.taking_sends_again();
+  spent.pass(lifted + 3 * MINUTE).await;
+
+  assert!(spent.lines().await.contains(&in_group(OTHER, "rest-ends")));
 }
 
 // The limit falling again before the lifting arrived leaves the room as it was told, so nothing is said of either

@@ -20,7 +20,7 @@ use crate::Fault;
 use crate::chat::reply::{Voiceless, voiceless};
 use crate::chat::shape::zoned_clock;
 use crate::data_root::DataRoot;
-use crate::roads::providers::{self, Carried, Delivery, SaidBy};
+use crate::roads::providers::{self, Carried, Delivery, Outcome, SaidBy};
 use crate::roads::{Road, added, record};
 
 /// Why a line was not said.
@@ -69,6 +69,20 @@ impl NotSaid {
         ..
       }
     )
+  }
+
+  /// What the line came to, as saying it again reads it (docs/receiver.md, 「Sending again」).
+  pub fn outcome(&self) -> Outcome {
+    match self {
+      Self::Chat { why, .. } => Outcome::of(why),
+      Self::Refused { code, .. } => Outcome::of_code(*code),
+      Self::Store(_) => Outcome::Again,
+      Self::NoRoad { .. }
+      | Self::ReadOnly { .. }
+      | Self::Archived { .. }
+      | Self::Voiceless { .. }
+      | Self::Unlisted { .. } => Outcome::Refused,
+    }
   }
 }
 

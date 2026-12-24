@@ -245,8 +245,10 @@ flowchart TD
 
 ## Sending again
 
-A console account's message said on this side is sent again where a chat service does not take it. Nothing else
-is: not an agent's words, a federated room's copy or a message a chat service handed over.
+A console account's message said on this side is sent again where a chat service does not take it. No other
+message is: not an agent's words, a federated room's copy or a message a chat service handed over. The two lines of
+a usage limit are sent again by a clock of their own (`docs/voiced-notices.md`, 「Rest and a run's fall」), on the
+same judgement of what a try came to.
 
 - **Kept before it goes.** Before the first try each chat service of the room has a row on the message
   (`message_undelivered`) holding what is to go, its files linked or copied under `resends/`, since a form's files

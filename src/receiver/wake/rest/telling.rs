@@ -19,10 +19,10 @@ use crate::chat::notices::{Voiced, queue_notice_as};
 use crate::chat::reply::say_line_as;
 use crate::chat::restart::{kick, notice_enabled};
 use crate::listings::Asked;
-use crate::receiver::speech::NotSaid;
 use crate::receiver::wake::{agents, wakes_nobody};
 use crate::receiver::{NotReceived, Receiver};
-use crate::roads::{archived, providers};
+use crate::roads::archived;
+use crate::roads::providers::{self, Outcome};
 use crate::store::{Fault, settings};
 
 // The setting the moment the deployment was first read answering again stands under, in epoch milliseconds, while a
@@ -125,7 +125,7 @@ impl Told {
     Ok(stands && agents::account_stands(receiver, &self.agent).await)
   }
 
-  // The record after a send that surely did not arrive: tried once more after a wait that doubles each time.
+  // The record after a send that certainly did not go: tried once more after a wait that doubles each time.
   fn failed(&self, stage: Stage, now: i64) -> HeldRoom {
     HeldRoom {
       stage,
@@ -263,14 +263,14 @@ async fn tell_begun(
   told.keep(receiver, &begun).await?;
 
   if let Err(why) = say_line_as(receiver, &told.agent, told.chat_id, line).await {
-    let owed = match &why {
-      why if why.may_have_reached() => None,
-      // An agent with no voice in the room has none at the next try either.
-      NotSaid::Voiceless { .. } => Some(HeldRoom {
+    let owed = match why.outcome() {
+      Outcome::Taken | Outcome::Unsure => None,
+      // A refused line is not tried again under this limit.
+      Outcome::Refused => Some(HeldRoom {
         tries: REST.say_tries,
         ..told.record.clone()
       }),
-      _ => Some(told.failed(Stage::Held, now)),
+      Outcome::Again => Some(told.failed(Stage::Held, now)),
     };
 
     told.unsaid("the limit's line", why);
@@ -350,8 +350,7 @@ async fn tell_lifted(receiver: &Receiver, now: i64, told: &Told) -> Result<(), N
 
   if let Err(why) = say_line_as(receiver, &told.agent, told.chat_id, &FixedLine::RestEnds).await {
     let ending = told.failed(Stage::Ending, now);
-    let again =
-      !why.may_have_reached() && !matches!(why, NotSaid::Voiceless { .. }) && ending.tries < REST.say_tries;
+    let again = why.outcome() == Outcome::Again && ending.tries < REST.say_tries;
 
     told.unsaid("the lifting", why);
 

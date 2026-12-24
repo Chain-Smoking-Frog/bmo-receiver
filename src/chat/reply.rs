@@ -433,9 +433,9 @@ async fn voice_gone_out(
 
 /// A fixed line said in a room as one agent's own words, where a line nobody asked for goes there: in the account
 /// the agent speaks in on the room's chat service, behind its name tag, and kept as its line. The number the road
-/// gave it, where it gave one; nothing is said where no sentence can be made of the line. An error means the line
-/// was not said, or, where `NotSaid::may_have_reached`, that it may have been: once the road has carried it, a
-/// record that could not keep it is told to the journal alone, so no caller says it a second time.
+/// gave it, where it gave one; nothing is said where no sentence can be made of the line. An error's
+/// `NotSaid::outcome` tells whether the line certainly did not go, was refused or may have gone: once the road has
+/// carried it, a record that could not keep it is told to the journal alone, so no caller says it a second time.
 pub async fn say_line_as(
   receiver: &Receiver,
   agent: &str,

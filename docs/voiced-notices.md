@@ -122,12 +122,15 @@ agent that answers the room says the line.
      stand: the deployment resting for `limit`, and a published limit whose `until` has not passed. Before an
      agent says it, its own road is read as closed.
   3. **Once for one limit.** What was told is kept by room and agent before it is sent (`docs/store.md`, 「The
-     settings」), so neither a restart nor a send that may have arrived says it twice. A send that surely did not
-     arrive is made again after a wait that doubles, in a bounded number of sends (`policy/rest.toml`).
+     settings」), so neither a restart nor a send that may have arrived says it twice. What a send came to is told
+     apart as `docs/receiver.md`, 「Sending again」, does. One that certainly did not go is made again after a wait
+     that doubles, in a bounded number of sends (`policy/rest.toml`); one that is unknown counts as told; a refused
+     one is not made again under this limit, and its room, told of no limit, is told of no lifting.
   4. **Its lifting.** The rooms told of the limit are told that it lifted once the deployment has answered for
      `lifted_after_seconds`; a limit that falls again sooner is the same one to them. The agent says the fixed line
      `rest-ends`, and in an administrator's private room is given a voiced notice instead, the one round the
-     lifting costs, since a model answers again by then. The words the limit held are answered at once and wait for
+     lifting costs, since a model answers again by then. `rest-ends` is sent again as the limit's line is, only where
+     it certainly did not go. The words the limit held are answered at once and wait for
      none of this.
   5. **Apart from everything else.** One task tells the limit and its lifting, on the events and the words that wake
      it and every `lift_check_seconds`. The agency's next event and the held words' backlog wait for no send of it.

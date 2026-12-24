@@ -54,6 +54,9 @@ pub struct StandInChat {
   pub cutting_sends: AtomicUsize,
   /// The kinds of send it answers it is not ready for, until a test lets them go.
   pub unready_for: Mutex<Vec<ChatVerb>>,
+  /// The refusal every send is answered with, where a test set one: its status and its code, none for an answer
+  /// that carries no error shape.
+  sends_refused: Mutex<Option<(u16, Option<bmo_chat_client::ErrorCode>)>>,
   /// How many sends it was offered, carried or not.
   pub sends_offered: AtomicUsize,
   /// The contacts of its account, every listing of them it was asked for, and every conversation it was asked
@@ -284,6 +287,16 @@ impl StandInChat {
   /// The next `count` sends break after the service may have read them.
   pub fn cutting_sends(&self, count: usize) {
     self.cutting_sends.store(count, Ordering::SeqCst);
+  }
+
+  /// From now on every send is answered with this status, and this code where one is given.
+  pub fn refusing_sends(&self, status: u16, code: Option<bmo_chat_client::ErrorCode>) {
+    *self.sends_refused.lock().unwrap() = Some((status, code));
+  }
+
+  /// From now on it takes sends again, after it refused them.
+  pub fn taking_sends_again(&self) {
+    *self.sends_refused.lock().unwrap() = None;
   }
 
   /// Every send of these kinds is answered as not ready, so nothing of it went.
@@ -634,6 +647,17 @@ impl Chat for StandInChat {
           url,
           waited: Duration::ZERO,
           why: "connection closed before message completed".to_owned(),
+        })
+      });
+    }
+
+    if let Some((status, code)) = *self.sends_refused.lock().unwrap() {
+      return Box::pin(async move {
+        Err(ClientFailure::Answered {
+          url: "the stand-in chat service".to_owned(),
+          status,
+          answer: code
+            .map(|code| bmo_chat_client::WireError::new(code, "The stand-in refuses every send.")),
         })
       });
     }

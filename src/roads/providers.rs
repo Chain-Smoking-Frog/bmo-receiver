@@ -921,20 +921,26 @@ impl Outcome {
     }
   }
 
-  fn of(failure: &ClientFailure) -> Self {
+  /// What a failed call came to (docs/receiver.md, 「Sending again」).
+  pub fn of(failure: &ClientFailure) -> Self {
     match failure {
       ClientFailure::Unreachable { .. } => Self::Again,
       ClientFailure::Answered {
         answer: Some(answer),
         ..
-      } => match answer.code {
-        ErrorCode::NotReady => Self::Again,
-        ErrorCode::Failed | ErrorCode::UpstreamFailed => Self::Unsure,
-        _ => Self::Refused,
-      },
+      } => Self::of_code(answer.code),
       ClientFailure::Answered { answer: None, .. }
       | ClientFailure::Transport { .. }
       | ClientFailure::Undecodable { .. } => Self::Unsure,
+    }
+  }
+
+  /// What a send answered with this code came to.
+  pub fn of_code(code: ErrorCode) -> Self {
+    match code {
+      ErrorCode::NotReady => Self::Again,
+      ErrorCode::Failed | ErrorCode::UpstreamFailed => Self::Unsure,
+      _ => Self::Refused,
     }
   }
 }
