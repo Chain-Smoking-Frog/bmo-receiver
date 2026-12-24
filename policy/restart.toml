@@ -30,8 +30,8 @@ cut_round = "it cut a chat round that was running; what that round had read is h
 cut_job = "it cut a job that was running; the job's own report follows when it ends"
 cut_none = "no chat round or job was cut"
 
-# The deployment briefing (docs/wake.md, 「Quiet instructions」): what its row is kept as and sorted under, and its
-# words: one clause a unit ({unit}, {version}, {at}, {message}, {commit}), the clauses joined by {joiner} into the
+# The deployment briefing (docs/wake.md, 「Quiet instructions」): what its row's kind opens on (the moment written
+# follows it after a `:`) and what the row is sorted under, and its words: one clause a unit ({unit}, {version}, {at}, {message}, {commit}), the clauses joined by {joiner} into the
 # one line the row carries.
 [briefing]
 kind = "deployments-briefed"

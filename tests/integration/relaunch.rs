@@ -347,9 +347,10 @@ async fn a_deployment_no_round_has_told_stays_beside_the_next_one() {
   // Another room's round comes first and sets the moment the later deployments are read against.
   briefings.note(&receiver, AGENT, ROOM).await;
 
-  for unit in ["approval", "attendance"] {
-    tokio::time::sleep(Duration::from_millis(5)).await;
-    deployed(roots.path(), &format!("bmo-{unit}"), json!({ "version": "1.0.0", "at": now_ms() }));
+  for (unit, ago) in [("approval", 20_000), ("attendance", 10_000)] {
+    let at = now_ms() - ago;
+
+    deployed(roots.path(), &format!("bmo-{unit}"), json!({ "version": "1.0.0", "at": at }));
     briefings.note(&receiver, AGENT, OWNER).await;
   }
 
