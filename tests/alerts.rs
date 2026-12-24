@@ -306,6 +306,13 @@ fn a_link_that_says_nothing_and_a_list_mark_alone_are_no_words_before_a_sound() 
     "![](https://example.com/a/picture/of/the/new/disk.png)\n",
     "[\u{1f44d}](https://example.com/a/page/of/the/new/disk) ",
     "[***](docs/the-new-disk-and-how-it-is-mounted.md)\n",
+    "![](docs/plan_\\(v2.png)\n",
+    "![](images/a\\)b.png)\n",
+    "![](images/a(b(c)).png)\n",
+    "[\u{2197}](docs/a_(b_(c)))\n",
+    "https://example.com/a/page/of/the/new/disk\n",
+    "\u{1f170}\u{fe0f}\n",
+    "***\n1. \n",
     "1. \n",
     "- [x] \n",
   ] {
@@ -327,7 +334,7 @@ fn a_list_mark_alone_is_no_words_before_a_sound_whatever_space_or_line_end_stand
     .flat_map(|space| ["1.", "1)", "- [x]"].map(|mark| format!("{mark}{space}\n")))
     .collect();
 
-  unsaid.extend(["1.\u{feff} ", "![](https://example.com/a.png)\r1. "].map(str::to_owned));
+  unsaid.extend(["1.\u{feff} ", "> 1.\u{a0}\n", "![](https://example.com/a.png)\r1. "].map(str::to_owned));
 
   for unsaid in unsaid {
     let words = format!("{unsaid}{ASKED}");
@@ -346,13 +353,16 @@ fn a_mark_the_engine_says_is_words_before_a_sound() {
 }
 
 #[test]
-fn spoken_words_are_said_as_they_stand_a_code_block_s_with_them() {
-  let words = format!("```\nThe nightly backup ran to its end.\n```\n{ASKED}");
+fn spoken_words_are_said_as_they_stand_whatever_the_engine_leaves_out_of_written_ones() {
+  for said in ["```\nThe nightly backup ran to its end.\n```\n", "1. \n", "https://example.com/page\n"] {
+    let words = format!("{said}{ASKED}");
 
-  assert_eq!(
-    heard_in(Words::Spoken(&words), &[before(Question, "Shall I")], true),
-    [(Question, ASKED)]
-  );
+    assert_eq!(
+      heard_in(Words::Spoken(&words), &[before(Question, "Shall I")], true),
+      [(Question, ASKED)],
+      "{said:?}"
+    );
+  }
 }
 
 #[test]

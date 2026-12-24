@@ -100,12 +100,16 @@ static LIST_MARK: LazyLock<Regex> = LazyLock::new(|| {
   .expect("a list mark")
 });
 
+// A link's address is taken up to the last bracket before a space, since the engine ends it at its own closing one,
+// however deep others nest in it or a backslash keeps them plain: words written straight after it may go with it, which
+// only leaves a sound out.
 static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
-  Regex::new(&format!(
-    r#"\]\([^{SPACE}()]*(?:\([^{SPACE}()]*\)[^{SPACE}()]*)*\)|(?i:https?)://[^{SPACE}<>"'`\p{{Hangul}}]+"#
-  ))
-  .expect("an address")
+  Regex::new(&format!(r#"\]\([^{SPACE}]*\)|(?i:https?)://[^{SPACE}<>"'`\p{{Hangul}}]+"#))
+    .expect("an address")
 });
+
+// A letter or a figure as `UNSAID` reads them, which an emoji drawn as a letter is not.
+static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{N}]").expect("a word's letter"));
 
 // Whether the engine says any word of the written words before a sound. It reads them alone, cut off at the sound, and
 // by its own lines and list marks, so what `UNSAID` finds in the whole words does not answer this.
@@ -114,7 +118,7 @@ fn says_words(before: &str) -> bool {
     let own = QUOTE.replace(line, "");
     let item = LIST_MARK.replace(&own, "");
 
-    ADDRESS.replace_all(&item, "").contains(char::is_alphanumeric)
+    WORD.is_match(&ADDRESS.replace_all(&item, ""))
   })
 }
 
