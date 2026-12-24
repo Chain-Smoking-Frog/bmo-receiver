@@ -802,12 +802,35 @@ pub async fn accounted_in(
 /// owns where one stands, and otherwise the platform's own BMO, the receiver's configured agent, whose account is the
 /// road's own voice that carries the owner's private chat and every room no other account carries. No setting moves
 /// it. A room that records none is answered alone where it is the owner's private chat or a user's own
-/// private chat.
+/// private chat. Where whose private room it is cannot be read, it is answered as no user's own.
 pub async fn room_designated(
   receiver: &Receiver,
   chat_id: i64,
   room: Room,
   asked: Asked,
+) -> Result<(Vec<Designated>, bool), NotReceived> {
+  designated_with(receiver, chat_id, room, asked, one_to_one_user(receiver, room)).await
+}
+
+/// Who answers in a room, as `room_designated` answers it, but an error where whose private room it is decides and
+/// cannot be read: for a caller that lets something go for an agent that answers the room no more.
+pub async fn room_designated_if_read(
+  receiver: &Receiver,
+  chat_id: i64,
+  room: Room,
+  asked: Asked,
+) -> Result<(Vec<Designated>, bool), NotReceived> {
+  designated_with(receiver, chat_id, room, asked, read_one_to_one_user(receiver, room)).await
+}
+
+// Who answers in a room, `private` answering the user whose private room it is and awaited only where the room
+// records no answerer.
+async fn designated_with(
+  receiver: &Receiver,
+  chat_id: i64,
+  room: Room,
+  asked: Asked,
+  private: impl Future<Output = Result<Option<String>, NotReceived>>,
 ) -> Result<(Vec<Designated>, bool), NotReceived> {
   let answerers = named_designated(receiver, chat_id, asked).await?;
 
@@ -841,7 +864,7 @@ pub async fn room_designated(
     return Ok((Vec::new(), false));
   }
 
-  let private = one_to_one_user(receiver, room).await?;
+  let private = private.await?;
 
   if let Some(user) = private.as_deref() {
     if let Some(owner) = owned_by(receiver, user).await? {
@@ -913,13 +936,19 @@ pub async fn private_answerer(
   owned_by(receiver, &user).await
 }
 
-/// The user the account model links to the person a room is a one-to-one with, where its road says it is one.
+/// The user the account model links to the person a room is a one-to-one with, where its road says it is one; none,
+/// with the journal told, where the web unit cannot be asked.
 async fn one_to_one_user(receiver: &Receiver, room: Room) -> Result<Option<String>, NotReceived> {
+  Ok(asked("whose user the sender is", read_one_to_one_user(receiver, room).await).flatten())
+}
+
+// The user `one_to_one_user` answers, or why the web unit could not say.
+async fn read_one_to_one_user(receiver: &Receiver, room: Room) -> Result<Option<String>, NotReceived> {
   let Some(person) = room.private_to else {
     return Ok(None);
   };
 
-  Ok(asked("whose user the sender is", receiver.units.web.user_of_sender(person).await).flatten())
+  receiver.units.web.user_of_sender(person).await.map_err(NotReceived::from)
 }
 
 /// The awake supervisor whose registration names `user` as its owner, a supervisor of one room left out; the

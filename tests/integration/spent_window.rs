@@ -63,6 +63,9 @@ const READ_ONLY: i64 = -186;
 /// The infrastructure room, listened to, which hears nothing of the agent's own state: it hears nothing.
 const INFRASTRUCTURE: i64 = -187;
 
+/// The private room of the person who owns the other agent, who is no administrator.
+const PERSONS: i64 = -188;
+
 /// Every room of the test, each held by the chat road, so a room told nothing is told nothing for its own
 /// reason and not for want of a road.
 const ROOMS: [i64; 6] = [GROUP, RECORD_ONLY, UNLISTENED, ARCHIVED, READ_ONLY, INFRASTRUCTURE];
@@ -89,6 +92,7 @@ fn chatting() -> Arc<StandInChat> {
     StandInChat::new("road-a")
       .owners(OWNER)
       .holding(&ROOMS)
+      .privating(PERSONS, OTHERS_ACCOUNT)
       .room_moding(READ_ONLY, &[ChatVoice::HumanReader]),
   )
 }
@@ -1142,6 +1146,76 @@ async fn a_lifting_whose_chain_cannot_be_read_waits_until_it_is_read() {
   spent.standing.web.narrowing(OTHERS_ACCOUNT, Some(&["road-a"]));
   spent.pass(lifted + MINUTE).await;
   assert_eq!(spent.group_lines().await, ["rest-begins", "rest-ends"]);
+}
+
+// An agent taken out of the room while the limit stood tells no lifting there, and its record goes.
+#[tokio::test]
+async fn an_agent_taken_out_of_the_room_tells_no_lifting_there() {
+  let (spent, lifted) = lifting_in_the_group().await;
+
+  spent
+    .scratch
+    .run(r#"DELETE FROM "room_supervisors" WHERE "supervisor" = $1"#, vec![OTHER.into()])
+    .await;
+  spent.pass(lifted).await;
+
+  assert_eq!(spent.group_lines().await, ["rest-begins"]);
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+}
+
+// An agent the agency registers no longer tells no lifting, and leaves nothing that would keep the telling waiting.
+#[tokio::test]
+async fn an_agent_registered_no_longer_tells_no_lifting_and_leaves_no_record() {
+  let (spent, lifted) = lifting_in_the_group().await;
+
+  spent
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
+  spent.standing.agency.answering_on_their_roads(vec![AGENT.to_owned()]);
+  spent.pass(lifted).await;
+  spent.pass(lifted + MINUTE).await;
+
+  assert_eq!(spent.group_lines().await, ["rest-begins"]);
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
+  assert_eq!(
+    spent
+      .scratch
+      .texts(r#"SELECT "value" FROM "settings" WHERE "key" = 'rest_open_since'"#)
+      .await,
+    Vec::<String>::new()
+  );
+}
+
+// Whose private room it is unread, whether its agent left is not known: the record stays, and the lifting is told once
+// it is read.
+#[tokio::test]
+async fn a_private_rooms_lifting_waits_while_whose_room_it_is_cannot_be_read() {
+  let spent = Spent::new().await;
+  let web = &spent.standing.web;
+
+  spent.with_the_other_agent(owned_by(other(), OTHERS_ACCOUNT)).await;
+  avatar::set(spent.scratch.db(), PERSONS, true, 0).await.unwrap();
+  rows::allow_chat(spent.scratch.db(), PERSONS).await.unwrap();
+  web.linking(OTHERS_ACCOUNT, OTHERS_ACCOUNT.to_string());
+  spent.spends().await;
+  note_held(&spent.standing.receiver, OTHER, PERSONS, &[said(PERSONS, 1, "are you there")]).await;
+  spent.pass(NOW).await;
+
+  let begun = format!("{PERSONS}|{OTHER}|rest-begins");
+
+  assert!(spent.lines().await.contains(&begun), "{:?}", spent.lines().await);
+  spent.opens();
+  spent.pass(NOW + MINUTE).await;
+  web.linking_nothing();
+  spent.pass(NOW + 11 * MINUTE).await;
+  assert_eq!(spent.unanswered().await.len(), 1, "{:?}", spent.unanswered().await);
+
+  web.links_down.store(false, Ordering::SeqCst);
+  spent.pass(NOW + 12 * MINUTE).await;
+
+  assert!(spent.lines().await.contains(&format!("{PERSONS}|{OTHER}|rest-ends")));
+  assert_eq!(spent.unanswered().await, Vec::<String>::new());
 }
 
 // The limit falling again before the lifting arrived leaves the room as it was told, so nothing is said of either

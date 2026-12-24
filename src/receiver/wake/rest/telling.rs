@@ -144,10 +144,11 @@ impl Told {
   }
 }
 
-// The agents that answer a room, by name.
+// The agents that answer a room, by name; an error where whose private room it is decides and cannot be read, so no
+// record goes for a read that failed.
 pub(super) async fn designated(receiver: &Receiver, chat_id: i64) -> Result<Vec<String>, NotReceived> {
   let room = receiver.roads().room_facts(chat_id).await?;
-  let (agents, _) = agents::room_designated(receiver, chat_id, room, Asked::Send).await?;
+  let (agents, _) = agents::room_designated_if_read(receiver, chat_id, room, Asked::Send).await?;
 
   Ok(agents.into_iter().map(|agent| agent.name).collect())
 }
@@ -335,6 +336,17 @@ async fn tell_lifted(receiver: &Receiver, now: i64, told: &Told) -> Result<(), N
   }
 
   if told.kept_from(receiver).await? || !notice_enabled(receiver.db(), told.chat_id, NOTICE).await {
+    return Ok(told.forget(receiver).await?);
+  }
+
+  // The instruction pass lets go of a voiced notice whose agent answers the room no more, so there only an agent that
+  // is gone altogether is looked for.
+  let stands = match told.record.voiced {
+    true => agents::registered(receiver, &told.agent).await?.is_some(),
+    false => told.answers(receiver).await?,
+  };
+
+  if !stands {
     return Ok(told.forget(receiver).await?);
   }
 

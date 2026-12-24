@@ -134,7 +134,9 @@ agent that answers the room says the line.
      `lifted_after_seconds`; a limit that falls again sooner is the same one to them. The agent says the fixed line
      `rest-ends`, and in an administrator's private room is given a voiced notice instead, the one round the
      lifting costs, since a model answers again by then. `rest-ends` is judged by the chain and sent again as the
-     limit's line is. The words the limit held are answered at once and wait for none of this.
+     limit's line is. An agent that answers the room no more, or is registered no more, tells no lifting there and
+     its record goes; where who answers the room cannot be read, the lifting waits. The words the limit held are
+     answered at once and wait for none of this.
   5. **Apart from everything else.** One task tells the limit and its lifting, on the events and the words that wake
      it and every `lift_check_seconds`. The agency's next event and the held words' backlog wait for no send of it.
 
