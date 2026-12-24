@@ -116,6 +116,8 @@ fn a_sentence_is_found_by_opening_words_whose_dashes_were_replaced_in_it() {
     ("The new disk, the big one, is here.", "The new disk \u{2014} the big one \u{2014} is"),
     ("The new disk (big, fast) is here.", "The new disk \u{2014} big, fast \u{2014} is"),
     ("Disks 3\u{2013}5 are full.", "Disks 3\u{2013}5 are"),
+    ("Disks 3~5 are full.", "Disks 3\u{2014}5 are"),
+    ("Disks 3~5 are full.", "Disks 3\u{2015}5 are"),
   ] {
     let words = format!("{NEWS} {said}");
 
@@ -153,6 +155,8 @@ fn a_dash_in_the_opening_words_passes_no_sentence_s_end() {
     "\u{ff1f}",
     ".\" ",
     "~ ",
+    "~\n",
+    "\u{ff5e} ",
   ] {
     let words = format!("{NEWS} The new disk{end}It is here.");
 

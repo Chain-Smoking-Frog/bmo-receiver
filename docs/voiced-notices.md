@@ -391,10 +391,11 @@ services with it. An agent it does not name is heard as without them, whatever i
   opens with, `general` where none is named. The sounds, the most urgent first, are `trouble`, `question`, `done` and
   `general`.
 - **A sentence is found by how it opens** (`src/chat/alerts.rs`), in the words said, a code block's left out of the
-  written ones. A dash in `before` matches the signs, spaces or line break that took its place there, never a sign a
-  sentence ends on. A sentence ends on its closing mark or on a tilde with a space after it, and with its line. The
-  words of `before` may end inside a longer word. Where two sentences open on the same words the sound is heard before
-  the first; a longer `before` names the second only with words the first does not go on with.
+  written ones. A dash in `before` matches the signs, spaces or line break that took its place there, the tilde of a
+  range such as `3~5` among them, never a sign a sentence ends on. A sentence ends on its closing mark or on a tilde
+  with a space after it, and with its line. The words of `before` may end inside a longer word. Where two sentences
+  open on the same words the sound is heard before the first; a longer `before` names the second only with words the
+  first does not go on with.
 - **The receiver settles which are heard,** by `policy/alerts.toml`: each sound once, at its first place, the most urgent first, each kept
   that stands `gap_ms` away from every one kept before it, until there are `most_sounds`. The time between them is
   judged at `chars_per_second`, an estimate, so ordinary English may bring them closer, as a fast voice does. Where two more urgent sounds are heard
