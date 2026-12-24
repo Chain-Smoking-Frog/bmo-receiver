@@ -401,6 +401,8 @@ impl Carry {
     let agency = receiver.units().agency.clone();
     let db = receiver.db();
 
+    let home = settings_room(receiver, agent).await.map_err(|why| Failure::Failed(why.detail))?;
+
     // The session about to end writes the situation notes it owes before it is asked for its handoff.
     receiver.replacing_begins(agent);
     owed_notes(receiver, agent, old).await;
@@ -425,7 +427,7 @@ impl Carry {
       Some(handed) => Note::Handed(handed),
       None => handoff::fallback(receiver, agent, None, reason).await,
     };
-    let again = agency.start(&agent_of(agent), scope, None).await;
+    let again = agency.start(&agent_of(agent), scope, home).await;
 
     receiver.replacing_ends(agent);
 
