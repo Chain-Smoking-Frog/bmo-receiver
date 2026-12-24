@@ -4396,6 +4396,8 @@ export interface components {
         RoomSpeaking: {
             /** @description The accounts of the people who spoke. */
             accounts: number[];
+            /** @description Whether any round is carried in the room. */
+            carried: boolean;
             /** @description Whether some word is of a speaker no account is known for. */
             unknown: boolean;
         };

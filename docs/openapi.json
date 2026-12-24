@@ -4588,6 +4588,10 @@
             },
             "type": "array"
           },
+          "carried": {
+            "description": "Whether any round is carried in the room.",
+            "type": "boolean"
+          },
           "unknown": {
             "description": "Whether some word is of a speaker no account is known for.",
             "type": "boolean"
@@ -4595,7 +4599,8 @@
         },
         "required": [
           "accounts",
-          "unknown"
+          "unknown",
+          "carried"
         ],
         "type": "object"
       },

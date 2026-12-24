@@ -183,7 +183,8 @@ async fn a_room_s_rounds_are_answered_with_every_speaker_and_a_named_message_wit
 
     answer
   };
-  let said = |accounts: &[i64], unknown: bool| json!({ "accounts": accounts, "unknown": unknown, "carried": true });
+  let said =
+    |accounts: &[i64], unknown: bool| json!({ "accounts": accounts, "unknown": unknown, "carried": true });
   let group = || Answering::of(GROUP).holding([HIS]);
   let bystander = || Answering::of(GROUP).holding([THEIRS]);
   let elsewhere = Answering::of(PRIVATE).holding([UNLINKED]);
