@@ -225,6 +225,7 @@ fn every_call_a_unit_makes_is_held_by_a_line_of_its_own() {
     ("kakaotalk", Method::GET, "/accounts/7/private-room"),
     ("kakaotalk", Method::POST, "/instructions"),
     ("pocket", Method::POST, "/instructions"),
+    ("project", Method::GET, "/acting-account"),
     ("testbed", Method::POST, "/instructions"),
   ] {
     let object = kind_of(&method, path).object();

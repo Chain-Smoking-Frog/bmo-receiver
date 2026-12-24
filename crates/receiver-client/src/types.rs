@@ -284,6 +284,8 @@ pub struct RoomSpeaking {
   pub accounts: Vec<i64>,
   /// Whether some word is of a speaker no account is known for.
   pub unknown: bool,
+  /// Whether any round is carried in the room.
+  pub carried: bool,
 }
 
 /// A contact of a provider's account, as the provider answers it, with whether the receiver holds the one-to-one

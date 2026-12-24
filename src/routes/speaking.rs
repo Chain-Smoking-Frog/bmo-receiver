@@ -25,7 +25,8 @@ struct Speakers {
 }
 
 /// `GET /rooms/{roomId}/speaking`: the accounts of the people whose words the rounds carried in the room hold, or
-/// of the one who said `message`, and whether some word is of a speaker no account is known for.
+/// of the one who said `message`, whether some word is of a speaker no account is known for, and whether any round
+/// is carried there at all.
 pub async fn speaking(State(served): State<Served>, Path(room): Path<i64>, raw: RawQuery) -> Answered {
   let asked = query::<Asked>(raw)?;
   let receiver = &served.receiver;
@@ -49,7 +50,7 @@ pub async fn speaking(State(served): State<Served>, Path(room): Path<i64>, raw: 
     }
   }
 
-  answered(json!({ "accounts": accounts, "unknown": unknown }))
+  answered(json!({ "accounts": accounts, "unknown": unknown, "carried": !rounds.is_empty() }))
 }
 
 // A word brought in from elsewhere is somebody else's, as a word with no sender is.
