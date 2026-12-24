@@ -524,6 +524,10 @@ same judgement of what a try came to.
   the avatar voice (`human-avatar`). It is a fact of the room the receiver keeps, set in the console by whoever
   governs the room (「Who governs a room」) with `PUT /rooms/{roomId}/avatar-mode` (`docs/api.md`, 「Rooms」), and
   every room answer carries it as `avatarMode`.
+- **Turning it on for a room on a chat service that takes the owner's account there makes the room listened to,**
+  and a room with no supervisor, named or standing by its account, is named one owned by the account the room was
+  added through, else by the account turning it on; the default answerer first where it is that account's, and
+  none where the account owns none.
 - **A room starts with it off,** every room added or first read included, until someone turns it on.
 - **Where it is off, nothing speaks in a person's account there.** An agent that would speak in its owner's
   account, or in the service's voice where the service reads the room through a person's account, has no voice in

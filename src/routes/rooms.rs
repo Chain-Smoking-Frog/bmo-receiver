@@ -36,6 +36,7 @@ use crate::routes::writable::{WritableRoom, queried_account};
 
 // The routes whose readings of a room the journal names, so a listing asked for a screen says which screen asked.
 const ANSWERERS: &str = "the route /rooms/{roomId}/answerers";
+const AVATAR_MODE: &str = "the route /rooms/{roomId}/avatar-mode";
 const LEADERS: &str = "the route /rooms/{roomId}/leaders";
 const MEMBERS: &str = "the route /rooms/{roomId}/members";
 const ROOM_PAGES: &str = "the route /providers/{key}/rooms";
@@ -1508,7 +1509,9 @@ pub async fn set_holder(State(served): State<Served>, writable: WritableRoom) ->
 
 /// `PUT /rooms/{roomId}/avatar-mode?by=`: a room's avatar switch, whether an agent's words may go out in a
 /// person's own messenger account there, set by an account that governs the room (docs/receiver.md, 「A room's
-/// avatar switch」). What the room's chat services said of it is let go, so the next send reads it afresh.
+/// avatar switch」). Turning it on where a chat service takes the owner's account also makes the room listened to,
+/// naming a supervisor to a room none answers. What the room's chat services said of it is let go, so the next
+/// send reads it afresh.
 pub async fn set_avatar_mode(
   State(served): State<Served>,
   raw: RawQuery,
@@ -1528,11 +1531,87 @@ pub async fn set_avatar_mode(
     return Err(super::not_room_leader("a room's avatar switch is set"));
   }
 
+  let seating = match changing.avatar_mode {
+    true => avatar_seating(&receiver, room, &by).await?,
+    false => None,
+  };
+  let supervisor = seating.as_ref().and_then(|seating| seating.supervisor.as_deref());
+
+  if let Some(name) = supervisor {
+    rows::add_supervisor(receiver.db(), room, name).await.map_err(store)?;
+  }
+
+  if seating.is_some() {
+    rows::allow_chat(receiver.db(), room).await.map_err(store)?;
+  }
+
+  // Written last, so a failure before it leaves the switch off to be turned on again.
   avatar::set(receiver.db(), room, changing.avatar_mode, crate::now_ms())
     .await
     .map_err(store)?;
 
+  if supervisor.is_some() {
+    crate::relations::room_changed(&receiver, room).await;
+  }
+
   answered(json!({ "avatarMode": changing.avatar_mode }))
+}
+
+// What turning a room's avatar switch on writes beside the switch, and the supervisor it names where none answers.
+struct AvatarSeating {
+  supervisor: Option<String>,
+}
+
+// None for a room on no chat service, or on one that itself keeps the owner's account out. The supervisor named is
+// one owned by the account the room was added through, else by `by`, since the answers go out in its owner's account.
+async fn avatar_seating(
+  receiver: &Receiver,
+  room: i64,
+  by: &str,
+) -> Result<Option<AvatarSeating>, Refusal> {
+  if !agents::on_chat_service(receiver, room).await.map_err(room_unread)? {
+    return Ok(None);
+  }
+
+  let blocked = added::owner_voice(receiver.db(), receiver.roads(), room).await.map_err(store)?;
+
+  if blocked.is_some_and(|blocked| blocked.code != "avatar-off") {
+    return Ok(None);
+  }
+
+  let unseated = Ok(Some(AvatarSeating { supervisor: None }));
+
+  if !crate::receiver::figures::answerers(receiver.db(), room)
+    .await
+    .map_err(store)?
+    .is_empty()
+  {
+    return unseated;
+  }
+
+  let awake = agents::awake(receiver).await.map_err(reached)?;
+  let accounted = agents::accounted_in(receiver, room, &awake, crate::listings::Asked::By(AVATAR_MODE))
+    .await
+    .map_err(room_unread)?;
+
+  if !accounted.is_empty() {
+    return unseated;
+  }
+
+  let through = added::added_through(receiver.db(), room).await.map_err(store)?;
+  let Some(account) = through.or_else(|| by.parse().ok()) else {
+    return unseated;
+  };
+  let default = agents::default_designated(receiver).await.map_err(reached)?;
+  let supervisor = if default.owner_account == Some(account) {
+    Some(default)
+  } else {
+    agents::owned_by(receiver, &account.to_string()).await.map_err(reached)?
+  };
+
+  Ok(Some(AvatarSeating {
+    supervisor: supervisor.map(|agent| agent.name),
+  }))
 }
 
 /// `PUT /rooms/{roomId}/brief`: the room's brief, or none where it is null or blank (docs/bmo-window.md, 「What
