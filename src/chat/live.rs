@@ -483,6 +483,11 @@ impl Talks {
     self.held().iter().find(|(held, _)| held == name).map(|(_, talk)| talk.clone())
   }
 
+  /// Whether a talk is held in a room, whoever answers it.
+  pub fn held_in(&self, room: i64) -> bool {
+    self.held().iter().any(|(_, talk)| talk.room == room)
+  }
+
   /// The account of the newest talk held in a room that `supervisor` answers.
   pub fn account_in(&self, room: i64, supervisor: &str) -> Option<i64> {
     self.talk_in(room, supervisor).map(|talk| talk.account)

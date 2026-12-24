@@ -16,7 +16,7 @@ use bmo_receiver::chat::conversation::Saying;
 use bmo_receiver::chat::instructions::{self, Addressed, Queued};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::talk_floor::Floor;
-use bmo_receiver::chat::{room_brief, situation, talk_handdown, talk_lane};
+use bmo_receiver::chat::{live, room_brief, situation, talk_handdown, talk_lane};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Room, Runner as _, rows};
@@ -68,6 +68,7 @@ async fn talking(session: StandInSession, settings: Value, grace: Duration, idle
   standing.receiver = standing
     .receiver
     .keeping_talks_for(grace, idle)
+    .sounding_alerts_for(vec![AGENT.to_owned()])
     .speaking_within(Duration::from_secs(10))
     .with_situation_updates(true)
     .renewing_notes_after(Duration::from_millis(10));
@@ -274,9 +275,13 @@ impl Talking {
 
   // A `say` or `speak` of the named session into the room, as its send tool asks it.
   async fn sends(&self, session: &str, tool: &str, text: &str) -> Value {
+    self.sends_with(session, tool, json!({ "text": text })).await
+  }
+
+  async fn sends_with(&self, session: &str, tool: &str, input: Value) -> Value {
     let asker =
       json!({ "room": ROOM, "agentName": AGENT, "session": session, "by": format!("chat:{ROOM}") });
-    let body = json!({ "asker": asker, "tool": tool, "input": { "text": text } });
+    let body = json!({ "asker": asker, "tool": tool, "input": input });
     let (status, answer) = post(&self.front, "/sends", body).await;
 
     assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
@@ -1272,19 +1277,21 @@ async fn a_full_talk_session_is_started_again_before_its_next_send() {
 impl Talking {
   // A part as the hearing told it, posted `lag` milliseconds after, and the message it was kept as.
   async fn says(&self, heard: Value, lag: u64) -> i64 {
-    self.answered_to(heard, lag).await["messageId"].as_i64().expect("a kept part")
+    self.answered_to(heard, lag, None).await["messageId"].as_i64().expect("a kept part")
   }
 
-  async fn answered_to(&self, heard: Value, lag: u64) -> Value {
+  // The same, `cut` being the line it was said over.
+  async fn answered_to(&self, heard: Value, lag: u64, cut: Option<Value>) -> Value {
     let part = |name: &str, value: &str| {
       format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
     };
     let body = format!(
-      "{}{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"part.wav\"\r\n\
+      "{}{}{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"part.wav\"\r\n\
        content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",
       part("talk", &format!("{ROOM}-0")),
       part("lag", &lag.to_string()),
       part("part", &heard.to_string()),
+      cut.map(|cut| part("cut", &cut.to_string())).unwrap_or_default(),
     );
     let request = Request::post(format!("/rooms/{ROOM}/live-parts"))
       .header("authorization", format!("Bearer {TOKEN}"))
@@ -1536,6 +1543,128 @@ async fn talking_on_record() -> Talking {
   talk
 }
 
+const SAID_FIRST: &str = "The bench is free for the whole afternoon today.";
+const ASKED: &str = "Shall I book it for you?";
+
+impl Talking {
+  // The talk's session says both sentences aloud, a serious problem marked at the opening and a question before
+  // the second.
+  async fn speaks_marked(&self) {
+    let input = json!({
+      "text": format!("{SAID_FIRST} {ASKED}"),
+      "alerts": [{ "sound": "trouble" }, { "sound": "question", "before": "Shall I" }],
+    });
+
+    self.sends_with(LIVE, "speak", input).await;
+  }
+
+  // The sounds each speech was asked with, by name and place.
+  fn sounds_asked(&self) -> Vec<Vec<(String, usize)>> {
+    let speeches = self.front.standing.voice.briefed().into_iter().filter(|one| one.kind == "speech");
+
+    speeches
+      .map(|one| one.alerts.into_iter().map(|alert| (alert.sound, alert.at)).collect())
+      .collect()
+  }
+
+  // The line kept of those two sentences, its speech asked with the question's sound alone.
+  async fn marked_line(&self) -> i64 {
+    self.speaks_marked().await;
+    assert_eq!(self.sounds_asked(), [question_alone()]);
+
+    self.aloud(&format!("{SAID_FIRST} {ASKED}")).await.expect("the spoken line")
+  }
+}
+
+fn question_alone() -> Vec<(String, usize)> {
+  vec![("question".to_owned(), SAID_FIRST.len() + 1)]
+}
+
+// A talk on the record whose listener tells what has sounded, its session held at its opening.
+async fn talking_and_telling() -> Talking {
+  let talk = talking_on_record().await;
+  let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0, "tellsSounded": true });
+  let (status, answer) = post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  until("the opening send", || talk.session.working()).await;
+
+  talk
+}
+
+fn no_wait() -> Value {
+  json!({ "type": "part", "id": 1, "text": "no wait", "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null })
+}
+
+#[tokio::test]
+async fn a_talk_s_session_is_heard_with_no_opening_sound_in_the_talk_or_while_a_reconnect_is_awaited() {
+  for talk in [talking_on_record().await, talking_aloud().await] {
+    talk.open().await;
+    until("the opening send", || talk.session.working()).await;
+    talk.speaks_marked().await;
+    talk.close().await;
+    talk.speaks_marked().await;
+
+    assert_eq!(talk.sounds_asked(), [question_alone(), question_alone()]);
+
+    talk.session.let_go();
+    talk.rests().await;
+  }
+}
+
+#[tokio::test]
+async fn a_line_with_a_sound_in_it_is_taken_back_by_newer_words() {
+  let talk = talking_and_telling().await;
+  let line = talk.marked_line().await;
+
+  assert_eq!(talk.answered_to(no_wait(), 0, None).await["withdrawn"], json!([{ "messageId": line }]));
+  assert!(rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_line_with_a_sound_in_it_is_timed_as_it_sounds_and_then_stays() {
+  let talk = talking_and_telling().await;
+  let line = talk.marked_line().await;
+  let sent_at = talk.sounded(line, 0, 200).await["sentAt"].as_i64().unwrap();
+
+  assert_eq!(talk.answered_to(no_wait(), 0, None).await["withdrawn"], json!([]));
+
+  let kept = rows::message(talk.scratch.db(), ROOM, line, "record").await.unwrap().unwrap();
+
+  assert_eq!(kept.sent_at, sent_at);
+  assert!(!rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn words_said_over_a_line_with_a_sound_in_it_name_that_line_and_leave_it() {
+  let talk = talking_and_telling().await;
+  let line = talk.marked_line().await;
+  let cut = json!({ "messageId": line, "seconds": 1.5 });
+  let answer = talk.answered_to(no_wait(), 0, Some(cut)).await;
+  let part = answer["messageId"].as_i64().expect("a kept part");
+
+  assert_eq!(answer["withdrawn"], json!([]));
+
+  let Some(live::Line::Part(kept)) = live::line_of(talk.scratch.db(), ROOM, part).await.unwrap() else {
+    panic!("no part was kept");
+  };
+  let expected = live::Cut {
+    message_id: line,
+    seconds: 1.5,
+  };
+
+  assert_eq!(kept.cut, Some(expected));
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
 #[tokio::test]
 async fn an_answer_newer_words_reach_before_it_sounds_is_taken_back_and_the_talk_told() {
   let talk = talking_on_record().await;
@@ -1554,7 +1683,7 @@ async fn an_answer_newer_words_reach_before_it_sounds_is_taken_back_and_the_talk
 
   let heard = json!({ "type": "part", "id": 1, "text": "no wait", "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null });
 
-  assert_eq!(talk.answered_to(heard, 0).await["withdrawn"], json!([{ "messageId": line }]));
+  assert_eq!(talk.answered_to(heard, 0, None).await["withdrawn"], json!([{ "messageId": line }]));
   assert!(rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
   talk.reaches("was not heard").await;
   assert_eq!(talk.handed("was not heard"), [LIVE]);

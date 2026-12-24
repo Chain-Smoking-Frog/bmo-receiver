@@ -174,6 +174,12 @@ async fn live_service(receiver: &Receiver, agent: &str, chat_id: i64) -> Option<
   Some((service, account))
 }
 
+// Whether words said in the room are heard in a live talk: one held open there, whichever agent it is with, or one
+// answered apart whose web may still come back to it.
+fn said_live(receiver: &Receiver, chat_id: i64) -> bool {
+  receiver.live_talks().held_in(chat_id) || receiver.talk_lanes().standing_in(chat_id).is_some()
+}
+
 // The sounds the words are heard with, as the engine takes them; a mark let go is told in the journal.
 fn sounded(chat_id: i64, words: &str, marks: &[AlertMark], live: bool) -> Vec<BriefingAlert> {
   let plan = planned(words, marks, live);
@@ -207,9 +213,12 @@ pub async fn taken(
   let text = spoken.instead.as_deref().unwrap_or(text);
   // A registered service's sound is its own, and the engine joins none into it.
   let alerts = if service.is_none() && receiver.sounds_alerts_for(agent) {
-    let live = receiver.live_talks().account_in(chat_id, agent).is_some();
-
-    sounded(chat_id, spoken.words.as_deref().unwrap_or(text), &spoken.alerts, live)
+    sounded(
+      chat_id,
+      spoken.words.as_deref().unwrap_or(text),
+      &spoken.alerts,
+      said_live(receiver, chat_id),
+    )
   } else {
     vec![]
   };

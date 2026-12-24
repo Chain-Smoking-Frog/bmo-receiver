@@ -19,6 +19,7 @@ use bmo_receiver::chat::briefing::{line_opening, speak_summary};
 use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::live::Talk;
 use bmo_receiver::chat::runner::Runner;
+use bmo_receiver::chat::talk_lane;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound};
 use bmo_receiver::roads::providers::{self, SaidBy};
@@ -1391,6 +1392,10 @@ async fn record_room_sounding(alerted: &[&str]) -> Owner {
 
 // A `speak` into that room from a round read on `via`, which answers without waiting for its sound.
 async fn said_into(owner: &Owner, via: &str, words: &str) -> Value {
+  spoken_into(owner, via, speak(words, None)).await
+}
+
+async fn spoken_into(owner: &Owner, via: &str, act: Act) -> Value {
   let asker = Asker {
     room: Some(ROOM),
     via: Some(via.to_owned()),
@@ -1399,7 +1404,7 @@ async fn said_into(owner: &Owner, via: &str, words: &str) -> Value {
     ..Asker::default()
   };
 
-  tokio::time::timeout(Duration::from_secs(5), sent_with(owner, asker, speak(words, None)))
+  tokio::time::timeout(Duration::from_secs(5), sent_with(owner, asker, act))
     .await
     .expect("speak waited for its sound, so it did not go out on the record")
 }
@@ -1573,20 +1578,14 @@ async fn a_named_agents_voice_note_is_asked_with_its_sounds_placed_in_the_words_
   }
 }
 
-#[tokio::test]
-async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_account() {
-  let owner = record_room_sounding(&[AGENT]).await;
-  let mut live = voiced(Some(VOICE));
-
-  live.row.insert("liveVoice".to_owned(), json!(7));
-  owner.standing.agency.registering(vec![live]);
-  said_into(&owner, "record", "Before the talk.").await;
+// A live talk of `supervisor`'s held in that room.
+fn talks(owner: &Owner, supervisor: &str) {
   owner.standing.receiver.live_talks().open(
     1,
     Talk {
       room: ROOM,
       account: 42,
-      supervisor: AGENT.to_owned(),
+      supervisor: supervisor.to_owned(),
       sender_id: 1,
       name: "Someone".to_owned(),
       said_by: SaidBy::Room,
@@ -1595,6 +1594,73 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
       floor: bmo_receiver::chat::talk_floor::Floor::new(false),
     },
   );
+}
+
+#[tokio::test]
+async fn in_a_room_a_live_talk_is_held_in_no_agent_s_words_are_heard_after_an_opening_sound() {
+  const SAID: &str = "The change is merged and every check has passed.";
+
+  for supervisor in [AGENT, "agent-b"] {
+    let owner = record_room_sounding(&[AGENT]).await;
+    let words = format!("{SAID} Shall I put it live now?");
+
+    talks(&owner, supervisor);
+    spoken_into(&owner, "record", speak_marked(&words, None)).await;
+    owner.standing.receiver.live_talks().close(ROOM, 1, 42);
+    spoken_into(&owner, "record", speak_marked(&words, None)).await;
+
+    let heard: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
+    let alert = |sound: &str, at| BriefingAlert {
+      sound: sound.to_owned(),
+      at,
+    };
+    let question = alert("question", SAID.len() + 1);
+
+    assert_eq!(
+      heard,
+      [vec![question.clone()], vec![alert("done", 0), question]],
+      "in a talk of {supervisor}'s, then after it"
+    );
+    owner.session.let_go();
+  }
+}
+
+#[tokio::test]
+async fn while_a_talk_s_reconnect_is_awaited_no_other_agent_s_words_are_heard_after_an_opening_sound() {
+  const OTHER: &str = "agent-b";
+  const SAID: &str = "The change is merged and every check has passed.";
+
+  let owner = record_room_sounding(&[AGENT]).await;
+  let receiver = owner.standing.receiver.clone();
+  let mut talked_to = registration(OTHER, "Agent B", vec![], None);
+
+  talked_to.row.insert("liveAnswer".to_owned(), json!("separate"));
+  owner.standing.agency.registering(vec![voiced(Some(VOICE)), talked_to]);
+  talk_lane::opened(&receiver, ROOM, OTHER, 1, 1).await;
+  talk_lane::closed(&receiver, ROOM);
+  assert!(receiver.talk_lanes().stands(ROOM), "the talk waits for its web");
+
+  spoken_into(&owner, "record", speak_marked(&format!("{SAID} Shall I put it live now?"), None)).await;
+
+  let heard: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
+  let question = BriefingAlert {
+    sound: "question".to_owned(),
+    at: SAID.len() + 1,
+  };
+
+  assert_eq!(heard, [[question]]);
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_account() {
+  let owner = record_room_sounding(&[AGENT]).await;
+  let mut live = voiced(Some(VOICE));
+
+  live.row.insert("liveVoice".to_owned(), json!(7));
+  owner.standing.agency.registering(vec![live]);
+  said_into(&owner, "record", "Before the talk.").await;
+  talks(&owner, AGENT);
   said_into(&owner, "record", "In the talk.").await;
 
   let speeches = speeches(&owner);
