@@ -137,6 +137,12 @@ impl Conversations {
   /// stands unread cannot be told. Words a push has yet to bring are waited for.
   pub async fn unread_words(&self, round_chat: i64, room: i64) -> Vec<Inbound> {
     let began = now_ms();
+
+    // Words still being heard in a talk are waited for, and judged as any others once they are handed on.
+    if let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) {
+      talk.floor.heard_out().await;
+    }
+
     let mut candidates = self.state().unread_candidates(round_chat, room);
     let mut live_ids = HashSet::new();
 
@@ -181,13 +187,13 @@ impl Conversations {
           continue;
         }
 
-        let live = live_ids.contains(&word.message_id);
-        // A word the receiver held as the send was asked was not read when the call was written; a live talk's
-        // line is read at once by the program, so its queue does not tell.
+        // A word the receiver held as the send was asked, or that went in while it waited to be judged, was not
+        // read when the call was written. One that had gone in before is unread only while the program's queue
+        // holds it: a live talk's line is read at once, the program dropping what it was writing.
         let stands = match place {
           Place::Held => true,
-          Place::Taken => live,
-          Place::Entered(at) => live && began - at < CHAT_ROUND.unread.fresh_ms,
+          Place::Taken => live_ids.contains(&word.message_id),
+          Place::Entered(at) => at >= began,
         };
 
         if stands {

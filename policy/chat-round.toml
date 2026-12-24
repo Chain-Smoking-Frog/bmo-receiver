@@ -173,13 +173,11 @@ look_ms = 1000
 
 # A send of a working round into a room is held, and told the new words, where its program has not read words a
 # person said there: at most `limit` times in a row for new words; words already told hold it again only while they
-# still stand unread and for `again_ms` since they were first told. A live talk's line counts as unread for
-# `fresh_ms` after it went in. `settle_ms` is how long a push under way is waited for, and `ask_ms` how long the
+# still stand unread and for `again_ms` since they were first told. `settle_ms` is how long a push under way is waited for, and `ask_ms` how long the
 # agency is waited on for what stands unread; one that does not answer names nothing.
 [unread]
 limit = 2
 again_ms = 10000
-fresh_ms = 800
 settle_ms = 5000
 ask_ms = 1000
 
@@ -304,10 +302,21 @@ recent_lines = 20
 summary_parts = 2
 # How long after the talk's last part a sound still wakes the room, as something he wants heard.
 sound_wake_ms = 20000
+# Who speaks in the talk, headed as a line of theirs is, so what is ruled of them is known before their first word.
+opened_by = "[chat:{chat}][user:{user}] opened this talk and speaks in it."
 # What a talk's end waits on the round working in its lane before it goes on anyway.
 round_wait_ms = 600000
 tag = "live-talk"
 opening = "[live-talk] A live talk has opened in this room. Say nothing now: answer with the one word ready and wait for what he says."
+rested = "[live-talk] He has stopped and stayed quiet since message {message}, so what he said there is all of it. If it was said to you, answer it now with speak; if it was not, say nothing."
+# How long a send of the talk's agent waits for words still being heard or turned into text.
+hearing_wait_ms = 6000
+# A line said aloud that has not begun to sound is taken back by newer words for so long, and so many in a row.
+unsounded_within_ms = 15000
+withdrawn_limit = 2
+withdrawn = "[live-talk] Your line {lines} was not heard: he spoke before it sounded, so it was taken back and does not stand in the room. His new words are message {message}: {words} Answer what stands now."
+# How long after a line of the talk was said it may still be told as heard.
+sounded_within_ms = 600000
 own_session = "[live-talk] You are the talk's own session for the live talk in chat {room}: he speaks there by voice and you answer him, while the working session goes on beside you."
 again = "[live-talk] The talk in chat {room} is on again, and you are still its own session."
 exchange_on = "[live-talk] The exchange with the working session is on."

@@ -221,14 +221,12 @@ impl Conversations {
 
       let roads = std::mem::take(&mut conv.instruction_roads);
 
-      if !batch.is_empty() && conv.asked_at.is_none() {
-        conv.asked_at = batch.iter().map(|message| message.sent_at).min();
-      }
-
+      let asks = !batch.is_empty() && conv.asked_at.is_none();
       let instructions = std::mem::take(&mut conv.instructions);
       let ids = std::mem::take(&mut conv.instruction_ids);
 
       conv.instruction_events.clear();
+      conv.urgent = false;
       record.settling.extend(ids.iter().copied());
       record.took = batch.clone();
       conv.took = Took {
@@ -237,9 +235,18 @@ impl Conversations {
       };
       record.read_before = conv.held.last_consumed_id;
 
-      (batch, roads, instructions, ids, conv.first_call, conv.held.clone())
+      (batch, roads, instructions, ids, conv.first_call, conv.held.clone(), asks)
     };
-    let (mut batch, roads, mut instructions, ids, first_call, mut held) = taken;
+    let (mut batch, roads, mut instructions, ids, first_call, mut held, asks) = taken;
+
+    // How long the answer took is counted from the end of what was asked, which only the record says.
+    if asks {
+      let asked = crate::chat::live::asked_at(receiver.db(), &batch).await;
+
+      if let Some(conv) = self.state().active.get_mut(&chat_id) {
+        conv.asked_at = conv.asked_at.or(asked);
+      }
+    }
     let lines = self.lines_of(chat_id, &batch).await;
 
     // The round this supervisor carries now, written down for whoever asks whose account its verbs act as
@@ -499,9 +506,14 @@ impl Conversations {
 
     log.end(self.agent(), now_ms() - began, &reads, held.session.as_deref()).await;
 
-    // A talk's session is never folded: its next start opens another once it is full.
-    if !talking {
-      self.maybe_fold(chat_id, held.session.as_deref(), ratio, fold_at, folds_itself).await;
+    // A talk's session is never folded: its next start opens another once it is full, so a full one is started
+    // again before its next send.
+    match self.live_room() {
+      Some(room) if crate::chat::fold::past_fold(held.session.as_deref(), ratio, fold_at) => {
+        receiver.talk_lanes().forget_session(room);
+      }
+      Some(_) => {}
+      None => self.maybe_fold(chat_id, held.session.as_deref(), ratio, fold_at, folds_itself).await,
     }
 
     self.pump_pending(chat_id);

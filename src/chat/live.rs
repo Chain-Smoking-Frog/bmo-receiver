@@ -1,6 +1,7 @@
 //! A live voice talk on the record (docs/messages.md, 「The live talk」): the talks held open, and what is kept of
 //! each part said in one.
 
+use super::talk_floor;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -15,6 +16,9 @@ use crate::{Fault, all, one, run};
 
 /// The kind of a part said in a live talk.
 pub const LIVE: &str = "live";
+
+/// The kind of an agent's line once it was heard sounding in a live talk, whose `sent_at` is that moment.
+pub const SAID: &str = "live-said";
 
 /// The kind of a sound that is no speech, heard in a live talk.
 pub const SOUND: &str = "live-sound";
@@ -48,6 +52,17 @@ pub struct Part {
   /// The talk it was said in.
   #[serde(default)]
   pub talk: String,
+  /// When its speaker stopped, in epoch milliseconds; a line kept without it has only when it began.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub ended_at: Option<i64>,
+  /// How long after that the engine told it, and of that how long turning it into words took.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub quiet_ms: Option<i64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub hear_ms: Option<i64>,
+  /// Whether the quiet after it has woken the talk's session.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub rested: bool,
   /// The sounds heard before it that woke nobody.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub sounds: Vec<Unheard>,
@@ -146,8 +161,8 @@ pub async fn line_of(
   let row = one(
     db,
     r#"SELECT "kind", "live" FROM "messages"
-       WHERE "chat_id" = $1 AND "message_id" = $2 AND "live" IS NOT NULL"#,
-    vec![chat_id.into(), message_id.into()],
+       WHERE "chat_id" = $1 AND "message_id" = $2 AND "live" IS NOT NULL AND "kind" IS DISTINCT FROM $3"#,
+    vec![chat_id.into(), message_id.into(), SAID.into()],
   )
   .await?;
   let Some(row) = row else {
@@ -162,8 +177,127 @@ pub async fn line_of(
   }))
 }
 
-/// The room's sounds that woke nobody and came after its last part, oldest first: those of `talk` and after its last
-/// part, where one is named.
+/// A line an agent said, by when it was sent, with what is kept of its sounding once it was heard.
+pub struct SaidLine {
+  pub sent_at: i64,
+  pub kept: Option<String>,
+}
+
+/// The agent's standing line of that number, one of no other kind.
+pub async fn said_line(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  agent: &str,
+) -> Result<Option<SaidLine>, Fault> {
+  let row = one(
+    db,
+    r#"SELECT "sent_at", "live" FROM "messages"
+       WHERE "chat_id" = $1 AND "message_id" = $2 AND "agent_name" = $3 AND "deleted_at" IS NULL
+         AND ("kind" IS NULL OR "kind" = $4)"#,
+    vec![chat_id.into(), message_id.into(), agent.into(), SAID.into()],
+  )
+  .await?;
+
+  row
+    .map(|row| {
+      Ok(SaidLine {
+        sent_at: row.try_get("", "sent_at")?,
+        kept: row.try_get("", "live")?,
+      })
+    })
+    .transpose()
+}
+
+/// The line timed by when it was heard, its place as a read position counts it left where it was written.
+pub async fn keep_said(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  sent_at: i64,
+  kept: &impl Serialize,
+) -> Result<(), Fault> {
+  let kept = serde_json::to_string(kept).map_err(|why| Fault::new(why.to_string()))?;
+
+  run(
+    db,
+    r#"UPDATE "messages" SET "kind" = $3, "live" = $4, "sent_at" = $5 WHERE "chat_id" = $1 AND "message_id" = $2
+         AND "kind" IS NULL AND "deleted_at" IS NULL"#,
+    vec![chat_id.into(), message_id.into(), SAID.into(), kept.into(), sent_at.into()],
+  )
+  .await
+  .map(drop)
+}
+
+/// The talk's parts written before the line, the latest written first.
+pub async fn parts_before(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  talk: &str,
+  line: i64,
+) -> Result<Vec<i64>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "p"."message_id" FROM "messages" "p"
+       JOIN "messages" "l" ON "l"."chat_id" = $1 AND "l"."message_id" = $2
+       WHERE "p"."chat_id" = $1 AND "p"."kind" = $3 AND "p"."live"::jsonb ->> 'talk' = $4
+         AND "p"."deleted_at" IS NULL AND "p"."rowid" < "l"."rowid"
+       ORDER BY "p"."rowid" DESC LIMIT 20"#,
+    vec![chat_id.into(), line.into(), LIVE.into(), talk.into()],
+  )
+  .await?;
+
+  rows.iter().map(|row| Ok(row.try_get("", "message_id")?)).collect()
+}
+
+/// The part taken as rested, once: where it is the talk's last, its speaker did not sound finished and no agent
+/// has said anything since.
+pub async fn rest(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  talk: &str,
+  message_id: i64,
+) -> Result<bool, Fault> {
+  let Some(Line::Part(part)) = line_of(db, chat_id, message_id).await? else {
+    return Ok(false);
+  };
+
+  if !part.more || part.rested || part.talk != talk {
+    return Ok(false);
+  }
+
+  let since = one(
+    db,
+    r#"SELECT 1 AS "one" FROM "messages" "s"
+       JOIN "messages" "p" ON "p"."chat_id" = $1 AND "p"."message_id" = $2
+       WHERE "s"."chat_id" = $1 AND "s"."rowid" > "p"."rowid" AND "s"."deleted_at" IS NULL
+         AND "s"."kind" IS DISTINCT FROM 'thinking'
+         AND (("s"."kind" = $3 AND "s"."live"::jsonb ->> 'talk' = $4) OR "s"."agent_name" IS NOT NULL)
+       LIMIT 1"#,
+    vec![chat_id.into(), message_id.into(), LIVE.into(), talk.into()],
+  )
+  .await?;
+
+  if since.is_some() {
+    return Ok(false);
+  }
+
+  keep_part(
+    db,
+    chat_id,
+    message_id,
+    &Part {
+      rested: true,
+      ..part
+    },
+  )
+  .await?;
+
+  Ok(true)
+}
+
+/// The room's sounds that woke nobody and were kept after its last part was, oldest first: those of `talk` and after
+/// its last part, where one is named.
 pub async fn held_sounds(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -177,7 +311,7 @@ pub async fn held_sounds(
          AND NOT EXISTS (SELECT 1 FROM "messages" "p"
            WHERE "p"."chat_id" = "s"."chat_id" AND "p"."kind" = $3
              AND ($4::text IS NULL OR "p"."live"::jsonb ->> 'talk' = $4)
-             AND ("p"."sent_at", "p"."rowid") > ("s"."sent_at", "s"."rowid"))
+             AND "p"."rowid" > "s"."rowid")
        ORDER BY "s"."sent_at", "s"."rowid""#,
     vec![chat_id.into(), SOUND.into(), LIVE.into(), talk.map(str::to_owned).into()],
   )
@@ -198,17 +332,35 @@ pub async fn held_sounds(
   Ok(held)
 }
 
-/// When the talk's last part was kept, none before its first.
+/// When the talk's speaker last stopped, none before its first part.
 pub async fn last_said(db: &DatabaseConnection, chat_id: i64, talk: &str) -> Result<Option<i64>, Fault> {
   let row = one(
     db,
-    r#"SELECT MAX("sent_at") AS "at" FROM "messages"
+    r#"SELECT MAX(COALESCE(("live"::jsonb ->> 'endedAt')::bigint, "sent_at")) AS "at" FROM "messages"
        WHERE "chat_id" = $1 AND "kind" = $2 AND "live"::jsonb ->> 'talk' = $3"#,
     vec![chat_id.into(), LIVE.into(), talk.into()],
   )
   .await?;
 
   Ok(row.map(|row| row.try_get("", "at")).transpose()?.flatten())
+}
+
+/// When the first of `messages` was asked: where one is a part of a live talk the moment its speaker stopped, else
+/// when it was sent.
+pub async fn asked_at(db: &DatabaseConnection, messages: &[Inbound]) -> Option<i64> {
+  let mut first: Option<i64> = None;
+
+  for message in messages {
+    let ended = match line_of(db, message.chat_id, message.message_id).await {
+      Ok(Some(Line::Part(part))) => part.ended_at,
+      _ => None,
+    };
+    let at = ended.unwrap_or(message.sent_at);
+
+    first = Some(first.map_or(at, |first| first.min(at)));
+  }
+
+  first
 }
 
 /// Whether a part or a sound of a live talk is among `messages`, whichever rooms they are of; one not read counts as
@@ -287,8 +439,11 @@ pub struct Talk {
   pub sender_id: i64,
   pub name: String,
   pub said_by: SaidBy,
+  /// What the agent talked to is called by.
+  pub called: Vec<String>,
   /// Held while a part is kept and handed to the room, so a talk's parts go in one at a time.
   pub order: tokio::sync::Mutex<()>,
+  pub floor: talk_floor::Floor,
 }
 
 // Each talk under its name.
@@ -330,13 +485,18 @@ impl Talks {
 
   /// The account of the newest talk held in a room that `supervisor` answers.
   pub fn account_in(&self, room: i64, supervisor: &str) -> Option<i64> {
+    self.talk_in(room, supervisor).map(|talk| talk.account)
+  }
+
+  /// The newest talk held in a room that `supervisor` answers.
+  pub fn talk_in(&self, room: i64, supervisor: &str) -> Option<Arc<Talk>> {
     let held = self.held();
 
     held
       .iter()
       .rev()
       .find(|(_, talk)| talk.room == room && talk.supervisor == supervisor)
-      .map(|(_, talk)| talk.account)
+      .map(|(_, talk)| talk.clone())
   }
 
   /// The talk let go, where it is the account's own; whether that left the room with no talk.

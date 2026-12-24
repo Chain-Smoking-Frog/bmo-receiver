@@ -11,6 +11,7 @@ use bmo_chat_client::{NumberSpan, RoomMove};
 use serde::Serialize;
 
 use super::files::Linked;
+use crate::receiver::rows::stands_after;
 use crate::room_record::setting::{self, RoomList};
 use crate::{Fault, all, now_ms, one, run};
 
@@ -519,17 +520,19 @@ async fn rest<C: ConnectionTrait>(tx: &C, moved: &RoomMove, of: &Table) -> Resul
       .await?;
     }
     "chat_reads" => {
-      // How far the room was read is the later of the two, judged by when each message was said; the messages are the
-      // new room's already.
+      // How far the room was read is the later of the two, as a read position counts lines; the messages are the new
+      // room's already.
       run(
         tx,
         &format!(
           r#"DELETE FROM chat_reads r USING chat_reads o, chat_reads n
-             WHERE o.chat_id = $1 AND n.chat_id = $2 AND r.chat_id = CASE WHEN COALESCE(
-               (SELECT m.sent_at FROM messages m WHERE m.chat_id = $2 AND m.message_id = {}), 0) >= COALESCE(
-               (SELECT m.sent_at FROM messages m WHERE m.chat_id = $2 AND m.message_id = n.last_read_message_id), 0)
-               THEN $2 ELSE $1 END"#,
-          carried("o.last_read_message_id")
+             WHERE o.chat_id = $1 AND n.chat_id = $2 AND r.chat_id = CASE WHEN EXISTS
+               (SELECT 1 FROM messages nm WHERE nm.chat_id = $2 AND nm.message_id = n.last_read_message_id
+                  AND NOT EXISTS (SELECT 1 FROM messages om WHERE om.chat_id = $2 AND om.message_id = {}
+                    AND NOT {}))
+               THEN $1 ELSE $2 END"#,
+          carried("o.last_read_message_id"),
+          stands_after("nm", "om")
         ),
         vec![from.into(), to.into()],
       )

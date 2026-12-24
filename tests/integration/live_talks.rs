@@ -10,7 +10,11 @@ use axum::http::{Method, Request, StatusCode};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+use bmo_receiver::chat::live;
+use bmo_receiver::chat::talk_report::{self, Sending};
+use bmo_receiver::now_ms;
 use bmo_receiver::receiver::rows;
+use bmo_receiver::roads::providers;
 use room_calls::sends::Asker;
 
 use crate::integration::common::helpers::until;
@@ -317,7 +321,10 @@ async fn a_sound_long_after_his_words_wakes_nobody_and_goes_once_under_the_next_
       .await
       .contains(&format!("sound heard before it: Knock (message {early})"))
   );
-  scratch.run(r#"UPDATE "messages" SET "sent_at" = "sent_at" - 60000"#, vec![]).await;
+  let aged =
+    r#"UPDATE "messages" SET "sent_at" = "sent_at" - 60000, "live" = ("live"::jsonb - 'endedAt')::text"#;
+
+  scratch.run(aged, vec![]).await;
 
   let late = heard_sound(&front, &["Dog"]).await;
 
@@ -695,4 +702,188 @@ async fn an_accounts_saved_voices_are_listed_and_deleted_with_their_brain_links(
   assert!(named(get(&front, &listed).await.1).is_empty());
   assert_eq!(remove(&front, &format!("{listed}/{owner}")).await.0, StatusCode::NOT_FOUND);
   assert_eq!(front.standing.voice.prints.lock().unwrap().keys().collect::<Vec<_>>(), ["7"]);
+}
+
+async fn sent_at(front: &Front, message: i64) -> i64 {
+  rows::message(front.receiver().db(), ROOM, message, "record")
+    .await
+    .unwrap()
+    .unwrap()
+    .sent_at
+}
+
+#[tokio::test]
+async fn a_part_is_timed_by_its_sound_and_read_by_when_it_was_written() {
+  let (_scratch, front) = front().await;
+  let receiver = front.receiver();
+  let db = receiver.db();
+  let first = part(&front, ROOM, said("one", None)).await;
+
+  rows::set_last_read(db, ROOM, first).await.unwrap();
+
+  let mut heard = said("two", None);
+
+  heard["beganMs"] = json!(60_000);
+  heard["quietMs"] = json!(50_000);
+
+  let before = now_ms();
+  let (status, answer) = sent(&front, ROOM, &format!("{ROOM}-0"), &heard, &[("lag", "2000")]).await;
+  let after = now_ms();
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let second = answer["messageId"].as_i64().unwrap();
+  let began = sent_at(&front, second).await;
+
+  assert!((before - 62_000..=after - 62_000).contains(&began), "{began}");
+
+  let line = rows::message(db, ROOM, second, "record").await.unwrap().unwrap();
+
+  assert_eq!(live::asked_at(db, std::slice::from_ref(&line)).await, Some(began + 10_000));
+
+  // Earlier in time than the line read, and still unread; once it is the mark, neither reads as new.
+  assert!(!rows::is_read(db, ROOM, second).await.unwrap());
+
+  let unread = rows::messages_after(db, ROOM, first, "record").await.unwrap();
+
+  assert_eq!(unread.iter().map(|one| one.message_id).collect::<Vec<_>>(), [second]);
+
+  let mark = rows::mark_of(db, ROOM, None).await.unwrap().unwrap();
+
+  assert_eq!(mark, second);
+  assert!(rows::messages_after(db, ROOM, mark, "record").await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_sound_over_before_the_speech_and_told_after_it_waits_for_the_next_part() {
+  let (_scratch, front) = front().await;
+
+  part(&front, ROOM, said("one", None)).await;
+
+  let sound = json!({ "sounds": [{ "name": "Knock", "code": "knock", "score": 0.5 }], "beganMs": 31_000, "quietMs": 30_000 });
+  let (status, answer) =
+    posted(&front, ROOM, "live-sounds", &format!("{ROOM}-0"), &[("sound", &sound.to_string())]).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert_eq!(front.standing.waking.woken().len(), 1, "the part alone woke the room");
+
+  let next = part(&front, ROOM, said("two", None)).await;
+
+  assert!(session_line(&front, next).await.contains("sound heard before it: Knock"));
+}
+
+#[tokio::test]
+async fn a_bare_call_followed_by_quiet_is_kept_as_finished() {
+  let (_scratch, front) = front().await;
+
+  for (text, speaks_on, finished) in [
+    (format!("{AGENT}."), Some(false), true),
+    ("Mina.".to_owned(), Some(false), false),
+    (format!("{AGENT},"), Some(true), false),
+    (format!("{AGENT} and"), Some(false), false),
+    (format!("{AGENT}."), None, false),
+  ] {
+    let mut heard = said(&text, None);
+
+    heard["more"] = json!(true);
+
+    if let Some(speaks_on) = speaks_on {
+      heard["speaksOn"] = json!(speaks_on);
+    }
+
+    let message = part(&front, ROOM, heard).await;
+    let line = session_line(&front, message).await;
+
+    assert_eq!(!line.contains("[more]"), finished, "{text} {speaks_on:?}: {line}");
+  }
+}
+
+#[tokio::test]
+async fn words_filed_after_the_answer_wait_for_the_report_their_own_answer_is_in() {
+  let (scratch, front) = front().await;
+  let receiver = front.receiver();
+  let start = now_ms();
+  let line = async |id: i64, at: i64, words: &str, agent: Option<&str>, live: Option<&str>| {
+    scratch
+      .run(
+        r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "agent_name", "kind", "live")
+           VALUES ($1, $2, 1, 'Someone', $3, $4, $5, $6, $7)"#,
+        vec![
+          ROOM.into(),
+          id.into(),
+          (start + at).into(),
+          words.into(),
+          agent.into(),
+          live.map(|_| "live").into(),
+          live.into(),
+        ],
+      )
+      .await;
+  };
+  let gathered = async || {
+    talk_report::report(&receiver, ROOM, AGENT, Sending::Gather).await.unwrap();
+
+    scratch
+      .texts(r#"SELECT "text" FROM "instructions" WHERE "delivered_at" IS NULL"#)
+      .await
+      .join("\n")
+  };
+  let part = r#"{"more":false,"cut":null,"afterMs":null}"#;
+
+  line(1, 0, "the first question", None, None).await;
+  line(2, 100, "the first answer", Some(AGENT), None).await;
+  line(3, 101, "words not answered yet", None, Some(part)).await;
+  line(4, 99, "words told late", None, Some(part)).await;
+
+  let first = gathered().await;
+
+  assert!(first.contains("the first answer"), "{first}");
+  assert!(!first.contains("not answered yet") && !first.contains("told late"), "{first}");
+  scratch.run(r#"UPDATE "instructions" SET "delivered_at" = 1"#, vec![]).await;
+  line(5, 200, "the second answer", Some(AGENT), None).await;
+
+  let second = gathered().await;
+
+  assert_eq!(second.matches("words not answered yet").count(), 1, "{second}");
+  assert_eq!(second.matches("words told late").count(), 1, "{second}");
+  assert!(!second.contains("the first question"), "{second}");
+}
+
+// The live line was written after the typed one and timed before it, and both are read.
+#[tokio::test]
+async fn folding_a_read_copy_leaves_a_live_line_read() {
+  let (scratch, _front) = front().await;
+  let db = scratch.db();
+
+  for (number, at, via, live) in
+    [(1, 5000, "record", None), (2, 2000, "record", Some("{}")), (3, 6000, "road-a", None)]
+  {
+    scratch
+      .run(
+        r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "live")
+           VALUES ($1, $2, 55, 'Mina', $3, 'words', $4, $5)"#,
+        vec![ROOM.into(), number.into(), at.into(), via.into(), live.into()],
+      )
+      .await;
+  }
+
+  scratch
+    .run(
+      r#"INSERT INTO "room_deliveries" ("chat_id", "message_id", "provider", "provider_message_id", "delivered_at")
+         VALUES ($1, 1, 'road-a', 3, 6000)"#,
+      vec![ROOM.into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "chat_reads" ("chat_id", "last_read_message_id") VALUES ($1, 3)"#,
+      vec![ROOM.into()],
+    )
+    .await;
+
+  assert!(providers::fold_copy(db, ROOM, "road-a", 3).await.unwrap());
+
+  let read = format!(r#"SELECT "last_read_message_id"::text FROM "chat_reads" WHERE "chat_id" = {ROOM}"#);
+
+  assert_eq!(scratch.texts(&read).await, ["2"]);
 }

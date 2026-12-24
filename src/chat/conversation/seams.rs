@@ -219,6 +219,8 @@ pub struct Sent {
 pub struct Unsent {
   pub reason: String,
   pub may_have_gone: bool,
+  /// Whether the send was held back on purpose: its reason is the answer, and it is not tried again.
+  pub held: bool,
 }
 
 impl Unsent {
@@ -227,6 +229,15 @@ impl Unsent {
     Unsent {
       reason: reason.into(),
       may_have_gone: false,
+      held: false,
+    }
+  }
+
+  /// A send held back before anything went out, `refusal` telling its asker why.
+  pub fn held_back(refusal: impl Into<String>) -> Self {
+    Unsent {
+      held: true,
+      ..Self::nothing_went(refusal)
     }
   }
 }

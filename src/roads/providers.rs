@@ -17,6 +17,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 
 use super::added;
 use super::{Facts, Road, Roads};
+use crate::receiver::rows::stands_after;
 use crate::{Fault, all, now_ms, one, run};
 
 /// A provider a room may be on: its key, what it is called, the verbs it performs, whether it lists the rooms and the
@@ -827,15 +828,25 @@ pub async fn fold_copy(
   let kept = kept.try_get::<i64>("", "message_id")?;
   let both = || vec![chat_id.into(), number.into(), kept.into()];
 
-  // The read position goes to the latest message still standing at or before the copy, so nothing read turns
-  // unread.
+  // The read position goes to where the messages still standing no later than the copy put it (`rows::mark_of`),
+  // so nothing read turns unread.
+  let before = format!(
+    r#"SELECT "m"."message_id", "m"."rowid" FROM "messages" "m", "messages" "n"
+         WHERE "n"."chat_id" = $1 AND "n"."message_id" = $2 AND "m"."chat_id" = $1 AND "m"."message_id" <> $2
+         AND NOT {}"#,
+    stands_after("m", "n")
+  );
+
   run(
     &tx,
-    r#"UPDATE "chat_reads" SET "last_read_message_id" = COALESCE((SELECT "m"."message_id" FROM "messages" "m",
-         "messages" "n" WHERE "n"."chat_id" = $1 AND "n"."message_id" = $2 AND "m"."chat_id" = $1
-         AND "m"."message_id" <> $2 AND ("m"."sent_at", "m"."rowid") <= ("n"."sent_at", "n"."rowid")
-         ORDER BY "m"."sent_at" DESC, "m"."rowid" DESC LIMIT 1), $3)
-       WHERE "chat_id" = $1 AND "last_read_message_id" = $2"#,
+    &format!(
+      r#"UPDATE "chat_reads" SET "last_read_message_id" = COALESCE((SELECT "message_id" FROM (
+             ({before} ORDER BY "m"."sent_at" DESC, "m"."rowid" DESC LIMIT 1)
+             UNION ALL
+             ({before} AND "m"."live" IS NOT NULL ORDER BY "m"."rowid" DESC LIMIT 1)
+           ) "last" ORDER BY "rowid" DESC LIMIT 1), $3)
+         WHERE "chat_id" = $1 AND "last_read_message_id" = $2"#
+    ),
     both(),
   )
   .await?;

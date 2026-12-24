@@ -260,6 +260,8 @@ pub(super) struct FilesForm {
   pub part: Option<String>,
   /// The sound as the voice engine told it, as JSON.
   pub sound: Option<String>,
+  /// The milliseconds the caller held what a live talk's hearing told before it posted it.
+  pub lag: Option<i64>,
   /// The agent's voice the part was said over, as JSON.
   pub cut: Option<String>,
   /// Words that alone make a live talk's part pass unkept, such as a listener's murmurs of assent.
@@ -300,6 +302,7 @@ pub(super) async fn files_form(mut form: Multipart, data_root: &DataRoot) -> Res
       "talk" => read.talk = Some(field.text().await.map_err(unreadable)?),
       "part" => read.part = Some(field.text().await.map_err(unreadable)?),
       "sound" => read.sound = Some(field.text().await.map_err(unreadable)?),
+      "lag" => read.lag = leading_integer(&field.text().await.map_err(unreadable)?),
       "cut" => read.cut = Some(field.text().await.map_err(unreadable)?),
       "passing" => {
         let words = field.text().await.map_err(unreadable)?;

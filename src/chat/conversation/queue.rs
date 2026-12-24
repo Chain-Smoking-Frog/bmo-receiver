@@ -239,6 +239,11 @@ impl Conversations {
     }
   }
 
+  /// A quiet instruction the working send's program is to read at once.
+  pub async fn instruct_now(&self, chat_id: i64, text: String) {
+    self.join(chat_id, text, None, None, Vec::new(), true).await;
+  }
+
   /// A quiet instruction joins the room's own session like a message, but consumes nothing and is never seen in
   /// the room; a row of the archive's is settled once the round that takes it has ended.
   pub async fn instruct(
@@ -248,6 +253,18 @@ impl Conversations {
     id: Option<i64>,
     via: Option<String>,
     events: Vec<SituationEvent>,
+  ) {
+    self.join(chat_id, text, id, via, events, false).await;
+  }
+
+  async fn join(
+    &self,
+    chat_id: i64,
+    text: String,
+    id: Option<i64>,
+    via: Option<String>,
+    events: Vec<SituationEvent>,
+    urgent: bool,
   ) {
     self.remember_room(chat_id).await;
     println!("quiet instruction for chat {chat_id}: {}", text.split('\n').next().unwrap_or_default());
@@ -261,6 +278,7 @@ impl Conversations {
           conv.instruction_ids.extend(id);
           conv.instruction_roads.extend(via.clone());
           conv.instruction_events.extend(events.clone());
+          conv.urgent |= urgent;
           self.ring();
           (true, !conv.has_round())
         }

@@ -136,9 +136,22 @@ pub async fn report(
 
   // A word not answered yet waits for the report its answer is in, so it is never answered from both sides.
   if matches!(sending, Sending::Gather) {
-    let answered = lines.iter().rposition(|line| own.contains(&line.message_id));
+    // Cut where the read mark would stand, so no line past it is marked as told.
+    let answers: Vec<i64> =
+      lines.iter().map(|line| line.message_id).filter(|id| own.contains(id)).collect();
 
-    lines.truncate(answered.map_or(0, |last| last + 1));
+    match rows::mark_of(db, room, Some(&answers)).await? {
+      Some(answered) => {
+        let unanswered: HashSet<i64> = rows::messages_after(db, room, answered, "")
+          .await?
+          .iter()
+          .map(|line| line.message_id)
+          .collect();
+
+        lines.retain(|line| !unanswered.contains(&line.message_id));
+      }
+      None => lines.clear(),
+    }
   }
 
   if let Sending::End(handed_on) = sending {
@@ -156,7 +169,8 @@ pub async fn report(
     return Ok(());
   }
 
-  let to = lines.last().map_or(from, |line| Some(line.message_id));
+  let told: Vec<i64> = lines.iter().map(|line| line.message_id).collect();
+  let to = rows::mark_of(db, room, Some(&told)).await?.or(from);
   let rendered = Reading { receiver }.lines(&lines).await?.join("\n");
   let policy = &CHAT_ROUND.live_lane;
   let chat = room.to_string();

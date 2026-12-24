@@ -276,6 +276,34 @@ async fn two_rooms_of_one_chat_become_one_and_an_undoing_puts_them_back() {
   assert_eq!(bench.whole().await, before);
 }
 
+// A live line is timed by its sound, so the one read last may be timed before a line read earlier.
+#[tokio::test]
+async fn the_read_position_of_a_live_line_written_later_is_the_later_of_the_two() {
+  let bench = bench().await;
+  let sql = format!(
+    r#"
+    INSERT INTO messages (chat_id, message_id, sender_id, sender_name, sent_at, text, via, live) VALUES
+      ({OLD}, -970, 55, 'Mina', 6000, 'heard live', 'record', '{{}}');
+    UPDATE chat_reads SET last_read_message_id = -970 WHERE chat_id = {OLD};
+    "#
+  );
+
+  bench.scratch.db().execute_unprepared(&sql).await.unwrap();
+  bench.moves().await;
+
+  let read = all(
+    bench.db(),
+    r#"SELECT "m"."text" FROM "chat_reads" "r" JOIN "messages" "m"
+         ON "m"."chat_id" = "r"."chat_id" AND "m"."message_id" = "r"."last_read_message_id"
+       WHERE "r"."chat_id" = $1"#,
+    vec![NEW.into()],
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(read[0].try_get::<String>("", "text").unwrap(), "heard live");
+}
+
 #[tokio::test]
 async fn the_old_number_leads_to_the_new_room_and_the_screens_and_the_units_are_told() {
   let bench = bench().await;

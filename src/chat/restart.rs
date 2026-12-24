@@ -50,15 +50,7 @@ pub fn kick(receiver: &Receiver) {
 
 /// The latest message a room holds.
 async fn latest(db: &DatabaseConnection, chat_id: i64) -> Option<i64> {
-  one(
-    db,
-    r#"SELECT "message_id" FROM "messages" WHERE "chat_id" = $1 ORDER BY "sent_at" DESC, "rowid" DESC LIMIT 1"#,
-    vec![chat_id.into()],
-  )
-    .await
-    .ok()
-    .flatten()
-    .and_then(|row| row.try_get::<i64>("", "message_id").ok())
+  rows::mark_of(db, chat_id, None).await.ok().flatten()
 }
 
 /// A rest past its end lifted (docs/receiver.md, 「Where it stands」): the moment the backlog that answers the words

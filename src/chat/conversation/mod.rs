@@ -98,6 +98,8 @@ struct Conv {
   instruction_ids: Vec<i64>,
   instruction_roads: Vec<String>,
   instruction_events: Vec<SituationEvent>,
+  // Whether an instruction waiting is to be read at once by the send working.
+  urgent: bool,
   seen: HashSet<i64>,
   asked_at: Option<i64>,
   held: Held,
@@ -294,6 +296,7 @@ impl Conv {
       instruction_ids: vec![],
       instruction_roads: vec![],
       instruction_events: vec![],
+      urgent: false,
       seen: HashSet::new(),
       asked_at: None,
       held,
@@ -438,7 +441,7 @@ impl State {
   // instructions where the round takes them, and every room's waiting words, held with the working round until the
   // agency answers. Returns the instructions and row ids taken; none where there is nothing to push, with every word
   // back in its own room.
-  fn take_push(&mut self, working: i64, messages: Vec<Inbound>) -> Option<(Vec<String>, Vec<i64>)> {
+  fn take_push(&mut self, working: i64, messages: Vec<Inbound>) -> Option<(Vec<String>, Vec<i64>, bool)> {
     let takes = self
       .active
       .get(&working)
@@ -451,7 +454,7 @@ impl State {
       return None;
     };
 
-    let (instructions, ids, roads, events) = {
+    let (instructions, ids, roads, events, urgent) = {
       let conv = self.active.get_mut(&working)?;
 
       if takes {
@@ -460,6 +463,7 @@ impl State {
           std::mem::take(&mut conv.instruction_ids),
           std::mem::take(&mut conv.instruction_roads),
           std::mem::take(&mut conv.instruction_events),
+          std::mem::take(&mut conv.urgent),
         )
       } else {
         Default::default()
@@ -478,7 +482,7 @@ impl State {
       return None;
     }
 
-    let built = (instructions.clone(), ids.clone());
+    let built = (instructions.clone(), ids.clone(), urgent);
 
     if self.active.get(&working).and_then(|conv| conv.carried.as_ref()).is_none() {
       self.give_back(working, messages, instructions, ids, roads, events);
@@ -1256,6 +1260,7 @@ impl Conversations {
     for tried in 1..=tries {
       match self.0.sending.send(&self.0.receiver, outgoing).await {
         Ok(sent) => return Ok(sent),
+        Err(unsent) if unsent.held => return Err(unsent.reason),
         Err(unsent) if unsent.may_have_gone => {
           return Err(format!(
             "the line may have reached the room though its send failed, so it was not sent again: {}",
@@ -1816,8 +1821,8 @@ fn waited(chat_id: i64, message_id: Option<i64>, verdict: Option<&str>) -> Value
   })
 }
 
-// Whether one message of a room stands at or before another, by the moment it was sent and the order it was
-// filed in rather than by its number, since a room's numbers come from the service and are not its own.
+// Whether one message of a room stands at or before another as a read position counts them, rather than by its
+// number, since a room's numbers come from the service and are not its own.
 async fn stands_at_or_before(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -1826,9 +1831,11 @@ async fn stands_at_or_before(
 ) -> bool {
   let row = one(
     db,
-    r#"SELECT (m."sent_at", m."rowid") <= (r."sent_at", r."rowid") AS "earlier"
-       FROM "messages" m, "messages" r
-       WHERE m."chat_id" = $1 AND m."message_id" = $2 AND r."chat_id" = $1 AND r."message_id" = $3"#,
+    &format!(
+      r#"SELECT NOT {} AS "earlier" FROM "messages" "m", "messages" "r"
+         WHERE "m"."chat_id" = $1 AND "m"."message_id" = $2 AND "r"."chat_id" = $1 AND "r"."message_id" = $3"#,
+      crate::receiver::rows::stands_after("m", "r")
+    ),
     vec![chat_id.into(), message_id.into(), other_id.into()],
   )
   .await

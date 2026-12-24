@@ -241,7 +241,10 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
       let unified = unified_session(receiver, round.agent).await;
       let scope = super::ask::scope_of(round.lane, unified, chat_id);
 
-      receiver.units().agency.start(round.agent, scope).await.ok().map(|session| session.id)
+      super::ask::started(receiver, round.lane, round.agent, scope)
+        .await
+        .ok()
+        .map(|session| session.id)
     }
   };
   // The catch-up lines ride the round that opens a conversation on the room's words, which is the room's window

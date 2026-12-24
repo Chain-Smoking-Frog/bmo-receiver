@@ -277,6 +277,34 @@ pub fn scope_of(lane: &str, unified: bool, chat_id: i64) -> Scope {
   Lane::of_key(lane).scope(unified, chat_id)
 }
 
+/// The session a send of `lane` goes on: a live talk's as its start last answered it, else started now.
+pub async fn started(
+  receiver: &Receiver,
+  lane: &str,
+  agent: &str,
+  scope: Scope,
+) -> Result<Session, PortFailure> {
+  let talk = Lane::of_key(lane).live_room();
+  let lanes = receiver.talk_lanes();
+
+  if let Some(kept) = talk.and_then(|room| lanes.session(room, agent)) {
+    return Ok(kept);
+  }
+
+  let started = receiver.units().agency.start(agent, scope).await?;
+
+  if let Some(room) = talk {
+    lanes.keep_session(room, agent, &started);
+  }
+
+  Ok(started)
+}
+
+// Whether a send was refused because its session is not ready to take one: gone, or never made ready.
+fn unready(why: &PortFailure) -> bool {
+  matches!(why.code(), Some("unknown-session" | "backend-refused"))
+}
+
 /// The send the agency carries: its prompt and the context the receiver composed around it.
 fn send_of(asking: &Asking, session: &Session, prompt: &str, files: Vec<String>) -> SendAsk {
   SendAsk {
@@ -508,6 +536,26 @@ impl Carry {
   }
 
   pub async fn carries(&self, asking: &Asking, held: &Held, follower: &Follower) -> Result<Reply, Failure> {
+    let mut refused = false;
+    let carried = self.carried(asking, held, follower, &mut refused).await;
+
+    let Some(room) = Lane::of_key(&held.lane).live_room().filter(|_| refused) else {
+      return carried;
+    };
+
+    // The talk's kept session is started again and the send made once more on what the start answers.
+    self.receiver.talk_lanes().forget_session(room);
+    self.carried(asking, held, follower, &mut false).await
+  }
+
+  // `unready_session` is set where the send was refused before it began for a session not ready to take one.
+  async fn carried(
+    &self,
+    asking: &Asking,
+    held: &Held,
+    follower: &Follower,
+    unready_session: &mut bool,
+  ) -> Result<Reply, Failure> {
     let receiver = &self.receiver;
     let agency = receiver.units().agency.clone();
     let db = receiver.db();
@@ -521,7 +569,7 @@ impl Carry {
 
     let unified = unified_session(receiver, agent).await;
     let scope = scope_of(agent, unified, chat_id);
-    let started = agency.start(&agent_of(agent), scope).await.map_err(fault_of)?;
+    let started = started(receiver, agent, &agent_of(agent), scope).await.map_err(fault_of)?;
     let started_id = started.id.to_owned();
 
     // A session the agency has just started is not opened until its first round, so a state it answers
@@ -687,7 +735,11 @@ impl Carry {
               ended = early.take();
               followed.severed();
             }
-            Ok(Err(why)) => return Err(fault_of(why)),
+            Ok(Err(why)) => {
+              *unready_session = followed.run().is_none() && unready(&why);
+
+              return Err(fault_of(why));
+            }
             Err(_) => {
               ended = early.take();
               followed.severed();
@@ -861,6 +913,10 @@ impl Carry {
           .and_then(|delivery| serde_json::from_value(delivery.clone()).ok())
       })
       .unwrap_or(Delivery::Delivered);
+
+    if let Some(room) = Lane::of_key(agent).live_room() {
+      receiver.talk_lanes().entered(room);
+    }
 
     // A session's first send opens it as the agency carries the send; a state it has not answered for
     // yet is read as the fresh session's, with nothing of a request behind it.
