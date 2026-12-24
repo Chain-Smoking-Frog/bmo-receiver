@@ -2604,13 +2604,6 @@ export interface components {
              *     caller finding it absent reads it as false.
              */
             personalRound?: boolean | null;
-            /**
-             * Format: int64
-             * @description The one room the agent is held to, for a supervisor of one room, which reads and speaks nowhere else; null
-             *     for any other agent.
-             * @default null
-             */
-            room: number | null;
             /** @description The agent asked for; a call naming none is refused `no-agent`, so an answer always names one. */
             supervisor: string | null;
         };
