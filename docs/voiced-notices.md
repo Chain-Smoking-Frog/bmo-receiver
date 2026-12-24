@@ -396,16 +396,17 @@ services with it. An agent it does not name is heard as without them, whatever i
   with a space after it, and with its line. The words of `before` may end inside a longer word. Where two sentences
   open on the same words the sound is heard before the first; a longer `before` names the second only with words the
   first does not go on with.
-- **The receiver settles which are heard,** by `policy/alerts.toml`: each sound once, at its first place, the most urgent first, each kept
-  that stands `gap_ms` away from every one kept before it, until there are `most_sounds`. The time between them is
-  judged at `chars_per_second`, an estimate, so ordinary English may bring them closer, as a fast voice does. Where two more urgent sounds are heard
-  later in the note, or one too close to its opening, it opens on none. Each note is settled alone, whatever was said before it.
+- **The receiver settles which are heard,** by `policy/alerts.toml`: each sound once, at its first place, the most
+  urgent first, each kept that stands `gap_ms` away from every one kept before it, until there are `most_sounds`. The
+  time between them is judged at `chars_per_second`, an estimate, so ordinary English may bring them closer, as a fast
+  voice does. Where two more urgent sounds are heard later in the note, or one too close to its opening, it opens on
+  none. Each note is settled alone, whatever was said before it.
 - **A live talk has no sound before its first words,** whichever sound it is and however it was marked; those of later
   sentences are heard. What the voice engine leaves out of the written words, a code block, a link's address or a list
   mark alone, is no first words. Every agent's words in a room count as said in a talk while one is held open there,
   and, where the talk's settings have a session of its own answer it, while its web may still come back, even once the
-  working session has the room by then (`docs/messages.md`, 「The live talk」). A web gone without ending its talk
-  leaves it held open.
+  working session has the room by then (`docs/unified-bmo.md`, 「A live talk answered apart」). A web gone without
+  ending its talk leaves it held open.
 - **A mark let go is told to no caller,** since the note is out by then and might be said again. The journal tells of
   one that names no sentence's opening and of `general` past the note's opening; one left out for the gap, the most a
   note may have, a sound named twice or a live talk's first words is told nowhere.
