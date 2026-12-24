@@ -1194,7 +1194,7 @@ it for every server; the owner cannot be taken out.
 | `GET /supervisors/{supervisorName}/watches` | `chat` (optional), one room's alone | a page of `AnswerWatch` (`id`, `agent`, `chat`, `person`, `asked`, `awaited`, `why`, `then`, `madeAt`): the supervisor's standing answer watches, oldest first |
 | `POST /supervisors/{supervisorName}/watches` | `chat`, `person`, the sender the awaited person's lines stand under, `asked`, `awaited`, `why` and `then`, none blank | 201, the `AnswerWatch`; `not-found` (404) for a room the receiver does not hold (`docs/wake.md`, 「Who reaches the session」) |
 | `DELETE /supervisors/{supervisorName}/watches/{watchId}` | | `closed`, true; `not-found` (404) where the supervisor keeps no watch of that number |
-| `GET /acting-account` | `supervisor`, the agent | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalRound`, whether the round that agent carries now answers that account's own words and nobody else's, and `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
+| `GET /acting-account` | `supervisor`, the agent; `room` (optional), the room the call comes from | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalRound`, whether the round that agent carries now answers that account's own words and nobody else's, and `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
 | `GET /acting-ground` | `supervisor`, the agent | `supervisor`, `subject`, the relation store's subject the agent's ground is judged as (`user:<account>` or `unit:<unit>`), `account` and `unit`, the one of them it acts as and null for the other, and `folders`, that ground's folders on this machine; `unknown-supervisor` (404), `no-agent` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
@@ -1245,6 +1245,9 @@ it for every server; the owner cannot be taken out.
 - **`personalRound` says whether the round a supervisor carries now answers one person's own words,** the ground a
   tool of that person's own data acts on. It is read off the round the receiver is carrying for the named supervisor
   at the moment it answers.
+  - A call naming its `room` is judged by the rounds carried in that room alone: true where there is at least one
+    and every one of them is the account's own, whatever other rooms carry and whatever is typed into the program.
+    A call naming none is judged by every round the supervisor carries, as below.
   - Where the round holds people's words, it is that account's own only where every one of them is of that person, by
     whichever of his sender numbers the web unit links to the account, in a private room and in a group alike. A
     speaker the web unit links to no account is somebody else, and a web unit answering nothing links nothing. A

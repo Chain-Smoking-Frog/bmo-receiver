@@ -164,7 +164,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The account the agent verbs of an agent act as: the named agent's own owner account alone, a call naming none refused no-agent; and whether the relation store names that account a platform administrator. */
+        /** The account the agent verbs of an agent act as: the named agent's own owner account alone, a call naming none refused no-agent; and whether the relation store names that account a platform administrator. With room, personalRound is judged by the rounds carried in that room alone. */
         get: operations["actingAccount"];
         put?: never;
         post?: never;
@@ -4798,6 +4798,7 @@ export interface operations {
         parameters: {
             query?: {
                 supervisor?: string;
+                room?: number;
             };
             header?: never;
             path?: never;

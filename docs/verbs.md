@@ -53,7 +53,7 @@ either.
   reaches every path. A step is judged by the account the route answers and never by
   a folder the call names.
 - **A verb of a person's own data acts only where the round is his own.** The same answer carries `personalRound`: whether the round it is on now, one the receiver is carrying for it or a line typed
-  straight into its program, answers that account's own words and nobody else's (`docs/api.md`, 「Supervisors」).
+  straight into its program, answers that account's own words and nobody else's; a call that names its room is judged by that room's rounds alone (`docs/api.md`, 「Supervisors」).
 - **Every step names that account to the route that reads who acts:** `by`, `account` and `Owner-Key` as the
   console names the signed-in person, so the receiver's own judgements stand: the private room guard, who governs a
   room for its lock, its removal, a member's rights, a picture and a message's delete.

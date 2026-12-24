@@ -26,6 +26,8 @@ serde_json.workspace = true
 # The receiver's route stood on a loopback port, for a call through the client to be read back.
 axum.workspace = true
 serde_json.workspace = true
+# The place a call's run is read from.
+tempfile.workspace = true
 tokio.workspace = true
 
 [[test]]

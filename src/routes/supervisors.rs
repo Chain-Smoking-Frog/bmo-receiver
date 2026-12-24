@@ -713,11 +713,27 @@ pub struct Acting {
   supervisor: Option<String>,
 }
 
-/// Whether the round the named supervisor carries now answers the account it acts as and nobody else's
-/// (docs/api.md, 「Supervisors」).
-async fn personal_round(receiver: &Receiver, supervisor: &str, account: i64) -> bool {
+/// What `GET /acting-account` is asked: the supervisor, and the room the call comes from where the caller knows it.
+#[derive(Deserialize, Default)]
+pub struct ActingCall {
+  #[serde(default)]
+  supervisor: Option<String>,
+  #[serde(default)]
+  room: Option<i64>,
+}
+
+/// Whether the round the named supervisor carries now answers the account it acts as and nobody else's; with a
+/// room named, whether the rounds it carries in that room do (docs/api.md, 「Supervisors」).
+async fn personal_round(receiver: &Receiver, supervisor: &str, account: i64, room: Option<i64>) -> bool {
   let runner = receiver.runner();
-  let answering = runner.as_ref().map(|runner| runner.answering(supervisor)).unwrap_or_default();
+  let mut answering = runner.as_ref().map(|runner| runner.answering(supervisor)).unwrap_or_default();
+
+  // A call naming its room comes from a round there and from no typed line or other room's round.
+  if let Some(room) = room {
+    answering.retain(|round| round.room == room);
+
+    return !answering.is_empty() && rounds_personal(receiver, &answering, account).await;
+  }
 
   // A line typed straight into the supervisor's program, which the agency reads as the line it is on now, is the
   // typist's own; the agency names the account that alone reaches the pane, and none where no one does. A room's
@@ -787,14 +803,15 @@ async fn round_personal(
 /// `GET /acting-account`: the account the agent verbs of an agent act as (docs/verbs.md, 「Who may act」): the
 /// account the agency registers as the named agent's owner and never another's, a call naming no agent refused;
 /// whether that account is a platform administrator, the relation store's answer; and `personalRound`, whether the
-/// round the agent carries now answers that account's own words and nobody else's.
+/// round the agent carries now, in the room the call names where it names one, answers that account's own words
+/// and nobody else's.
 pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answered {
-  let asked = query::<Acting>(raw)?;
+  let asked = query::<ActingCall>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
   let account = acting_as(&receiver, asked.supervisor.as_deref()).await?;
   let supervisor = named(asked.supervisor.as_deref()).unwrap_or_default();
   let administrator = super::is_administrator(&receiver, &account.to_string()).await?;
-  let personal = personal_round(&receiver, &supervisor, account).await;
+  let personal = personal_round(&receiver, &supervisor, account, asked.room).await;
 
   // Every account, a platform administrator's among them, is answered the folders that are its own, which a unit
   // opening a path a caller names judges the path against (docs/api.md, 「Supervisors」).

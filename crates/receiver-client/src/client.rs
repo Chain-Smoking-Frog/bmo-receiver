@@ -903,6 +903,16 @@ impl ReceiverClient {
     self.answered(self.get(&["acting-account"], &query)).await
   }
 
+  /// `GET /acting-account` for a call made from `room`: `personalRound` is judged by that room's rounds alone, and
+  /// with no room as [`Self::acting_account`] judges it.
+  pub async fn acting_account_in_room(&self, supervisor: &str, room: Option<i64>) -> Answer<ActingAccount> {
+    let mut query = vec![("supervisor", supervisor.to_owned())];
+
+    query.extend(room.map(|room| ("room", room.to_string())));
+
+    self.answered(self.get(&["acting-account"], &query)).await
+  }
+
   /// `GET /acting-ground`: whose ground the named agent stands on and the folders of that ground.
   pub async fn acting_ground(&self, supervisor: &str) -> Answer<ActingGround> {
     self

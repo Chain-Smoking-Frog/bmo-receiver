@@ -5553,6 +5553,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "room",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -5577,7 +5585,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed"
           }
         },
-        "summary": "The account the agent verbs of an agent act as: the named agent's own owner account alone, a call naming none refused no-agent; and whether the relation store names that account a platform administrator.",
+        "summary": "The account the agent verbs of an agent act as: the named agent's own owner account alone, a call naming none refused no-agent; and whether the relation store names that account a platform administrator. With room, personalRound is judged by the rounds carried in that room alone.",
         "tags": [
           "Supervisors"
         ],

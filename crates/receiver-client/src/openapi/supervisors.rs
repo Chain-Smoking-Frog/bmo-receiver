@@ -112,8 +112,8 @@ pub(super) fn add(document: &mut Document) {
     "/acting-account",
     "actingAccount",
     "Supervisors",
-    "The account the agent verbs of an agent act as: the named agent's own owner account alone, a call naming none refused no-agent; and whether the relation store names that account a platform administrator.",
-    vec![parameter("supervisor", "string", false)],
+    "The account the agent verbs of an agent act as: the named agent's own owner account alone, a call naming none refused no-agent; and whether the relation store names that account a platform administrator. With room, personalRound is judged by the rounds carried in that room alone.",
+    vec![parameter("supervisor", "string", false), parameter("room", "integer", false)],
     None,
     vec![(200, json_answer::<ActingAccount>(&mut document.generator))],
     vec!["unauthorized", "bad-request", "not-found", "conflict", "upstream-failed", "failed"]
