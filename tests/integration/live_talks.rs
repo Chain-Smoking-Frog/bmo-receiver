@@ -14,6 +14,7 @@ use bmo_receiver::chat::live;
 use bmo_receiver::chat::talk_report::{self, Sending};
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::rows;
+use bmo_receiver::roads::providers;
 use room_calls::sends::Asker;
 
 use crate::integration::common::helpers::until;
@@ -846,4 +847,43 @@ async fn words_filed_after_the_answer_wait_for_the_report_their_own_answer_is_in
   assert_eq!(second.matches("words not answered yet").count(), 1, "{second}");
   assert_eq!(second.matches("words told late").count(), 1, "{second}");
   assert!(!second.contains("the first question"), "{second}");
+}
+
+// The live line was written after the typed one and timed before it, and both are read.
+#[tokio::test]
+async fn folding_a_read_copy_leaves_a_live_line_read() {
+  let (scratch, _front) = front().await;
+  let db = scratch.db();
+
+  for (number, at, via, live) in
+    [(1, 5000, "record", None), (2, 2000, "record", Some("{}")), (3, 6000, "road-a", None)]
+  {
+    scratch
+      .run(
+        r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "live")
+           VALUES ($1, $2, 55, 'Mina', $3, 'words', $4, $5)"#,
+        vec![ROOM.into(), number.into(), at.into(), via.into(), live.into()],
+      )
+      .await;
+  }
+
+  scratch
+    .run(
+      r#"INSERT INTO "room_deliveries" ("chat_id", "message_id", "provider", "provider_message_id", "delivered_at")
+         VALUES ($1, 1, 'road-a', 3, 6000)"#,
+      vec![ROOM.into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "chat_reads" ("chat_id", "last_read_message_id") VALUES ($1, 3)"#,
+      vec![ROOM.into()],
+    )
+    .await;
+
+  assert!(providers::fold_copy(db, ROOM, "road-a", 3).await.unwrap());
+
+  let read = format!(r#"SELECT "last_read_message_id"::text FROM "chat_reads" WHERE "chat_id" = {ROOM}"#);
+
+  assert_eq!(scratch.texts(&read).await, ["2"]);
 }
