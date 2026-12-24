@@ -65,7 +65,8 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   let supervisor = talked_to(&receiver, room, account).await?;
   let speaking = speaker(&receiver, account, name).await?;
   let voices = known_voices(&receiver, account).await?;
-  let names = heard_names(&receiver, &supervisor, &voices).await;
+  let called = called_by(&receiver, &supervisor).await;
+  let names = heard_names(&called, &voices);
   let (talk, emptied) = receiver.live_talks().open(
     asked.since,
     live::Talk {
@@ -75,6 +76,7 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
       sender_id: speaking.sender_id,
       name: speaking.name,
       said_by: speaking.said_by,
+      called,
       order: Default::default(),
     },
   );
@@ -84,7 +86,7 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   }
 
   // Before the talk's name is answered, so its first part already finds the lane that takes it.
-  talk_lane::opened(&receiver, room, &supervisor, asked.since).await;
+  talk_lane::opened(&receiver, room, &supervisor, asked.since, speaking.sender_id).await;
 
   answered(json!({ "talk": talk, "voices": voices, "names": names }))
 }
@@ -101,22 +103,25 @@ async fn known_voices(receiver: &Receiver, account: i64) -> Result<Vec<Value>, R
   Ok(known)
 }
 
-// What the agent is called by, then the names of the voices: the hearing keeps the first few. A voice whose person
-// has no shown name carries its key for one, which is nothing to hear.
-async fn heard_names(receiver: &Receiver, agent: &str, voices: &[Value]) -> Vec<String> {
-  let called = match agents::registered(receiver, agent).await {
+async fn called_by(receiver: &Receiver, agent: &str) -> Vec<String> {
+  match agents::registered(receiver, agent).await {
     Ok(designated) => designated.map(|designated| designated.call_names).unwrap_or_default(),
     Err(why) => {
       eprintln!("what {agent} is called by could not be read, so its talk opens without it: {why}");
       vec![]
     }
-  };
+  }
+}
+
+// What the agent is called by, then the names of the voices: the hearing keeps the first few. A voice whose person
+// has no shown name carries its key for one, which is nothing to hear.
+fn heard_names(called: &[String], voices: &[Value]) -> Vec<String> {
   let spoken = voices
     .iter()
     .filter(|voice| voice["name"] != voice["key"])
     .filter_map(|voice| voice["name"].as_str().map(str::to_owned));
 
-  called.into_iter().chain(spoken).collect()
+  called.iter().cloned().chain(spoken).collect()
 }
 
 /// `DELETE /rooms/{roomId}/live-talks`: `account` and `since`, the account's talk switched on then let go.
@@ -180,26 +185,47 @@ async fn sole_person(receiver: &Receiver, room: i64, account: i64) -> Result<boo
   )
 }
 
-// Whether every word of what was heard is one of the passing words, each side cut at whatever is no letter or
-// digit; with no passing words nothing passes.
+// What was heard, cut at whatever is no letter or digit.
+fn words(text: &str) -> Vec<String> {
+  text
+    .to_lowercase()
+    .split(|c: char| !c.is_alphanumeric())
+    .filter(|word| !word.is_empty())
+    .map(str::to_owned)
+    .collect()
+}
+
+// Whether every word of what was heard is one of the passing words; with no passing words nothing passes.
 fn only_passing(text: &str, passing: &[String]) -> bool {
-  let words = |text: &str| -> Vec<String> {
-    text
-      .to_lowercase()
-      .split(|c: char| !c.is_alphanumeric())
-      .filter(|word| !word.is_empty())
-      .map(str::to_owned)
-      .collect()
-  };
   let passing: HashSet<String> = passing.iter().flat_map(|entry| words(entry)).collect();
 
   !passing.is_empty() && words(text).iter().all(|word| passing.contains(word))
 }
 
+// Whether what was heard is one of the names the agent is called by and nothing else.
+fn only_called(text: &str, called: &[String]) -> bool {
+  let said = words(text);
+
+  !said.is_empty() && called.iter().any(|name| words(name) == said)
+}
+
+// When what the hearing told of happened: `ago` before it told it, which the caller held `lag` before this call.
+fn heard_at(received: i64, lag: Option<i64>, ago: Option<u64>) -> i64 {
+  let ago = i64::try_from(ago.unwrap_or_default()).unwrap_or(i64::MAX);
+
+  received.saturating_sub(lag.unwrap_or_default().max(0)).saturating_sub(ago)
+}
+
 // A sound as the voice engine's hearing stream tells it.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Sounded {
   sounds: Vec<live::Label>,
+  // How long before the event it began and was last heard.
+  #[serde(default)]
+  began_ms: Option<u64>,
+  #[serde(default)]
+  quiet_ms: Option<u64>,
 }
 
 // A part as the voice engine's hearing stream tells it.
@@ -212,6 +238,13 @@ struct Heard {
   to: u64,
   #[serde(default)]
   more: bool,
+  #[serde(default)]
+  speaks_on: Option<bool>,
+  // How long before the event its speaker began and stopped it.
+  #[serde(default)]
+  began_ms: Option<u64>,
+  #[serde(default)]
+  quiet_ms: Option<u64>,
   #[serde(default)]
   after_ms: Option<u64>,
   #[serde(default)]
@@ -229,6 +262,7 @@ fn written<T: serde::de::DeserializeOwned>(field: &str, text: &str) -> Result<T,
 /// with `messageId` once the part is in the room and handed to its agents, and with `speaker`, the name of the
 /// voice recognised, or `unknown`, the number of an unrecognised one.
 pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let received = now_ms();
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
   let (mut form, talk) = posted(&receiver, writable).await?;
@@ -243,7 +277,9 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
 
   // Its own task, so a caller that lets go never leaves a part kept and not handed on.
   let name = form.talk.unwrap_or_default();
-  let taken = tokio::spawn(taken(receiver, name, talk, heard, cut, file));
+  let began = heard_at(received, form.lag, heard.began_ms);
+  let ended = heard_at(received, form.lag, heard.quiet_ms);
+  let taken = tokio::spawn(taken(receiver, name, talk, heard, (began, ended), cut, file));
   let labelled = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
     eprintln!("chat {room}: a live part was not kept: {why}");
     refused(StatusCode::INTERNAL_SERVER_ERROR, "unkept", "The part was not kept")
@@ -289,6 +325,7 @@ fn audio_of(form: &mut FilesForm) -> Option<Incoming> {
 /// `POST /rooms/{roomId}/live-sounds`: a form of `talk`, `sound` and the sound itself, answered with `messageId` once
 /// it is in the room. It wakes the room's agents only shortly after a part of the talk.
 pub async fn sound(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let received = now_ms();
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
   let (mut form, talk) = posted(&receiver, writable).await?;
@@ -303,7 +340,9 @@ pub async fn sound(State(served): State<Served>, writable: WritableRoom) -> Answ
 
   // Its own task, so a caller that lets go never leaves a sound kept and not handed on.
   let name = form.talk.unwrap_or_default();
-  let taken = tokio::spawn(heard(receiver, name, talk, sounded.sounds, file));
+  let began = heard_at(received, form.lag, sounded.began_ms);
+  let ended = heard_at(received, form.lag, sounded.quiet_ms);
+  let taken = tokio::spawn(heard(receiver, name, talk, sounded.sounds, (began, ended), file));
   let message = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
     eprintln!("chat {room}: a live sound was not kept: {why}");
     refused(StatusCode::INTERNAL_SERVER_ERROR, "unkept", "The sound was not kept")
@@ -319,6 +358,7 @@ async fn heard(
   name: String,
   talk: Arc<live::Talk>,
   sounds: Vec<live::Label>,
+  (began, ended): (i64, i64),
   file: Incoming,
 ) -> Result<i64, String> {
   let _ordered = talk.order.lock().await;
@@ -327,12 +367,13 @@ async fn heard(
   let noise = live::Noise {
     talk: name,
     sounds,
-    woke: said.is_some_and(|at| now_ms() - at <= CHAT_ROUND.live_lane.sound_wake_ms),
+    // One over before the speaker stopped, only told of since, is no answer to what was said.
+    woke: said.is_some_and(|at| ended >= at && began - at <= CHAT_ROUND.live_lane.sound_wake_ms),
   };
   let text = fill_marks(&CHAT_ROUND.shape.sound, &[("names", &noise.names().join(", "))]);
   let message = Inbound {
     text,
-    ..spoken_in(&receiver, &talk).await?
+    ..spoken_in(&receiver, &talk, began).await?
   };
   let (kept, context) = recorded(&receiver, message, &file).await?;
   let message = kept.message_id;
@@ -355,14 +396,14 @@ async fn woken(receiver: &Receiver, kept: &Inbound, context: &Context) -> Result
   receiver.attachment_woken(kept, context, room).await.map_err(|why| why.to_string())
 }
 
-// A message of the talk's speaker under the room's next number, nothing said in it yet.
-async fn spoken_in(receiver: &Receiver, talk: &live::Talk) -> Result<Inbound, String> {
+// A message of the talk's speaker under the room's next number, begun at `sent_at`, nothing said in it yet.
+async fn spoken_in(receiver: &Receiver, talk: &live::Talk, sent_at: i64) -> Result<Inbound, String> {
   Ok(Inbound {
     chat_id: talk.room,
     message_id: record::next_number(receiver.db(), talk.room).await.map_err(|why| why.detail)?,
     sender_id: Some(talk.sender_id),
     sender_name: talk.name.clone(),
-    sent_at: now_ms(),
+    sent_at,
     text: String::new(),
     image_path: None,
     image_state: None,
@@ -414,13 +455,14 @@ async fn taken(
   name: String,
   talk: Arc<live::Talk>,
   heard: Heard,
+  span: (i64, i64),
   cut: Option<live::Cut>,
   file: Incoming,
 ) -> Result<Labelled, String> {
   let _ordered = talk.order.lock().await;
   let file = file.as_kind(ChatFileKind::VoiceNote);
   let started = Instant::now();
-  let (kept, context) = kept(&receiver, &name, &talk, &heard, cut, &file).await?;
+  let (kept, context, more) = kept(&receiver, &name, &talk, &heard, span, cut, &file).await?;
   let message = kept.message_id;
   let speaker = heard.speaker.unwrap_or_default();
   let shown = match speaker.key.as_deref() {
@@ -465,7 +507,7 @@ async fn taken(
       "cardWaitMs": heard.timings["cardWaitMs"],
       "keptMs": kept_ms,
       "wokenMs": started.elapsed().as_millis() as i64 - kept_ms,
-      "more": heard.more,
+      "more": more,
     })
   );
 
@@ -495,24 +537,28 @@ async fn kept(
   name: &str,
   talk: &live::Talk,
   heard: &Heard,
+  (began, ended): (i64, i64),
   cut: Option<live::Cut>,
   file: &Incoming,
-) -> Result<(Inbound, Context), String> {
+) -> Result<(Inbound, Context, bool), String> {
   let room = talk.room;
   let message = Inbound {
     text: ROADS.marks.voice.clone(),
     transcript: Some(heard.text.trim().to_owned()),
     voice_seconds: Some(heard.to.saturating_sub(heard.from) as f64 / SAMPLE_RATE),
     voice_state: Some("heard".to_owned()),
-    ..spoken_in(receiver, talk).await?
+    ..spoken_in(receiver, talk, began).await?
   };
   let (kept, context) = recorded(receiver, message, file).await?;
+  // A call by name and then quiet is the whole of what is to be answered, whatever it sounded like.
+  let called = heard.speaks_on == Some(false) && only_called(&heard.text, &talk.called);
   let part = live::Part {
     after_ms: heard.after_ms,
-    more: heard.more,
+    more: heard.more && !called,
     cut,
     settled: heard.speaker.as_ref().is_none_or(|speaker| speaker.settled),
     talk: name.to_owned(),
+    ended_at: Some(ended),
     sounds: live::held_sounds(receiver.db(), room, Some(name)).await.map_err(|why| why.detail)?,
   };
 
@@ -520,7 +566,7 @@ async fn kept(
     .await
     .map_err(|why| why.detail)?;
 
-  Ok((kept, context))
+  Ok((kept, context, part.more))
 }
 
 #[derive(Deserialize)]

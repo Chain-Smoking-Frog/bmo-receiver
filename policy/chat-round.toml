@@ -302,6 +302,8 @@ recent_lines = 20
 summary_parts = 2
 # How long after the talk's last part a sound still wakes the room, as something he wants heard.
 sound_wake_ms = 20000
+# Who speaks in the talk, headed as a line of theirs is, so what is ruled of them is known before their first word.
+opened_by = "[chat:{chat}][user:{user}] opened this talk and speaks in it."
 # What a talk's end waits on the round working in its lane before it goes on anyway.
 round_wait_ms = 600000
 tag = "live-talk"

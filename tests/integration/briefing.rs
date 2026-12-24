@@ -1513,6 +1513,7 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
       sender_id: 1,
       name: "Someone".to_owned(),
       said_by: SaidBy::Room,
+      called: vec![],
       order: Default::default(),
     },
   );

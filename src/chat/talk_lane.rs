@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use receiver_policy::chat_round::{CHAT_ROUND, LiveLane};
 use receiver_policy::fill_marks;
-use receiver_ports::agency::Agent;
+use receiver_ports::agency::{Agent, Session};
 use receiver_ports::http::PortFailure;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -108,6 +108,12 @@ struct Apart {
   fallen: bool,
   // The `[work]` lines the talk's session was last told.
   work: String,
+  // The sender number of who speaks in it.
+  speaker: i64,
+  // The talk's session as its start answered it, which its sends go on until one is refused.
+  session: Option<Session>,
+  // The working session's running jobs as last read, `Some(None)` where it held none; none before a read answered.
+  jobs: Option<Option<String>>,
 }
 
 /// What a room's talk opening came to.
@@ -258,7 +264,14 @@ impl Lanes {
 
   // The room's talk set to be answered apart by `agent`, and the other supervisor's it took the place of.
   // A talk left to the working lane stays there across its web's reconnects, which name it by the same moment.
-  fn stand(&self, room: i64, agent: &str, since: i64, setup: Setup) -> (Stood, Option<(String, Ending)>) {
+  fn stand(
+    &self,
+    room: i64,
+    agent: &str,
+    since: i64,
+    setup: Setup,
+    speaker: i64,
+  ) -> (Stood, Option<(String, Ending)>) {
     let mut held = self.held();
 
     if let Some(apart) = held.rooms.get_mut(&room)
@@ -269,6 +282,7 @@ impl Lanes {
       apart.resting = false;
       apart.since = since;
       apart.setup = setup;
+      apart.speaker = speaker;
 
       return (Stood::Again(apart.talk, apart.taken), None);
     }
@@ -293,6 +307,9 @@ impl Lanes {
         resting: false,
         fallen: false,
         work: String::new(),
+        speaker,
+        session: None,
+        jobs: None,
       },
     );
 
@@ -346,6 +363,47 @@ impl Lanes {
     Some((owed, apart.setup))
   }
 
+  /// The session `agent`'s talk in the room keeps from its start.
+  pub fn session(&self, room: i64, agent: &str) -> Option<Session> {
+    self.held().rooms.get(&room).filter(|apart| apart.agent == agent)?.session.clone()
+  }
+
+  /// The session a start answered, kept for `agent`'s talk in the room.
+  pub fn keep_session(&self, room: i64, agent: &str, session: &Session) {
+    if let Some(apart) = self.held().rooms.get_mut(&room).filter(|apart| apart.agent == agent) {
+      apart.session = Some(session.clone());
+    }
+  }
+
+  /// A send went into the talk's kept session, so it goes on from here.
+  pub fn entered(&self, room: i64) {
+    if let Some(session) = self.held().rooms.get_mut(&room).and_then(|apart| apart.session.as_mut()) {
+      session.resumed = true;
+    }
+  }
+
+  /// The room's talk session to be started again before its next send.
+  pub fn forget_session(&self, room: i64) {
+    if let Some(apart) = self.held().rooms.get_mut(&room) {
+      apart.session = None;
+    }
+  }
+
+  /// The sender number of who speaks in the room's talk.
+  fn speaker(&self, room: i64) -> Option<i64> {
+    self.held().rooms.get(&room).map(|apart| apart.speaker)
+  }
+
+  pub(super) fn jobs(&self, room: i64) -> Option<Option<String>> {
+    self.held().rooms.get(&room)?.jobs.clone()
+  }
+
+  pub(super) fn keep_jobs(&self, room: i64, jobs: &Option<String>) {
+    if let Some(apart) = self.held().rooms.get_mut(&room) {
+      apart.jobs = Some(jobs.clone());
+    }
+  }
+
   /// The room's talk session told of the talk.
   pub fn told(&self, room: i64) {
     if let Some(apart) = self.held().rooms.get_mut(&room) {
@@ -361,6 +419,7 @@ impl Lanes {
 
     apart.failures += 1;
     apart.told = false;
+    apart.session = None;
     apart.fallen = apart.failures > 1;
 
     Some(!apart.fallen)
@@ -468,9 +527,7 @@ async fn keep(receiver: &Receiver, room: i64, kept: &Kept) -> Result<(), Fault> 
 }
 
 async fn last_line(receiver: &Receiver, room: i64) -> Result<Option<i64>, Fault> {
-  let last = rows::recent_messages(receiver.db(), room, 1, "").await?;
-
-  Ok(last.last().map(|message| message.message_id))
+  rows::mark_of(receiver.db(), room, None).await
 }
 
 // The room's lines after the one named, every line where none is: the room held none then.
@@ -487,13 +544,13 @@ fn policy() -> &'static LiveLane {
 
 /// A talk opened in the room with `agent`, named by its web as begun at `since`: answered apart where its settings say so, its session made ready at once
 /// by a round that says nothing.
-pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64) {
+pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64, speaker: i64) {
   let lanes = receiver.talk_lanes();
   let Some(setup) = Setup::of(receiver, agent).await else {
     closed_now(receiver, room).await;
     return;
   };
-  let (stood, replaced) = lanes.stand(room, agent, since, setup);
+  let (stood, replaced) = lanes.stand(room, agent, since, setup, speaker);
 
   if let Some((before, ending)) = replaced {
     spawn_wind_down(receiver.clone(), room, before, ending);
@@ -698,6 +755,11 @@ async fn wind_down(receiver: &Receiver, room: i64, agent: &str, ending: Ending) 
     lanes.untold(room);
   }
 
+  // A word after a rest finds the session started again, as the rest may have cooled it.
+  if lanes.current(room, ending.talk) && lanes.still_at(room, &ending) {
+    lanes.forget_session(room);
+  }
+
   if lanes.current(room, ending.talk)
     && lanes.still_at(room, &ending)
     && let Err(why) = shut(receiver, room).await
@@ -832,6 +894,10 @@ async fn told_of_the_talk(receiver: &Receiver, room: i64, resumed: bool) -> Resu
   let chat = room.to_string();
   let opens = if since.is_some() { &said.again } else { &said.own_session };
   let mut lines = vec![fill_marks(opens, &[("room", &chat)])];
+
+  if let Some(speaker) = receiver.talk_lanes().speaker(room) {
+    lines.push(fill_marks(&said.opened_by, &[("chat", &chat), ("user", &speaker.to_string())]));
+  }
 
   lines.push(if setup.exchange { said.exchange_on.clone() } else { said.exchange_off.clone() });
 

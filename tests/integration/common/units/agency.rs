@@ -129,6 +129,8 @@ pub struct StandInAgency {
   pub open: Mutex<Vec<OpenRun>>,
   /// The jobs starting or running, as the list of jobs answers them.
   pub running: Mutex<Vec<RunningJob>>,
+  // Whether the list of running jobs is asked and never answered.
+  pub jobs_unanswered: Mutex<bool>,
   pub attached: Mutex<Vec<(i64, i64)>>,
   // The sessions it lists, each with its state, where a test sets them.
   pub listed: Mutex<Option<Vec<(Session, SessionState)>>>,
@@ -207,6 +209,7 @@ impl StandInAgency {
       folds: Mutex::default(),
       open: Mutex::default(),
       running: Mutex::default(),
+      jobs_unanswered: Mutex::default(),
       attached: Mutex::default(),
       listed: Mutex::default(),
       down: Mutex::default(),
@@ -655,6 +658,10 @@ impl Agency for StandInAgency {
   fn running_jobs(&self) -> BoxFuture<'_, Answer<Vec<RunningJob>>> {
     if self.is_down() {
       return agency_down("jobs");
+    }
+
+    if *self.jobs_unanswered.lock().unwrap() {
+      return Box::pin(std::future::pending());
     }
 
     let running = self.running.lock().unwrap().clone();

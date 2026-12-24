@@ -1824,8 +1824,8 @@ fn waited(chat_id: i64, message_id: Option<i64>, verdict: Option<&str>) -> Value
   })
 }
 
-// Whether one message of a room stands at or before another, by the moment it was sent and the order it was
-// filed in rather than by its number, since a room's numbers come from the service and are not its own.
+// Whether one message of a room stands at or before another as a read position counts them, rather than by its
+// number, since a room's numbers come from the service and are not its own.
 async fn stands_at_or_before(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -1834,9 +1834,11 @@ async fn stands_at_or_before(
 ) -> bool {
   let row = one(
     db,
-    r#"SELECT (m."sent_at", m."rowid") <= (r."sent_at", r."rowid") AS "earlier"
-       FROM "messages" m, "messages" r
-       WHERE m."chat_id" = $1 AND m."message_id" = $2 AND r."chat_id" = $1 AND r."message_id" = $3"#,
+    &format!(
+      r#"SELECT NOT {} AS "earlier" FROM "messages" "m", "messages" "r"
+         WHERE "m"."chat_id" = $1 AND "m"."message_id" = $2 AND "r"."chat_id" = $1 AND "r"."message_id" = $3"#,
+      crate::receiver::rows::stands_after("m", "r")
+    ),
     vec![chat_id.into(), message_id.into(), other_id.into()],
   )
   .await

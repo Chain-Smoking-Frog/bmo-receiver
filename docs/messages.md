@@ -211,6 +211,11 @@ talk」).
 - **A part is one message,** the person's voice message of the kind `live` with its words as its transcript, kept
   and handed to the room's agents at once, a talk's parts one at a time. No answer is waited on: the supervisor's
   own round reads it and answers as it answers any words.
+- **A part or a sound is timed by its sound:** `sentAt` is when it began, counted back from the request by the
+  event's `beganMs` and the caller's `lag`. A part also keeps when its speaker stopped, which the wait for its answer
+  and a sound's wake are counted from.
+- **A part that is only a name the agent is called by** has no `[more]` where its speaker is not speaking on
+  (`speaksOn` false).
 - **A part's line says how it was said:** `[live]`, `[after:<n>s]` the silence since the speaker's part before,
   where the talk had one, and `[more]` where the speaker did not sound finished or was speaking on. A part said over
   the agent's voice carries the note `cut: he spoke over your message <id> after <n>s of it` under its words.
@@ -238,6 +243,8 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
 - **Where the working session stands** rides the talk session's sends as `[work]` lines where it changed: what it does,
   the jobs the supervisor holds and what was handed over and no round has finished. The receiver writes them from
   what it holds, telling a room only what the loop's news would.
+- **The opening note names who speaks** under a line's head, so what is ruled of them is known before their first
+  word.
 - **The room's situation note** as it stands rides the opening note, with no wait on the working session, and one
   renewed while the talk stands is handed to the talk's session (`docs/instruction.md`, 「The situation note」).
 - **The talk's end** hands the working session one row: the talk session's summary, or the talk's lines where there is
@@ -267,8 +274,8 @@ session says into the room goes out written, `speak` among it.
 
 - **A sound that is no speech is a message of its own,** of kind `live-sound`, holding its recording, its labels and
   the line `sound: {names}`. It is carried to none of the room's other providers and is never transcribed.
-- **It wakes the room only shortly after a part of its talk** (the policy's `sound_wake_ms`), as a sound the speaker
-  wants heard, and then goes to the talk's session as a part does, without counting towards a summary.
+- **It wakes the room only where it lasted to the end of a part of its talk or past it and began shortly after**
+  (the policy's `sound_wake_ms`), as a sound the speaker wants heard, and then goes to the talk's session as a part does, without counting towards a summary.
 - **Any other sound wakes nobody,** a restart's backlog included. The talk's next part names each under its line; one
   no part took up is named under the talk's summary, and stands among the lines where there is none.
 
@@ -527,6 +534,8 @@ that room's supervisor, whose round there takes them up, or lets them go.
   or arrived while the handover held the agent's round — go to the fresh session's first send in their room as
   its new messages, right behind the handoff note, and the failures the old session counted on them are cleared
   (`docs/unified-bmo.md`, 「Replacing the session」).
+- **A line of a live talk stands in that line by when it was written down,** since its time is its sound's: wherever
+  one of two lines compared is one, the later written is the later, though it shows earlier.
 - **It only ever moves forward in the room's line:** a conversation handed older words after newer ones still marks
   the newest it read.
 - **The brain's read marks are another record:** one per agent and message, kept for its recollectors, and

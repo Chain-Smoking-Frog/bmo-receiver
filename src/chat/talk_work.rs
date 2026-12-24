@@ -28,35 +28,23 @@ pub async fn lines(receiver: &Receiver, room: i64, agent: &str) -> Result<String
   };
   let mut lines = vec![now];
 
-  // Bounded, since the talk's answer waits on this send.
-  let bound = Duration::from_millis(said.work_jobs_wait_ms);
-  let read = tokio::time::timeout(bound, receiver.units().agency.running_jobs()).await;
+  // Only a talk's first send waits on the list, bounded; a later one tells what was last read and reads behind it.
+  match receiver.talk_lanes().jobs(room) {
+    Some(kept) => {
+      lines.extend(kept);
 
-  match read {
-    Ok(Ok(jobs)) => {
-      // The list is the deployment's: a job another agent holds, or none can be read for, is not this talk's to hear.
-      let named: Vec<String> = jobs
-        .iter()
-        .filter(|job| job.holder_name.as_deref() == Some(agent))
-        .map(|job| {
-          let role = job.role_name.as_deref().unwrap_or("a role");
-          let item = job.item_id.map_or_else(|| "none".to_owned(), |item| item.to_string());
+      let receiver = receiver.clone();
+      let agent = agent.to_owned();
 
-          format!("job {} as {role} on item {item}", job.id)
-        })
-        .collect();
+      tokio::spawn(async move { read_jobs(&receiver, room, &agent, receiver.answer_within()).await });
+    }
+    None => {
+      let bound = Duration::from_millis(said.work_jobs_wait_ms);
 
-      if !named.is_empty() {
-        lines.push(fill_marks(&said.work_jobs, &[("jobs", &named.join("; "))]));
+      match read_jobs(receiver, room, agent, bound).await {
+        Some(jobs) => lines.extend(jobs),
+        None => lines.push(said.work_jobs_unread.clone()),
       }
-    }
-    Ok(Err(why)) => {
-      eprintln!("chat {room}: the running jobs were not read: {why}");
-      lines.push(said.work_jobs_unread.clone());
-    }
-    Err(_) => {
-      eprintln!("chat {room}: the running jobs were not answered in {bound:?}");
-      lines.push(said.work_jobs_unread.clone());
     }
   }
 
@@ -78,4 +66,36 @@ pub async fn lines(receiver: &Receiver, room: i64, agent: &str) -> Result<String
   }
 
   Ok(lines.join("\n"))
+}
+
+// The line of `agent`'s running jobs, kept for the room's talk; none where the list did not answer within `bound`.
+async fn read_jobs(receiver: &Receiver, room: i64, agent: &str, bound: Duration) -> Option<Option<String>> {
+  let said = &CHAT_ROUND.live_lane;
+  let jobs = match tokio::time::timeout(bound, receiver.units().agency.running_jobs()).await {
+    Ok(Ok(jobs)) => jobs,
+    Ok(Err(why)) => {
+      eprintln!("chat {room}: the running jobs were not read: {why}");
+      return None;
+    }
+    Err(_) => {
+      eprintln!("chat {room}: the running jobs were not answered in {bound:?}");
+      return None;
+    }
+  };
+  // The list is the deployment's: a job another agent holds, or none can be read for, is not this talk's to hear.
+  let named: Vec<String> = jobs
+    .iter()
+    .filter(|job| job.holder_name.as_deref() == Some(agent))
+    .map(|job| {
+      let role = job.role_name.as_deref().unwrap_or("a role");
+      let item = job.item_id.map_or_else(|| "none".to_owned(), |item| item.to_string());
+
+      format!("job {} as {role} on item {item}", job.id)
+    })
+    .collect();
+  let line = (!named.is_empty()).then(|| fill_marks(&said.work_jobs, &[("jobs", &named.join("; "))]));
+
+  receiver.talk_lanes().keep_jobs(room, &line);
+
+  Some(line)
 }

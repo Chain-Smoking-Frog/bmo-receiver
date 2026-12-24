@@ -156,7 +156,8 @@ pub async fn report(
     return Ok(());
   }
 
-  let to = lines.last().map_or(from, |line| Some(line.message_id));
+  let told: Vec<i64> = lines.iter().map(|line| line.message_id).collect();
+  let to = rows::mark_of(db, room, Some(&told)).await?.or(from);
   let rendered = Reading { receiver }.lines(&lines).await?.join("\n");
   let policy = &CHAT_ROUND.live_lane;
   let chat = room.to_string();
