@@ -15,13 +15,14 @@ use axum::http::StatusCode;
 use bmo_chat_client::{ChatCapability, ChatMember, ChatSend, ChatSendRequest, ChatVoice};
 use bmo_receiver::listings::{Asked, Spans};
 use bmo_receiver::receiver::wake::agents;
+use bmo_receiver::receiver::{NotReceived, Receiver};
 use bmo_receiver::roads::{Road, providers};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::member;
 use crate::integration::common::queue::{Front, get, stood_keeping_for};
-use crate::integration::common::units::{StandInChat, registration};
+use crate::integration::common::units::{AGENT, SENDER, StandInChat, registration};
 
 const ROOM: i64 = -910;
 const OTHER: i64 = -911;
@@ -1145,4 +1146,122 @@ async fn a_send_answering_a_room_never_listed_goes_out_in_the_agents_own_account
     (None, Some(ACCOUNTED.to_owned())),
     "so its answer goes out in the account that stood there, named as the speaker, and not in the owner's"
   );
+}
+
+// Who answers the room, and whose standing there was not read, as the telling of a rest reads both.
+async fn answering_if_read(receiver: &Receiver) -> Result<(Vec<String>, Vec<String>), NotReceived> {
+  let room = receiver.roads().room_facts(ROOM).await?;
+  let (answering, unread) = agents::room_designated_if_read(receiver, ROOM, room, Asked::Send).await?;
+
+  Ok((answering.into_iter().map(|agent| agent.name).collect(), unread))
+}
+
+// A road that has not listed a room's members says nothing of who left it: to a receiver reading strictly, a
+// supervisor holding an account there is unread, and one the room names answers it all the same.
+#[tokio::test]
+async fn a_supervisor_whose_road_lists_no_members_is_unread_to_a_strict_receiver() {
+  let scratch = Scratch::new().await;
+  let quiet = Arc::new(StandInChat::new(ROAD).holding(&[ROOM]).canning(LISTS).listing_silent());
+  let front = front(&scratch, quiet.clone(), spans()).await;
+  let receiver = front.receiver();
+  let strict = receiver.strictly();
+  let mut accounted = registration(ACCOUNTED, "Accounted", vec![ACCOUNTED], None);
+  let name = async |supervisor: &str| {
+    scratch
+      .run(
+        r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+        vec![ROOM.into(), supervisor.into()],
+      )
+      .await;
+  };
+
+  accounted
+    .row
+    .insert("accounts".to_owned(), json!([{ "service": ROAD, "number": ACCOUNT.to_string() }]));
+  front
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, SENDER, vec![AGENT], None), accounted]);
+  receiver.forget_agents();
+
+  assert!(answering_if_read(&strict).await.is_err(), "nobody is named and one was not read");
+  assert!(agents::named_designated(&strict, ROOM, Asked::Send).await.is_err());
+  assert_eq!(
+    answering_if_read(&receiver).await.unwrap(),
+    (vec![], vec![]),
+    "read as nobody otherwise"
+  );
+
+  name(AGENT).await;
+  assert_eq!(
+    answering_if_read(&strict).await.unwrap(),
+    (vec![AGENT.to_owned()], vec![ACCOUNTED.to_owned()])
+  );
+
+  agents::turn(scratch.db(), ROOM, ACCOUNTED, false).await.unwrap();
+  assert_eq!(
+    answering_if_read(&strict).await.unwrap(),
+    (vec![AGENT.to_owned()], vec![]),
+    "one turned off answers nothing there whoever the road lists"
+  );
+
+  agents::turn(scratch.db(), ROOM, ACCOUNTED, true).await.unwrap();
+  name(ACCOUNTED).await;
+  assert_eq!(
+    answering_if_read(&strict).await.unwrap(),
+    (vec![AGENT.to_owned(), ACCOUNTED.to_owned()], vec![]),
+    "one the room names answers it"
+  );
+}
+
+// The service's own account stands in every one-to-one with it and calls nobody in, so members not listed there leave
+// the agent holding it no more unread than members listed would call it.
+#[tokio::test]
+async fn a_one_to_one_whose_members_are_not_listed_is_answered_as_ever_to_a_strict_receiver() {
+  let scratch = Scratch::new().await;
+  let quiet = Arc::new(
+    StandInChat::new(ROAD)
+      .privating(ROOM, 7_500)
+      .agent_in(ROOM, ACCOUNT)
+      .canning(LISTS)
+      .listing_silent(),
+  );
+  let front = front(&scratch, quiet, spans()).await;
+  let mut service_own = registration(AGENT, SENDER, vec![AGENT], None);
+
+  service_own
+    .row
+    .insert("accounts".to_owned(), json!([{ "service": ROAD, "number": ACCOUNT.to_string() }]));
+  front.standing.agency.registering(vec![service_own]);
+  front.receiver().forget_agents();
+
+  assert_eq!(
+    answering_if_read(&front.receiver().strictly()).await.unwrap(),
+    (vec![AGENT.to_owned()], vec![])
+  );
+}
+
+// A refusal the road means is an answer: the supervisor stands there by no account.
+#[tokio::test]
+async fn a_road_that_refuses_to_list_members_leaves_nobody_unread_to_a_strict_receiver() {
+  let scratch = Scratch::new().await;
+  let refusing = Arc::new(StandInChat::new(ROAD).holding(&[ROOM]));
+  let front = front(&scratch, refusing, spans()).await;
+
+  assert_eq!(answering_if_read(&front.receiver().strictly()).await.unwrap(), (vec![], vec![]));
+}
+
+// The lines a receiver says are read by the same roads as everything else of it.
+#[tokio::test]
+async fn a_strict_receivers_own_speech_reads_strictly_too() {
+  const HEARD: i64 = -915;
+
+  let scratch = Scratch::new().await;
+  let down = Arc::new(StandInChat::new(ROAD).down());
+  let receiver = front(&scratch, down, spans()).await.receiver();
+
+  scratch.message(HEARD, 1, 7_500).await;
+
+  assert_eq!(receiver.speech().unasked_road(HEARD).await.unwrap(), Road::Record);
+  assert!(receiver.strictly().speech().unasked_road(HEARD).await.is_err());
 }

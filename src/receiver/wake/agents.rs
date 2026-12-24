@@ -525,11 +525,29 @@ pub async fn named_designated(
   chat_id: i64,
   asked: Asked,
 ) -> Result<Vec<Designated>, NotReceived> {
+  let (answerers, unread) = named_if_read(receiver, chat_id, asked).await?;
+
+  all_read(chat_id, &unread)?;
+
+  Ok(answerers)
+}
+
+// The awake agents a room records as its answerers, and the names of those whose standing in it by their account was
+// not read, as `Accounted` tells them.
+async fn named_if_read(
+  receiver: &Receiver,
+  chat_id: i64,
+  asked: Asked,
+) -> Result<(Vec<Designated>, Vec<String>), NotReceived> {
   let awake = awake(receiver).await?;
   let mut answerers = named_among(receiver.db(), chat_id, &awake).await?;
+  let accounted = accounts_in(receiver, chat_id, &awake, asked).await?;
+  let mut unread = accounted.unread;
+
+  unread.retain(|name| !answerers.iter().any(|one| one.name == *name));
 
   // A supervisor whose account stands in the room answers it beside the ones it names.
-  for agent in accounted_in(receiver, chat_id, &awake, asked).await? {
+  for agent in accounted.standing {
     if !answerers.iter().any(|one| one.name == agent.name) {
       answerers.push(agent);
     }
@@ -539,8 +557,21 @@ pub async fn named_designated(
   let off = turned_off(receiver.db(), chat_id).await?;
 
   answerers.retain(|agent| !off.contains(&agent.name));
+  unread.retain(|name| !off.contains(name));
 
-  Ok(answerers)
+  Ok((answerers, unread))
+}
+
+// An error naming the agents whose standing in the room was not read, where there are any.
+fn all_read(chat_id: i64, unread: &[String]) -> Result<(), String> {
+  if unread.is_empty() {
+    return Ok(());
+  }
+
+  Err(format!(
+    "room {chat_id}: whether the accounts of {} stand in it was not read, since its road listed no members",
+    unread.join(", ")
+  ))
 }
 
 /// The supervisors a room turned off, each standing in it, named or by its account, and answering nothing there
@@ -766,35 +797,93 @@ pub async fn account_in_room(
 }
 
 /// Of the awake agents given, those with an account standing among a room's members on its chat service: inviting
-/// the account called the supervisor in (docs/wake.md, 「Who reaches the session」).
+/// the account called the supervisor in (docs/wake.md, 「Who reaches the session」). Where the receiver reads
+/// strictly, members the road did not list are an error while one of the agents holds an account there.
 pub async fn accounted_in(
   receiver: &Receiver,
   chat_id: i64,
   awake: &[Designated],
   asked: Asked,
 ) -> Result<Vec<Designated>, String> {
+  let Accounted { standing, unread } = accounts_in(receiver, chat_id, awake, asked).await?;
+
+  all_read(chat_id, &unread)?;
+
+  Ok(standing)
+}
+
+// The agents whose own account may call them into a room.
+#[derive(Default)]
+struct Accounted {
+  // Those whose account stands among the room's members.
+  standing: Vec<Designated>,
+  // The names of those holding an account on the room's chat service while its members were not read; none but where
+  // the receiver reads strictly.
+  unread: Vec<String>,
+}
+
+async fn accounts_in(
+  receiver: &Receiver,
+  chat_id: i64,
+  awake: &[Designated],
+  asked: Asked,
+) -> Result<Accounted, String> {
   if !awake.iter().any(|agent| !agent.accounts.is_empty()) {
-    return Ok(Vec::new());
+    return Ok(Accounted::default());
   }
 
-  let Some((service, members)) = room_members(receiver, chat_id, asked).await? else {
-    return Ok(Vec::new());
+  let listed = if receiver.roads().is_strict() {
+    members_if_read(receiver, chat_id, asked).await?
+  } else {
+    room_members(receiver, chat_id, asked)
+      .await?
+      .map(|(service, members)| (service, Some(members)))
+  };
+  let Some((service, members)) = listed else {
+    return Ok(Accounted::default());
   };
   // In a one-to-one the service's own account, the room's identity, is in every person's private chat with it, so
   // the agent registered with it is called by nobody there: the person's own supervisor or the default answerer
   // answers it as ever.
   let facts = receiver.roads().room_facts(chat_id).await?;
   let service_own = facts.identity.filter(|_| facts.one_to_one());
+  let callable = awake
+    .iter()
+    .filter(|agent| agent.bound_room.is_none())
+    .filter(|agent| !service_own.is_some_and(|identity| agent.holds(&service, identity)));
 
-  Ok(
-    awake
-      .iter()
-      .filter(|agent| agent.bound_room.is_none())
-      .filter(|agent| !service_own.is_some_and(|identity| agent.holds(&service, identity)))
-      .filter(|agent| agent.stands_among(&service, &members))
-      .cloned()
-      .collect(),
-  )
+  Ok(match members {
+    Some(members) => Accounted {
+      standing: callable.filter(|agent| agent.stands_among(&service, &members)).cloned().collect(),
+      unread: vec![],
+    },
+    None => Accounted {
+      standing: vec![],
+      unread: callable
+        .filter(|agent| agent.accounts.iter().any(|(key, _)| *key == service))
+        .map(|agent| agent.name.clone())
+        .collect(),
+    },
+  })
+}
+
+// The room's chat service and the numbers of the members it lists, none within where the service has not answered
+// who they are; none at all where the room is on no chat service or its service refuses to list them.
+async fn members_if_read(
+  receiver: &Receiver,
+  chat_id: i64,
+  asked: Asked,
+) -> Result<Option<(String, Option<Vec<i64>>)>, String> {
+  let Some((key, listed)) = members_of(receiver, chat_id, asked, receiver.listings().spans().first).await?
+  else {
+    return Ok(None);
+  };
+
+  Ok(match listed {
+    Read::Listed(members, _) => Some((key, Some(numbers_of(&members)))),
+    Read::Failed(denial) if denial.lasting() => None,
+    Read::Failed(_) | Read::Pending | Read::Aged => Some((key, None)),
+  })
 }
 
 /// Who answers in a room, and whether one of them answers it alone: the awake agents the room records as its
@@ -809,31 +898,42 @@ pub async fn room_designated(
   room: Room,
   asked: Asked,
 ) -> Result<(Vec<Designated>, bool), NotReceived> {
-  designated_with(receiver, chat_id, room, asked, one_to_one_user(receiver, room)).await
+  let answerers = named_designated(receiver, chat_id, asked).await?;
+
+  designated_with(receiver, chat_id, room, answerers, one_to_one_user(receiver, room)).await
 }
 
 /// Who answers in a room, as `room_designated` answers it, but an error where whose private room it is decides and
-/// cannot be read: for a caller that lets something go for an agent that answers the room no more.
+/// cannot be read: for a caller that lets something go for an agent that answers the room no more. Beside them, the
+/// names of the agents of which it was not read whether they answer it by an account standing there, which a
+/// receiver reading strictly alone tells (`Receiver::strictly`); where they alone could answer the room, an error.
 pub async fn room_designated_if_read(
   receiver: &Receiver,
   chat_id: i64,
   room: Room,
   asked: Asked,
-) -> Result<(Vec<Designated>, bool), NotReceived> {
-  designated_with(receiver, chat_id, room, asked, read_one_to_one_user(receiver, room)).await
+) -> Result<(Vec<Designated>, Vec<String>), NotReceived> {
+  let (answerers, unread) = named_if_read(receiver, chat_id, asked).await?;
+
+  if answerers.is_empty() {
+    all_read(chat_id, &unread)?;
+  }
+
+  let private = read_one_to_one_user(receiver, room);
+  let (answerers, _) = designated_with(receiver, chat_id, room, answerers, private).await?;
+
+  Ok((answerers, unread))
 }
 
-// Who answers in a room, `private` answering the user whose private room it is and awaited only where the room
-// records no answerer.
+// Who answers in a room, `answerers` being those it records and `private` answering the user whose private room it
+// is, awaited only where it records none.
 async fn designated_with(
   receiver: &Receiver,
   chat_id: i64,
   room: Room,
-  asked: Asked,
+  answerers: Vec<Designated>,
   private: impl Future<Output = Result<Option<String>, NotReceived>>,
 ) -> Result<(Vec<Designated>, bool), NotReceived> {
-  let answerers = named_designated(receiver, chat_id, asked).await?;
-
   if !answerers.is_empty() {
     if group_room(room) {
       said_group_answerer(

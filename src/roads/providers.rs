@@ -222,24 +222,29 @@ pub async fn carries(db: &DatabaseConnection, roads: &Roads, chat_id: i64) -> Re
 
 /// Whether a room is read-only (docs/receiver.md, 「A read-only room」): its list of providers names at least one
 /// chat service, and every chat service on it reads the room in the owner's account alone. The record on the list
-/// changes nothing either way.
+/// changes nothing either way. To the roads reading strictly, a service that did not answer is an error where no
+/// other on the list can speak.
 pub async fn read_only(db: &DatabaseConnection, roads: &Roads, chat_id: i64) -> Result<bool, Fault> {
   let listed = listed(db, roads, chat_id).await?;
   let mut services = 0;
+  let mut unread = None;
 
   for key in &listed.providers {
     if roads.chats().road(key).is_none() {
       continue;
     }
 
-    if !roads.reads_only(key, chat_id).await? {
+    if roads.or_unread(roads.reads_only(key, chat_id).await, &mut unread)? == Some(false) {
       return Ok(false);
     }
 
     services += 1;
   }
 
-  Ok(services > 0)
+  match unread {
+    Some(why) => Err(why.into()),
+    None => Ok(services > 0),
+  }
 }
 
 /// Whether the receiver asks the chat service under `key` to read the people's words of a room

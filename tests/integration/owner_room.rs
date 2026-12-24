@@ -7,7 +7,7 @@ use std::sync::Arc;
 use bmo_chat_client::ChatVoice;
 use tempfile::tempdir;
 
-use bmo_receiver::accounts::{keep_private, private_to_administrator};
+use bmo_receiver::accounts::{keep_private, private_room_found, private_to_administrator};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::owner_room::stand_up;
 use bmo_receiver::private_rooms::at_start;
@@ -327,4 +327,54 @@ async fn every_account_the_store_names_an_administrator_is_reached_in_its_own_pr
     "a store that does not answer names no one, and no room stands in for its answer"
   );
   assert!(!private_to_administrator(&receiver, SECOND_ROOM).await);
+}
+
+// Where the receiver reads strictly, a chat service that does not answer leaves a person's private room unread
+// rather than none, unless another of their senders has one or the record keeps a single one.
+#[tokio::test]
+async fn a_private_room_a_silent_service_may_hold_is_unread_to_a_strict_receiver() {
+  const ACCOUNT: i64 = 81;
+  const FIRST: i64 = 8_101;
+  const SECOND: i64 = 8_102;
+  const ROOM: i64 = -8_102;
+
+  let scratch = Scratch::unseeded().await;
+  let data = tempdir().unwrap();
+  let down = Arc::new(StandInChat::new("road-a").down());
+  let other = Arc::new(StandInChat::new("road-b").privating(ROOM, SECOND));
+  let found = unrun(scratch.db(), DataRoot::new(data.path()), vec![down, other], deployment());
+  let receiver = found.receiver.clone();
+  let strict = receiver.strictly();
+
+  found.web.linking(FIRST, ACCOUNT.to_string());
+
+  assert!(private_room_found(&strict, ACCOUNT).await.is_err());
+  assert_eq!(private_room_found(&receiver, ACCOUNT).await.unwrap(), None);
+
+  found.web.linking(SECOND, ACCOUNT.to_string());
+
+  assert_eq!(
+    private_room_found(&strict, ACCOUNT).await.unwrap(),
+    Some(ROOM),
+    "another sender's one-to-one is found past the one not read"
+  );
+
+  let (one, two) = (PRIVATE, PRIVATE - 1);
+  let kept = Scratch::unseeded().await;
+  let down = Arc::new(StandInChat::new("road-a").down());
+  let standing = unrun(kept.db(), DataRoot::new(data.path()), vec![down], deployment());
+  let strict = standing.receiver.strictly();
+
+  kept_private_to(&standing.receiver, one, ACCOUNT).await;
+  assert_eq!(
+    private_room_found(&strict, ACCOUNT).await.unwrap(),
+    Some(one),
+    "the only room kept stands"
+  );
+
+  kept_private_to(&standing.receiver, two, ACCOUNT).await;
+  assert!(
+    private_room_found(&strict, ACCOUNT).await.is_err(),
+    "which of two stands turns on whether a service speaks there"
+  );
 }

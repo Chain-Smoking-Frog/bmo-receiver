@@ -382,7 +382,8 @@ pub async fn private_room_candidates(db: &DatabaseConnection, account: i64) -> R
 /// accounts」): among the rooms the record keeps private to it ([`private_room_candidates`]), those the relation
 /// store says the account owns; the first of them that is not speechless, one where no chat service holding it
 /// speaks with an account of its own ([`crate::roads::added::speechless`]), else the first of them all; none where
-/// none stands. A store that does not answer finds none, as a room whose account is not known reads sealed.
+/// none stands. A store that does not answer finds none, as a room whose account is not known reads sealed. One
+/// room alone stands whether or not its voices can be read, since no other could be chosen.
 pub async fn private_room_of(receiver: &Receiver, account: i64) -> Result<Option<i64>, Fault> {
   let mut candidates = Vec::new();
 
@@ -393,8 +394,11 @@ pub async fn private_room_of(receiver: &Receiver, account: i64) -> Result<Option
   }
 
   for room in &candidates {
-    if !crate::roads::added::speechless(receiver.roads(), *room).await? {
-      return Ok(Some(*room));
+    match crate::roads::added::speechless(receiver.roads(), *room).await {
+      Ok(true) => {}
+      Ok(false) => return Ok(Some(*room)),
+      Err(_) if candidates.len() == 1 => return Ok(Some(*room)),
+      Err(why) => return Err(why.into()),
     }
   }
 
@@ -410,7 +414,8 @@ pub async fn private_room_of(receiver: &Receiver, account: i64) -> Result<Option
 
 /// An account's one private room found the same way for everyone: the room the record keeps (`private_room_of`),
 /// else a one-to-one a chat service holds with one of the senders the web unit links to the account, kept as the
-/// account's once [`privacy`] reads it so; none where neither stands.
+/// account's once [`privacy`] reads it so; none where neither stands. Where the receiver reads strictly, a sender
+/// whose one-to-one could not be read is an error where no other sender's is found.
 pub async fn private_room_found(receiver: &Receiver, account: i64) -> Result<Option<i64>, String> {
   if let Some(room) = private_room_of(receiver, account).await.map_err(|why| why.detail)? {
     return Ok(Some(room));
@@ -425,8 +430,13 @@ pub async fn private_room_found(receiver: &Receiver, account: i64) -> Result<Opt
 
   let removed = removed_rooms(receiver.db()).await.map_err(|why| why.detail)?;
 
+  let mut unread = None;
+
   for sender in senders {
-    let Some(room) = receiver.roads().one_to_one_with(sender).await else { continue };
+    let named = receiver.roads().one_to_one_with(sender).await;
+    let Some(Some(room)) = receiver.roads().or_unread(named, &mut unread)? else {
+      continue;
+    };
 
     if removed.contains(&room) {
       println!(
@@ -435,12 +445,14 @@ pub async fn private_room_found(receiver: &Receiver, account: i64) -> Result<Opt
       continue;
     }
 
-    if privacy(receiver, room).await.map_err(|why| why.to_string())? == Privacy::Of(account) {
+    let private = privacy(receiver, room).await.map_err(|why| why.to_string());
+
+    if receiver.roads().or_unread(private, &mut unread)? == Some(Privacy::Of(account)) {
       return Ok(Some(room));
     }
   }
 
-  Ok(None)
+  unread.map_or(Ok(None), Err)
 }
 
 /// The setting that lists the rooms whose registration was removed, so a chat service's one-to-one is never taken

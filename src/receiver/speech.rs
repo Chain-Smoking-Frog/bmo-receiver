@@ -147,6 +147,14 @@ impl Speech {
     }
   }
 
+  // The same speech over roads reading strictly (`Roads::strictly`).
+  pub(super) fn strictly(&self) -> Self {
+    let mut strict = self.clone();
+
+    strict.units.roads = self.units.roads.strictly();
+    strict
+  }
+
   /// A line in a room, where a line nobody asked for goes there: the number of its first message, where its road
   /// gives one.
   pub async fn say(&self, chat_id: i64, text: &str) -> Result<Option<i64>, NotSaid> {

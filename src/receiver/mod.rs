@@ -1308,6 +1308,16 @@ impl Receiver {
     &self.units.roads
   }
 
+  /// The same receiver, its own reading and its speech's alike over roads to which a chat service that did not
+  /// answer is an error rather than a no (`Roads::strictly`): for a caller that ends something on the answer.
+  pub fn strictly(&self) -> Self {
+    let mut strict = self.clone();
+
+    strict.units.roads = self.units.roads.strictly();
+    strict.speech = self.speech.strictly();
+    strict
+  }
+
   pub fn units(&self) -> &Units {
     &self.units
   }

@@ -195,6 +195,8 @@ pub struct Roads {
   privacy: Arc<Mutex<Option<Arc<dyn RecordPrivacy>>>>,
   // Whether a fact nothing keeps is asked of its chat service; the roads reading what is kept alone ask none.
   afresh: bool,
+  // Whether a chat service that does not answer ends a reading that turns on it in an error (`strictly`).
+  strict: bool,
 }
 
 // A chat service's answer that did not come is said once and read as no answer, so one service that does not
@@ -228,6 +230,7 @@ impl Roads {
       unlinked: Kept::new(Duration::from_secs(KEPT.failed_ask_seconds)),
       privacy: Arc::default(),
       afresh: true,
+      strict: false,
     }
   }
 
@@ -239,6 +242,14 @@ impl Roads {
     self
   }
 
+  /// The same roads passing a chat service that did not answer by for `span`, in place of the policy's
+  /// `road_silent_seconds`.
+  pub fn passing_by_for(mut self, span: Duration) -> Self {
+    self.silent = Kept::new(span);
+
+    self
+  }
+
   /// The same roads reading a chat service's facts only as they are kept: what a service declares and says of a
   /// room, and the room it reaches the owner in, are read where kept and read as no answer where not, and no
   /// service is asked afresh. A chat service's question about a room is answered through these (docs/receiver.md,
@@ -246,7 +257,47 @@ impl Roads {
   pub fn kept_alone(&self) -> Self {
     Self {
       afresh: false,
+      strict: false,
       ..self.clone()
+    }
+  }
+
+  /// The same roads, sharing all that is kept, telling a chat service that did not answer from one that answered no:
+  /// a reading that turns on what a silent service would have said is an error, for a caller that ends something on
+  /// the answer. What another service answered stands, and a service that is passed by is not asked
+  /// (docs/receiver.md, 「What is kept for a moment」).
+  pub fn strictly(&self) -> Self {
+    Self {
+      strict: true,
+      ..self.clone()
+    }
+  }
+
+  /// Whether a chat service that did not answer is an error to these roads (`strictly`).
+  pub(crate) fn is_strict(&self) -> bool {
+    self.strict
+  }
+
+  // Whether roads reading strictly take a chat service as silent without asking it.
+  fn passed_by(&self, key: &str) -> bool {
+    self.strict && self.silent.get(&key.to_owned()).is_some()
+  }
+
+  // One of several services' answers, any of which may settle a reading: where these roads read strictly, the
+  // reading goes on past one that could not be read and keeps why in `unread`, to end on where no other settles it.
+  pub(crate) fn or_unread<T>(
+    &self,
+    answer: Result<T, String>,
+    unread: &mut Option<String>,
+  ) -> Result<Option<T>, String> {
+    match answer {
+      Ok(answer) => Ok(Some(answer)),
+      Err(why) if self.strict => {
+        unread.get_or_insert(why);
+
+        Ok(None)
+      }
+      Err(why) => Err(why),
     }
   }
 
@@ -263,13 +314,7 @@ impl Roads {
       return Ok(None);
     }
 
-    for key in self.chats.names() {
-      if let Some(Some(room)) = self.room_of(key, chat_id).await? {
-        return Ok(room.private_to);
-      }
-    }
-
-    Ok(None)
+    Ok(self.holder(chat_id).await?.and_then(|(_, room)| room.private_to))
   }
 
   /// The roads carrying federated rooms' lines through `federation`; the first given stands.
@@ -596,8 +641,8 @@ impl Roads {
   /// What a chat service declares of itself, asked once and kept; none where it is not listed or does not answer
   /// within the span every other answer about a room is waited for.
   pub async fn declaration(&self, key: &str) -> Option<ChatDeclaration> {
-    if let Some(declared) = self.declared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(key) {
-      return Some(declared.clone());
+    if let Some(declared) = self.declared_before(key) {
+      return Some(declared);
     }
 
     if !self.afresh {
@@ -613,6 +658,26 @@ impl Roads {
       .insert(key.to_owned(), declared.clone());
 
     Some(declared)
+  }
+
+  fn declared_before(&self, key: &str) -> Option<ChatDeclaration> {
+    self.declared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(key).cloned()
+  }
+
+  /// What a chat service declares, for a reading of a room that turns on it: as `declaration`, but an error to the
+  /// roads reading strictly where a listed service did not declare itself.
+  pub async fn declaration_read(&self, key: &str) -> Result<Option<ChatDeclaration>, String> {
+    let declared = match self.declared_before(key) {
+      None if self.passed_by(key) => None,
+      None => self.declaration(key).await,
+      declared => declared,
+    };
+
+    if declared.is_none() && self.strict && self.service(key).is_some() {
+      return Err(format!("the {key} road did not answer its declaration"));
+    }
+
+    Ok(declared)
   }
 
   /// What a chat service declares of itself now, asked afresh and kept in place of what was kept; none where it is
@@ -666,8 +731,20 @@ impl Roads {
   /// What a chat service says of a room, kept for the span: the room as it answers it, none where it does not
   /// hold the room, and nothing where it is not listed or did not answer, which is kept not at all. A room the
   /// record holds alone is held by no service, and no service is asked of it; the roads reading what is kept alone
-  /// read nothing where nothing is kept.
+  /// read nothing where nothing is kept, and to the roads reading strictly a listed service that did not answer is
+  /// an error naming the road and the room.
   pub async fn room_of(&self, key: &str, chat_id: i64) -> Result<Option<Option<ProviderRoom>>, String> {
+    let said = self.room_said(key, chat_id).await?;
+
+    if said.is_none() && self.strict && self.service(key).is_some() {
+      return Err(silence(key, chat_id));
+    }
+
+    Ok(said)
+  }
+
+  // What `room_of` answers, a listed service that did not answer read as nothing whichever way the roads read.
+  async fn room_said(&self, key: &str, chat_id: i64) -> Result<Option<Option<ProviderRoom>>, String> {
     if self.record_alone(chat_id).await? {
       return Ok(Some(None));
     }
@@ -747,9 +824,13 @@ impl Roads {
     Ok(())
   }
 
-  /// Whether a chat service holds a room, as it says.
-  async fn holds(&self, key: &str, chat_id: i64) -> Result<bool, String> {
-    Ok(self.room_of(key, chat_id).await?.flatten().is_some())
+  /// The room as a chat service holds it; none where it does not hold it or did not answer. To the roads reading
+  /// strictly, one that may hold the room and did not answer is an error.
+  pub(crate) async fn held_on(&self, key: &str, chat_id: i64) -> Result<Option<ProviderRoom>, String> {
+    match self.room_said(key, chat_id).await? {
+      None if self.strict && self.possible_holders(chat_id).await?.admit(key) => Err(silence(key, chat_id)),
+      said => Ok(said.flatten()),
+    }
   }
 
   /// What each road said of a room let go, so the next read asks again.
@@ -757,27 +838,76 @@ impl Roads {
     self.rooms.forget(|(_, room)| *room == chat_id);
   }
 
-  /// The chat service a room is on: the first that says the room is its own. A room whose providers cannot be read
-  /// is an error naming the room.
-  pub async fn room_road(&self, chat_id: i64) -> Result<Option<String>, String> {
+  // The first chat service that says a room is its own, with what it says of it. A service that did not answer is
+  // passed by for one that holds the room; to the roads reading strictly, where none does and one that did not
+  // answer may, that is an error.
+  async fn holder(&self, chat_id: i64) -> Result<Option<(String, ProviderRoom)>, String> {
+    let mut silent = Vec::new();
+
     for key in self.chats.names() {
-      if self.holds(key, chat_id).await? {
-        return Ok(Some(key.to_owned()));
+      match self.room_said(key, chat_id).await? {
+        Some(Some(room)) => return Ok(Some((key.to_owned(), room))),
+        Some(None) => {}
+        None => silent.push(key),
+      }
+    }
+
+    if self.strict && !silent.is_empty() {
+      let holders = self.possible_holders(chat_id).await?;
+
+      if let Some(key) = silent.into_iter().find(|key| holders.admit(key)) {
+        return Err(silence(key, chat_id));
       }
     }
 
     Ok(None)
   }
 
+  // The chat services that may hold a room, read off the store alone: those its chosen list names; where none was
+  // chosen, those that handed over a message of it; and any where neither names one.
+  async fn possible_holders(&self, chat_id: i64) -> Result<PossibleHolders, String> {
+    if let Some(chosen) = self.chosen(chat_id).await? {
+      return Ok(PossibleHolders::These(chosen));
+    }
+
+    let Some(db) = self.store.get() else { return Ok(PossibleHolders::Any) };
+    let unread =
+      |why: String| format!("room {chat_id}: the roads its messages came on could not be read: {why}");
+    let came = all(
+      db,
+      r#"SELECT DISTINCT "via" FROM "messages" WHERE "chat_id" = $1 AND "via" IS NOT NULL"#,
+      vec![chat_id.into()],
+    )
+    .await
+    .map_err(|why| unread(why.detail))?
+    .iter()
+    .map(|row| row.try_get::<String>("", "via").map_err(|why| unread(why.to_string())))
+    .collect::<Result<Vec<String>, String>>()?;
+    let services: Vec<String> =
+      came.into_iter().filter(|via| matches!(Road::of(via), Road::Service(_))).collect();
+
+    Ok(if services.is_empty() {
+      PossibleHolders::Any
+    } else {
+      PossibleHolders::These(services)
+    })
+  }
+
+  /// The chat service a room is on: the first that says the room is its own. A room whose providers cannot be read
+  /// is an error naming the room, as is, to the roads reading strictly, one no service holds while one that may did
+  /// not answer.
+  pub async fn room_road(&self, chat_id: i64) -> Result<Option<String>, String> {
+    Ok(self.holder(chat_id).await?.map(|(key, _)| key))
+  }
+
   /// What the road a room is on says of it: who the agent is there, and whose one-to-one with the agent it is. Each
   /// road's answer is kept for the span, and the road that holds the room answers both; no room is marked anyone's
   /// in particular. A room no road holds is, where it stands on the record alone as a BMO's private room, one-to-one with its account's record identity, or
   /// sealed where that identity cannot be read.
-  /// A room whose providers cannot be read is an error naming the room, never a room sealed or shared.
+  /// A room whose providers cannot be read is an error naming the room, never a room sealed or shared; so is one
+  /// whose service did not answer, to the roads reading strictly.
   pub async fn room_facts(&self, chat_id: i64) -> Result<Room, String> {
-    for key in self.chats.names() {
-      let Some(Some(room)) = self.room_of(key, chat_id).await? else { continue };
-
+    if let Some((_, room)) = self.holder(chat_id).await? {
       return Ok(Room {
         identity: room.identity,
         private_to: room.private_to,
@@ -806,7 +936,8 @@ impl Roads {
   /// answer for the room states the room's modes and they hold `human-reader` alone. Where the answer states none,
   /// the service declares the `human-reader` mode, and either that is the one voice it has active or it holds the
   /// room under no identity of its own. A service that declares nothing, or does not answer for the room, speaks
-  /// there as it always has; a room the record holds alone no service reads.
+  /// there as it always has, and is an error to the roads reading strictly; a room the record holds alone no service
+  /// reads.
   pub async fn reads_only(&self, key: &str, chat_id: i64) -> Result<bool, String> {
     if self.record_alone(chat_id).await? {
       return Ok(false);
@@ -821,7 +952,7 @@ impl Roads {
       return Ok(!modes.is_empty() && modes.iter().all(|voice| *voice == ChatVoice::HumanReader));
     }
 
-    let Some(declared) = self.declaration(key).await else { return Ok(false) };
+    let Some(declared) = self.declaration_read(key).await? else { return Ok(false) };
 
     if !declared.modes.iter().any(|mode| mode.voice == ChatVoice::HumanReader) {
       return Ok(false);
@@ -847,64 +978,119 @@ impl Roads {
   }
 
   // Whether a chat service reaches a room: one of its own, or the owner's one-to-one it reaches beyond its own rooms,
-  // asked by his sender as anyone's would be.
+  // asked by his sender as anyone's would be. A service that did not answer reaches none, and is an error to the
+  // roads reading strictly.
   async fn reaches(&self, key: &str, chat_id: i64) -> Result<bool, String> {
-    let Some(service) = self.service(key) else { return Ok(false) };
+    match self.reaches_if_read(key, chat_id).await? {
+      None if self.strict => Err(silence(key, chat_id)),
+      reaches => Ok(reaches.unwrap_or(false)),
+    }
+  }
 
-    if self.record_alone(chat_id).await? {
-      return Ok(false);
+  // Whether a chat service reaches a room; none where it did not answer.
+  async fn reaches_if_read(&self, key: &str, chat_id: i64) -> Result<Option<bool>, String> {
+    if self.service(key).is_none() || self.record_alone(chat_id).await? {
+      return Ok(Some(false));
     }
 
-    let Some(owner) = self.owner.get().copied() else {
-      return self.holds(key, chat_id).await;
-    };
+    let held = self.room_said(key, chat_id).await?.map(|room| room.is_some());
 
-    Ok(
-      self.holds(key, chat_id).await?
-        || (self.afresh
-          && self
-            .within(key, "the owner's private room", service.private_room(owner))
-            .await
-            .flatten()
-            == Some(chat_id)),
-    )
+    if held == Some(true) || !self.afresh {
+      return Ok(held);
+    }
+
+    let Some(owner) = self.owner.get().copied() else { return Ok(held) };
+    let private = self.private_room_on(key, "the owner's private room", owner).await;
+
+    Ok(match private {
+      Some(room) if room == Some(chat_id) => Some(true),
+      Some(_) => held,
+      None => None,
+    })
+  }
+
+  // The one-to-one a chat service holds with a person, by the person's sender: none within where it holds none, and
+  // none where it is not listed or did not answer.
+  async fn private_room_on(&self, key: &str, asked: &str, person: i64) -> Option<Option<i64>> {
+    if self.passed_by(key) {
+      return None;
+    }
+
+    let service = self.service(key)?;
+
+    self
+      .within(key, asked, async {
+        match service.private_room(person).await {
+          Err(ClientFailure::Answered { status: 404, .. }) => Ok(None),
+          answer => answer,
+        }
+      })
+      .await
   }
 
   /// The one-to-one a chat service holds with a person, by the person's sender, the first service in the
-  /// configuration's order that names one; none where none does or none answers in time.
-  pub async fn one_to_one_with(&self, person: i64) -> Option<i64> {
-    for key in self.chats.names() {
-      let Some(service) = self.service(key) else { continue };
+  /// configuration's order that names one; none where none does or none answers in time. To the roads reading
+  /// strictly, none named while a service did not answer is an error.
+  pub async fn one_to_one_with(&self, person: i64) -> Result<Option<i64>, String> {
+    let mut silent = None;
 
-      if let Some(room) = self
-        .within(key, "a person's private room", service.private_room(person))
-        .await
-        .flatten()
-      {
-        return Some(room);
+    for key in self.chats.names() {
+      match self.private_room_on(key, "a person's private room", person).await {
+        Some(Some(room)) => return Ok(Some(room)),
+        Some(None) => {}
+        None => {
+          silent.get_or_insert(key);
+        }
       }
     }
 
-    None
+    match silent {
+      Some(key) if self.strict => {
+        Err(format!("the {key} road did not answer which room is its one-to-one with a person"))
+      }
+      _ => Ok(None),
+    }
   }
 
   /// Whether the record is where a line nobody asked for goes in a room: a road reaching the room shows its whole
   /// line, so whatever the record keeps is read there. Where none does, the room's own road carries it; no road
-  /// reaches a room the record holds alone.
+  /// reaches a room the record holds alone. To the roads reading strictly, none showing it while a service did not
+  /// answer is an error.
   pub async fn shown(&self, chat_id: i64) -> Result<bool, String> {
+    match self.shown_if_read(chat_id).await? {
+      None if self.strict => {
+        Err(format!("room {chat_id}: a road that may show it did not answer, and no other shows it"))
+      }
+      shown => Ok(shown.unwrap_or(false)),
+    }
+  }
+
+  // Whether a road reaching the room shows it; none where none is known to and one did not answer.
+  async fn shown_if_read(&self, chat_id: i64) -> Result<Option<bool>, String> {
     if self.record_alone(chat_id).await? {
-      return Ok(false);
+      return Ok(Some(false));
     }
 
-    for key in self.chats.names() {
-      let shows = self.declaration(key).await.is_some_and(|declared| declared.shows.is_some());
+    let mut silent = false;
 
-      if shows && self.reaches(key, chat_id).await? {
-        return Ok(true);
+    for key in self.chats.names() {
+      let Ok(declared) = self.declaration_read(key).await else {
+        silent = true;
+        continue;
+      };
+
+      if !declared.is_some_and(|declared| declared.shows.is_some()) {
+        continue;
+      }
+
+      match self.reaches_if_read(key, chat_id).await? {
+        Some(true) => return Ok(Some(true)),
+        Some(false) => {}
+        None => silent = true,
       }
     }
 
-    Ok(false)
+    Ok((!silent).then_some(false))
   }
 
   /// Where a line nobody asked for goes in a room — a round opened by the system's own lines alone, a line the service says
@@ -916,7 +1102,9 @@ impl Roads {
       return self.own(chat_id).await;
     }
 
-    if self.shown(chat_id).await? {
+    // A road that did not answer whether it shows the room leaves the room's own road, which says itself where it
+    // cannot be read.
+    if self.shown_if_read(chat_id).await? == Some(true) {
       return Ok(Some(Road::Record));
     }
 
@@ -985,6 +1173,26 @@ impl Roads {
       .iter()
       .any(|unpinned| unpinned == mode)
   }
+}
+
+// The chat services that may hold a room.
+enum PossibleHolders {
+  Any,
+  These(Vec<String>),
+}
+
+impl PossibleHolders {
+  fn admit(&self, key: &str) -> bool {
+    match self {
+      Self::Any => true,
+      Self::These(keys) => keys.iter().any(|one| one == key),
+    }
+  }
+}
+
+// Why a reading of a room ends on a chat service that did not answer.
+fn silence(key: &str, chat_id: i64) -> String {
+  format!("room {chat_id}: the {key} road did not answer what it says of the room")
 }
 
 // Each road named once.

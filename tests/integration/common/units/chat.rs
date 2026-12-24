@@ -78,6 +78,10 @@ pub struct StandInChat {
   pub listed: Mutex<BTreeMap<i64, Vec<ChatMember>>>,
   /// Whether it went quiet after it was built, as a road that stops answering does while its service runs.
   pub hushed: std::sync::atomic::AtomicBool,
+  /// Whether it takes, from a test's word on and until its next, the question of what it declares, and of whose
+  /// one-to-one a room of its own is, and never answers it.
+  pub declaration_hushed: std::sync::atomic::AtomicBool,
+  pub private_rooms_hushed: std::sync::atomic::AtomicBool,
   /// Whether it takes every listing it is asked for, a room's members, an account's rooms and contacts, and
   /// answers none of them, while it still answers what it says of a room.
   pub listings_hushed: bool,
@@ -182,6 +186,21 @@ impl StandInChat {
   /// From now on it takes every question of a room, and every listing, and answers none of them.
   pub fn hush(&self) {
     self.hushed.store(true, Ordering::SeqCst);
+  }
+
+  /// From now on it answers every question of a room, and every listing, again.
+  pub fn unhush(&self) {
+    self.hushed.store(false, Ordering::SeqCst);
+  }
+
+  /// Whether, from now on, it takes the question of what it declares and answers it not.
+  pub fn hush_declaration(&self, hushed: bool) {
+    self.declaration_hushed.store(hushed, Ordering::SeqCst);
+  }
+
+  /// Whether, from now on, it takes the question of a person's one-to-one and answers it not.
+  pub fn hush_private_rooms(&self, hushed: bool) {
+    self.private_rooms_hushed.store(hushed, Ordering::SeqCst);
   }
 
   /// The members of a room as it lists them now, over what it was built listing.
@@ -570,7 +589,7 @@ impl Chat for StandInChat {
 
     self.declarations_asked.fetch_add(1, Ordering::SeqCst);
 
-    if self.self_silent {
+    if self.self_silent || self.declaration_hushed.load(Ordering::SeqCst) {
       return Box::pin(std::future::pending());
     }
 
@@ -1018,7 +1037,7 @@ impl Chat for StandInChat {
 
     self.private_rooms_asked.fetch_add(1, Ordering::SeqCst);
 
-    if self.self_silent {
+    if self.self_silent || self.private_rooms_hushed.load(Ordering::SeqCst) {
       return Box::pin(std::future::pending());
     }
 
