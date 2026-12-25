@@ -214,7 +214,6 @@ fn configuration(folder: &Path, database: &str, agency: &str) -> PathBuf {
     ("gate", "http://127.0.0.1:1"),
     ("job", "http://127.0.0.1:1"),
     ("web", "http://127.0.0.1:1"),
-    ("warmer", "http://127.0.0.1:1"),
   ] {
     lines.extend([
       format!("[{unit}]"),

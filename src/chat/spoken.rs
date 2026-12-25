@@ -9,7 +9,7 @@ use receiver_codes::SendRefusal;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::http::PortFailure;
-use receiver_ports::voice::{Briefing, NewBriefing, NewConversion};
+use receiver_ports::speech::{Briefing, NewBriefing, NewConversion};
 use room_calls::output_language::{Language, foreign};
 use room_calls::sends::SpeakInput;
 
@@ -23,6 +23,15 @@ pub const SPEECH: &str = "speech";
 
 /// The engine's code for spoken words its check refuses.
 const UNCONVERTED_RUN: &str = "unconverted-run";
+
+/// The code of a speech whose engine is not named, is not reached or gives no answer that can be read.
+const UNREACHABLE: &str = "unreachable";
+
+/// The code of a speech the engine took and then failed to make.
+const SPEAKING_FAILED: &str = "speaking-failed";
+
+/// The code of a speech that did not end within the policy's bound.
+const SPEECH_SLOW: &str = "speech-slow";
 
 /// How a round's answer goes out said aloud: the emotion it is said with, where the round named one, the spoken
 /// words the caller wrote after the mechanical conversion, which stood to the engine's check when the call was made,
@@ -41,6 +50,32 @@ pub struct Spoken {
 pub struct Voiced {
   pub briefing: i64,
   pub sound: Vec<u8>,
+}
+
+/// Why a speech was not said: the sentence for the journal and the code a talk's screens are told, none where the
+/// speech was stopped or the agent has no voice.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unsaid {
+  pub code: Option<String>,
+  pub why: String,
+}
+
+impl Unsaid {
+  fn coded(code: &str, why: String) -> Self {
+    Self {
+      code: Some(code.to_owned()),
+      why,
+    }
+  }
+
+  // The engine's own code where it refused with one.
+  fn called(failure: &PortFailure, why: String) -> Self {
+    Self::coded(failure.code().unwrap_or(UNREACHABLE), why)
+  }
+
+  fn unnamed_engine() -> Self {
+    Self::coded(UNREACHABLE, "no voice engine is named".to_owned())
+  }
 }
 
 // The emotion named, where it names one: a word of the set an answer is said with, or the refusal naming the set.
@@ -72,7 +107,11 @@ async fn words_of(
   let Some(given) = input.spoken.as_deref().map(str::trim).filter(|given| !given.is_empty()) else {
     return Ok(None);
   };
-  let engine = receiver.units().voice.clone().ok_or_else(|| SendRefusal::SpeakNoEngine.to_string())?;
+  let engine = receiver
+    .units()
+    .speech_engine()
+    .await
+    .ok_or_else(|| SendRefusal::SpeakNoEngine.to_string())?;
   let text = outgoing(&strip_prompt_scaffolding(&input.text));
   let asked = NewConversion {
     language: spoken_code(language, &text),
@@ -107,7 +146,7 @@ pub async fn said_aloud(
 ) -> Result<Spoken, String> {
   let emotion = emotion_of(input)?;
 
-  if receiver.units().voice.is_none() {
+  if receiver.units().speech_engine().await.is_none() {
     return Err(SendRefusal::SpeakNoEngine.to_string());
   }
 
@@ -181,9 +220,12 @@ pub async fn taken(
   text: &str,
   spoken: &Spoken,
   key: Option<String>,
-) -> Result<Briefing, String> {
-  let engine = receiver.units().voice.clone().ok_or_else(|| "no voice engine is named".to_owned())?;
-  let voice = voice_of(receiver, agent).await.ok_or_else(|| format!("{agent} has no voice"))?;
+) -> Result<Briefing, Unsaid> {
+  let engine = receiver.units().speech_engine().await.ok_or_else(Unsaid::unnamed_engine)?;
+  let voice = voice_of(receiver, agent).await.ok_or_else(|| Unsaid {
+    code: None,
+    why: format!("{agent} has no voice"),
+  })?;
   let service = live_service(receiver, agent, chat_id).await;
   let text = spoken.instead.as_deref().unwrap_or(text);
 
@@ -205,13 +247,13 @@ pub async fn taken(
       service_account: service.map(|(_, account)| account),
     })
     .await
-    .map_err(|why| format!("the voice engine did not take the speech: {why}"))
+    .map_err(|why| Unsaid::called(&why, format!("the voice engine did not take the speech: {why}")))
 }
 
 /// A taken speech's sound once it is done, or why there is none: a failure of the engine, or a speech that did not
 /// end within the policy's bound, which is stopped.
-pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<Voiced, String> {
-  let engine = receiver.units().voice.clone().ok_or_else(|| "no voice engine is named".to_owned())?;
+pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<Voiced, Unsaid> {
+  let engine = receiver.units().speech_engine().await.ok_or_else(Unsaid::unnamed_engine)?;
   let every = Duration::from_millis(VOICE_BRIEFING.speech_read_every_ms);
   let within = receiver.speech_within();
   let started = tokio::time::Instant::now();
@@ -221,14 +263,20 @@ pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<
     match standing.state.as_str() {
       "done" => break,
       "failed" | "stopped" => {
-        return Err(format!("speech {} {} in the voice engine", standing.id, standing.state));
+        return Err(Unsaid {
+          code: (standing.state == "failed").then(|| SPEAKING_FAILED.to_owned()),
+          why: format!("speech {} {} in the voice engine", standing.id, standing.state),
+        });
       }
       _ if started.elapsed() >= within => {
         if let Err(why) = engine.stop_in(chat_id, SPEECH).await {
           eprintln!("chat {chat_id}: speech {} was not stopped: {why}", standing.id);
         }
 
-        return Err(format!("speech {} did not end within {} seconds", standing.id, within.as_secs()));
+        return Err(Unsaid::coded(
+          SPEECH_SLOW,
+          format!("speech {} did not end within {} seconds", standing.id, within.as_secs()),
+        ));
       }
       _ => {}
     }
@@ -237,13 +285,12 @@ pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<
     standing = engine
       .briefing(standing.id)
       .await
-      .map_err(|why| format!("speech {} could not be read: {why}", standing.id))?;
+      .map_err(|why| Unsaid::called(&why, format!("speech {} could not be read: {why}", standing.id)))?;
   }
 
-  let sound = engine
-    .sound(standing.id)
-    .await
-    .map_err(|why| format!("the sound of speech {} could not be fetched: {why}", standing.id))?;
+  let sound = engine.sound(standing.id).await.map_err(|why| {
+    Unsaid::called(&why, format!("the sound of speech {} could not be fetched: {why}", standing.id))
+  })?;
 
   Ok(Voiced {
     briefing: standing.id,
@@ -254,7 +301,7 @@ pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<
 /// The speech told the line it went out as, so the line carries its own voice; a failure is the journal's alone,
 /// since the note is in the room either way.
 pub async fn name_line(receiver: &Receiver, chat_id: i64, briefing: i64, message_id: i64) {
-  let Some(engine) = receiver.units().voice.clone() else {
+  let Some(engine) = receiver.units().speech_engine().await else {
     return;
   };
 

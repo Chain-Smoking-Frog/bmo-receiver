@@ -2,17 +2,18 @@
 //! of one receiver on its configuration — its news heard by the event stream, its messages judged by the one
 //! rule, its rounds handed to the one runner whose default answerer is the awake agent its registration marks as
 //! the default, and its rows handed over by the one instruction pass — and the start's work: the data root's
-//! folders made, the cache warmer told of the consumer and its one target, and the agency told of the three
-//! hooks the receiver answers. Every start reaches these, so what the units are told of this service is what is
+//! folders made and the agency told of the three hooks the receiver answers; beside it, whoever fills
+//! `receiver/touch` is told of the consumer and its one target whenever it appears. Every start reaches these, so what the units are told of this service is what is
 //! running. A step that does not register says so and is passed over, since a service a step short still answers.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use receiver_policy::chat_health::CHAT_HEALTH;
 use receiver_ports::agency::{Agency, Agents, HttpAgency};
-use receiver_ports::warmer::Target;
+use receiver_ports::touch::Target;
 use sea_orm::DatabaseConnection;
 
 use crate::chat::around::Around;
@@ -65,7 +66,7 @@ pub async fn call_names(agency: Arc<dyn Agency>, agent: &str) -> Vec<String> {
   if names.is_empty() { vec![agent.to_owned()] } else { names }
 }
 
-/// The chat touch target, as the receiver declares it (docs/boundary-api.md, 「The cache warmer」, its values
+/// The chat touch target, as the receiver declares it (docs/boundary-api.md, 「The touch slot」, its values
 /// the receiver's own policy's).
 pub fn chat_touch(agent: &str) -> Target {
   let touch = &CHAT_HEALTH.touch;
@@ -114,26 +115,13 @@ pub fn emptied_spool(data_root: &DataRoot) {
 }
 
 /// The start's work, in order, for the receiver standing on this configuration: the folders made, the spool
-/// emptied, the warmer told of the consumer and its one target, and the agency told of the three hooks it answers.
-pub async fn settle(receiver: &Receiver, consumer: &str, listen: &str, token: &str) {
+/// emptied, and the agency told of the three hooks it answers.
+pub async fn settle(receiver: &Receiver, listen: &str, token: &str) {
   make_folders(receiver.data_root());
   emptied_spool(receiver.data_root());
 
   let base = base_address(listen);
   let units: Units = receiver.units().clone();
-
-  let hook = format!("{base}/warmer/ping?token={token}");
-
-  if let Err(refusal) = units.warmer.register(consumer, &hook).await {
-    eprintln!("bmo-receiver: the cache warmer was not told of this consumer: {refusal}");
-  }
-  if let Err(refusal) = units
-    .warmer
-    .target(consumer, "chat-touch", &chat_touch(&receiver.default_answerer()))
-    .await
-  {
-    eprintln!("bmo-receiver: the chat touch was not registered: {refusal}");
-  }
 
   for point in HOOKS {
     let url = hook_url(&base, point);
@@ -141,6 +129,64 @@ pub async fn settle(receiver: &Receiver, consumer: &str, listen: &str, token: &s
     if let Err(refusal) = units.agency.register_hook(point, &url, token).await {
       eprintln!("bmo-receiver: the agency was not told of the {point} hook: {refusal}");
     }
+  }
+}
+
+// How often the touch slot is looked at; the list behind it is read once a minute.
+const TOUCH_LOOKED: Duration = Duration::from_secs(60);
+
+/// What the filler of `receiver/touch` has been told of this receiver.
+#[derive(Default)]
+pub struct Told {
+  filler: Option<String>,
+  refusal: Option<String>,
+}
+
+/// Whoever fills `receiver/touch` told of this consumer, its hook and its chat touch, where it has not been told
+/// yet; with the slot empty nothing is called, and whoever fills it next is told anew.
+pub async fn tell_touch(receiver: &Receiver, consumer: &str, hook: &str, told: &mut Told) {
+  let Some(filler) = receiver.units().touch.filler().await else {
+    *told = Told::default();
+
+    return;
+  };
+
+  if told.filler.as_ref() == Some(&filler.at) {
+    return;
+  }
+
+  let target = chat_touch(&receiver.default_answerer());
+  let registered = async {
+    filler.port.register(consumer, hook).await?;
+    filler.port.target(consumer, "chat-touch", &target).await
+  };
+
+  match registered.await {
+    Ok(()) => {
+      *told = Told {
+        filler: Some(filler.at),
+        refusal: None,
+      };
+    }
+    Err(refusal) => {
+      let refusal = refusal.to_string();
+
+      if told.refusal.as_ref() != Some(&refusal) {
+        eprintln!("bmo-receiver: {} was not told of this consumer: {refusal}", filler.at);
+        told.refusal = Some(refusal);
+      }
+    }
+  }
+}
+
+/// The touch slot's filler kept told for as long as the service runs.
+pub async fn keep_touch(receiver: Receiver, consumer: String, listen: String, token: String) {
+  let hook = format!("{}/touch/ping?token={token}", base_address(&listen));
+  let mut told = Told::default();
+
+  loop {
+    tell_touch(&receiver, &consumer, &hook, &mut told).await;
+    tokio::time::sleep(TOUCH_LOOKED).await;
   }
 }
 
@@ -162,7 +208,7 @@ pub struct Standing {
 impl Standing {
   /// The receiver standing on a connected database and its configuration.
   pub async fn stood(config: &Config, db: DatabaseConnection) -> Result<Self, String> {
-    let agency = Arc::new(HttpAgency::new(&config.reaching("agency", &config.agency)));
+    let agency = Arc::new(HttpAgency::new(&config.reaching(&config.agency)));
     let names = call_names(agency, &config.agent).await;
 
     let receiver = config.receiver(db, names);

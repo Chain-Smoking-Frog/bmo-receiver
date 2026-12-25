@@ -29,7 +29,7 @@ file = "env/receiver-console.token"
 
 [[input]]
 name = "receiver.owner-sender"
-what = "The owner's own number on the chat service installed beside the console, which the receiver files the owner's words under and finds his private room by, as anyone's: the same number given as telegram.owner-id (the owner's Telegram user id) or discord.owner-id (the owner's Discord user id); 0 where the owner talks to BMO in the console alone."
+what = "The owner's own number on the chat service installed beside the console, which the receiver files the owner's words under and finds his private room by, as anyone's (the owner's user id there, the same number that service is given); 0 where the owner talks to BMO in the console alone."
 file = "install/inputs/receiver.owner-sender"
 default = "0"
 
@@ -58,7 +58,6 @@ agent = "{{value.agent.name}}"
 sender_name = "{{value.agent.label}}"
 language = "{{input.receiver.language}}"
 document_tree = "{{prefix}}/bmo-agency/deploy"
-keyed = ["agency", "gate", "job", "brain", "warmer", "voice", "roads.discord", "roads.telegram", "roads.kakao", "roads.teams"]
 
 [console]
 token = "{{token.receiver.console}}"
@@ -78,10 +77,6 @@ token = "{{token.job.receiver}}"
 [web]
 base = "http://127.0.0.1:{{port.web.server}}"
 token = "{{token.web.server}}"
-
-[warmer]
-base = "http://127.0.0.1:{{port.cache-warmer.server}}"
-token = "{{file.prefix:bmo-cache-warmer/data/token}}"
 
 [brain]
 base = "http://127.0.0.1:{{port.brain.server}}"

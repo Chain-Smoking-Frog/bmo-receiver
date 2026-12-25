@@ -25,7 +25,7 @@ use bmo_receiver::roads::providers::{self, SaidBy};
 use bmo_receiver::routes::routes;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
-use receiver_ports::voice::NewBriefing;
+use receiver_ports::speech::NewBriefing;
 use room_calls::sends::{Act, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput, VoiceInput};
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -1504,6 +1504,16 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
   live.row.insert("liveVoice".to_owned(), json!(7));
   owner.standing.agency.registering(vec![live]);
   said_into(&owner, "record", "Before the talk.").await;
+  open_talk(&owner);
+  said_into(&owner, "record", "In the talk.").await;
+
+  let asked: Vec<_> = speeches(&owner).iter().map(|one| (one.service, one.service_account)).collect();
+
+  assert_eq!(asked, [(None, None), (Some(7), Some(42))]);
+  owner.session.let_go();
+}
+
+fn open_talk(owner: &Owner) {
   owner.standing.receiver.live_talks().open(
     1,
     Talk {
@@ -1518,11 +1528,77 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
       floor: bmo_receiver::chat::talk_floor::Floor::new(false),
     },
   );
-  said_into(&owner, "record", "In the talk.").await;
+}
 
-  let asked: Vec<_> = speeches(&owner).iter().map(|one| (one.service, one.service_account)).collect();
+// What the screens were told of speech not heard, without the stream's own numbering.
+fn unsaid(owner: &Owner) -> Vec<Value> {
+  let mut told = owner.standing.heard.events("speech-unsaid");
 
-  assert_eq!(asked, [(None, None), (Some(7), Some(42))]);
+  for event in &mut told {
+    event.as_object_mut().unwrap().retain(|key, _| key != "id" && key != "at");
+  }
+
+  told
+}
+
+// Words said into the record room whose speech ends as `state`, once they are carried on written.
+async fn left_written(owner: &Owner, state: &str) -> Value {
+  said_into(owner, "record", "Never heard.").await;
+  *owner.standing.voice.state.lock().unwrap() = state.to_owned();
+  until("the words carried on", || !texts(owner).is_empty()).await;
+
+  shown(owner).await[0]["messageId"].clone()
+}
+
+#[tokio::test]
+async fn a_live_talk_is_told_the_engines_code_of_a_speech_it_refuses() {
+  let owner = record_room().await;
+
+  open_talk(&owner);
+  *owner.standing.voice.declining.lock().unwrap() = Some("bad-request".to_owned());
+  said_into(&owner, "record", "Never heard.").await;
+  until("the words carried on", || !texts(&owner).is_empty()).await;
+
+  assert_eq!(
+    unsaid(&owner),
+    [json!({ "type": "speech-unsaid", "chatId": ROOM, "messageId": null, "code": "bad-request" })]
+  );
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn a_live_talk_is_told_which_line_lost_a_speech_that_failed_after_it_was_taken() {
+  let owner = record_room().await;
+
+  open_talk(&owner);
+
+  let line = left_written(&owner, "failed").await;
+
+  assert_eq!(
+    unsaid(&owner),
+    [json!({ "type": "speech-unsaid", "chatId": ROOM, "messageId": line, "code": "speaking-failed" })]
+  );
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn a_stopped_speech_tells_a_live_talk_nothing() {
+  let owner = record_room().await;
+
+  open_talk(&owner);
+  left_written(&owner, "stopped").await;
+
+  assert!(unsaid(&owner).is_empty());
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn a_room_with_no_live_talk_is_told_nothing_of_a_speech_that_failed() {
+  let owner = record_room().await;
+
+  left_written(&owner, "failed").await;
+
+  assert!(unsaid(&owner).is_empty());
   owner.session.let_go();
 }
 

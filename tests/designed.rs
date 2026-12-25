@@ -55,7 +55,9 @@ fn every_line_names_an_object_of_the_receivers_own_and_a_subject_a_declaration_m
     }
 
     match line.subject.split_once(':') {
-      Some(("service", namespace)) => assert!(named(namespace), "{} is no service", line.subject),
+      Some(("service", namespace)) => {
+        assert!(namespace == "?" || named(namespace), "{} is no service", line.subject)
+      }
       Some(("public", "anyone" | "")) | Some(("user", "*")) | Some(("system", "root")) => {}
       Some((kind, _)) if kind.contains('/') => {
         assert!(object_of(&line.subject).is_some(), "{}", line.subject)
@@ -149,7 +151,7 @@ fn a_route_is_judged_by_the_kind_its_path_is_about_and_a_read_asks_for_viewer_an
     ("PUT", "/room-holders/holder-a", Kind::Holder),
     ("GET", "/events", Kind::Event),
     ("POST", "/hooks/room-title", Kind::Hook),
-    ("POST", "/warmer/ping", Kind::Hook),
+    ("POST", "/touch/ping", Kind::Hook),
     ("POST", "/rooms/7/read-marks", Kind::Mark),
     ("POST", "/read-mark-counts", Kind::Mark),
     ("POST", "/sends", Kind::Send),
@@ -203,29 +205,23 @@ fn every_call_a_unit_makes_is_held_by_a_line_of_its_own() {
 
   for (unit, method, path) in [
     ("web", Method::GET, "/health"),
-    ("approval", Method::GET, "/accounts/7/private-room"),
-    ("attendance", Method::POST, "/instructions"),
-    ("attendance", Method::GET, "/accounts/7/private-room"),
-    ("attendance", Method::GET, "/acting-account"),
-    ("calendar", Method::GET, "/rooms/7"),
-    ("calendar", Method::GET, "/accounts/7/rooms"),
-    ("calendar", Method::GET, "/acting-account"),
-    ("calendar", Method::POST, "/instructions"),
+    ("?", Method::POST, "/instructions"),
+    ("?", Method::GET, "/accounts/7/private-room"),
+    ("?", Method::GET, "/acting-account"),
+    ("?", Method::GET, "/rooms/7"),
+    ("?", Method::GET, "/accounts/7/rooms"),
     ("cli", Method::POST, "/instructions"),
     ("cli", Method::GET, "/rooms/7/registration"),
     ("cli", Method::POST, "/rooms/7/file-fills"),
     ("cli", Method::POST, "/handovers/agent-a"),
-    ("eye", Method::GET, "/acting-ground"),
+    ("?", Method::GET, "/acting-ground"),
     ("gate", Method::GET, "/events"),
     ("gate", Method::GET, "/rooms/7/audience"),
     ("job", Method::GET, "/accounts/7/private-room"),
     ("job", Method::POST, "/instructions"),
     ("job", Method::GET, "/instructions/1"),
     ("job", Method::DELETE, "/instructions/1"),
-    ("kakaotalk", Method::GET, "/accounts/7/private-room"),
-    ("kakaotalk", Method::POST, "/instructions"),
     ("pocket", Method::POST, "/instructions"),
-    ("project", Method::GET, "/acting-account"),
     ("testbed", Method::POST, "/instructions"),
   ] {
     let object = kind_of(&method, path).object();
@@ -234,5 +230,30 @@ fn every_call_a_unit_makes_is_held_by_a_line_of_its_own() {
   }
 
   // The chat services' routes are judged on an object of their own.
-  assert!(held("calendar", CHAT, relation_of(&Method::GET)), "calendar reads a chat account");
+  assert!(held("?", CHAT, relation_of(&Method::GET)), "an attached service reads a chat account");
+}
+
+// One line missing stops every attached service that asks for it at once.
+#[test]
+fn every_right_an_attached_service_may_ask_for_is_open() {
+  let lines = lines().expect("the file reads");
+
+  for (relation, object) in [
+    ("act_for", "receiver/user:*"),
+    ("editor", "receiver/room:*"),
+    ("editor", "receiver/instruction:*"),
+    ("editor", "receiver/hook:*"),
+    ("editor", "receiver/program-room:*"),
+    ("editor", "receiver/chat:*"),
+    ("viewer", "receiver/room:*"),
+    ("viewer", "receiver/person:*"),
+    ("viewer", "receiver/chat:*"),
+  ] {
+    assert!(
+      lines
+        .iter()
+        .any(|line| line.subject == "service:?" && line.relation == relation && line.object == object),
+      "{relation} {object} is not open"
+    );
+  }
 }

@@ -513,7 +513,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
 }
 
 /// Every route the receiver answers, one method and path to a name: its own table, the chat services' hand-overs
-/// served by the base library, and the warmer's hook, which stands outside the bearer check.
+/// served by the base library, and the keeper's hook, which stands outside the bearer check.
 pub fn served() -> Vec<String> {
   let names = table()
     .iter()
@@ -538,7 +538,7 @@ pub fn served() -> Vec<String> {
         "POST /chat/typing-marks",
         "POST /chat/presence-changes",
         "POST /chat/read-changes",
-        "POST /warmer/ping",
+        "POST /touch/ping",
         "GET /federation/v1/server",
         "PUT /federation/v1/events",
         "POST /federation/v1/rooms/{room}/missing",
@@ -572,9 +572,9 @@ pub fn routes(receiver: Receiver, bearers: impl Into<Bearers>) -> Router {
     .layer(from_fn_with_state(served.clone(), authorized))
     .with_state(served.clone());
 
-  // The warmer's hook: it sends no header at all, so the token stands in the URL the receiver registered and
+  // The keeper's hook: it sends no header at all, so the token stands in the URL the receiver registered and
   // this route alone reads it, outside the bearer check every other route answers behind.
-  let hook = Router::new().route("/warmer/ping", post(hooks::ping)).with_state(served);
+  let hook = Router::new().route("/touch/ping", post(hooks::ping)).with_state(served);
 
   // Other servers of a federated room sign each request with their key in place of a bearer.
   let others = federation::routes(receiver.clone());

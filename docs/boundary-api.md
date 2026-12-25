@@ -32,9 +32,8 @@ How permissions are judged is no setting of this file: the platform mode is read
 `env/platform-mode` under the data root it names (`docs/receiver.md`, 「Who may do what」).
 
 The receiver's own key is the file `env/identity/receiver.token` of the data root, made by the `identity` deploy step.
-The top-level `keyed` lists the units called under that key as the bearer in place of the token the file gives them,
-each by the name it stands under in the file: `agency`, `gate`, `job`, `brain`, `warmer`, `voice` or `roads.<key>`.
-A unit that answers 401 or 403 to the key is asked the same request once more under the token the file gives it
+Every unit is called under that key as the bearer. A unit that answers 401 or 403 to the key is asked the same
+request once more under the token the file gives it
 (a unit still on a release that knows only that token); its answer to that stands, and a third try is never made. A
 unit whose file gives no token is asked once. A key that cannot be read leaves the call with no credential. The one
 retry is made in the shared request layer of `receiver-ports` and, for a chat service, in the road's client wrapper,
@@ -73,8 +72,7 @@ a fixed line is rendered in; the brain
 root, where the brain's documents stand; the document tree, where the documents that ship with the agents' code
 stand; the deploy roots, the folder every unit's deploy root stands in as `bmo-<unit>`, the account's
 `.local/share` where it names none; the tool host's control socket, `tool_host_socket`, where it stands apart
-from the one 「The tool host」 below finds; the voice engine's base address and token under `voice`, where the
-deployment speaks briefings, a configuration without it speaking none; the brain's base address and token under
+from the one 「The tool host」 below finds; the brain's base address and token under
 `brain`, where the deployment names it apart from the brain's own `env/brain.env` under the data root
 (`BRAIN_ADDRESS` and `BRAIN_TOKEN`), which stands in where the configuration names none, a deployment with
 neither reporting no fold (「The brain」 below); and each chat service's
@@ -88,20 +86,20 @@ no room carries a tone layer.
   which the deployment links from the deploy tree under `~/.local/share/bmo-receiver`. It starts the deploy
   tree's `bin/bmo-receiver` with `serve`, and does not start where the data root holds no configuration.
 - **`serve`** runs the migrations, stands the receiver on the configuration, settles the start (the data root's
-  folders made, the cache warmer told of the consumer and its one target, the agency told of the three hooks it
-  answers), keeps the clocks and answers the routes on the configured address until the process is told to stop.
+  folders made, the agency told of the three hooks it answers), keeps the clocks and answers the routes on the configured address until the process is told to stop.
 - **`routes`** prints every route the receiver answers, one method and path to a line, sorted; the table is what
   the router is built from.
 - **`deliver-waiting`** runs one pass over the instruction rows a job's end left waiting, with no clock of the
   receiver's.
 - **`tool-env`** writes where the receiver's tools find it and ends.
-- **`keyed <unit>…`** writes the named units as `keyed` into the configuration, adding to a list that stands only
-  the units it lacks, and ends; every deployment runs it with the list the install writes.
+- **`drop-settings <key>…`** writes the configuration again without the named keys and tables, keeping the file as
+  it stood beside it as `receiver.toml.before-drop`, and ends; a deployment runs it with the keys its release no
+  longer reads.
 - **`quiet`** says whether work stands under way that a restart of the receiver would cut, for the testbed's wait
   before a deployment's flip (`testbed.toml`, `quiet`): it names each piece of work that counts by what it is,
   never by a word of its name, however long it has run. It asks the agency for the runs still open and counts
   every send the receiver carries, the run naming its `round`: each send the receiver makes names one, its
-  round's, or one of its own for a send outside any round (a console talk, the warmer's touch), and a restart cuts
+  round's, or one of its own for a send outside any round (a console talk, the keeper's touch), and a restart cuts
   the following of each. A run naming no round is no send of the receiver's: a job's run names its room and no
   round, and the agency answers `jobId` on no run, so a room is no sign of a chat round. The agency
   opens no run for a round a supervisor handed to a double of the agency's double role, so where the store
@@ -132,7 +130,7 @@ no room carries a tone layer.
   the configuration naming that copy as its database.
 - **`health`** asks the service the configuration names whether it is ready and ends.
 - **`nouns`** prints the nouns `bmo` dispatches to this command, one a line (「The unit command」).
-- **The consumer's name** the receiver registers with the cache warmer is `receiver`, unless the configuration
+- **The consumer's name** the receiver registers with the filler of `receiver/touch` is `receiver`, unless the configuration
   names another.
 
 ### The unit command
@@ -212,10 +210,9 @@ the operations machine's:
 
 ## Calls the receiver makes
 
-Each call goes to the serving unit's configured base address, carrying as a bearer the receiver's key where
-`keyed` lists the unit, and once more that unit's token where the key is refused, else that unit's token
-(「Configuration」), by the method, path and body the serving unit's own boundary document gives it. Every unit the receiver calls takes a
-token, the cache warmer included, and the receiver is configured with each. Each unit is a port of the crate
+Each call goes to the serving unit's configured base address, carrying the receiver's key as its bearer, and once
+more that unit's token where the key is refused (「Configuration」), by the method, path and body the serving unit's own boundary document gives it. The filler of a slot is called at the address its
+attachment names, under the key alone (「The touch slot」, 「The speech slot」). Each unit is a port of the crate
 `receiver-ports`: a trait the receiver's code is written against and the HTTP client that answers it. A call is
 offered again where the connection was refused, every two seconds until the unit listens, since a refusal is the
 unit down or coming up. A read or another call that changes nothing by being made twice (`GET`, `PUT`, `DELETE`)
@@ -362,7 +359,7 @@ A unit that declares itself a holder of rows naming a room (`PUT /room-holders/{
 names the address it is reached at, and a room's removal asks it `GET <address>/rooms/{chat}/holdings`. The call
 carries what a call on the unit the configuration names at the same origin (scheme, host and port) as that
 address carries, the first in the configuration's order where several do: the agency, the gate, bmo-job, the web unit,
-the cache warmer, the voice engine, the brain, then each chat service. A holder at an origin the configuration
+the brain, then each chat service. A holder at an origin the configuration
 names no unit at is called with no token. The answer is `holdings`, each holding the room has at least one of
 as `code` and `count`; the codes are the holder's own, and the receiver shows them as they come.
 
@@ -486,10 +483,10 @@ above it, to a head of an owning unit or of one above it, and, on a room with no
 administrator. A unit's members hold no `admin` on a room the unit owns. Any failure of these calls, a 404 among them, refuses the act it was asked for
 as a call that did not reach.
 
-### The voice engine
+### The speech slot
 
-Its `docs/boundary-api.md` and `docs/openapi.json`, in camelCase and behind its token, at the `voice` the
-configuration names: `POST /voiceprints/{key}/learnings` with `talk`, `utterances` and, for a claim,
+Whoever fills `receiver/speech`, read off the list of attachments and called under the receiver's key; with nobody,
+nothing is spoken and nothing is called. It is called in camelCase: `POST /voiceprints/{key}/learnings` with `talk`, `utterances` and, for a claim,
 `consent`, which takes what the talk heard into the key's print; `GET /voiceprints/{key}`, of which the receiver reads
 `seconds` and `consentedAt` (404 where none is kept), and `DELETE /voiceprints/{key}` (a 404 is no failure); `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
 `emotion?`, `plays`, `key?`, `askedBy` and, for words said in a live talk by an agent whose row names `liveVoice`, `service` with the talk's account as `Owner-Key`, a notice round's summary, a line's full reading or an answer said aloud
@@ -507,9 +504,10 @@ the whole voice briefing is switched off, while a full reading a person asked fo
 its agency registration names. The receiver reads `id`, `state`, `kind` and `synthesisId` of a briefing, and the
 sound of a speech alone: listeners read a summary's sound, and every briefing's events, from the engine.
 
-### The cache warmer
+### The touch slot
 
-Its `docs/api.md`, in camelCase and behind its token: `PUT /consumers/{consumer}` with `url`, the consumer's
+Whoever fills `receiver/touch`, read off the list of attachments and called under the receiver's key; with nobody,
+nothing is called. It is told as it appears, in camelCase: `PUT /consumers/{consumer}` with `url`, the consumer's
 target-ping hook; and `PUT /consumers/{consumer}/targets/chat-touch` with the target's clocks, `ttlMs` among them.
 
 ### The chat services

@@ -305,7 +305,7 @@ async fn the_warmer_ping_takes_a_key_in_the_bearer_or_the_query_where_the_unit_h
   let ping = json!({ "consumerName": "receiver", "targetName": "chat-touch", "subjectName": AGENT, "dueAt": 0, "boundMs": 1 });
   let ask = |query: &str, bearer: Option<&str>| {
     let mut request =
-      Request::post(format!("/warmer/ping{query}")).header("content-type", "application/json");
+      Request::post(format!("/touch/ping{query}")).header("content-type", "application/json");
 
     if let Some(bearer) = bearer {
       request = request.header("authorization", format!("Bearer {bearer}"));

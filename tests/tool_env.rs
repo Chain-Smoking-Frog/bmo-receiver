@@ -25,7 +25,7 @@ pub(crate) fn configuration(folder: &Path, data: &Path, listen: &str, token: &st
     format!("language = {}", quoted("en")),
   ];
 
-  for peer in ["agency", "gate", "job", "web", "warmer"] {
+  for peer in ["agency", "gate", "job", "web"] {
     config.extend([
       format!("[{peer}]"),
       format!("base = {}", quoted("http://[::1]:9")),

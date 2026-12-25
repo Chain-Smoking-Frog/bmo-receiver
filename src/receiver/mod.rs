@@ -47,8 +47,9 @@ use receiver_ports::holders::Holders;
 use receiver_ports::http::{Answer, PortFailure};
 use receiver_ports::job::Job;
 use receiver_ports::room_moves::Followers;
-use receiver_ports::voice::VoiceEngine;
-use receiver_ports::warmer::Warmer;
+use receiver_ports::slots::Filled;
+use receiver_ports::speech::SpeechEngine;
+use receiver_ports::touch::Touch;
 use receiver_ports::web::Web;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
@@ -489,7 +490,7 @@ pub struct Deployment {
 }
 
 /// The units a receiver reaches: the chat services through their roads, the gate, the web unit, the agency whose
-/// sessions carry a woken round, bmo-job whose questions the owner answers in his chat, the cache warmer the
+/// sessions carry a woken round, bmo-job whose questions the owner answers in his chat, the cache keeper the
 /// default answerer's one session prefix is kept warm through, and the units declared holders of a room's rows.
 #[derive(Clone)]
 pub struct Units {
@@ -498,9 +499,10 @@ pub struct Units {
   pub gate: Arc<dyn Gate>,
   pub job: Arc<dyn Job>,
   pub web: Arc<dyn Web>,
-  pub warmer: Arc<dyn Warmer>,
-  /// The voice engine, where the configuration names one: a deployment without it speaks no briefing.
-  pub voice: Option<Arc<dyn VoiceEngine>>,
+  /// Whoever fills `receiver/touch`, told of the chat's cache so it is kept warm.
+  pub touch: Arc<dyn Filled<dyn Touch>>,
+  /// Whoever fills `receiver/speech`: with nobody, no briefing is spoken.
+  pub speech: Arc<dyn Filled<dyn SpeechEngine>>,
   /// The listening tool, where the tool host stands: a deployment without it hears no voice note.
   pub hearing: Option<Arc<dyn Hearing>>,
   /// The brain, where the deployment names it: a deployment without it
@@ -512,6 +514,13 @@ pub struct Units {
   pub followers: Arc<dyn Followers>,
   /// What the units told of none hold of a room.
   pub elsewhere: Arc<dyn Elsewhere>,
+}
+
+impl Units {
+  /// The engine filling `receiver/speech` now.
+  pub async fn speech_engine(&self) -> Option<Arc<dyn SpeechEngine>> {
+    self.speech.filler().await.map(|filler| filler.port)
+  }
 }
 
 /// The receiver: the database it keeps messages in, the deployment it answers for, the data root it keeps files
@@ -1135,7 +1144,7 @@ impl Receiver {
     &self.present
   }
 
-  /// The conversations that answer a line typed into the default answerer's program, and that take the warmer's touch
+  /// The conversations that answer a line typed into the default answerer's program, and that take the keeper's touch
   /// of a quiet room's session; the first given stands, for every clone alike.
   pub fn hold_typing(self, typing: Arc<dyn Typing>) {
     let _ = self.typing.set(typing);
@@ -1150,7 +1159,7 @@ impl Receiver {
     self.typing.get().cloned()
   }
 
-  /// The conversations that take the warmer's touch, where any stand.
+  /// The conversations that take the keeper's touch, where any stand.
   pub fn touching(&self) -> Option<Arc<dyn Touching>> {
     self.touching.get().cloned()
   }

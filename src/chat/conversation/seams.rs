@@ -248,7 +248,7 @@ pub trait Talking: Send + Sync {
   fn talk<'a>(&'a self, request: &'a TalkRequest) -> BoxFuture<'a, Result<Option<String>, TalkFailure>>;
 }
 
-/// The touch of the quiet rooms' sessions, on the idle stretch the warmer names where it shortens it
+/// The touch of the quiet rooms' sessions, on the idle stretch the keeper names where it shortens it
 /// (docs/bmo-window.md, 「The touch」): the conversations take it behind whatever round is running. The replacement
 /// an agent's one session owes is made the same way, where the agent is quiet (docs/unified-bmo.md, 「Replacing the
 /// session」).

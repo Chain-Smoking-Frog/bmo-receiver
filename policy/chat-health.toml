@@ -19,8 +19,8 @@ what = "a chat round of your own in {where} broke"
 another = "a chat round of {agent} in {where} broke"
 check_seconds = 60
 
-# The cache warmer's touch of a quiet room's session: the chat touch target as the receiver declares it to the
-# warmer. The touch carries the keepalive prompt and no instruction of its own, so it asks the session for no line.
+# The cache keeper's touch of a quiet room's session: the chat touch target as the receiver declares it to the
+# keeper. The touch carries the keepalive prompt and no instruction of its own, so it asks the session for no line.
 [touch]
 label = "the default answerer's one session, in the room it last stood in"
 rank = 90

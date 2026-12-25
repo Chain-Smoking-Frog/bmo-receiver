@@ -431,6 +431,11 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   engine refuses or fails the speech, or the speech has not ended within `speech_within_ms`, the words go out as
   text, as any line does, the journal saying why; a speech the bound let go is stopped (`POST /briefings/stop`, the
   room and the kind `speech`).
+- **A live talk is told why it heard nothing.** Where the room holds a live talk of the agent's and a speech is
+  refused or fails, the event stream carries `speech-unsaid` with `chatId`, `messageId` (null where no message
+  stands yet) and `code`: the engine's own code, `unreachable` where no engine is named, reached or read,
+  `speaking-failed` where a taken speech failed, `speech-slow` where it did not end within the bound. A stopped
+  speech and an agent with no voice tell nothing.
 - **The voice briefing's switches do not govern it.** Somebody asked for it, so it is said with the whole briefing
   switched off, and it plays by itself whatever the second switch says.
 

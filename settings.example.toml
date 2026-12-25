@@ -21,11 +21,6 @@ document_tree = ".local/share/bmo-agency/deploy"
 deploy_roots = ".local/share"
 consumer = "receiver"
 
-# The units the receiver calls under its own key as the bearer in place of the token given below, each by the name it
-# stands under in this file; the key is the data root's env/identity/receiver.token. A unit that refuses the key with
-# 401 or 403 is called once more under the token given below.
-keyed = ["agency", "gate"]
-
 # The console relay's own credential, apart from the receiver's token: the one token the routes that file a
 # person's words take, beside a key holding that relation. Only the web unit's console holds it.
 [console]
@@ -38,8 +33,8 @@ token = "console-token"
 address = "https://console.example/bmo/"
 private_peers = false
 
-# Each unit the receiver calls, with its base address and the token it takes. Every unit takes one, the cache
-# warmer included: its token stands in its data root's `token` file.
+# Each unit the receiver calls, with its base address and the token it takes. The receiver calls each under its
+# own key, env/identity/receiver.token of the data root, and once more under this token where the key is refused.
 [agency]
 base = "http://127.0.0.1:3220"
 token = "agency-token"
@@ -55,15 +50,6 @@ token = "job-token"
 [web]
 base = "http://127.0.0.1:3270"
 token = "web-token"
-
-[warmer]
-base = "http://127.0.0.1:3280"
-token = "warmer-token"
-
-# The voice engine, where the deployment speaks briefings; without it no briefing is spoken.
-[voice]
-base = "http://127.0.0.1:3290"
-token = "voice-token"
 
 # The brain, where the deployment names it apart from the brain's own env/brain.env under the data root; with
 # neither, no fold is reported to it.

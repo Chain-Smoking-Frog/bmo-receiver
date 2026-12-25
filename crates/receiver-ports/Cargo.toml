@@ -12,6 +12,8 @@ autotests = false
 [dependencies]
 # The chat services' provider routes, and the client the receiver reaches each one through.
 bmo-chat-client.workspace = true
+# Who fills a slot, read off the list of attachments.
+bmo-app-attach.workspace = true
 # The delegation chain, asked at the web unit's address.
 bmo-chain.workspace = true
 # The road a call takes within one machine: the socket beside the unit's port where one answers.

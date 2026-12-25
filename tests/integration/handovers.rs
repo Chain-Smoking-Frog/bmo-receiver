@@ -104,10 +104,6 @@ token = "unused"
 [web]
 base = "http://[::1]:1"
 token = "unused"
-
-[warmer]
-base = "http://[::1]:1"
-token = "unused"
 "#,
     data_root.display()
   )

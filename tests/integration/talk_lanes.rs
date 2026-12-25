@@ -1513,6 +1513,15 @@ async fn a_line_heard_sounding_is_timed_then_and_keeps_where_its_time_went() {
   // Moved past the words said meanwhile, the line read still leaves them unread.
   let db = talk.scratch.db();
 
+  // Its round writes the line read as it ends, which would write over the position set here.
+  tokio::time::timeout(Duration::from_secs(20), async {
+    while !rows::is_read(db, ROOM, meanwhile).await.unwrap() {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await
+  .expect("the line said meanwhile read");
+  talk.rests().await;
   rows::set_last_read(db, ROOM, 900).await.unwrap();
   assert!(!rows::is_read(db, ROOM, meanwhile).await.unwrap());
 
@@ -1657,7 +1666,8 @@ async fn a_speak_right_after_the_line_it_answers_went_in_is_not_held_by_it() {
   talk.open().await;
   until("the opening send", || talk.session.working()).await;
   talk.part(1, "what time is it").await;
-  talk.reaches("what time is it").await;
+  // The one line this talk takes into a working round.
+  until("the line in the round", || !talk.front.standing.heard.events("round-moved").is_empty()).await;
   // The program has read it: nothing stands queued.
   *talk.front.standing.agency.unread_words.lock().unwrap() = Some(vec![]);
   talk.sends(LIVE, "speak", "nearly nine").await;

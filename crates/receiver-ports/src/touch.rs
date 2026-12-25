@@ -1,6 +1,6 @@
-//! The cache warmer's port: the receiver registered as a consumer with its hook, and its chat touch registered
-//! as a target (`docs/boundary-api.md`, 「The cache warmer」;
-//! the warmer's `docs/api.md`). The bodies are the warmer's published shapes: camelCase keys, epoch milliseconds,
+//! The port of `receiver/touch`, filled by whoever keeps the cache warm: the receiver registered as a consumer with its hook, and its chat touch registered
+//! as a target (`docs/boundary-api.md`, 「The touch slot」;
+//! the keeper's `docs/api.md`). The bodies are the keeper's published shapes: camelCase keys, epoch milliseconds,
 //! and the bearer token the configuration holds for it, as every route takes.
 
 use futures_util::future::BoxFuture;
@@ -33,8 +33,8 @@ pub struct Target {
   pub used_at: Option<i64>,
 }
 
-/// Every call the receiver makes on the cache warmer.
-pub trait Warmer: Send + Sync {
+/// Every call the receiver makes on the cache keeper.
+pub trait Touch: Send + Sync {
   /// The consumer registered, or its hook moved.
   fn register<'a>(&'a self, consumer: &'a str, url: &'a str) -> BoxFuture<'a, Answer<()>>;
 
@@ -47,13 +47,13 @@ pub trait Warmer: Send + Sync {
   ) -> BoxFuture<'a, Answer<()>>;
 }
 
-/// The cache warmer over HTTP.
+/// The cache keeper over HTTP.
 #[derive(Debug, Clone)]
-pub struct HttpWarmer {
+pub struct HttpTouch {
   caller: Caller,
 }
 
-impl HttpWarmer {
+impl HttpTouch {
   pub fn new(peer: &Peer) -> Self {
     Self::with_caller(Caller::new(peer))
   }
@@ -68,7 +68,7 @@ struct Hook<'a> {
   url: &'a str,
 }
 
-impl Warmer for HttpWarmer {
+impl Touch for HttpTouch {
   fn register<'a>(&'a self, consumer: &'a str, url: &'a str) -> BoxFuture<'a, Answer<()>> {
     Box::pin(async move { self.caller.done(Method::PUT, &["consumers", consumer], &Hook { url }).await })
   }

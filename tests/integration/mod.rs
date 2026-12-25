@@ -20,6 +20,7 @@ mod contracts;
 mod cut_agency;
 mod data_root;
 mod double_slots;
+mod touch_slot;
 
 mod avatar_switch;
 mod expiry;

@@ -10,10 +10,12 @@ use std::time::Duration;
 use bmo_chat_client::{AlbumItem, ChatCapability, ChatSend, FileBody};
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Timings;
-use bmo_receiver::chat::live::{Label, Noise, keep_sound};
+use bmo_receiver::chat::live::{Label, Noise, Talk, keep_sound};
 use bmo_receiver::chat::runner::Runner;
+use bmo_receiver::chat::talk_floor::Floor;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Runner as _, rows};
+use bmo_receiver::roads::providers::SaidBy;
 use image::{ImageFormat, Rgb, RgbImage};
 use receiver_ports::agency::Said;
 use room_calls::sends::{
@@ -122,6 +124,54 @@ impl Working {
         .any(|(_, sent)| sent.contains(words))
     })
     .await;
+  }
+
+  // Waits until the round's picture moved on to this message, which it does once the message has gone in.
+  async fn went_in(&self, message_id: i64) {
+    until("the words in the round", || {
+      self
+        .front
+        .standing
+        .heard
+        .events("round-moved")
+        .iter()
+        .any(|event| event["messageIds"].as_array().is_some_and(|ids| ids.contains(&json!(message_id))))
+    })
+    .await;
+  }
+
+  // A live talk opened in the owner's chat with words still being heard, which a send waits for.
+  fn still_hearing(&self) -> Arc<Talk> {
+    let receiver = self.front.receiver();
+    let talks = receiver.live_talks();
+
+    talks.open(
+      1,
+      Talk {
+        room: OWNER,
+        account: ACCOUNT,
+        supervisor: AGENT.to_owned(),
+        sender_id: OWNER,
+        name: "tester".to_owned(),
+        said_by: SaidBy::Room,
+        called: vec![],
+        order: Default::default(),
+        floor: Floor::new(false),
+      },
+    );
+
+    let talk = talks.talk_in(OWNER, AGENT).expect("the talk just opened");
+
+    talk.floor.hearing(0);
+    talk
+  }
+
+  // Every push from now on waits to be let go.
+  fn holding_pushes(&self) -> Arc<tokio::sync::Notify> {
+    let release = Arc::new(tokio::sync::Notify::new());
+
+    *self.front.standing.agency.held_pushes.lock().unwrap() = Some(release.clone());
+    release
   }
 
   // The numbers the agency names unread from now on; none, and it fails the read.
@@ -298,7 +348,7 @@ async fn an_agency_that_fails_the_read_holds_no_word_already_in_the_round() {
   let room = Working::new().await;
 
   room.hear(2, SECOND).await;
-  room.pushed(SECOND).await;
+  room.went_in(2).await;
   room.queued(None);
 
   assert_went(&room.sends(say(ANSWER)).await);
@@ -327,12 +377,87 @@ async fn words_still_gathering_are_waited_for_and_held_on_without_asking_the_age
   room.over().await;
 }
 
+fn numbers(words: &[Inbound]) -> Vec<i64> {
+  words.iter().map(|word| word.message_id).collect()
+}
+
 async fn pending(future: std::pin::Pin<&mut impl Future>) -> bool {
   tokio::select! {
     biased;
     _ = future => false,
     () = std::future::ready(()) => true,
   }
+}
+
+#[tokio::test]
+async fn words_a_push_was_carrying_as_the_send_was_asked_hold_it_only_while_they_stand_queued() {
+  for queued in [vec![], vec![2]] {
+    let room = Working::new().await;
+    let lane = room.runner.of(AGENT);
+    let talk = room.still_hearing();
+    let release = room.holding_pushes();
+
+    room.hear(2, SECOND).await;
+    room.pushed(SECOND).await;
+    room.queued(Some(&queued));
+
+    let mut judged = pin!(lane.unread_words(OWNER, OWNER));
+
+    assert!(pending(judged.as_mut()).await, "the send waits for the words being heard");
+    release.notify_one();
+    room.went_in(2).await;
+    talk.floor.unheard();
+
+    assert_eq!(numbers(&judged.await), queued);
+    assert_eq!(room.asked_of_the_agency(), 1);
+    room.over().await;
+  }
+}
+
+#[tokio::test]
+async fn words_that_come_and_go_in_while_a_send_waits_hold_it() {
+  let room = Working::new().await;
+  let lane = room.runner.of(AGENT);
+  let talk = room.still_hearing();
+
+  room.queued(Some(&[]));
+
+  let mut judged = pin!(lane.unread_words(OWNER, OWNER));
+
+  assert!(pending(judged.as_mut()).await, "the send waits for the words being heard");
+  room.hear(2, SECOND).await;
+  room.went_in(2).await;
+  talk.floor.unheard();
+
+  assert_eq!(numbers(&judged.await), [2]);
+  assert_eq!(room.asked_of_the_agency(), 0);
+  room.over().await;
+}
+
+#[tokio::test]
+async fn words_of_a_push_given_up_on_are_still_known_as_carried_when_a_later_send_is_asked() {
+  let room = Working::timed(hurried()).await;
+  let lane = room.runner.of(AGENT);
+  let release = room.holding_pushes();
+
+  room.hear(2, SECOND).await;
+  room.pushed(SECOND).await;
+  assert_went(&room.sends(say(ANSWER)).await);
+
+  let talk = room.still_hearing();
+
+  room.queued(Some(&[]));
+
+  let mut judged = pin!(lane.unread_words(OWNER, OWNER));
+
+  assert!(pending(judged.as_mut()).await, "the send waits for the words being heard");
+  release.notify_one();
+  room.went_in(2).await;
+  talk.floor.unheard();
+
+  assert_eq!(numbers(&judged.await), [] as [i64; 0]);
+  assert_eq!(room.asked_of_the_agency(), 1);
+  room.over().await;
 }
 
 // The one file a send carries, with its name and caption.
@@ -362,9 +487,8 @@ fn hurried() -> Timings {
 #[tokio::test]
 async fn a_send_goes_once_a_push_that_never_settles_has_had_its_time() {
   let room = Working::timed(hurried()).await;
-  let release = Arc::new(tokio::sync::Notify::new());
+  let release = room.holding_pushes();
 
-  *room.front.standing.agency.held_pushes.lock().unwrap() = Some(release.clone());
   room.hear(2, SECOND).await;
   room.pushed(SECOND).await;
 
@@ -383,7 +507,7 @@ async fn a_send_goes_once_an_agency_that_never_answers_has_had_its_time() {
 
   room.front.standing.agency.unread_hangs.store(true, Ordering::SeqCst);
   room.hear(2, SECOND).await;
-  room.pushed(SECOND).await;
+  room.went_in(2).await;
 
   let answer = tokio::time::timeout(BOUND, room.sends(say(ANSWER))).await.expect("the send goes");
 

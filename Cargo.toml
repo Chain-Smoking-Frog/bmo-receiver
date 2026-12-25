@@ -19,6 +19,8 @@ base64 = "0.22.1"
 chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }
 # A moment written as the room's transcript shows it, in UTC.
 chrono = "0.4.45"
+# The base library who fills a slot is read with.
+bmo-app-attach = { path = "../../base/app-sdk/crates/attach" }
 # The base library the road between units of one machine is taken by: the socket beside a port.
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
 # The base library the receiver reaches every chat service through.
@@ -143,7 +145,7 @@ thiserror.workspace = true
 tokio.workspace = true
 # The service's configuration file, read at start.
 toml.workspace = true
-# The configuration's `keyed` list, added to with the rest of the file as it stood.
+# Keys taken out of the configuration with the rest of the file as it stood.
 toml_edit.workspace = true
 # The web addresses a text is read for.
 url.workspace = true

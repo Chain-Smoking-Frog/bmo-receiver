@@ -34,8 +34,8 @@ of its own.
   (`POST /rooms/{roomId}/messages/{messageId}/forwards`) and the three of 「The live talk」 that open a talk, let it go and take a part. Those take the console's token, or the key of a unit that
   holds `receiver/words:*`, and a call under the receiver's own is refused 403 `forbidden` before anything is read or written, so no shell holding the receiver's
   token speaks in a room as a person; a deployment naming no console token refuses them to every caller. The cache
-  warmer's ping is one of the routes outside the bearer check, with the federation's: its URL carries the receiver's token as `token`, since
-  the warmer sends no header. A unit calling under a key of its own sends it as the bearer, and the receiver asks the
+  keeper's ping is one of the routes outside the bearer check, with the federation's: its URL carries the receiver's token as `token`, since
+  the keeper sends no header. A unit calling under a key of its own sends it as the bearer, and the receiver asks the
   web unit whether the unit holds the relation the route needs (`docs/receiver.md`, 「Who may call the
   receiver」): 403 `forbidden` where it does not, 503 `not-ready` where the service does not answer.
 - **Who a call acts for is the account it names,** as `by` or `account` in its query or body or as the console
@@ -1018,13 +1018,13 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | Route | Body | Answers |
 |---|---|---|
 | `POST /hooks/{point}` | the agency's `{point, ask}` | `answer` |
-| `POST /warmer/ping?token=` | `consumerName`, `targetName`, `subjectName`, `kind?`, `dueAt`, `boundMs` | `outcome` (`warmed`, `busy`, `skipped` or `failed`), `code?`, `reason?` |
+| `POST /touch/ping?token=` | `consumerName`, `targetName`, `subjectName`, `kind?`, `dueAt`, `boundMs` | `outcome` (`warmed`, `busy`, `skipped` or `failed`), `code?`, `reason?` |
 
 - **The points** are `room-title` (the room's title, or null), `typed-line` (the context a typed line goes on
   with, or null) and `road-verbs` (the verbs the road performs).
-- **The warmer's ping** is one of the routes outside the bearer check, with the federation's; the token stands in the URL the receiver
-  registered. Its body is the warmer's own published body, `kind` among it optional, and a `skipped` answer
-  carries its code (`docs/codes.md`, 「SkipReason」), which the warmer requires of every skip.
+- **The keeper's ping** is one of the routes outside the bearer check, with the federation's; the token stands in the URL the receiver
+  registered. Its body is the keeper's own published body, `kind` among it optional, and a `skipped` answer
+  carries its code (`docs/codes.md`, 「SkipReason」), which the keeper requires of every skip.
 
 ## Federation
 
@@ -1296,7 +1296,7 @@ it for every server; the owner cannot be taken out.
   supervisor carries a round at the same time; a round the receiver carries into the same program must be that
   account's own as well. A typist the agency names no account for opens nothing, and an agency that does not
   answer reads as no typed line.
-- **The session's own sends are recorded only from the words pushed into them:** a consolidation, the warmer's
+- **The session's own sends are recorded only from the words pushed into them:** a consolidation, the keeper's
   touch and a situation note's send answer false until a push puts words in, and from then on hold the record those
   words make in their room, judged as a round's is.
 - **A round the receiver does not carry answers false:** a handoff, a voice briefing and a line read aloud. A supervisor carrying no round now, typed or
@@ -1307,7 +1307,7 @@ it for every server; the owner cannot be taken out.
 - **The default answerer is the platform's own BMO,** the agent the receiver's configuration names, which no route
   moves: the one that answers every room
   naming none that is no user's own private chat, and every such chat whose user owns no awake supervisor; it
-  says the system's own lines there, takes the console's talks, the warmer's touch and a line typed into its
+  says the system's own lines there, takes the console's talks, the keeper's touch and a line typed into its
   program, and is told the owner's facts in his private room (`docs/wake.md`, 「Who reaches the
   session」). Another supervisor answers a room by being named there or by its messenger account carrying it.
 - **Adding a supervisor writes both halves at once.** The receiver writes its console room, its number there, the
@@ -1392,7 +1392,7 @@ and in this repository's delivery report.
 | the gate | the brain's index, a room's judgements, a new supervisor's gate options |
 | the brain | the agent's brain, a session's fold reported |
 | the web unit | a sender's user, a user's senders, a fixed line rendered |
-| the cache warmer | the consumer and its one target, the chat touch |
+| the cache keeper | the consumer and its one target, the chat touch |
 | each chat service | every provider route of the protocol, through `bmo-chat-client`, its avatar routes among them for the profile pictures the receiver keeps and serves |
 
 A call is offered again only where the connection was refused, every two seconds until the unit listens; a call

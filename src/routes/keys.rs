@@ -33,7 +33,7 @@ pub enum Kind {
   Holder,
   /// The news the receiver relays and takes.
   Event,
-  /// The hooks the agency and the cache warmer call.
+  /// The hooks the agency and the cache keeper call.
   Hook,
   /// The read marks the brain keeps.
   Mark,
@@ -85,7 +85,7 @@ pub fn kind_of(method: &Method, path: &str) -> Kind {
     ["instructions", ..] | ["rooms", _, "notices"] => Kind::Instruction,
     ["room-holders", ..] => Kind::Holder,
     ["events"] | ["live"] => Kind::Event,
-    ["hooks", ..] | ["warmer", ..] => Kind::Hook,
+    ["hooks", ..] | ["touch", ..] => Kind::Hook,
     ["rooms", _, "read-marks"] | ["read-mark-counts"] => Kind::Mark,
     ["rooms", _, "program-room"] if *method == Method::PUT => Kind::ProgramRoom,
     ["sends"] | ["talks"] | ["handoffs", ..] | ["handovers", ..] | ["lines", ..] => Kind::Send,

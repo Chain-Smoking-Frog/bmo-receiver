@@ -1456,7 +1456,7 @@ async fn every_write_refused(stood: &Stood, hers: i64) {
   for route in bmo_receiver::routes::served() {
     let (method, path) = route.split_once(' ').unwrap();
 
-    if method == "GET" || route == "POST /warmer/ping" || UNIT_WRITES.iter().any(|(unit, _)| *unit == route)
+    if method == "GET" || route == "POST /touch/ping" || UNIT_WRITES.iter().any(|(unit, _)| *unit == route)
     {
       continue;
     }

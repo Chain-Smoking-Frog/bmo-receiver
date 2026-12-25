@@ -8,7 +8,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use receiver_ports::http::PortFailure;
-use receiver_ports::voice::VoiceEngine;
+use receiver_ports::speech::SpeechEngine;
 use serde_json::{Value, json};
 
 use super::accounts::account_key;
@@ -21,11 +21,11 @@ fn unreached(why: PortFailure) -> Refusal {
   refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string())
 }
 
-fn engine(receiver: &Receiver) -> Result<Arc<dyn VoiceEngine>, Refusal> {
+async fn engine(receiver: &Receiver) -> Result<Arc<dyn SpeechEngine>, Refusal> {
   receiver
     .units()
-    .voice
-    .clone()
+    .speech_engine()
+    .await
     .ok_or_else(|| refused(StatusCode::BAD_GATEWAY, "upstream-failed", "No voice engine is configured."))
 }
 
@@ -33,7 +33,7 @@ fn engine(receiver: &Receiver) -> Result<Arc<dyn VoiceEngine>, Refusal> {
 pub async fn list(State(served): State<Served>, Path(account): Path<String>) -> Answered {
   let account = account_key(&account)?;
   let receiver: &Receiver = &served.receiver;
-  let voice = engine(receiver)?;
+  let voice = engine(receiver).await?;
   let keys = voices::keys_of(receiver, account).await.map_err(store)?;
   let mut listed: Vec<Value> = vec![];
 
@@ -62,7 +62,7 @@ pub async fn delete(
 ) -> Result<Response, Refusal> {
   let account = account_key(&account)?;
   let receiver: &Receiver = &served.receiver;
-  let voice = engine(receiver)?;
+  let voice = engine(receiver).await?;
   let db = receiver.db();
   let links = all(
     db,
