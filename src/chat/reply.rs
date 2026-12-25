@@ -223,17 +223,33 @@ async fn voiced(receiver: &Receiver, road: &Road, reply: &OutgoingReply, text: &
 
   match speech {
     Ok(speech) => Some(speech),
-    Err(why) => {
-      eprintln!("chat {chat_id}: the answer was not said aloud, so it goes out written: {why}");
+    Err(unsaid) => {
+      eprintln!("chat {chat_id}: the answer was not said aloud, so it goes out written: {}", unsaid.why);
+      tell_unsaid(receiver, chat_id, &agent, None, unsaid.code.as_deref());
 
       None
     }
   }
 }
 
+// The screens of the agent's live talk in the room told why its words were not heard.
+fn tell_unsaid(
+  receiver: &Receiver,
+  chat_id: i64,
+  agent: &str,
+  message_id: Option<i64>,
+  code: Option<&str>,
+) {
+  if let Some(code) = code
+    && receiver.live_talks().talk_in(chat_id, agent).is_some()
+  {
+    receiver.news().publish(&crate::events::speech_unsaid(chat_id, message_id, code));
+  }
+}
+
 // The sound of a message kept ahead of it, added once made and carried on to the room's providers as the voice
 // note; where there is none the message is left written and carried on so. The service's stop waits for it.
-fn add_sound(receiver: &Receiver, taken: Briefing, delivery: Delivery, text: String) {
+fn add_sound(receiver: &Receiver, agent: String, taken: Briefing, delivery: Delivery, text: String) {
   let receiver = receiver.clone();
   let going = receiver.sends().going();
 
@@ -242,7 +258,7 @@ fn add_sound(receiver: &Receiver, taken: Briefing, delivery: Delivery, text: Str
     let mut delivery = delivery;
     let (chat_id, message_id) = (delivery.chat_id, delivery.message_id);
 
-    match spoken::made(&receiver, chat_id, taken).await {
+    let unsaid = match spoken::made(&receiver, chat_id, taken).await {
       Ok(voiced) => {
         let send = ChatSend::Voice {
           audio: FileBody::Inline(voiced.sound),
@@ -257,9 +273,11 @@ fn add_sound(receiver: &Receiver, taken: Briefing, delivery: Delivery, text: Str
         }
 
         delivery.carried = Carried::Send(send);
+
+        None
       }
-      Err(why) => {
-        eprintln!("chat {chat_id}: the answer was not said aloud, so it stays written: {why}");
+      Err(unsaid) => {
+        eprintln!("chat {chat_id}: the answer was not said aloud, so it stays written: {}", unsaid.why);
 
         if let Err(why) = rows::update_message_text(receiver.db(), chat_id, message_id, &text).await {
           eprintln!("chat {chat_id}: message {message_id} was not left written: {}", why.detail);
@@ -274,8 +292,10 @@ fn add_sound(receiver: &Receiver, taken: Briefing, delivery: Delivery, text: Str
         }
 
         delivery.carried = Carried::words(&text);
+
+        unsaid.code
       }
-    }
+    };
 
     // A line taken back while its sound was made goes no further.
     if matches!(rows::is_deleted(receiver.db(), chat_id, message_id).await, Ok(true)) {
@@ -283,6 +303,7 @@ fn add_sound(receiver: &Receiver, taken: Briefing, delivery: Delivery, text: Str
     }
 
     receiver.news().publish(&crate::events::message_changed(chat_id, message_id));
+    tell_unsaid(&receiver, chat_id, &agent, Some(message_id), unsaid.as_deref());
     receiver.speech().deliver(&delivery).await;
   });
 }
@@ -470,7 +491,7 @@ async fn carry(
     }
     (Some(Speech::Taken(taken)), Some(delivery)) => {
       spoken::name_line(receiver, chat_id, taken.id, message_id).await;
-      add_sound(receiver, taken, delivery, text.to_owned());
+      add_sound(receiver, agent.clone(), taken, delivery, text.to_owned());
     }
     _ => {}
   }

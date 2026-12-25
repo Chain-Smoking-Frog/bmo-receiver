@@ -20,6 +20,8 @@ pub struct StandInVoice {
   pub converted: Mutex<Vec<NewConversion>>,
   /// The sentence the engine's check refuses with, where the test has it refuse.
   pub refusing: Mutex<Option<String>>,
+  /// The code every briefing is refused with, where the test has the engine refuse them.
+  pub declining: Mutex<Option<String>>,
   pub state: Mutex<String>,
   /// The state of each briefing the test or a stop gave one of its own, by its id.
   pub states: Mutex<BTreeMap<i64, String>>,
@@ -49,6 +51,7 @@ impl StandInVoice {
       briefed: Mutex::default(),
       converted: Mutex::default(),
       refusing: Mutex::default(),
+      declining: Mutex::default(),
       state: Mutex::new("waiting".to_owned()),
       states: Mutex::default(),
       taking: tokio::sync::RwLock::default(),
@@ -160,6 +163,18 @@ impl SpeechEngine for StandInVoice {
       self.handed.fetch_add(1, Ordering::SeqCst);
 
       let _taking = self.taking.read().await;
+
+      if let Some(code) = self.declining.lock().unwrap().clone() {
+        return Err(PortFailure::Answered {
+          url: "http://voice/briefings".to_owned(),
+          status: 400,
+          answer: Some(WireError {
+            code,
+            error: "the stand-in engine declines the briefing".to_owned(),
+          }),
+        });
+      }
+
       let mut briefed = self.briefed.lock().unwrap();
 
       // A key it has taken before answers with that briefing, as the engine does.
