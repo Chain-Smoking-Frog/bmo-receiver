@@ -218,7 +218,7 @@ async fn an_empty_configured_token_lets_nothing_in_under_an_empty_bearer() {
   let front = stood(&scratch, OWNER).await;
   let own = routes(front.receiver(), Bearers::new(""));
   let handovers = bmo_receiver::receiver::handover::routes(front.receiver(), "");
-  let ping = Request::post("/warmer/ping?token=")
+  let ping = Request::post("/touch/ping?token=")
     .header("content-type", "application/json")
     .body(Body::from(
       json!({ "consumerName": "receiver", "targetName": "chat-touch", "subjectName": "agent-a", "dueAt": 0, "boundMs": 1 })
@@ -231,7 +231,7 @@ async fn an_empty_configured_token_lets_nothing_in_under_an_empty_bearer() {
   assert_eq!(
     read(own.oneshot(ping).await.unwrap()).await.0,
     StatusCode::UNAUTHORIZED,
-    "the warmer's hook"
+    "the keeper's hook"
   );
 }
 

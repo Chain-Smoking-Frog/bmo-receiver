@@ -9,7 +9,7 @@ use receiver_codes::SendRefusal;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::http::PortFailure;
-use receiver_ports::voice::{Briefing, NewBriefing, NewConversion};
+use receiver_ports::speech::{Briefing, NewBriefing, NewConversion};
 use room_calls::output_language::{Language, foreign};
 use room_calls::sends::SpeakInput;
 
@@ -72,7 +72,11 @@ async fn words_of(
   let Some(given) = input.spoken.as_deref().map(str::trim).filter(|given| !given.is_empty()) else {
     return Ok(None);
   };
-  let engine = receiver.units().voice.clone().ok_or_else(|| SendRefusal::SpeakNoEngine.to_string())?;
+  let engine = receiver
+    .units()
+    .speech_engine()
+    .await
+    .ok_or_else(|| SendRefusal::SpeakNoEngine.to_string())?;
   let text = outgoing(&strip_prompt_scaffolding(&input.text));
   let asked = NewConversion {
     language: spoken_code(language, &text),
@@ -107,7 +111,7 @@ pub async fn said_aloud(
 ) -> Result<Spoken, String> {
   let emotion = emotion_of(input)?;
 
-  if receiver.units().voice.is_none() {
+  if receiver.units().speech_engine().await.is_none() {
     return Err(SendRefusal::SpeakNoEngine.to_string());
   }
 
@@ -182,7 +186,11 @@ pub async fn taken(
   spoken: &Spoken,
   key: Option<String>,
 ) -> Result<Briefing, String> {
-  let engine = receiver.units().voice.clone().ok_or_else(|| "no voice engine is named".to_owned())?;
+  let engine = receiver
+    .units()
+    .speech_engine()
+    .await
+    .ok_or_else(|| "no voice engine is named".to_owned())?;
   let voice = voice_of(receiver, agent).await.ok_or_else(|| format!("{agent} has no voice"))?;
   let service = live_service(receiver, agent, chat_id).await;
   let text = spoken.instead.as_deref().unwrap_or(text);
@@ -211,7 +219,11 @@ pub async fn taken(
 /// A taken speech's sound once it is done, or why there is none: a failure of the engine, or a speech that did not
 /// end within the policy's bound, which is stopped.
 pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<Voiced, String> {
-  let engine = receiver.units().voice.clone().ok_or_else(|| "no voice engine is named".to_owned())?;
+  let engine = receiver
+    .units()
+    .speech_engine()
+    .await
+    .ok_or_else(|| "no voice engine is named".to_owned())?;
   let every = Duration::from_millis(VOICE_BRIEFING.speech_read_every_ms);
   let within = receiver.speech_within();
   let started = tokio::time::Instant::now();
@@ -254,7 +266,7 @@ pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<
 /// The speech told the line it went out as, so the line carries its own voice; a failure is the journal's alone,
 /// since the note is in the room either way.
 pub async fn name_line(receiver: &Receiver, chat_id: i64, briefing: i64, message_id: i64) {
-  let Some(engine) = receiver.units().voice.clone() else {
+  let Some(engine) = receiver.units().speech_engine().await else {
     return;
   };
 

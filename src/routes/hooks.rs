@@ -1,7 +1,7 @@
-//! The agency's hooks the receiver answers, and the cache warmer's ping (`docs/api.md`, 「Hooks」). The agency
+//! The agency's hooks the receiver answers, and the cache keeper's ping (`docs/api.md`, 「Hooks」). The agency
 //! posts `{"point", "ask"}` and reads the `answer` of a 2xx
-//! answer; the warmer posts its ping with no header at all, the token standing in the hook's URL the receiver
-//! registered instead, so this route alone reads the token from the query. The warmer may call under its own key
+//! answer; the keeper posts its ping with no header at all, the token standing in the hook's URL the receiver
+//! registered instead, so this route alone reads the token from the query. The keeper may call under its own key
 //! instead, in the bearer or in the query, which the web unit judges as it does any unit's.
 
 use axum::{
@@ -112,7 +112,7 @@ async fn verbs(receiver: &Receiver, ask: &Value) -> Answered {
   }
 }
 
-/// The warmer's ping answered: the touch of the default answerer's one session, where the ping is of that target.
+/// The keeper's ping answered: the touch of the default answerer's one session, where the ping is of that target.
 pub async fn ping(
   State(served): State<Served>,
   headers: HeaderMap,

@@ -22,7 +22,7 @@ use bmo_receiver::config::{self, Config};
 use bmo_receiver::receiver::handover::routes as handover_routes;
 use bmo_receiver::receiver::resends;
 use bmo_receiver::routes::{Bearers, routes, served};
-use bmo_receiver::service_start::{Standing, keep, settle};
+use bmo_receiver::service_start::{Standing, keep, keep_touch, settle};
 use bmo_receiver::store::migration::migrate;
 use bmo_receiver::tool_env::{Written, base_address, write_env};
 use bmo_receiver::verbs::VerbError;
@@ -62,11 +62,10 @@ enum Command {
   DeliverWaiting,
   /// The data root's env file written from the configuration: where the receiver's tools find it.
   ToolEnv,
-  /// The units called under the receiver's key, written into the configuration where its list lacks them.
-  Keyed {
-    /// Each unit by the name it stands under in the configuration.
+  /// The configuration written again without the named keys and tables: a deployment's step.
+  DropSettings {
     #[arg(required = true)]
-    units: Vec<String>,
+    keys: Vec<String>,
   },
   /// Whether the service the configuration names answers ready: exit code 0 where it does, 1 where it does not.
   Health,
@@ -231,17 +230,21 @@ async fn serve(config: &Config) -> Result<(), String> {
 
   let standing = Standing::stood(config, db).await?;
 
-  // What only tells another unit this one stands — the cache warmer's targets and the agency's hook
-  // points — is offered beside the serve rather than before it: a unit down when the receiver starts
+  // What only tells another unit this one stands — the agency's hook points — is offered beside the serve rather than before it: a unit down when the receiver starts
   // costs its own patience, never the rooms' first answer.
   let _settling = {
     let receiver = standing.receiver.clone();
-    let consumer = config.consumer.clone();
     let listen = config.listen.clone();
     let token = config.token.clone();
 
-    tokio::spawn(async move { settle(&receiver, &consumer, &listen, &token).await })
+    tokio::spawn(async move { settle(&receiver, &listen, &token).await })
   };
+  let _touching = tokio::spawn(keep_touch(
+    standing.receiver.clone(),
+    config.consumer.clone(),
+    config.listen.clone(),
+    config.token.clone(),
+  ));
 
   // The relations the receiver's design holds are declared to the web unit beside the serve, asked again until it
   // answers, never holding the start.
@@ -546,6 +549,24 @@ async fn main() -> ExitCode {
   }
 
   let settings = config::path(cli.config.as_deref());
+
+  // Answered before the configuration is read, which refuses the very keys this takes out.
+  if let Command::DropSettings { ref keys } = cli.command {
+    return match bmo_receiver::retired::drop_settings(&settings, keys) {
+      Ok(dropped) => {
+        if !dropped.is_empty() {
+          println!("bmo-receiver: dropped {} from {}", dropped.join(", "), settings.display());
+        }
+
+        ExitCode::SUCCESS
+      }
+      Err(why) => {
+        eprintln!("bmo-receiver: {why}");
+        ExitCode::FAILURE
+      }
+    };
+  }
+
   let config = match Config::read(&settings) {
     Ok(config) => config,
     Err(why) => {
@@ -570,12 +591,6 @@ async fn main() -> ExitCode {
         Written::Written(path) => println!("bmo-receiver: wrote {}", path.display()),
         Written::Unchanged(path) => println!("bmo-receiver: {} already stands as written", path.display()),
       }
-
-      0
-    }),
-    Command::Keyed { ref units } => bmo_receiver::keyed::fill(&settings, units).map(|written| {
-      let said = if written { "`keyed` is written in" } else { "`keyed` already lists them in" };
-      println!("bmo-receiver: {said} {}", settings.display());
 
       0
     }),
@@ -606,8 +621,8 @@ async fn main() -> ExitCode {
     Command::Sticker(args) => Ok(answered(command::sticker(&config, cli.via.clone(), args).await)),
     Command::Draw { word } => Ok(answered(command::draw(&config, cli.via.clone(), word).await)),
     Command::Handoff(args) => Ok(answered(command::handoff(&config, args).await)),
-    Command::Routes | Command::Nouns => {
-      unreachable!("routes and nouns are answered before the configuration is read")
+    Command::Routes | Command::Nouns | Command::DropSettings { .. } => {
+      unreachable!("routes, nouns and the dropped settings are answered before the configuration is read")
     }
   };
 

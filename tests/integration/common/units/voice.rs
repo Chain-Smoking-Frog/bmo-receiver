@@ -87,7 +87,7 @@ impl StandInVoice {
   }
 }
 
-impl VoiceEngine for StandInVoice {
+impl SpeechEngine for StandInVoice {
   fn learn<'a>(
     &'a self,
     key: &'a str,

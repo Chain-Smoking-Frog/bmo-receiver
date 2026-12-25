@@ -9,7 +9,7 @@ use std::time::Instant;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use bmo_chat_client::ChatFileKind;
-use receiver_ports::voice::Speaker;
+use receiver_ports::speech::Speaker;
 use room_calls::sends::{Asker, TalkReportKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

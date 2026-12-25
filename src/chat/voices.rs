@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
-use receiver_ports::voice::Speaker;
+use receiver_ports::speech::Speaker;
 
 use crate::accounts;
 use crate::chat::live;
@@ -265,7 +265,7 @@ async fn learn(
   numbers: &[u64],
   consent: Option<&str>,
 ) -> Result<(), String> {
-  let voice = receiver.units().voice.clone().ok_or("no voice engine is configured")?;
+  let voice = receiver.units().speech_engine().await.ok_or("no voice engine is configured")?;
 
   voice.learn(key, talk, numbers, consent).await.map_err(|why| why.to_string())
 }

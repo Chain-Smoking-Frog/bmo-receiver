@@ -15,7 +15,7 @@ use bmo_chat_client::ClientFailure;
 use receiver_ports::chat::ChatServices;
 use receiver_ports::holders::{Holders, HttpHolders};
 use receiver_ports::http::Nothing;
-use receiver_ports::warmer::{HttpWarmer, Warmer};
+use receiver_ports::touch::{HttpTouch, Touch};
 use receiver_ports::{Caller, Peer, PortFailure};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -220,7 +220,7 @@ async fn an_event_stream_is_retried_when_it_is_connected() {
 async fn a_one_shot_send_that_would_be_lost_is_retried_the_same_way() {
   let unit = Unit::taking(&[OLD], 401).await;
 
-  HttpWarmer::new(&unit.under_key(Some(OLD)))
+  HttpTouch::new(&unit.under_key(Some(OLD)))
     .register("receiver", "http://r/ping")
     .await
     .unwrap();

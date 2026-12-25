@@ -1,5 +1,5 @@
 # What each harness provider declares, as far as the receiver reads it to compose a conversation's rounds: how a
-# full session is handed over, how long a session stands idle before the cache warmer's touch is due on it, and
+# full session is handed over, how long a session stands idle before the cache keeper's touch is due on it, and
 # how long its cache keeps a session's prefix (`cache_minutes`; a session idle longer is expired, never touched or
 # woken for housekeeping, and replaced by the next round a room's words or a room reply open). One table to a
 # provider, by its key. The rest of each declaration is the agency's, which keeps the whole of it.

@@ -329,7 +329,7 @@ pub async fn patch(front: &Front, path: &str, body: Value) -> (StatusCode, Value
   read(answer).await
 }
 
-/// The warmer's hook posted with no header at all, the token standing in the URL it registers.
+/// The keeper's hook posted with no header at all, the token standing in the URL it registers.
 pub async fn pinged(front: &Front, path: &str, body: Value) -> (StatusCode, Value) {
   let answer = front
     .routes

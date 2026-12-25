@@ -43,8 +43,9 @@ use receiver_ports::holders::{Holders, Holding};
 use receiver_ports::http::{Answer, PortFailure, WireError};
 use receiver_ports::job::{Chosen, Job, Moved, OpenQuestion, Talked};
 use receiver_ports::room_moves::{Followers, MovedRoom, MovedRows};
-use receiver_ports::voice::{Briefing, Conversion, NewBriefing, NewConversion, Print, VoiceEngine};
-use receiver_ports::warmer::{Target, Warmer};
+use receiver_ports::slots::{Filled, Filler};
+use receiver_ports::speech::{Briefing, Conversion, NewBriefing, NewConversion, Print, SpeechEngine};
+use receiver_ports::touch::{Target, Touch};
 use receiver_ports::web::{
   Declined, Designed, EntryCheck, Offered, OrganisationUnit, Relation, Render, UserNode, Verdict, Web,
 };
@@ -113,7 +114,10 @@ pub struct Standing {
   pub job: Arc<StandInJob>,
   pub taken: Arc<Taken>,
   pub web: Arc<StandInWeb>,
+  pub touch: Arc<StandInTouch>,
+  pub touch_slot: Arc<StandInSlot<dyn Touch>>,
   pub voice: Arc<StandInVoice>,
+  pub speech_slot: Arc<StandInSlot<dyn SpeechEngine>>,
   pub hearing: Arc<StandInHearing>,
   pub brain: Arc<StandInBrain>,
   pub holders: Arc<StandInHolders>,
@@ -180,8 +184,10 @@ pub fn unrun(
   let agency = Arc::new(StandInAgency::new());
   let job = Arc::new(StandInJob::new());
   let taken = Arc::new(Taken::new(db.clone()));
-  let warmer = Arc::new(StandInWarmer::new());
+  let touch = Arc::new(StandInTouch::new());
+  let touch_slot = Arc::new(StandInSlot::filled("toucher", touch.clone() as Arc<dyn Touch>));
   let voice = Arc::new(StandInVoice::new());
+  let speech_slot = Arc::new(StandInSlot::filled("speaker", voice.clone() as Arc<dyn SpeechEngine>));
   let hearing = Arc::new(StandInHearing::new());
   let brain = Arc::new(StandInBrain::new());
   let holders = Arc::new(StandInHolders::default());
@@ -193,8 +199,8 @@ pub fn unrun(
     gate: gate.clone(),
     job: job.clone(),
     web: web.clone(),
-    warmer,
-    voice: Some(voice.clone()),
+    touch: touch_slot.clone(),
+    speech: speech_slot.clone(),
     hearing: Some(hearing.clone()),
     brain: Some(brain.clone()),
     holders: holders.clone(),
@@ -233,10 +239,46 @@ pub fn unrun(
     job,
     taken,
     web,
+    touch,
+    touch_slot,
     voice,
+    speech_slot,
     hearing,
     brain,
     holders,
     followers,
+  }
+}
+
+/// A slot as a test fills and empties it.
+pub struct StandInSlot<P: ?Sized> {
+  pub filler: Mutex<Option<Filler<P>>>,
+}
+
+impl<P: ?Sized> StandInSlot<P> {
+  pub fn filled(at: &str, port: Arc<P>) -> Self {
+    let slot = Self {
+      filler: Mutex::default(),
+    };
+    slot.fill(at, port);
+
+    slot
+  }
+
+  pub fn fill(&self, at: &str, port: Arc<P>) {
+    *self.filler.lock().unwrap() = Some(Filler {
+      at: at.to_owned(),
+      port,
+    });
+  }
+
+  pub fn empty(&self) {
+    *self.filler.lock().unwrap() = None;
+  }
+}
+
+impl<P: ?Sized + Send + Sync> Filled<P> for StandInSlot<P> {
+  fn filler(&self) -> BoxFuture<'_, Option<Filler<P>>> {
+    Box::pin(std::future::ready(self.filler.lock().unwrap().clone()))
   }
 }

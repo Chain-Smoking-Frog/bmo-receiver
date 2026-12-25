@@ -13,7 +13,7 @@ flowchart TB
   Q1 --> M[Conversation<br/>per room]
   Q2 -->|instruction pass| M
   T[Console talk] --> M
-  K[Cache warmer's touch] --> M
+  K[Cache keeper's touch] --> M
   F[Fold] --> M
   M --> W[The window]
   W --> S[The agent's session<br/>carried by the agency]
@@ -94,7 +94,7 @@ is written.
 | Voice and digest notices | the units that run them | instruction table | `round` | opens | — |
 | A run past its clock | the agency's events | instruction table | `round` | opens | — |
 | A talk from the console about an item or a document | `POST /talks` | — | `talk` | opens | — |
-| The keepalive touch | the cache warmer's ping | — | `keepalive` | opens | — |
+| The keepalive touch | the cache keeper's ping | — | `keepalive` | opens | — |
 | The consolidation before a fold: the session asked, tools on, to consolidate its brain and say nothing (`docs/unified-bmo.md`, 「The brain's consolidation」) | the conversation's fold | — | none: the handover policy's `consolidate` line, composed by no window | opens, waited on before the fold | — |
 | A line a person types into the agent's program | the agency's `typed-line` hook | — | none: composed, never asked | the person's own line in the program | — |
 
@@ -461,7 +461,7 @@ read from the brain itself.
 
 ## The touch
 
-- **The cache warmer pings the chat touch** (`docs/boundary-api.md`, 「The cache warmer」): a quiet room's
+- **The cache keeper pings the chat touch** (`docs/boundary-api.md`, 「The touch slot」): a quiet room's
   session touched before its cached prefix cools, so its next word is answered from a warm cache.
 - **The touch is a send of the room the session last stood in,** opened as `keepalive` with the keepalive
   prompt.

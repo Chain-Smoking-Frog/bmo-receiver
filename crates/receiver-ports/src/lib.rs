@@ -12,9 +12,10 @@ pub mod holders;
 pub mod http;
 pub mod job;
 pub mod room_moves;
+pub mod slots;
+pub mod speech;
 pub mod tool_host;
-pub mod voice;
-pub mod warmer;
+pub mod touch;
 pub mod web;
 
 pub use http::{Answer, Caller, Patience, Peer, PortFailure, Wait, WireError};

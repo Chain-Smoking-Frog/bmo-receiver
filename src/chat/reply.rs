@@ -12,7 +12,7 @@
 
 use bmo_chat_client::{ChatSend, ChatSendRequest, ChatVoice, FileBody};
 use receiver_codes::SendRefusal;
-use receiver_ports::voice::Briefing;
+use receiver_ports::speech::Briefing;
 
 use super::conversation::{BoxFuture, Sent, Unsent};
 use super::spoken::{self, Spoken, Voiced};
@@ -161,7 +161,7 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
         && let Some((talk, (_, words))) = newer()
         && talk.floor.hold()
       {
-        if let Some(engine) = receiver.units().voice.clone()
+        if let Some(engine) = receiver.units().speech_engine().await
           && let Err(why) = engine.stop_in(chat_id, spoken::SPEECH).await
         {
           eprintln!("chat {chat_id}: the speech of an answer held back was not stopped: {why}");

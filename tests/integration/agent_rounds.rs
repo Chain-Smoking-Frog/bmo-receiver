@@ -213,6 +213,20 @@ async fn another_supervisors_round_is_the_default_answerers_round() {
 }
 
 #[tokio::test]
+async fn a_room_is_talked_in_with_nothing_filling_the_touch_and_speech_slots() {
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER)).await;
+
+  rounds.standing.touch_slot.empty();
+  rounds.standing.speech_slot.empty();
+  rounds.hear(1, FIRST).await;
+  until("the send", || !rounds.session.prompts().is_empty()).await;
+  rounds.settled().await;
+
+  assert!(rounds.session.prompts()[0].ends_with(FIRST), "the owner's words reach the agent");
+  assert!(rounds.standing.touch.registered.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn a_round_s_quiet_block_names_the_unit_that_published_the_row() {
   let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER)).await;
   const NOTE: &str = "the research unit has waited twenty minutes for its card";

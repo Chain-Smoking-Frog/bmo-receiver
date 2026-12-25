@@ -1,7 +1,7 @@
-//! The cache warmer's touch of a quiet room's session (docs/bmo-window.md, 「The touch」; docs/boundary-api.md,
-//! 「The cache warmer」): the touch is a round of the room the default answerer's session last stood
+//! The cache keeper's touch of a quiet room's session (docs/bmo-window.md, 「The touch」; docs/boundary-api.md,
+//! 「The touch slot」): the touch is a round of the room the default answerer's session last stood
 //! in, handed the keepalive prompt; it goes in only where nothing else of the conversation stands, and the answer
-//! to the warmer's ping names which of the four it was — warmed, busy, skipped with a code, or failed with a
+//! to the keeper's ping names which of the four it was — warmed, busy, skipped with a code, or failed with a
 //! reason.
 
 use sea_orm::DatabaseConnection;
@@ -19,8 +19,8 @@ use crate::receiver::Receiver;
 use crate::receiver::wake::rest;
 use crate::store::{Fault, settings};
 
-/// What the warmer's ping names the touch of: the consumer, the target, its subject and its kind, when it fell
-/// due and the stretch it is bound to, in the camelCase the warmer's own document gives them (the cache warmer's
+/// What the keeper's ping names the touch of: the consumer, the target, its subject and its kind, when it fell
+/// due and the stretch it is bound to, in the camelCase the keeper's own document gives them (the cache keeper's
 /// `docs/api.md`, 「The target-ping hook」).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,7 +35,7 @@ pub struct Ping {
 }
 
 impl Ping {
-  /// Whether the ping is of the chat touch the receiver registered: its target, and its kind where the warmer
+  /// Whether the ping is of the chat touch the receiver registered: its target, and its kind where the keeper
   /// hands the registered kind back.
   pub fn is_chat_touch(&self) -> bool {
     self.target_name == "chat-touch" && self.kind.as_deref().is_none_or(|kind| kind == "chat-touch")
@@ -52,7 +52,7 @@ pub enum TouchOutcome {
   Failed,
 }
 
-/// The answer the warmer reads: the outcome, the code where a road was passed over, and an English reason where
+/// The answer the keeper reads: the outcome, the code where a road was passed over, and an English reason where
 /// one is worth saying.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,7 +106,7 @@ pub async fn keepalive_idle_ms(receiver: &Receiver, agent: &str) -> i64 {
   minutes as i64 * 60_000
 }
 
-/// Why the touch is passed over, with the code the warmer reads it under: the agent keeping a session in each room
+/// Why the touch is passed over, with the code the keeper reads it under: the agent keeping a session in each room
 /// has no one session to keep warm, and a rest means the road would not answer.
 pub async fn skipped(receiver: &Receiver, agent: &str) -> Option<TouchAnswer> {
   if !unified_session(receiver, agent).await {
@@ -145,7 +145,7 @@ pub async fn skipped(receiver: &Receiver, agent: &str) -> Option<TouchAnswer> {
   None
 }
 
-/// The touch of the agent's one session, in the room it last stood in, on the idle stretch the warmer names where
+/// The touch of the agent's one session, in the room it last stood in, on the idle stretch the keeper names where
 /// it shortens it; what the touch was.
 pub async fn touch(
   receiver: &Receiver,
@@ -265,7 +265,7 @@ pub async fn touch(
   }
 }
 
-// The default answerer's conversations take the warmer's touch, behind whatever round is running.
+// The default answerer's conversations take the keeper's touch, behind whatever round is running.
 impl crate::chat::conversation::Touching for Conversations {
   fn touch<'a>(
     &'a self,

@@ -25,7 +25,7 @@ use bmo_receiver::roads::providers::{self, SaidBy};
 use bmo_receiver::routes::routes;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
-use receiver_ports::voice::NewBriefing;
+use receiver_ports::speech::NewBriefing;
 use room_calls::sends::{Act, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput, VoiceInput};
 use serde_json::{Value, json};
 use tempfile::tempdir;
