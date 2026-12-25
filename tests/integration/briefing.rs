@@ -1890,6 +1890,53 @@ async fn a_room_with_no_live_talk_is_told_nothing_of_a_speech_that_failed() {
   owner.session.let_go();
 }
 
+#[tokio::test]
+async fn a_live_talk_is_told_once_of_a_speech_refused_for_its_sounds_and_the_words_go_out_once_written() {
+  const WORDS: &str = "The change is merged and every check has passed. Shall I put it live now?";
+
+  let owner = record_room_sounding(&[AGENT]).await;
+
+  open_talk(&owner);
+  owner.standing.voice.knowing_no_alerts.store(true, Ordering::SeqCst);
+
+  let said = spoken_into(&owner, "record", speak_marked(WORDS, None)).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  until("the words carried on", || !texts(&owner).is_empty()).await;
+  owner.session.let_go();
+  owner.over(1).await;
+
+  assert_eq!(texts(&owner), [WORDS]);
+  assert!(voice_notes(&owner).is_empty());
+  assert_eq!(
+    unsaid(&owner),
+    [json!({ "type": "speech-unsaid", "chatId": ROOM, "messageId": null, "code": "bad-request" })]
+  );
+}
+
+#[tokio::test]
+async fn a_sound_whose_sentence_is_not_in_the_words_is_let_go_and_a_live_talk_hears_them_told_nothing() {
+  const WORDS: &str = "The change is merged and every check has passed.";
+
+  let owner = record_room_sounding(&[AGENT]).await;
+
+  open_talk(&owner);
+  *owner.standing.voice.state.lock().unwrap() = "done".to_owned();
+
+  let said = spoken_into(&owner, "record", speak_marked(WORDS, None)).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  until("the sound carried on", || !voice_notes(&owner).is_empty()).await;
+
+  let asked: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
+
+  assert_eq!(asked, [vec![]]);
+  assert_eq!(voice_notes(&owner), [(FileBody::Inline(stand_in_sound(1)), WORDS.to_owned())]);
+  assert!(texts(&owner).is_empty());
+  assert!(unsaid(&owner).is_empty());
+  owner.session.let_go();
+}
+
 fn words(key: &str) -> String {
   let fixture: Value = serde_json::from_str(include_str!("../fixtures/output-language.json")).unwrap();
 
