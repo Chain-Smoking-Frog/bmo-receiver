@@ -7,7 +7,7 @@ use receiver_codes::{SendRefusal, VoiceFact, VoiceRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_ports::http::Answer;
-use receiver_ports::voice::{Briefing, NewBriefing, VoiceEngine};
+use receiver_ports::speech::{Briefing, NewBriefing, SpeechEngine};
 
 use room_calls::output_language::{Language, foreign};
 use room_calls::sends::{Asker, BriefInput, BriefKind};
@@ -88,13 +88,15 @@ pub async fn set(receiver: &Receiver, key: &str, value: bool) -> Result<(), NotR
 /// pace for as long as the switch stays off. Nothing waits on it, since a call to an engine that is down waits
 /// until it listens.
 pub fn silence(receiver: &Receiver) {
-  let Some(engine) = receiver.units().voice.clone() else {
-    return;
-  };
   let receiver = receiver.clone();
 
   tokio::spawn(async move {
-    while !stopped(engine.as_ref()).await {
+    // The engine is read anew at each asking, so the asking ends once nothing fills the slot.
+    while let Some(engine) = receiver.units().speech_engine().await {
+      if stopped(engine.as_ref()).await {
+        return;
+      }
+
       tokio::time::sleep(receiver.voice_stop_pace()).await;
 
       if switched_back_on(&receiver).await {
@@ -106,7 +108,7 @@ pub fn silence(receiver: &Receiver) {
 }
 
 /// The engine asked once to stop every room's summaries; whether it did.
-async fn stopped(engine: &dyn VoiceEngine) -> bool {
+async fn stopped(engine: &dyn SpeechEngine) -> bool {
   match engine.stop_kind(SUMMARY).await {
     Ok(stopped) => {
       println!("voice briefing: switched off, {} summaries stopped", stopped.len());
@@ -132,7 +134,7 @@ async fn switched_back_on(receiver: &Receiver) -> bool {
 /// while the switch was being set off is stopped with the rest, since the switch is read again once it is taken.
 async fn hand_over_summary(
   receiver: &Receiver,
-  engine: &dyn VoiceEngine,
+  engine: &dyn SpeechEngine,
   summary: &NewBriefing,
 ) -> Option<Answer<Briefing>> {
   if !on(receiver, SWITCH).await {
@@ -227,7 +229,7 @@ pub async fn speak_summary(
   line: &str,
   summary: Option<Summary>,
 ) {
-  let Some(engine) = receiver.units().voice.clone() else {
+  let Some(engine) = receiver.units().speech_engine().await else {
     return;
   };
   let Some(voice) = voice_of(receiver, agent).await else {
@@ -282,7 +284,7 @@ pub async fn speak_summary(
 }
 
 // A notice round's summary handed over, the journal told how it went.
-async fn summarised(receiver: &Receiver, engine: &dyn VoiceEngine, briefing: &NewBriefing) {
+async fn summarised(receiver: &Receiver, engine: &dyn SpeechEngine, briefing: &NewBriefing) {
   let chat_id = briefing.chat_id;
 
   match hand_over_summary(receiver, engine, briefing).await {
@@ -305,7 +307,7 @@ fn stands(standing: &Briefing, language: Option<Language>) -> bool {
 /// Whether a round of this agent may be summarised at all: the switch on, a voice engine named and the agent's
 /// registration naming a voice.
 pub async fn speaks(receiver: &Receiver, agent: &str) -> bool {
-  receiver.units().voice.is_some()
+  receiver.units().speech_engine().await.is_some()
     && on(receiver, SWITCH).await
     && voice_of(receiver, agent).await.is_some()
 }
@@ -385,7 +387,7 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     }));
   };
   let unreachable = |reason: String| Unread::Refused(VoiceRefusal::Unreachable { reason });
-  let Some(engine) = receiver.units().voice.clone() else {
+  let Some(engine) = receiver.units().speech_engine().await else {
     return Err(unreachable("no voice engine is configured".to_owned()));
   };
   let standing = engine
@@ -496,7 +498,7 @@ pub async fn briefed(
     None => None,
   };
 
-  let Some(engine) = receiver.units().voice.clone() else {
+  let Some(engine) = receiver.units().speech_engine().await else {
     return Err(SendRefusal::BriefNoEngine.to_string());
   };
   let Some(voice) = voice_of(receiver, &agent).await else {

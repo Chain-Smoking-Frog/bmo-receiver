@@ -28,7 +28,7 @@ dir = "tools"
 quick = ["wording", "korean", "layout", "dependencies", "cargo-profile", "shared-versions", "personal-data"]
 wording_document = "docs/wording.md"
 korean_ledger = "korean-ledger.json"
-base_libraries = ["bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-chain", "bmo-secret-shapes", "bmo-ui"]
+base_libraries = ["bmo-app-attach", "bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-chain", "bmo-secret-shapes", "bmo-ui"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]
@@ -92,12 +92,12 @@ if [ ! -s "$key" ]; then
 fi
 '''
 
-# The units called under that key, written into a configuration an earlier release left without `keyed`, the list
-# the install writes; a list already there gains the units it lacks.
+# Keys an earlier release wrote and this one does not read, taken out so the configuration reads; the file as it
+# stood is kept beside it as env/receiver.toml.before-drop, which the release before this one reads.
 [[deploy.step]]
-id = "keyed-units"
+id = "retired-settings"
 phase = "before-flip"
-command = "bin/bmo-receiver --config settings.toml keyed agency gate job brain warmer voice roads.discord roads.telegram roads.kakao roads.teams"
+command = "bin/bmo-receiver --config settings.toml drop-settings keyed warmer voice"
 
 # The unit command, linked into the folder holding `bmo`, the first folder `bmo` looks for unit commands in. The
 # link names this repository's deploy tree, whose own link stands across releases; a link made to the release

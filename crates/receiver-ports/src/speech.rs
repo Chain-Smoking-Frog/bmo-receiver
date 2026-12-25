@@ -1,6 +1,6 @@
 //! The voice engine's port: a briefing taken in and read, its sound fetched and its line named, the briefings a line
 //! holds looked up, and the briefings of one kind stopped, in every room or in one, a voice print learned, read and
-//! deleted (`docs/boundary-api.md`, 「The voice engine」; the voice's
+//! deleted (`docs/boundary-api.md`, 「The speech slot」; the voice's
 //! `docs/boundary-api.md`, 「Briefings」). Bodies are camelCase, behind the bearer token the configuration holds for
 //! it.
 
@@ -158,7 +158,7 @@ struct Stop<'a> {
 }
 
 /// Every call the receiver makes on the voice engine.
-pub trait VoiceEngine: Send + Sync {
+pub trait SpeechEngine: Send + Sync {
   /// Utterances a talk heard taken into the print of `key`; a key with no print yet needs the version of the
   /// consent the person gave.
   fn learn<'a>(
@@ -209,11 +209,11 @@ pub trait VoiceEngine: Send + Sync {
 
 /// The voice engine over HTTP.
 #[derive(Debug, Clone)]
-pub struct HttpVoice {
+pub struct HttpSpeech {
   caller: Caller,
 }
 
-impl HttpVoice {
+impl HttpSpeech {
   pub fn new(peer: &Peer) -> Self {
     Self::with_caller(Caller::new(peer))
   }
@@ -223,7 +223,7 @@ impl HttpVoice {
   }
 }
 
-impl VoiceEngine for HttpVoice {
+impl SpeechEngine for HttpSpeech {
   fn learn<'a>(
     &'a self,
     key: &'a str,

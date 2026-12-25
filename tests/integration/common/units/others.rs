@@ -444,13 +444,13 @@ impl Elsewhere for StandInFollowers {
   }
 }
 
-/// The cache warmer, keeping what the receiver registered and reported.
-pub struct StandInWarmer {
+/// The filler of `receiver/touch`, keeping what the receiver registered and reported.
+pub struct StandInTouch {
   pub registered: Mutex<Vec<(String, String)>>,
   pub targets: Mutex<Vec<(String, Target)>>,
 }
 
-impl StandInWarmer {
+impl StandInTouch {
   pub fn new() -> Self {
     Self {
       registered: Mutex::default(),
@@ -459,7 +459,7 @@ impl StandInWarmer {
   }
 }
 
-impl Warmer for StandInWarmer {
+impl Touch for StandInTouch {
   fn register<'a>(&'a self, consumer: &'a str, hook_url: &'a str) -> BoxFuture<'a, Answer<()>> {
     Box::pin(async {
       self.registered.lock().unwrap().push((consumer.to_owned(), hook_url.to_owned()));

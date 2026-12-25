@@ -617,7 +617,7 @@ pub async fn withdraw(
     receiver.news().publish(&crate::events::message_changed(room, *line));
   }
 
-  if let Some(engine) = receiver.units().voice.clone()
+  if let Some(engine) = receiver.units().speech_engine().await
     && let Err(why) = engine.stop_in(room, crate::chat::spoken::SPEECH).await
   {
     eprintln!("chat {room}: the speech of an answer taken back was not stopped: {why}");

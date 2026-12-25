@@ -480,7 +480,7 @@ at those moments and tells the brain of a fold it asks of the session itself.
   backlog and the words a restart left unread. What is the supervisor's own stays the supervisor's: its name,
   its registration, its brain, its road and its rest, which close or open every lane alike. A reset cuts off
   what waits in every lane of the supervisor.
-- **The cache warmer touches the main lane alone.** An own room's program keeps its cache by its own sends, and
+- **The cache keeper touches the main lane alone.** An own room's program keeps its cache by its own sends, and
   the agency lets it go once it has stood idle; nothing pings it.
 - **A room turning its own program on or off** moves from the room's next send: a send running finishes on the
   lane it began on. The agency takes the room's session along on its side.

@@ -8,8 +8,8 @@ use regex::Regex;
 
 use crate::json::Json;
 
-/// The tools that open a branch: a co-worker, or a research run's pooled branch.
-pub const BRANCH_TOOLS: [&str; 3] = ["Task", "Agent", "mcp__web__research_branch"];
+/// The tools that open a branch: a co-worker.
+pub const BRANCH_TOOLS: [&str; 2] = ["Task", "Agent"];
 
 // The toolbook proxy's own server, and the calls that stand in for another tool.
 const TOOLBOOK: &str = "toolbook";

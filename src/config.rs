@@ -16,8 +16,9 @@ use receiver_ports::holders::HttpHolders;
 use receiver_ports::http::Peer;
 use receiver_ports::job::HttpJob;
 use receiver_ports::room_moves::HttpFollowers;
-use receiver_ports::voice::{HttpVoice, VoiceEngine};
-use receiver_ports::warmer::HttpWarmer;
+use receiver_ports::slots::{AttachedSlot, slots};
+use receiver_ports::speech::{HttpSpeech, SpeechEngine};
+use receiver_ports::touch::{HttpTouch, Touch};
 use receiver_ports::web::{HttpWeb, identity_key};
 use sea_orm::DatabaseConnection;
 use serde::Deserialize;
@@ -34,7 +35,7 @@ use crate::verbs::reload::Places;
 /// The namespace the receiver's objects stand in at the web unit, and the one its key is made for.
 pub const NAMESPACE: &str = "receiver";
 
-/// The consumer the receiver registers with the cache warmer, unless the configuration names another.
+/// The consumer the receiver registers with whoever keeps its cache warm, unless the configuration names another.
 const CONSUMER: &str = "receiver";
 
 // How many connections the receiver holds on its database at most.
@@ -101,10 +102,6 @@ pub struct Config {
   pub gate: Peer,
   pub job: Peer,
   pub web: Peer,
-  pub warmer: Peer,
-  /// The voice engine, where the deployment speaks briefings.
-  #[serde(default)]
-  pub voice: Option<Peer>,
   /// The brain, where the deployment names it apart from the brain's own file under the data root.
   #[serde(default)]
   pub brain: Option<Peer>,
@@ -115,11 +112,6 @@ pub struct Config {
   /// routes.
   #[serde(default)]
   pub console: Option<Console>,
-  /// The units the receiver calls under its own key as the bearer in place of the token the file gives them, each
-  /// by the name it stands under in this file: `agency`, `gate`, `job`, `brain`, `warmer`, `voice`, or
-  /// `roads.<key>` for a chat service's road. A unit not named is called under its token as before.
-  #[serde(default)]
-  pub keyed: Vec<String>,
   /// Where other servers reach this one for a federated room; without it none is joined.
   #[serde(default)]
   pub federation: Option<crate::federation::Settings>,
@@ -197,16 +189,11 @@ impl Config {
     identity_key(&self.data_root, NAMESPACE)
   }
 
-  /// The unit `name` names as this configuration has it, called under the receiver's key as the bearer where the
-  /// configuration lists it as keyed and under its own token otherwise. A call under the key that the unit refuses
+  /// The unit at `peer`, called under the receiver's key as the bearer. A call under the key that the unit refuses
   /// with 401 or 403 is made once more under the token the file gives the unit, the one it took before it took
   /// keys. A key that cannot be read is no token: the call goes with no credential, and never under the token the
   /// file gives.
-  pub fn reaching(&self, name: &str, peer: &Peer) -> Peer {
-    if !self.keyed.iter().any(|keyed| keyed == name) {
-      return peer.clone();
-    }
-
+  pub fn reaching(&self, peer: &Peer) -> Peer {
     let Ok(key) = self.key() else {
       return Peer {
         base: peer.base.clone(),
@@ -248,26 +235,26 @@ impl Config {
 
   /// The units a receiver reaches: the chat services through their roads, and each unit this configuration names.
   pub fn units(&self) -> Units {
-    let roads: BTreeMap<String, Peer> = self
-      .roads
-      .iter()
-      .map(|(road, peer)| (road.clone(), self.reaching(&format!("roads.{road}"), peer)))
-      .collect();
+    let roads: BTreeMap<String, Peer> =
+      self.roads.iter().map(|(road, peer)| (road.clone(), self.reaching(peer))).collect();
+    // The list of attachments is read under the receiver's key, so with none no slot is filled.
+    let reading = self.key().ok().map(|key| (slots(&self.web.base, &self.web.token, &key), key));
 
     Units {
       roads: Roads::new(ChatServices::from_peers(&roads, &self.roots().spool())),
-      agency: Arc::new(HttpAgency::new(&self.reaching("agency", &self.agency))),
-      gate: Arc::new(HttpGate::new(&self.reaching("gate", &self.gate))),
-      job: Arc::new(HttpJob::new(&self.reaching("job", &self.job))),
+      agency: Arc::new(HttpAgency::new(&self.reaching(&self.agency))),
+      gate: Arc::new(HttpGate::new(&self.reaching(&self.gate))),
+      job: Arc::new(HttpJob::new(&self.reaching(&self.job))),
       web: Arc::new(self.web_unit()),
-      warmer: Arc::new(HttpWarmer::new(&self.reaching("warmer", &self.warmer))),
-      voice: self
-        .voice
-        .as_ref()
-        .map(|peer| Arc::new(HttpVoice::new(&self.reaching("voice", peer))) as Arc<dyn VoiceEngine>),
+      touch: Arc::new(AttachedSlot::new(reading.clone(), "receiver/touch", |caller| {
+        Arc::new(HttpTouch::with_caller(caller)) as Arc<dyn Touch>
+      })),
+      speech: Arc::new(AttachedSlot::new(reading, "receiver/speech", |caller| {
+        Arc::new(HttpSpeech::with_caller(caller)) as Arc<dyn SpeechEngine>
+      })),
       brain: self
         .brain()
-        .map(|peer| Arc::new(HttpBrain::new(&self.reaching("brain", &peer))) as Arc<dyn BrainUnit>),
+        .map(|peer| Arc::new(HttpBrain::new(&self.reaching(&peer))) as Arc<dyn BrainUnit>),
       hearing: self.tool_host().map(|(socket, token)| {
         Arc::new(HttpHearing::new(socket, token, self.data_root.clone(), self.key().ok()))
           as Arc<dyn Hearing>
@@ -284,11 +271,11 @@ impl Config {
     let named = [("agency", &self.agency), ("gate", &self.gate), ("job", &self.job)];
 
     // The brain first: the gate asks it what a room is, and keeps the answer.
-    let brain = self.brain().map(|peer| ("brain".to_owned(), self.reaching("brain", &peer)));
+    let brain = self.brain().map(|peer| ("brain".to_owned(), self.reaching(&peer)));
 
     brain
       .into_iter()
-      .chain(named.map(|(name, peer)| (name.to_owned(), self.reaching(name, peer))))
+      .chain(named.map(|(name, peer)| (name.to_owned(), self.reaching(peer))))
       .chain([("web".to_owned(), self.web_peer())])
       .collect()
   }
@@ -296,13 +283,12 @@ impl Config {
   /// Every unit this configuration names, in the order a declared holder's token is looked up in
   /// (docs/boundary-api.md, 「A declared holder」).
   pub fn peers(&self) -> Vec<Peer> {
-    [("agency", &self.agency), ("gate", &self.gate), ("job", &self.job)]
+    [&self.agency, &self.gate, &self.job]
       .into_iter()
-      .map(|(name, peer)| self.reaching(name, peer))
-      .chain([self.web_peer(), self.reaching("warmer", &self.warmer)])
-      .chain(self.voice.as_ref().map(|peer| self.reaching("voice", peer)))
-      .chain(self.brain().map(|peer| self.reaching("brain", &peer)))
-      .chain(self.roads.iter().map(|(road, peer)| self.reaching(&format!("roads.{road}"), peer)))
+      .map(|peer| self.reaching(peer))
+      .chain([self.web_peer()])
+      .chain(self.brain().map(|peer| self.reaching(&peer)))
+      .chain(self.roads.values().map(|peer| self.reaching(peer)))
       .collect()
   }
 

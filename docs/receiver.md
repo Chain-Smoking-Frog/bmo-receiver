@@ -37,7 +37,7 @@ flowchart TD
   - the conversations (`docs/wake.md`, `docs/bmo-window.md`): each room's queue, rounds and window, the
     round's send on the agent's session with the room's words and the quiet instructions that arrive while it
     works pushed into it (`docs/instruction.md`), the lines the agent says in it sent on the road the round
-    answers on with the room shown typing meanwhile, the fold, the failure orders and the cache warmer's touch;
+    answers on with the room shown typing meanwhile, the fold, the failure orders and the cache keeper's touch;
     each line sent is handed back to the receiver like any word filed in the room;
   - the instruction pass over every agent's rows (`docs/bmo-window.md`, 「The agent's queue」): each row handed to
     its room's conversation on the tick and at once where a row was queued, cold wakes paced, the rows that ride
@@ -72,7 +72,7 @@ flowchart TD
   numbering are the chat service's, behind bmo-chat), the agent sessions and the road each supervisor stands on
   (the agency's), the gate stage (the gate's), the memories and digests (the brain's), reminders, waits and watches (the wait tool's,
   run through bmo-cli's `bmo use`, `docs/reminders.md`), the job queue (bmo-job's), the accounts (the web unit's), the voice (the voice
-  unit's), and the keepalive pass (the cache warmer's).
+  unit's), and the keepalive pass (the cache keeper's).
 - **A woken agent's round is its conversations' own:** the message goes into its room's queue with the files
   leading up to it ahead of it, opening the window where its ground does. A round the rest's gate closed is taken
   only where the agent is pinned to a provider the rest does not close, or the agency answers that the
@@ -404,7 +404,7 @@ is: not an agent's words, a federated room's copy or a message a chat service ha
   deploy step), and leaves a word standing there as it is.
 - **The receiver's own token is the deployment's own grant** in both modes, and an empty one matches nothing: a
   receiver configured with none lets no request in under it, on its own routes, the chat services' hand-over
-  routes and the warmer's hook alike.
+  routes and the keeper's hook alike.
 - **The calls:** `POST /relations/check {subject, relation, object}` answering `{allowed}`, `POST
   /relations/subjects {relation, object}` answering the `{subjects}` holding that relation, and `PUT` or `DELETE /relations` with one tuple. A
   subject is `user:<account>` or `unit:<unit>`.
@@ -473,11 +473,10 @@ is: not an agent's words, a federated room's copy or a message a chat service ha
   `act_for` on `receiver/user:<account>` and the account holds the relation on `receiver/person:<account>`, which it
   owns. A write that names no account, under a key, acts as the unit, which must hold `editor` on the room;
   the receiver's own token still acts as the deployment.
-- **The chat services' receiving-side routes** admit a key by the same asking, `receiver/chat:*`; the warmer's ping
+- **The chat services' receiving-side routes** admit a key by the same asking, `receiver/chat:*`; the keeper's ping
   admits a key in the bearer or the query beside the receiver's token.
-- **The units the receiver calls** are called under its key as the bearer where the configuration's `keyed` lists
-  them (`agency`, `gate`, `job`, `brain`, `warmer`, `voice` or `roads.<key>`), and under their tokens otherwise. A
-  keyed unit that refuses the key with 401 or 403 is called once more under its token (`docs/boundary-api.md`,
+- **The units the receiver calls** are called under its key as the bearer. A
+  unit that refuses the key with 401 or 403 is called once more under its token (`docs/boundary-api.md`,
   「Configuration」); neither credential is shown or logged.
 
 ## Who governs a room
@@ -891,7 +890,8 @@ and `external` otherwise.
     was not told.
 - **What goes into it** is the news the receiver makes itself: a message it kept or wrote again, a window opened
   or restarted, a window closed as `window-closed` with its room, its agent and `closedAt`, the moment it closed
-  (`docs/wake.md`, 「The names and the window」), a verdict it wrote of a round as `judgement` with its
+  (`docs/wake.md`, 「The names and the window」), a live talk's speech that was not heard as `speech-unsaid`
+  (`docs/voiced-notices.md`, 「An answer said aloud」), a verdict it wrote of a round as `judgement` with its
   `messageId` (null where it stands under no message yet), `stage`, `verdict` and `detail`, a round of a conversation as
   it begins, moves, sends and ends, each of these under the round's `speaker` (`docs/api.md`, 「Events and the live
   board」), a room whose

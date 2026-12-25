@@ -1,8 +1,8 @@
 //! The voice engine's port against a stand-in of the engine's published routes (the voice's `docs/boundary-api.md`,
 //! 「Briefings」).
 
-use receiver_ports::voice::{
-  Briefing, BriefingAlert, Conversion, HttpVoice, NewBriefing, NewConversion, Print, VoiceEngine,
+use receiver_ports::speech::{
+  Briefing, BriefingAlert, Conversion, HttpSpeech, NewBriefing, NewConversion, Print, SpeechEngine,
 };
 use serde_json::json;
 
@@ -16,7 +16,7 @@ fn briefing(id: i64, kind: &str, state: &str) -> serde_json::Value {
 async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_publishes_them_behind_its_token()
  {
   let unit = StandIn::start().await;
-  let voice = HttpVoice::new(&unit.peer("t"));
+  let voice = HttpSpeech::new(&unit.peer("t"));
 
   unit.answer("POST /briefings", 201, briefing(1, "full", "waiting"));
   unit.answer("GET /briefings", 200, json!({ "items": [briefing(1, "full", "done")], "more": false }));
@@ -101,7 +101,7 @@ fn a_briefings_alerts_are_written_as_the_engine_names_them() {
 #[tokio::test]
 async fn a_lines_spoken_words_are_put_to_the_engine_s_check_and_its_refusal_comes_back_with_its_code() {
   let unit = StandIn::start().await;
-  let voice = HttpVoice::new(&unit.peer("t"));
+  let voice = HttpSpeech::new(&unit.peer("t"));
   let asked = NewConversion {
     text: "The PR is merged.".to_owned(),
     spoken: "The pee are is merged.".to_owned(),
@@ -151,7 +151,7 @@ async fn a_lines_spoken_words_are_put_to_the_engine_s_check_and_its_refusal_come
 #[tokio::test]
 async fn a_learning_names_the_talk_and_utterances_with_a_consent_only_where_one_is_given() {
   let unit = StandIn::start().await;
-  let voice = HttpVoice::new(&unit.peer("t"));
+  let voice = HttpSpeech::new(&unit.peer("t"));
 
   unit.answer(
     "POST /voiceprints/sender:-92/learnings",
@@ -182,7 +182,7 @@ async fn a_learning_names_the_talk_and_utterances_with_a_consent_only_where_one_
 #[tokio::test]
 async fn a_print_is_read_and_deleted_and_one_the_engine_keeps_none_of_is_no_failure() {
   let unit = StandIn::start().await;
-  let voice = HttpVoice::new(&unit.peer("t"));
+  let voice = HttpSpeech::new(&unit.peer("t"));
 
   unit.answer(
     "GET /voiceprints/3",

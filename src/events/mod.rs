@@ -516,6 +516,12 @@ pub fn message_changed(chat_id: i64, message_id: i64) -> Value {
   json!({ "type": "message-changed", "chatId": chat_id, "messageId": message_id })
 }
 
+/// The words of a live talk's agent that were not heard, with why as a code and the message that stands written,
+/// none where no message stands yet (docs/voiced-notices.md, 「An answer said aloud」).
+pub fn speech_unsaid(chat_id: i64, message_id: Option<i64>, code: &str) -> Value {
+  json!({ "type": "speech-unsaid", "chatId": chat_id, "messageId": message_id, "code": code })
+}
+
 /// The profile pictures of the rooms and people moved, taken by a chat service.
 pub fn avatars() -> Value {
   json!({ "type": "avatars-updated", "chatId": 0, "messageId": null })

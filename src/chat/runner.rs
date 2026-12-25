@@ -4,7 +4,7 @@
 //! with a program of its own」): its main lane, under its name, and the lane of each room keeping a program of its
 //! own, under that room's key, so a round in such a room never waits on a round of another. The conversations of the
 //! default answerer the receiver starts with stand from the start and keep its clocks; the console's talks, the
-//! warmer's touch and a typed line go to the main lane of the supervisor the default answerer setting names as each
+//! keeper's touch and a typed line go to the main lane of the supervisor the default answerer setting names as each
 //! comes (docs/api.md, 「Supervisors」).
 
 use std::collections::HashMap;
@@ -377,7 +377,7 @@ impl Talking for Runner {
   }
 }
 
-// The warmer's touch goes to the main lane of the agent it names: a room's own program keeps its cache by its own
+// The keeper's touch goes to the main lane of the agent it names: a room's own program keeps its cache by its own
 // rounds. A handoff the agency asks goes to the lane its session's id names.
 impl Touching for Runner {
   fn touch<'a>(

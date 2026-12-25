@@ -54,6 +54,11 @@ impl Peer {
 /// How a wait between two offers of a call is spent.
 pub trait Wait: Send + Sync {
   fn wait(&self, interval: Duration) -> BoxFuture<'_, ()>;
+
+  /// Whether the call is still worth offering once a wait ends.
+  fn again(&self) -> BoxFuture<'_, bool> {
+    Box::pin(std::future::ready(true))
+  }
 }
 
 /// Waits on the real clock.
@@ -597,14 +602,18 @@ impl Caller {
         });
       }
 
-      if every.is_zero() {
-        return Err(PortFailure::Unreachable {
-          url: shown.to_owned(),
-          why: chain(&error),
-        });
+      if !every.is_zero() {
+        waiter.wait(*every).await;
+
+        if waiter.again().await {
+          continue;
+        }
       }
 
-      waiter.wait(*every).await;
+      return Err(PortFailure::Unreachable {
+        url: shown.to_owned(),
+        why: chain(&error),
+      });
     }
   }
 }

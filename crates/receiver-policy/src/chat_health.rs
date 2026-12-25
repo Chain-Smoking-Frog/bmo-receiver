@@ -1,6 +1,6 @@
 //! What a room's session is told of its health (docs/voiced-notices.md): the notices the owner hears in the
 //! agent's own voice, what a failure order names a broken chat round as, and the chat touch target as the receiver
-//! declares it to the cache warmer.
+//! declares it to the cache keeper.
 
 use serde::Deserialize;
 
@@ -22,8 +22,8 @@ pub struct Order {
   pub check_seconds: u64,
 }
 
-/// The cache warmer's touch of a quiet room's session, and the chat touch target as the receiver declares it to
-/// the warmer (docs/boundary-api.md, 「The cache warmer」).
+/// The cache keeper's touch of a quiet room's session, and the chat touch target as the receiver declares it to
+/// the keeper (docs/boundary-api.md, 「The touch slot」).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Touch {

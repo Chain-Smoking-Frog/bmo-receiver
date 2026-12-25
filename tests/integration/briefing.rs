@@ -26,7 +26,7 @@ use bmo_receiver::roads::providers::{self, SaidBy};
 use bmo_receiver::routes::routes;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
-use receiver_ports::voice::{BriefingAlert, NewBriefing};
+use receiver_ports::speech::{BriefingAlert, NewBriefing};
 use room_calls::sends::{
   Act, Alert, AlertMark, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput, VoiceInput,
 };
@@ -1678,6 +1678,11 @@ fn talks(owner: &Owner, supervisor: &str) {
   );
 }
 
+// The same, held with the agent that speaks.
+fn open_talk(owner: &Owner) {
+  talks(owner, AGENT);
+}
+
 #[tokio::test]
 async fn in_a_room_a_live_talk_is_held_in_no_agent_s_words_are_heard_after_an_opening_sound() {
   const SAID: &str = "The change is merged and every check has passed.";
@@ -1810,6 +1815,78 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
 
   assert_eq!(asked, [(None, None), (Some(7), Some(42))]);
   assert_eq!(sounds, [1, 0], "a registered service's sound has none joined into it");
+  owner.session.let_go();
+}
+
+// What the screens were told of speech not heard, without the stream's own numbering.
+fn unsaid(owner: &Owner) -> Vec<Value> {
+  let mut told = owner.standing.heard.events("speech-unsaid");
+
+  for event in &mut told {
+    event.as_object_mut().unwrap().retain(|key, _| key != "id" && key != "at");
+  }
+
+  told
+}
+
+// Words said into the record room whose speech ends as `state`, once they are carried on written.
+async fn left_written(owner: &Owner, state: &str) -> Value {
+  said_into(owner, "record", "Never heard.").await;
+  *owner.standing.voice.state.lock().unwrap() = state.to_owned();
+  until("the words carried on", || !texts(owner).is_empty()).await;
+
+  shown(owner).await[0]["messageId"].clone()
+}
+
+#[tokio::test]
+async fn a_live_talk_is_told_the_engines_code_of_a_speech_it_refuses() {
+  let owner = record_room().await;
+
+  open_talk(&owner);
+  *owner.standing.voice.declining.lock().unwrap() = Some("bad-request".to_owned());
+  said_into(&owner, "record", "Never heard.").await;
+  until("the words carried on", || !texts(&owner).is_empty()).await;
+
+  assert_eq!(
+    unsaid(&owner),
+    [json!({ "type": "speech-unsaid", "chatId": ROOM, "messageId": null, "code": "bad-request" })]
+  );
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn a_live_talk_is_told_which_line_lost_a_speech_that_failed_after_it_was_taken() {
+  let owner = record_room().await;
+
+  open_talk(&owner);
+
+  let line = left_written(&owner, "failed").await;
+
+  assert_eq!(
+    unsaid(&owner),
+    [json!({ "type": "speech-unsaid", "chatId": ROOM, "messageId": line, "code": "speaking-failed" })]
+  );
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn a_stopped_speech_tells_a_live_talk_nothing() {
+  let owner = record_room().await;
+
+  open_talk(&owner);
+  left_written(&owner, "stopped").await;
+
+  assert!(unsaid(&owner).is_empty());
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn a_room_with_no_live_talk_is_told_nothing_of_a_speech_that_failed() {
+  let owner = record_room().await;
+
+  left_written(&owner, "failed").await;
+
+  assert!(unsaid(&owner).is_empty());
   owner.session.let_go();
 }
 
